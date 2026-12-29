@@ -87,6 +87,20 @@ bool? _matchesInvalidDiagnostic(
           e.message == 'Duplicate Wasm component $kind argument name: "$name".',
     );
   }
+  if (expected == r'should return `(own $T)`') {
+    return errors.any(
+      (e) =>
+          e.message ==
+          r'Wasm component function should return `(own $T)` or `(result (own $T))`.',
+    );
+  }
+  if (expected == 'does not match expected resource name') {
+    return errors.any(
+      (e) => e.message.startsWith(
+        'Wasm component function does not match expected resource name `',
+      ),
+    );
+  }
   final wrongSort = RegExp(
     r'^expected (component|instance|func), found (component|instance|func)$',
   ).firstMatch(expected);

@@ -58,6 +58,79 @@ void _validateLabels(
 final class _WasmComponentExternNameSet {
   final _seen = <String, _WasmComponentExternNameSignature>{};
 
+  final _resourceNames = <int, String>{};
+
+  // Only the index introduced by this import or export acquires a name.
+  // Import and export namespaces are independent, even for equal resources.
+  void bind(String name, List<WasmComponentTypeDefinition> types) {
+    if (types.isNotEmpty && types.last.resource != null) {
+      _resourceNames[types.length - 1] = name;
+    }
+  }
+
+  void validateAnnotation(
+    String name,
+    String path,
+    WasmComponentFunctionType? function,
+    List<WasmComponentTypeDefinition> types,
+    List<WasmComponentValidationError> errors,
+  ) {
+    if (!name.startsWith('[') || errors.isNotEmpty) return;
+    final problem = _annotationError(name, function, types);
+    if (problem != null) {
+      errors.add(
+        WasmComponentValidationError(
+          path: path,
+          message: 'Wasm component $problem.',
+        ),
+      );
+    }
+  }
+
+  String? _annotationError(
+    String name,
+    WasmComponentFunctionType? function,
+    List<WasmComponentTypeDefinition> types,
+  ) {
+    if (function == null) return 'is not a func';
+    final resource = name.substring(name.indexOf(']') + 1).split('.').first;
+    if (name.startsWith('[static]')) {
+      return _resourceNames.containsValue(resource)
+          ? null
+          : 'static resource name is not known in this context';
+    }
+    WasmComponentDefinedValueType? defined(WasmComponentValueType? type) =>
+        _entryAt(types, type?.typeIndex)?.definedValue;
+    final WasmComponentDefinedValueType? handle;
+    if (name.startsWith('[constructor]')) {
+      if (function.result == null) return 'should return one value';
+      final result = defined(function.result);
+      handle = result?.kind == WasmComponentDefinedValueTypeKind.result
+          ? defined(result?.okType)
+          : result;
+      if (handle?.kind != WasmComponentDefinedValueTypeKind.own) {
+        return r'function should return `(own $T)` or `(result (own $T))`';
+      }
+    } else {
+      if (function.params.isEmpty) return 'should have at least one argument';
+      final first = function.params.first;
+      if (first.label != 'self') {
+        return 'should have a first argument called `self`';
+      }
+      handle = defined(first.type);
+      if (handle?.kind != WasmComponentDefinedValueTypeKind.borrow) {
+        return r'should take a first argument of `(borrow $T)`';
+      }
+    }
+    final expected = _resourceNames[handle?.typeIndex];
+    if (expected == null) {
+      return 'resource used in function does not have a name in this context';
+    }
+    return resource == expected
+        ? null
+        : 'function does not match expected resource name `$expected`';
+  }
+
   _WasmComponentExternNameSignature? add(
     _WasmComponentExternNameSignature name,
   ) {

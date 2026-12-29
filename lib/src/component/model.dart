@@ -3401,16 +3401,31 @@ final class _WasmComponentValidationContext {
       ),
       ...outerTypeScopes,
     ];
-    void introduce(WasmComponentExternDescriptor? descriptor) {
-      if (descriptor?.kind == WasmComponentExternKind.instance) {
+    void introduce(
+      String name,
+      WasmComponentExternDescriptor descriptor,
+      _WasmComponentExternNameSet names,
+      String path,
+    ) {
+      names.validateAnnotation(
+        name,
+        path,
+        descriptor.kind == WasmComponentExternKind.function
+            ? _entryAt(localTypeDefinitions, descriptor.typeIndex)?.function
+            : null,
+        localTypeDefinitions,
+        errors,
+      );
+      if (descriptor.kind == WasmComponentExternKind.instance) {
         instances.add(
           _componentImportInstanceExportTypeMap(
-            descriptor!,
+            descriptor,
             localTypeDefinitions,
           ),
         );
-      } else {
+      } else if (descriptor.kind == WasmComponentExternKind.componentType) {
         introduceTypeDeclarationExport(descriptor, localTypeDefinitions);
+        names.bind(name, localTypeDefinitions);
       }
     }
 
@@ -3454,7 +3469,14 @@ final class _WasmComponentValidationContext {
             localTypeDefinitions,
             localCoreTypes,
           );
-          introduce(import?.descriptor);
+          if (import != null) {
+            introduce(
+              import.name,
+              import.descriptor,
+              importNames!,
+              '$path.declarations[$i].import.name',
+            );
+          }
         case WasmComponentTypeDeclarationKind.export:
           final export = declaration.export;
           if (export != null) {
@@ -3471,7 +3493,14 @@ final class _WasmComponentValidationContext {
             localTypeDefinitions,
             localCoreTypes,
           );
-          introduce(descriptor);
+          if (export != null && descriptor != null) {
+            introduce(
+              export.name,
+              descriptor,
+              exportNames!,
+              '$path.declarations[$i].export.name',
+            );
+          }
         case WasmComponentTypeDeclarationKind.coreType:
           final coreType = declaration.coreType;
           if (coreType == null) {
@@ -5589,6 +5618,18 @@ final class _WasmComponentValidationContext {
             visibleCoreTypes: visibleCoreTypes,
             visibleTypeDefinitions: visibleTypeDefinitions,
           );
+          importNames.validateAnnotation(
+            import.name,
+            'import[${event.index}].name',
+            descriptor.kind == WasmComponentExternKind.function
+                ? _entryAt(
+                    visibleTypeDefinitions,
+                    descriptor.typeIndex,
+                  )?.function
+                : null,
+            visibleTypeDefinitions,
+            errors,
+          );
           WasmComponentValueType? equalityValueType;
           if (descriptor.kind == WasmComponentExternKind.value &&
               descriptor.boundKind == WasmComponentExternBoundKind.equality) {
@@ -5666,6 +5707,7 @@ final class _WasmComponentValidationContext {
                     ? visibleTypeScope.definitionContextAt(descriptor.typeIndex)
                     : null,
               );
+              importNames.bind(import.name, visibleTypeDefinitions);
             }
           }
         case _WasmComponentDefinitionEventKind.export:
@@ -5680,6 +5722,20 @@ final class _WasmComponentValidationContext {
             'export[${event.index}].descriptor',
             visibleCoreTypes: visibleCoreTypes,
             visibleTypeDefinitions: visibleTypeDefinitions,
+          );
+          exportNames.validateAnnotation(
+            export.name,
+            'export[${event.index}].name',
+            export.descriptor?.kind == WasmComponentExternKind.function
+                ? _entryAt(
+                    visibleTypeDefinitions,
+                    export.descriptor?.typeIndex,
+                  )?.function
+                : export.sort.kind == WasmComponentSortKind.function
+                ? _entryAt(functionTypes, export.sort.index)
+                : null,
+            visibleTypeDefinitions,
+            errors,
           );
           validateExportDefinition(
             export,
@@ -5720,6 +5776,7 @@ final class _WasmComponentValidationContext {
                   export.sort.index,
                 ),
               );
+              exportNames.bind(export.name, visibleTypeDefinitions);
             }
           }
         case _WasmComponentDefinitionEventKind.coreType:
@@ -6455,6 +6512,7 @@ final class _WasmComponentValidationContext {
           'inline export',
           errors,
         );
+        final names = _WasmComponentExternNameSet();
         for (var i = 0; i < instance.exports.length; i++) {
           final export = instance.exports[i];
           validateNameAttributes(
@@ -6463,6 +6521,15 @@ final class _WasmComponentValidationContext {
             export.versionSuffix,
             export.sort.kind == WasmComponentSortKind.instance,
             '$path.exports[$i].name',
+          );
+          names.validateAnnotation(
+            export.name,
+            '$path.exports[$i].name',
+            export.sort.kind == WasmComponentSortKind.function
+                ? _entryAt(functionTypes, export.sort.index)
+                : null,
+            visibleTypeDefinitions,
+            errors,
           );
           validateComponentSortIndex(
             export.sort,
