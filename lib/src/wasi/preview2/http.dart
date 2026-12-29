@@ -824,6 +824,9 @@ base class WASIPreview2HttpHost {
   /// Streams host used by HTTP body resources.
   final WASIPreview2StreamsHost streamsHost;
 
+  /// Releases resources owned by this transport. The portable host owns none.
+  void close({bool force = false}) {}
+
   /// Outgoing HTTP backend.
   final WASIPreview2HttpBackend backend;
 

@@ -1,36 +1,31 @@
 import 'dart:async';
 import 'dart:io' as io;
 
+import '../../component/native_http.dart';
 import '../http.dart';
 import '../io.dart';
 
 /// Preview2 HTTP host backed by `dart:io`.
 final class WASIPreview2NativeHttpHost extends WASIPreview2HttpHost {
-  /// Creates a native HTTP host.
+  /// Creates a native HTTP host. An injected [client] remains caller-owned.
   WASIPreview2NativeHttpHost({
     super.table,
     super.pollHost,
     super.streamsHost,
     io.HttpClient? client,
   }) : super(
-         backend: _NativeHttpBackend(
-           _configureHttpClient(client ?? io.HttpClient()),
-         ),
-         maximumRequestTimeoutNanos:
-             BigInt.from(_maxDurationMicroseconds) * BigInt.from(1000),
+         backend: _NativeHttpBackend(client),
+         maximumRequestTimeoutNanos: NativeHttpTransport.maxTimeout,
        );
+
+  @override
+  void close({bool force = false}) =>
+      (backend as _NativeHttpBackend).close(force: force);
 }
 
-io.HttpClient _configureHttpClient(io.HttpClient client) {
-  client.autoUncompress = false;
-  client.userAgent = null;
-  return client;
-}
-
-final class _NativeHttpBackend implements WASIPreview2HttpBackend {
-  _NativeHttpBackend(this._client);
-
-  final io.HttpClient _client;
+final class _NativeHttpBackend extends NativeHttpTransport
+    implements WASIPreview2HttpBackend {
+  _NativeHttpBackend(super.provided);
 
   @override
   WASIPreview2HttpResult<WASIPreview2HttpFutureIncomingResponse> handle(
@@ -73,10 +68,12 @@ final class _NativeHttpBackend implements WASIPreview2HttpBackend {
     io.HttpClientRequest? ioRequest;
     try {
       final method = request.method.wireName;
-      final pendingOpen = _client.openUrl(method, uri);
+      final pendingOpen = client.openUrl(method, uri);
       exchange.watchPendingRequest(pendingOpen);
       var open = pendingOpen;
-      final connectTimeout = _durationFromNanos(options?.connectTimeout);
+      final connectTimeout = NativeHttpTransport.duration(
+        options?.connectTimeout,
+      );
       if (connectTimeout != null) {
         var timedOut = false;
         open = pendingOpen.timeout(
@@ -120,7 +117,9 @@ final class _NativeHttpBackend implements WASIPreview2HttpBackend {
           bodyResult.errorCode!,
         );
       }
-      final firstByteTimeout = _durationFromNanos(options?.firstByteTimeout);
+      final firstByteTimeout = NativeHttpTransport.duration(
+        options?.firstByteTimeout,
+      );
       final firstByteStopwatch = firstByteTimeout == null
           ? null
           : (Stopwatch()..start());
@@ -257,7 +256,7 @@ final class _NativeHttpExchange {
     WASIPreview2HttpRequestOptions? options, {
     required Duration? firstByteTimeout,
   }) {
-    final betweenBytesTimeout = _durationFromNanos(
+    final betweenBytesTimeout = NativeHttpTransport.duration(
       options?.betweenBytesTimeout,
     );
     _responseInput = input;
@@ -442,27 +441,17 @@ List<WASIPreview2HttpFieldEntry> _responseHeaders(io.HttpHeaders headers) {
   return entries;
 }
 
-Duration? _durationFromNanos(BigInt? nanos) {
-  if (nanos == null) {
-    return null;
-  }
-  if (nanos <= BigInt.zero) {
-    return Duration.zero;
-  }
-  final micros = (nanos + BigInt.from(999)) ~/ BigInt.from(1000);
-  return Duration(microseconds: micros.toInt());
-}
-
 bool _timeoutsSupported(WASIPreview2HttpRequestOptions? options) {
   if (options == null) {
     return true;
   }
-  final maximum = BigInt.from(_maxDurationMicroseconds) * BigInt.from(1000);
   return <BigInt?>[
     options.connectTimeout,
     options.firstByteTimeout,
     options.betweenBytesTimeout,
-  ].every((timeout) => timeout == null || timeout <= maximum);
+  ].every(
+    (timeout) => timeout == null || timeout <= NativeHttpTransport.maxTimeout,
+  );
 }
 
 String _socketHttpErrorCode(io.SocketException error) {
@@ -481,6 +470,5 @@ String _socketHttpErrorCode(io.SocketException error) {
   return 'destination-unavailable';
 }
 
-const int _maxDurationMicroseconds = 86400000000;
 const String _httpProtocolError = 'HTTP-protocol-error';
 const String _trailersUnsupportedError = _httpProtocolError;

@@ -12,6 +12,41 @@ import 'package:wasd/wasm.dart';
 
 void main() {
   test(
+    'component hosts close both owned clients and preserve injected clients',
+    () {
+      final clients = <_RecordingHttpClient>[];
+      io.HttpOverrides.runZoned(
+        () {
+          final host = WASI.preview3(network: const {WASINetworkAccess.http});
+          expect(host.standardImports, contains('wasi:http/client@0.3.2.send'));
+          expect(clients, hasLength(2));
+          host.close(force: true);
+          host.close();
+          expect(clients.map((client) => client.closes), [
+            [true],
+            [true],
+          ]);
+
+          final supplied = _RecordingHttpClient(_RecordingHttpClientRequest());
+          final http = native_http.WASIPreview2NativeHttpHost(client: supplied);
+          final compatibility = WASIPreview2ComponentHost(httpHost: http);
+          WASIPreview3ComponentHost(
+            preview2CompatibilityHost: compatibility,
+          ).close();
+          compatibility.close(force: true);
+          http.close(force: true);
+          expect(supplied.closes, isEmpty);
+        },
+        createHttpClient: (_) {
+          final client = _RecordingHttpClient(_RecordingHttpClientRequest());
+          clients.add(client);
+          return client;
+        },
+      );
+    },
+  );
+
+  test(
     'Preview2 native HTTP aborts Content-Length protocol failures',
     () async {
       final nativeRequest = _RecordingHttpClientRequest();
@@ -1631,6 +1666,11 @@ final class _RecordingHttpClient implements io.HttpClient {
     : _request = Future<io.HttpClientRequest>.value(request);
 
   final Future<io.HttpClientRequest> _request;
+
+  final closes = <bool>[];
+
+  @override
+  void close({bool force = false}) => closes.add(force);
 
   @override
   bool autoUncompress = true;

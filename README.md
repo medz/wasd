@@ -310,8 +310,11 @@ network behavior, grant only the transports the guest uses.
 
 An HTTP service can accept requests supplied by Dart without outbound access.
 Explicitly supplied hosts, resolvers and callbacks keep their own policies.
-The JS profiles have no built-in OS network transports. An access grant alone
-cannot enable a missing transport.
+Call `host.close()` when a component host is no longer needed. Use
+`host.close(force: true)` to abort active requests. Preview3 also closes the
+HTTP client of its built-in Preview2 compatibility host. Injected hosts and
+clients remain caller-owned. The JS profiles have no built-in OS network
+transports. An access grant alone cannot enable a missing transport.
 
 ## WASI Preview2
 

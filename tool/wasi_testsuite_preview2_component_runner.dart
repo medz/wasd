@@ -57,27 +57,34 @@ Future<void> main(List<String> args) async {
       preopens: preopens,
       canMutatePreopens: true,
     );
-    final plan = host.prepareComponent(component);
-    if (!plan.canBindWithAdapters) {
-      io.stderr.writeln('wasd-preview2-runner bind preflight failed:');
-      for (final error in plan.versionErrors) {
-        io.stderr.writeln('- $error');
+    try {
+      final plan = host.prepareComponent(component);
+      if (!plan.canBindWithAdapters) {
+        io.stderr.writeln('wasd-preview2-runner bind preflight failed:');
+        for (final error in plan.versionErrors) {
+          io.stderr.writeln('- $error');
+        }
+        for (final error in plan.validationErrors) {
+          io.stderr.writeln('- $error');
+        }
+        for (final error in plan.unsupportedDefinitions) {
+          io.stderr.writeln('- $error');
+        }
+        for (final error in plan.bindingErrors) {
+          io.stderr.writeln('- $error');
+        }
+        io.exitCode = 1;
+        return;
       }
-      for (final error in plan.validationErrors) {
-        io.stderr.writeln('- $error');
-      }
-      for (final error in plan.unsupportedDefinitions) {
-        io.stderr.writeln('- $error');
-      }
-      for (final error in plan.bindingErrors) {
-        io.stderr.writeln('- $error');
-      }
-      io.exitCode = 1;
-      return;
-    }
 
-    final result = await runPreview2CommandWithBufferedOutput(host, component);
-    io.exitCode = result.exitCode;
+      final result = await runPreview2CommandWithBufferedOutput(
+        host,
+        component,
+      );
+      io.exitCode = result.exitCode;
+    } finally {
+      host.close(force: true);
+    }
   } on Object catch (error, stackTrace) {
     io.stderr
       ..writeln('wasd-preview2-runner failed: $error')

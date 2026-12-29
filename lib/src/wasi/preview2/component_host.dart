@@ -221,14 +221,16 @@ final class WASIPreview2ComponentHost {
         streamsHost: _streamsHost,
         resolveAddresses: _resolveAddresses,
       );
-  late final WASIPreview2HttpHost _httpHost =
+  WASIPreview2HttpHost? _ownedHttpHost;
+  WASIPreview2HttpHost get _httpHost =>
       _httpHostOverride ??
-      (_network.contains(WASINetworkAccess.http)
+      (_ownedHttpHost ??= (_network.contains(WASINetworkAccess.http)
           ? native_defaults.createDefaultPreview2HttpHost
-          : WASIPreview2HttpHost.new)(
-        pollHost: _pollHost,
-        streamsHost: _streamsHost,
-      );
+          : WASIPreview2HttpHost
+                .new)(pollHost: _pollHost, streamsHost: _streamsHost));
+
+  /// Closes the built-in HTTP client, leaving injected hosts caller-owned.
+  void close({bool force = false}) => _ownedHttpHost?.close(force: force);
 
   /// Preview2 version profile.
   WASIComponentVersionProfile get profile => versionedHost.profile;

@@ -140,6 +140,7 @@ final class WASIPreview3ComponentHost {
       socketsHost: resolvedSocketsHost,
       httpHost: resolvedHttpHost,
       ownsHttpHost: httpHost == null,
+      ownsCompatibilityHost: preview2CompatibilityHost == null,
     );
   }
 
@@ -214,6 +215,7 @@ final class WASIPreview3ComponentHost {
     required WASIPreview3SocketsHost socketsHost,
     required WASIPreview3HttpHost httpHost,
     required bool ownsHttpHost,
+    required bool ownsCompatibilityHost,
   }) : _preview2CompatibilityHost = preview2CompatibilityHost,
        _randomHost = randomHost,
        _clocksHost = clocksHost,
@@ -221,7 +223,8 @@ final class WASIPreview3ComponentHost {
        _filesystemHost = filesystemHost,
        _socketsHost = socketsHost,
        _httpHost = httpHost,
-       _ownsHttpHost = ownsHttpHost;
+       _ownsHttpHost = ownsHttpHost,
+       _ownsCompatibilityHost = ownsCompatibilityHost;
 
   /// Underlying versioned component-host facade.
   final WASIComponentVersionedHost versionedHost;
@@ -234,6 +237,7 @@ final class WASIPreview3ComponentHost {
   final WASIPreview3SocketsHost _socketsHost;
   final WASIPreview3HttpHost _httpHost;
   final bool _ownsHttpHost;
+  final bool _ownsCompatibilityHost;
 
   /// Preview3 version profile.
   WASIComponentVersionProfile get profile => versionedHost.profile;
@@ -267,9 +271,8 @@ final class WASIPreview3ComponentHost {
   ///
   /// Hosts supplied through constructor parameters remain caller-owned.
   void close({bool force = false}) {
-    if (_ownsHttpHost) {
-      _httpHost.close(force: force);
-    }
+    if (_ownsHttpHost) _httpHost.close(force: force);
+    if (_ownsCompatibilityHost) _preview2CompatibilityHost.close(force: force);
   }
 
   /// Standard Preview3 callbacks and Preview2 compatibility imports.

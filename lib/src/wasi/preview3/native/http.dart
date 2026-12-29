@@ -4,57 +4,30 @@ import 'dart:typed_data';
 
 import '../../../component/model.dart';
 import '../../../component/async_values.dart';
-import '../../../component/resource_table.dart';
+import '../../component/native_http.dart';
 import '../http.dart';
 import '../http_error_codes.dart';
 
 /// Dart VM-backed WASI 0.3 HTTP host.
 final class WASIPreview3NativeHttpHost extends WASIPreview3HttpHost {
-  /// Creates a native HTTP client host.
-  factory WASIPreview3NativeHttpHost({
-    WASIComponentResourceTable? table,
-    WASIPreview3HttpBackend? handlerBackend,
-    io.HttpClient? client,
-  }) {
-    final resolvedClient = client ?? io.HttpClient();
-    return WASIPreview3NativeHttpHost._(
-      table: table,
-      handlerBackend: handlerBackend,
-      client: resolvedClient,
-      ownedClient: client == null ? resolvedClient : null,
-    );
-  }
-
-  WASIPreview3NativeHttpHost._({
+  /// Creates a native HTTP host. An injected [client] remains caller-owned.
+  WASIPreview3NativeHttpHost({
     super.table,
     super.handlerBackend,
-    required io.HttpClient client,
-    required io.HttpClient? ownedClient,
-  }) : _ownedClient = ownedClient,
-       super(
-         clientBackend: WASIPreview3NativeHttpBackend(client),
-         maximumRequestTimeoutNanos:
-             BigInt.from(_maxDurationMicroseconds) * BigInt.from(1000),
+    io.HttpClient? client,
+  }) : super(
+         clientBackend: _NativeHttpBackend(client),
+         maximumRequestTimeoutNanos: NativeHttpTransport.maxTimeout,
        );
 
-  io.HttpClient? _ownedClient;
-
-  /// Closes the HTTP client created by this host, if any.
   @override
-  void close({bool force = false}) {
-    final client = _ownedClient;
-    _ownedClient = null;
-    client?.close(force: force);
-  }
+  void close({bool force = false}) =>
+      (clientBackend as _NativeHttpBackend).close(force: force);
 }
 
-/// Preview3 HTTP client backend implemented with `dart:io`.
-final class WASIPreview3NativeHttpBackend implements WASIPreview3HttpBackend {
-  /// Creates a backend over a configured [client].
-  WASIPreview3NativeHttpBackend(io.HttpClient client)
-    : _client = _configureHttpClient(client);
-
-  final io.HttpClient _client;
+final class _NativeHttpBackend extends NativeHttpTransport
+    implements WASIPreview3HttpBackend {
+  _NativeHttpBackend(super.provided);
 
   @override
   Future<WASIPreview3HttpResult<WASIPreview3HttpResponse>> handle(
@@ -77,10 +50,10 @@ final class WASIPreview3NativeHttpBackend implements WASIPreview3HttpBackend {
     final exchange = _NativeHttpExchange();
     io.HttpClientRequest? ioRequest;
     try {
-      final pendingOpen = _client.openUrl(request.method.wireName, uri);
+      final pendingOpen = client.openUrl(request.method.wireName, uri);
       exchange.watchPendingRequest(pendingOpen);
       var open = pendingOpen;
-      final connectTimeout = _durationFromNanos(
+      final connectTimeout = NativeHttpTransport.duration(
         request.options?.connectTimeout,
       );
       if (connectTimeout != null) {
@@ -120,7 +93,7 @@ final class WASIPreview3NativeHttpBackend implements WASIPreview3HttpBackend {
         exchange.cancel();
         return _fail(request, bodyResult.errorCode!);
       }
-      final firstByteTimeout = _durationFromNanos(
+      final firstByteTimeout = NativeHttpTransport.duration(
         request.options?.firstByteTimeout,
       );
       final firstByteStopwatch = firstByteTimeout == null
@@ -161,7 +134,7 @@ final class WASIPreview3NativeHttpBackend implements WASIPreview3HttpBackend {
           trailers,
           exchange,
           firstByteTimeout: remainingFirstByteTimeout,
-          betweenBytesTimeout: _durationFromNanos(
+          betweenBytesTimeout: NativeHttpTransport.duration(
             request.options?.betweenBytesTimeout,
           ),
         ),
@@ -202,12 +175,6 @@ final class WASIPreview3NativeHttpBackend implements WASIPreview3HttpBackend {
       return _fail(request, 'internal-error');
     }
   }
-}
-
-io.HttpClient _configureHttpClient(io.HttpClient client) {
-  client.autoUncompress = false;
-  client.userAgent = null;
-  return client;
 }
 
 WASIPreview3HttpResult<WASIPreview3HttpResponse> _fail(
@@ -515,27 +482,17 @@ Duration _remaining(Duration timeout, Duration elapsed) {
   return remaining.isNegative ? Duration.zero : remaining;
 }
 
-Duration? _durationFromNanos(BigInt? nanos) {
-  if (nanos == null) {
-    return null;
-  }
-  if (nanos <= BigInt.zero) {
-    return Duration.zero;
-  }
-  final micros = (nanos + BigInt.from(999)) ~/ BigInt.from(1000);
-  return Duration(microseconds: micros.toInt());
-}
-
 bool _timeoutsSupported(WASIPreview3HttpRequestOptions? options) {
   if (options == null) {
     return true;
   }
-  final maximum = BigInt.from(_maxDurationMicroseconds) * BigInt.from(1000);
   return <BigInt?>[
     options.connectTimeout,
     options.firstByteTimeout,
     options.betweenBytesTimeout,
-  ].every((timeout) => timeout == null || timeout <= maximum);
+  ].every(
+    (timeout) => timeout == null || timeout <= NativeHttpTransport.maxTimeout,
+  );
 }
 
 String _socketHttpErrorCode(io.SocketException error) {
@@ -569,7 +526,6 @@ String _socketHttpErrorCode(io.SocketException error) {
   return 'destination-unavailable';
 }
 
-const int _maxDurationMicroseconds = 86400000000;
 const int _responseBodyBufferSize = 64 * 1024;
 const Set<int> _linuxDnsErrorCodes = <int>{
   -11,
