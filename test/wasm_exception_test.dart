@@ -126,16 +126,21 @@ void main() {
       });
     }
 
-    test('nonnullable $label tag binding fails explicitly', () {
+    test('nonnullable $label tag respects the backend boundary', () {
       final bytes = _explicitRefTagBytes(heapType, nullable: false);
       final module = Module(
         bytes.buffer,
         features: hasDartIoRuntime ? {CoreFeature.exceptionHandling} : {},
       );
+      final tag = _tag(Instance(module), 't');
       if (hasDartIoRuntime) {
-        expect(() => Instance(module), throwsA(isA<LinkError>()));
+        expect(tag.type().parameters.single.name, label);
+        expect(() => Exception(tag, [null]), throwsArgumentError);
+        if (heapType == 0x6f) {
+          final value = Object();
+          expect(Exception(tag, [value]).getArg(tag, 0), same(value));
+        }
       } else {
-        final tag = _tag(Instance(module), 't');
         expect(tag.type, throwsUnsupportedError);
       }
     });

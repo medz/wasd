@@ -27,9 +27,9 @@ class Table<T extends Value<T, V>, V extends Object?>
     _host = binding;
   }
 
-  ir.WasmRefType get _refType => descriptor.element == wasm.TableKind.externref
-      ? ir.WasmRefType.externref
-      : ir.WasmRefType.funcref;
+  ir.WasmRefType get _refType => descriptor.element == wasm.TableKind.funcref
+      ? ir.WasmRefType.funcref
+      : ir.WasmRefType.externref;
 
   Table._fromRuntime(this.descriptor, WasmTable binding) : _host = binding;
 
@@ -38,7 +38,7 @@ class Table<T extends Value<T, V>, V extends Object?>
   WasmTable? _host;
 
   String get _signature =>
-      descriptor.element == wasm.TableKind.externref ? '6f' : '70';
+      _host?.refTypeSignature ?? descriptor.element.value.signature;
 
   WasmTable get host {
     final binding = prepareBinding();
@@ -73,7 +73,11 @@ class Table<T extends Value<T, V>, V extends Object?>
   }
 
   Object? _encode(Object? value) {
-    final encoded = ReferenceValues.encode(_signature, value);
+    final encoded = ReferenceValues.encode(
+      _signature,
+      value,
+      _host?.types ?? const [],
+    );
     return encoded == -1 ? null : encoded;
   }
 
@@ -158,11 +162,15 @@ Table fromRuntime(WasmTable binding) {
         : wasm.TableDescriptor<T, V>(kind, binding.length, binding.max),
     binding,
   );
-  if (ReferenceValues.isExtern(signature)) {
+  final kind = ReferenceValues.kind(signature, binding.types);
+  if (kind == ValueKind.externref) {
     return wrap<ExternRef, Object?>(wasm.TableKind.externref);
   }
-  if (ReferenceValues.isFunction(signature)) {
+  if (kind == ValueKind.funcref) {
     return wrap<FuncRef, Function?>(wasm.TableKind.funcref);
   }
-  throw UnsupportedError('Unsupported public table element type `$signature`.');
+  return wrap<ReferenceValue, Object?>(
+    wasm.TableKind.values.byName(kind.name)
+        as wasm.TableKind<ReferenceValue, Object?>,
+  );
 }

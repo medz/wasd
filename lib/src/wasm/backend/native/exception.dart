@@ -51,6 +51,7 @@ class Exception implements wasm.Exception {
                   : ReferenceValues.encode(
                       tag.parameterSignature(i),
                       payload[i],
+                      binding.types,
                     ),
             ),
             ir.WasmValueType.i64 => WasmValue.i64(payload[i] as BigInt),

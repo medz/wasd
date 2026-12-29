@@ -222,6 +222,110 @@ void main() {
     );
   }
 
+  wasm.Module references(String data) => wasm.Module.interpreted(
+    base64Decode(data).buffer,
+    features: {wasm.CoreFeature.gc, wasm.CoreFeature.exceptionHandling},
+  );
+
+  test('typed tables, globals, payloads and functions share guest objects', () {
+    // A mutable (ref 0) global, a nullable table and a tag all use
+    // the same struct type with one i32 field.
+    final instance = wasm.Instance(
+      references(
+        'AGFzbQEAAAABGgVfAX8AYAFkAABgAWQAAX9gAW4Bb2ABbwFuAwQDAgMEBAYBYwABAQMNAwEAAQYKAWQAAUEq+wAACwckBgFlBAABZwMAAXQBAARyZWFkAAAEd3JhcAABBnVud3JhcAACChgDCAAgAPsCAAALBgAgAPsbCwYAIAD7Ggs=',
+      ),
+    );
+    final g = (instance.exports['g']! as wasm.GlobalImportExportValue).ref;
+    final t = (instance.exports['t']! as wasm.TableImportExportValue).ref;
+    final e = (instance.exports['e']! as wasm.TagImportExportValue).ref;
+    final value = g.value;
+    final bad = _function(
+      wasm.Instance(
+        references(
+          'AGFzbQEAAAABCgJfAX4AYAABZAADAgEBBwcBA25ldwAACgkBBwBCKvsAAAs=',
+        ),
+      ),
+      'new',
+    )([]);
+    final read = _function(instance, 'read');
+    expect(read([value]), 42);
+    expect(() => read([bad]), throwsArgumentError);
+    expect(() => g.value = null, throwsArgumentError);
+    expect(() => g.value = bad, throwsArgumentError);
+    expect(g.value, same(value));
+    expect(() => t.grow(1, bad), throwsArgumentError);
+    expect(t.length, 1);
+    t.set(0, value);
+    expect(t.get(0), same(value));
+    expect(wasm.Exception(e, [value]).getArg(e, 0), same(value));
+    expect(() => wasm.Exception(e, [bad]), throwsArgumentError);
+    final external = _function(instance, 'wrap')([value]);
+    expect(_function(instance, 'unwrap')([external]), same(value));
+
+    final imports = <String, Map<String, wasm.ImportValue>>{
+      'p': {
+        'g': wasm.ImportExportKind.global(g),
+        't': wasm.ImportExportKind.table(t),
+        'e': wasm.ImportExportKind.tag(e),
+      },
+    };
+    // Same indices with a different field type must be rejected separately.
+    for (final data in [
+      'AGFzbQEAAAABBQFfAX4AAgsBAXABdAFjAAEBAw==',
+      'AGFzbQEAAAABBQFfAX4AAgkBAXABZwNkAAE=',
+      'AGFzbQEAAAABCgJfAX4AYAFkAAACCAEBcAFlBAAB',
+    ]) {
+      expect(
+        () => wasm.Instance(references(data), imports),
+        throwsA(isA<wasm.LinkError>()),
+      );
+    }
+    final consumer = wasm.Instance(
+      references(
+        'AGFzbQEAAAABEQRgAABfAX8AYAFkAQBgAAF/AhoDAXABdAFjAQEBAwFwAWcDZAEBAXABZQQAAgMCAQMHBwEDcnVuAAAKCwEJAEEAJQAjANML',
+      ),
+      imports,
+    );
+    expect(_function(consumer, 'run')([]), 1);
+  });
+
+  test('a suspended Dart callback can return its typed guest argument', () async {
+    final module = references(
+      'AGFzbQEAAAABEANfAX8AYAFkAAFkAGAAAX8CCAEBcAJpZAABAwIBAgcIAQRyZWFkAAEKDwENAEEq+wAAEAD7AgAACw==',
+    );
+    final instance = wasm.Instance(module, {
+      'p': {'id': wasm.ImportExportKind.function((args) async => args.single)},
+    });
+    await expectLater(_function(instance, 'read')([]), completion(42));
+  });
+
+  test('call_ref checks the argument signature and nullability at entry', () {
+    final instance = wasm.Instance(
+      references(
+        'AGFzbQEAAAABDwNgAAF/YAABfmABZAABfwMEAwABAgcVAwRnb29kAAADYmFkAAEEY2FsbAACChIDBABBKgsEAEIrCwYAIAAUAAs=',
+      ),
+    );
+    final call = _function(instance, 'call');
+    expect(call([_function(instance, 'good')]), 42);
+    expect(() => call([_function(instance, 'bad')]), throwsArgumentError);
+    expect(() => call([null]), throwsArgumentError);
+  });
+
+  test('exnref preserves exception identity across return and throw_ref', () {
+    final instance = wasm.Instance(
+      references(
+        'AGFzbQEAAAABDQNgAABgAWkBaWABaQADAwIBAg0DAQAABxQDAWUEAARlY2hvAAAFcmFpc2UAAQoMAgQAIAALBQAgAAoL',
+      ),
+    );
+    final e = (instance.exports['e']! as wasm.TagImportExportValue).ref;
+    final exception = wasm.Exception(e, []);
+    expect(_function(instance, 'echo')([exception]), same(exception));
+    expect(
+      () => _function(instance, 'raise')([exception]),
+      throwsA(same(exception)),
+    );
+  });
+
   test('interpreter imports retain tag identity across an exception', () {
     final module = wasm.Module.interpreted(
       base64Decode(

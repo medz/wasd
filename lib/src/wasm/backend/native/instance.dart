@@ -20,13 +20,6 @@ import 'tag.dart' as native_tag;
 import 'table.dart' as native_table;
 import 'reference_values.dart';
 
-String _canonicalSignature(String signature) =>
-    ReferenceValues.isExtern(signature)
-    ? '6f'
-    : ReferenceValues.isFunction(signature)
-    ? '70'
-    : signature;
-
 final class _UnexpectedAsyncHostResult extends UnsupportedError
     implements WasmHostControlFlowException {
   _UnexpectedAsyncHostResult(String key)
@@ -97,82 +90,28 @@ class Instance implements wasm.Instance {
     final globalBindings = <String, ir_global.RuntimeGlobal>{};
     final tags = <String, ir_imports.WasmTagImport>{};
     final decoded = (module as native_module.Module).decoded;
-    final functionTypes = <(String, String), ir_module.WasmFunctionType>{};
+    final functionTypes = <(String, String), int>{};
+    final declaredTags = <(String, String)>{};
     for (final import in decoded.imports) {
-      if (import.kind != ir_module.WasmImportKind.function &&
-          import.kind != ir_module.WasmImportKind.exactFunction) {
+      final key = (import.module, import.name);
+      if (import.kind == ir_module.WasmImportKind.tag) {
+        declaredTags.add(key);
         continue;
       }
-      final type = decoded.types[import.functionTypeIndex!];
-      final key = (import.module, import.name);
+      final index = import.functionTypeIndex;
+      if (index == null) continue;
       final previous = functionTypes[key];
       if (previous != null &&
-          (ReferenceValues.needsConversion(previous) ||
-              ReferenceValues.needsConversion(type)) &&
-          (previous.paramTypeSignatures.map(_canonicalSignature).join(',') !=
-                  type.paramTypeSignatures.map(_canonicalSignature).join(',') ||
-              previous.resultTypeSignatures
-                      .map(_canonicalSignature)
-                      .join(',') !=
-                  type.resultTypeSignatures
-                      .map(_canonicalSignature)
-                      .join(','))) {
+          (ReferenceValues.needsConversion(decoded.types[previous]) ||
+              ReferenceValues.needsConversion(decoded.types[index])) &&
+          !ir_module.TypeRelation.within(
+            decoded.types,
+          ).equivalent(previous, index)) {
         throw UnsupportedError(
           'Reference function imports with the same name require matching signatures.',
         );
       }
-      functionTypes[key] = type;
-    }
-    final globalTypes = [
-      for (final import in decoded.imports)
-        if (import.kind == ir_module.WasmImportKind.global) import.globalType!,
-      for (final global in decoded.globals) global.type,
-    ];
-    final tableTypes = [
-      for (final import in decoded.imports)
-        if (import.kind == ir_module.WasmImportKind.table) import.tableType!,
-      ...decoded.tables,
-    ];
-    for (final import in decoded.imports) {
-      if (import.kind == ir_module.WasmImportKind.global) {
-        ReferenceValues.checkSignature(import.globalType!.valueTypeSignature);
-      } else if (import.kind == ir_module.WasmImportKind.table) {
-        ReferenceValues.checkSignature(import.tableType!.refTypeSignature);
-      }
-    }
-    for (final export in decoded.exports) {
-      if (export.kind == ir_module.WasmExportKind.global) {
-        ReferenceValues.checkSignature(
-          globalTypes[export.index].valueTypeSignature,
-        );
-      } else if (export.kind == ir_module.WasmExportKind.table) {
-        ReferenceValues.checkSignature(
-          tableTypes[export.index].refTypeSignature,
-        );
-      }
-    }
-    final tagTypes = [
-      for (final import in decoded.imports)
-        if (import.kind == ir_module.WasmImportKind.tag)
-          decoded.types[import.tagType!.typeIndex],
-      for (final tag in decoded.tags) decoded.types[tag.typeIndex],
-    ];
-    final declaredTags = <(String, String), List<ir_module.WasmFunctionType>>{};
-    for (final import in decoded.imports) {
-      if (import.kind == ir_module.WasmImportKind.tag) {
-        final type = decoded.types[import.tagType!.typeIndex];
-        native_tag.Tag.checkSupportedType(type);
-        (declaredTags[(import.module, import.name)] ??= []).add(type);
-      }
-    }
-    if (decoded.exports.any(
-      (export) => export.kind == ir_module.WasmExportKind.tag,
-    )) {
-      for (final export in decoded.exports) {
-        if (export.kind == ir_module.WasmExportKind.tag) {
-          native_tag.Tag.checkSupportedType(tagTypes[export.index]);
-        }
-      }
+      functionTypes[key] = index;
     }
     final declaredGlobals = {
       for (final descriptor in wasm.Module.imports(module))
@@ -199,8 +138,10 @@ class Instance implements wasm.Instance {
               functionReferences[key] = reference;
               continue;
             }
-            final declaredType =
-                functionTypes[(moduleEntry.key, importEntry.key)];
+            final typeIndex = functionTypes[(moduleEntry.key, importEntry.key)];
+            final declaredType = typeIndex == null
+                ? null
+                : decoded.types[typeIndex];
             final type =
                 declaredType != null &&
                     ReferenceValues.needsConversion(declaredType)
@@ -223,7 +164,11 @@ class Instance implements wasm.Instance {
                   }
                   return type == null
                       ? result
-                      : ReferenceValues.encodeResults(type, result);
+                      : ReferenceValues.encodeResults(
+                          type,
+                          result,
+                          decoded.types,
+                        );
                 } on native_exception.Exception catch (error, stackTrace) {
                   Error.throwWithStackTrace(error.host, stackTrace);
                 } catch (error, stack) {
@@ -246,7 +191,11 @@ class Instance implements wasm.Instance {
                 );
                 return type == null
                     ? result
-                    : ReferenceValues.encodeResults(type, result);
+                    : ReferenceValues.encodeResults(
+                        type,
+                        result,
+                        decoded.types,
+                      );
               } on native_exception.Exception catch (error, stackTrace) {
                 Error.throwWithStackTrace(error.host, stackTrace);
               } catch (error, stack) {
@@ -272,8 +221,7 @@ class Instance implements wasm.Instance {
             }
             globalBindings[key] = ref.host;
           case wasm.TagImportExportValue(:final ref):
-            final expected = declaredTags[(moduleEntry.key, importEntry.key)];
-            if (expected == null) {
+            if (!declaredTags.contains((moduleEntry.key, importEntry.key))) {
               continue;
             }
             if (ref is! native_tag.Tag) {
@@ -282,19 +230,6 @@ class Instance implements wasm.Instance {
               );
             }
             final binding = ref.host;
-            final actual = binding.type.paramTypeSignatures
-                .map(ir_module.WasmModule.canonicalTagSignature)
-                .join(',');
-            for (final type in expected) {
-              if (type.paramTypeSignatures
-                      .map(ir_module.WasmModule.canonicalTagSignature)
-                      .join(',') !=
-                  actual) {
-                throw LinkError(
-                  'Tag import `$key` has incompatible payload types.',
-                );
-              }
-            }
             tags[key] = binding;
             (_tagBindings ??= {})[binding.nominalTypeKey] = ref;
           case wasm.TableImportExportValue(:final ref):

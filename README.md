@@ -86,30 +86,23 @@ module/component forwarding, nested instance exports and ordered nested starts.
 Exported stream/future type aliases and equality-bound type imports retain
 their original type context and runtime resource identity.
 
-The Dart VM also supports [nullable reference globals](doc/host_globals.md):
-`externref` preserves Dart value identity, and `funcref` accepts genuine guest
-functions or `null`, with shared storage across imports and instances.
-Typed, nonnullable and GC global boundaries remain unsupported. The [JavaScript adapter](doc/host_globals.md)
-has its own reference conversion rules.
+The interpreter shares [global](doc/host_globals.md) and table storage across
+instances. Functions, globals, tables and [exception tags](doc/host_tags.md)
+accept typed and non-nullable references. The guest declaration controls
+nullability and assignment, including across modules with different type
+indices. Function references preserve their signatures and asynchronous
+targets. Use `WasmGcRef` for opaque guest structs, arrays and boxed values,
+and `Exception` for `exnref`.
 
-Native public `Table` imports and exports also share the interpreter's storage:
-host and guest reads, writes and growth see the same nullable `externref` or
-`funcref` entries. Function tables accept genuine guest functions when bound,
-preserve cross-instance identity and retain indirect-call signature checks.
-Calls that can reach asynchronous table functions return a `Future`.
-Typed, nonnullable and GC table bindings remain unsupported. JS tables retain
-primitive-only externref conversion and the Dart function-reference limitation.
+Use `Module.interpreted` for these bindings on Node and browsers. The
+[JavaScript adapter](doc/host_globals.md) supports primitive externref
+conversion and limits access to guest function references.
 
 Use `MemoryDescriptor.i64` and `TableDescriptor.i64` to supply imports with
 64-bit guest addresses. Host methods still take Dart `int` counts and indices.
 The JS adapter converts them to `BigInt` on engines with memory64 support.
 The interpreter retains the declared maximum for linking and limits actual
 linear memory growth to 4 GiB or the store budget, whichever is smaller.
-
-Native [exception tags](doc/host_tags.md) also support nullable `externref` and
-`funcref` payloads, preserving tag identity and values across host and guest
-throws. Function payloads retain their call signatures and asynchronous targets.
-Typed, nonnullable and GC public tag payloads remain unsupported.
 
 The Dart interpreter accepts `v128` in functions, globals and exception tags.
 Pass a 16-byte `ByteData` view. Each transfer copies the selected bytes without

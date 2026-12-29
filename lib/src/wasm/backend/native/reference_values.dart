@@ -40,6 +40,16 @@ extension RuntimeValueKind on ValueKind {
     ValueKind.v128 => '7b',
     ValueKind.externref => '6f',
     ValueKind.funcref => '70',
+    ValueKind.anyref => '6e',
+    ValueKind.eqref => '6d',
+    ValueKind.i31ref => '6c',
+    ValueKind.structref => '6b',
+    ValueKind.arrayref => '6a',
+    ValueKind.exnref => '69',
+    ValueKind.nullref => '71',
+    ValueKind.nullexternref => '72',
+    ValueKind.nullfuncref => '73',
+    ValueKind.nullexnref => '74',
   };
 
   WasmValueType get carrier => switch (this) {
@@ -50,6 +60,15 @@ extension RuntimeValueKind on ValueKind {
   };
 }
 
+/// An opaque GC reference returned by an interpreted module.
+///
+/// Pass this object to a compatible guest parameter, table, global or tag.
+/// Only the guest can access the underlying struct, array or boxed value.
+final class WasmGcRef {
+  WasmGcRef._(this._value);
+  final WasmReference _value;
+}
+
 /// Converts embedding values without a process-wide table of guest objects.
 abstract final class ReferenceValues {
   static final _targets = Expando<WasmFunctionReference>();
@@ -58,20 +77,43 @@ abstract final class ReferenceValues {
   static WasmFunctionReference? functionReference(Function function) =>
       _targets[function];
 
-  static WasmFunctionReference? _checkedFunction(Object? value) {
-    if (value == null) return null;
-    final reference = value is Function ? _targets[value] : null;
-    if (reference == null) {
-      throw ArgumentError('funcref requires a function from this backend.');
-    }
-    return reference;
+  static final _objects = Expando<WasmGcRef>();
+
+  static ValueKind kind(String signature, List<WasmFunctionType> types) {
+    return switch (signature) {
+      '7f' => ValueKind.i32,
+      '7e' => ValueKind.i64,
+      '7d' => ValueKind.f32,
+      '7c' => ValueKind.f64,
+      '7b' => ValueKind.v128,
+      _ => _referenceKind(
+        WasmModule.parseReferenceSignature(signature)!.heapType,
+        types,
+      ),
+    };
   }
 
-  static bool isExtern(String? signature) =>
-      signature == '6f' || signature == '636f';
-
-  static bool isFunction(String? signature) =>
-      signature == '70' || signature == '6370';
+  static ValueKind _referenceKind(int heapType, List<WasmFunctionType> types) =>
+      switch (heapType) {
+        HeapType.func => ValueKind.funcref,
+        HeapType.extern => ValueKind.externref,
+        HeapType.any => ValueKind.anyref,
+        HeapType.eq => ValueKind.eqref,
+        HeapType.i31 => ValueKind.i31ref,
+        HeapType.struct => ValueKind.structref,
+        HeapType.array => ValueKind.arrayref,
+        HeapType.exn => ValueKind.exnref,
+        HeapType.none => ValueKind.nullref,
+        HeapType.noextern => ValueKind.nullexternref,
+        HeapType.nofunc => ValueKind.nullfuncref,
+        HeapType.noexn => ValueKind.nullexnref,
+        >= 0 => switch (types[heapType].kind) {
+          WasmCompositeTypeKind.function => ValueKind.funcref,
+          WasmCompositeTypeKind.struct => ValueKind.structref,
+          WasmCompositeTypeKind.array => ValueKind.arrayref,
+        },
+        _ => throw UnsupportedError('Unsupported heap type $heapType.'),
+      };
 
   static bool needsConversion(WasmFunctionType type) =>
       type.paramTypeSignatures.any(_needsConversion) ||
@@ -80,56 +122,65 @@ abstract final class ReferenceValues {
   static bool _needsConversion(String signature) =>
       !const {'7f', '7e', '7d', '7c'}.contains(signature);
 
-  static void checkFunctionSignature(WasmFunctionType type) {
-    for (final signature in [
-      ...type.paramTypeSignatures,
-      ...type.resultTypeSignatures,
-    ]) {
-      if (_needsConversion(signature)) checkSignature(signature);
-    }
-  }
-
-  static void checkSignature(String? signature) {
-    if (signature == null ||
-        const {'7f', '7e', '7d', '7c', '7b'}.contains(signature) ||
-        isExtern(signature) ||
-        isFunction(signature)) {
-      return;
-    }
-    throw UnsupportedError(
-      'Native public reference bindings support nullable externref and '
-      'funcref only; unsupported signature `$signature`.',
-    );
-  }
-
-  static Object? encode(String? signature, Object? value) {
+  static Object? encode(
+    String? signature,
+    Object? value, [
+    List<WasmFunctionType> types = const [],
+  ]) {
+    if (signature == null || !_needsConversion(signature)) return value;
     if (signature == '7b') {
       return WasmV128(Uint8List.sublistView(value as ByteData));
     }
-    checkSignature(signature);
-    if (isExtern(signature)) {
-      return value == null ? -1 : _ExternalReference(value);
+    final ref = WasmModule.parseReferenceSignature(signature)!;
+    if (value == null) {
+      if (ref.nullable) return -1;
+      throw ArgumentError('A non-null reference is required.');
     }
-    if (isFunction(signature)) return _checkedFunction(value) ?? -1;
-    return value;
+    final heap = ref.heapType;
+    if (heap == HeapType.extern) {
+      return value is WasmGcRef
+          ? WasmVm.externConvertAnyRef(value._value)
+          : _ExternalReference(value);
+    }
+    if (heap == HeapType.func || (heap >= 0 && types[heap].isFunctionType)) {
+      final function = value is Function ? _targets[value] : null;
+      if (function == null) {
+        throw ArgumentError('funcref requires a function from this backend.');
+      }
+      if (heap >= 0 && !function.matchesType(types, heap, exact: ref.exact)) {
+        throw ArgumentError('Function has an incompatible guest type.');
+      }
+      return function;
+    }
+    if (value is native_exception.Exception && heap == HeapType.exn) {
+      return value.host;
+    }
+    if (value is WasmGcRef &&
+        WasmVm.matchesReference(value._value, types, heap, exact: ref.exact)) {
+      return value._value;
+    }
+    throw ArgumentError('Reference does not match the declared guest type.');
   }
 
   static Object? decode(String? signature, Object? value) {
+    if (signature == null || !_needsConversion(signature)) return value;
     if (signature == '7b') {
       return ByteData.sublistView(
         Uint8List.fromList((value as WasmV128).bytes),
       );
     }
-    checkSignature(signature);
-    if (isExtern(signature)) {
-      if (value == -1) return null;
-      return (value as _ExternalReference).value;
+    if (value == -1) return null;
+    if (value is _ExternalReference) return value.value;
+    if (value is WasmFunctionReference) return function(value);
+    if (value is WasmGuestException) {
+      return native_exception.Exception.fromRuntime(value);
     }
-    if (isFunction(signature)) {
-      if (value == -1) return null;
-      return function(value as WasmFunctionReference);
-    }
-    return value;
+    final object =
+        WasmModule.parseReferenceSignature(signature)!.heapType ==
+            HeapType.extern
+        ? WasmVm.anyConvertExternRef(value) as WasmReference
+        : value as WasmReference;
+    return _objects[object] ??= WasmGcRef._(object);
   }
 
   static WasmFunction function(
@@ -147,12 +198,17 @@ abstract final class ReferenceValues {
             'Function expects ${type.params.length} arguments.',
           );
         }
-        if (convert) checkFunctionSignature(type);
         final typed = [
           for (var i = 0; i < args.length; i++)
             WasmValue.fromExternal(
               type.params[i],
-              convert ? encode(type.paramTypeSignatures[i], args[i]) : args[i],
+              convert
+                  ? encode(
+                      type.paramTypeSignatures[i],
+                      args[i],
+                      reference.types,
+                    )
+                  : args[i],
             ),
         ];
         final result = reference.invoke(typed);
@@ -201,14 +257,18 @@ abstract final class ReferenceValues {
       decode(type.paramTypeSignatures[i], args[i]),
   ];
 
-  static Object? encodeResults(WasmFunctionType type, Object? value) {
+  static Object? encodeResults(
+    WasmFunctionType type,
+    Object? value,
+    List<WasmFunctionType> types,
+  ) {
     final signatures = type.resultTypeSignatures;
     if (signatures.isEmpty) return value;
-    if (signatures.length == 1) return encode(signatures.single, value);
+    if (signatures.length == 1) return encode(signatures.single, value, types);
     if (value is! List || value.length != signatures.length) return value;
     return [
       for (var i = 0; i < signatures.length; i++)
-        encode(signatures[i], value[i]),
+        encode(signatures[i], value[i], types),
     ];
   }
 

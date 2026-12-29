@@ -24,12 +24,13 @@ matching value kinds and mutability: an `f32` global cannot satisfy an `i32`
 import, and a mutable global cannot satisfy an immutable declaration or vice
 versa. Mismatches throw `LinkError` before active data initialization and the
 start function. Missing globals, foreign implementations with no checkable
-descriptor, and unsupported global kinds also fail explicitly. VM
-reference bindings accept only the abstract nullable `externref` and `funcref`
-types, including their equivalent explicit `(ref null extern)` and
-`(ref null func)` encodings. Typed, nonnullable and GC global boundaries
-are rejected before data initialization or the start function; they are not
-silently omitted from exports.
+descriptor, and unsupported global kinds also fail explicitly.
+
+The interpreter checks the declared heap type and nullability of reference
+values at assignment. Mutable globals and tables require equivalent element
+types on import. Immutable globals also accept subtypes. Recursive types are
+compared as complete groups in their declaring modules. Two type indices with
+the same number in different modules may refer to different declarations.
 
 | Kind | Dart value | Binding behavior |
 | --- | --- | --- |
@@ -40,6 +41,16 @@ silently omitted from exports.
 | `ValueKind.f64` | `double` | Binary64 |
 | `ValueKind.externref` | `Object?` | VM: retain the original host value, including `null` |
 | `ValueKind.funcref` | `Function?` | VM: a genuine function from this backend, or `null` |
+
+For `ValueKind.anyref`, `eqref`, `structref`, `arrayref` and `i31ref`, pass a
+`WasmGcRef` obtained from a guest. It is an opaque handle. Use the guest's
+own functions to construct and inspect the object. For `exnref`, pass a
+WebAssembly `Exception` from the interpreter. The bottom kinds `nullref`,
+`nullexternref`, `nullfuncref` and `nullexnref` only accept `null`. The same
+kinds are available through `TableKind`. Host descriptors create nullable
+abstract types. Reuse an exported binding for a concrete or non-nullable
+type. Attempts to store a mismatched value throw `ArgumentError` before
+modifying the bound storage.
 
 Existing standalone VM globals retain their value-box behavior. On first use
 as a Wasm import, the value is converted into one typed runtime binding;
@@ -82,10 +93,8 @@ an imported function's reference state. Once
 an instance has observed an asynchronous function dependency, its function
 exports continue returning futures if that reference later moves into a table.
 Imports sharing a module and field name must have equivalent signatures when
-reference conversion is required; conflicting signatures are rejected before
-data initialization or start functions run. An unused function export with an
-unsupported reference signature does not prevent instantiation; calling that
-export is rejected before guest execution.
+reference conversion is required. Conflicting signatures fail linking before
+data initialization or start functions run.
 
 Values in globals, tables, locals and exception payloads are ordinary Dart
 references. Overwriting a slot releases that edge. Other live references,

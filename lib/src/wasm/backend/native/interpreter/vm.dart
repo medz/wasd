@@ -156,6 +156,7 @@ final class WasmFunctionReference implements WasmReference {
   final WasmFunctionSpace _space;
   final int functionIndex;
   WasmVm get vm => _space.vm;
+  List<WasmFunctionType> get types => vm._types;
   bool matchesType(
     List<WasmFunctionType> types,
     int index, {
@@ -4248,24 +4249,32 @@ final class WasmVm {
       );
     }
 
-    if (reference is! _GcRefObject) {
-      return _externRefMatches(targetHeapType, exact: refType.exact);
-    }
-    final object = reference;
-    switch (object.kind) {
-      case _GcRefKind.i31:
-        return _i31RefMatches(targetHeapType, exact: refType.exact);
-      case _GcRefKind.struct:
-      case _GcRefKind.array:
-        return TypeRelation(
-          object.types,
-          _types,
-        ).subtype(object.typeIndex!, targetHeapType, exact: refType.exact);
-      case _GcRefKind.extern:
-        return _externRefMatches(targetHeapType, exact: refType.exact);
-      case _GcRefKind.anyExtern:
-        return _anyRefMatches(targetHeapType, exact: refType.exact);
-    }
+    return matchesReference(
+      reference,
+      _types,
+      targetHeapType,
+      exact: refType.exact,
+    );
+  }
+
+  static bool matchesReference(
+    Object reference,
+    List<WasmFunctionType> types,
+    int target, {
+    required bool exact,
+  }) {
+    if (reference is WasmGuestException) return target == HeapType.exn;
+    if (reference is! _GcRefObject) return target == HeapType.extern;
+    final actual = switch (reference.kind) {
+      _GcRefKind.i31 => HeapType.i31,
+      _GcRefKind.struct || _GcRefKind.array => reference.typeIndex!,
+      _GcRefKind.extern => HeapType.extern,
+      _GcRefKind.anyExtern => HeapType.any,
+    };
+    return TypeRelation(
+      reference.types,
+      types,
+    ).subtype(actual, target, exact: exact);
   }
 
   bool _functionRefMatchesAbstract(int heapType, {required bool exact}) {
@@ -4273,32 +4282,6 @@ final class WasmVm {
       return false;
     }
     return heapType == HeapType.func;
-  }
-
-  bool _i31RefMatches(int heapType, {required bool exact}) {
-    if (heapType >= 0) {
-      return false;
-    }
-    if (exact) {
-      return heapType == HeapType.i31;
-    }
-    return heapType == HeapType.i31 ||
-        heapType == HeapType.eq ||
-        heapType == HeapType.any;
-  }
-
-  bool _externRefMatches(int heapType, {required bool exact}) {
-    if (heapType >= 0 || exact) {
-      return false;
-    }
-    return heapType == HeapType.extern;
-  }
-
-  bool _anyRefMatches(int heapType, {required bool exact}) {
-    if (heapType >= 0 || exact) {
-      return false;
-    }
-    return heapType == HeapType.any;
   }
 
   ({String valueSignature, int mutability})? _parseFieldTypeForEquivalence(

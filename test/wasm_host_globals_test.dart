@@ -1370,24 +1370,19 @@ void _referenceGlobalTests() {
       },
     );
 
-    test(
-      'VM unsupported private function rejects before guest side effects',
-      () {
-        final instance = Instance(
-          Module(hostGlobalFixture('reference_hidden_signature').buffer),
-        );
-        final hidden =
-            (instance.exports['reference']! as GlobalImportExportValue)
-                    .ref
-                    .value
-                as WasmFunction;
-        expect(() => hidden([]), throwsUnsupportedError);
-        expect(
-          (instance.exports['calls']! as GlobalImportExportValue).ref.value,
-          0,
-        );
-      },
-    );
+    test('VM private function returns a non-nullable function reference', () {
+      final instance = Instance(
+        Module(hostGlobalFixture('reference_hidden_signature').buffer),
+      );
+      final hidden =
+          (instance.exports['reference']! as GlobalImportExportValue).ref.value
+              as WasmFunction;
+      expect((hidden([]) as WasmFunction)([]), isNull);
+      expect(
+        (instance.exports['calls']! as GlobalImportExportValue).ref.value,
+        1,
+      );
+    });
 
     test(
       'VM reference host callbacks preserve externref argument and result identity',
@@ -1681,42 +1676,39 @@ void _referenceGlobalTests() {
       },
     );
 
-    test(
-      'VM unused unsupported function signatures do not block numeric exports',
-      () {
-        final instance = Instance(
-          Module(hostGlobalFixture('reference_unsupported_function').buffer),
-        );
-        expect(_call(instance, 'answer'), 42);
-        expect(
-          () => _call(instance, 'unused', [Object()]),
-          throwsUnsupportedError,
-        );
-      },
-    );
+    test('VM non-nullable externref accepts objects and rejects null', () {
+      final instance = Instance(
+        Module(hostGlobalFixture('reference_unsupported_function').buffer),
+      );
+      expect(_call(instance, 'answer'), 42);
+      final ref = Object();
+      expect(_call(instance, 'unused', [ref]), same(ref));
+      expect(() => _call(instance, 'unused', [null]), throwsArgumentError);
+    });
 
     test(
-      'VM unsupported nonnullable typed exports fail before data or start effects',
+      'VM non-nullable typed global enforces the declared function type',
       () {
         final memory = Memory(const MemoryDescriptor(initial: 1));
         var starts = 0;
-        expect(
-          () => Instance(
-            Module(hostGlobalFixture('funcref_nonnullable_effect').buffer),
-            {
-              'host': {
-                'memory': ImportExportKind.memory(memory),
-                'started': ImportExportKind.function((_) {
-                  starts++;
-                  return null;
-                }),
-              },
+        final instance = Instance(
+          Module(hostGlobalFixture('funcref_nonnullable_effect').buffer),
+          {
+            'host': {
+              'memory': ImportExportKind.memory(memory),
+              'started': ImportExportKind.function((_) {
+                starts++;
+                return null;
+              }),
             },
-          ),
-          throwsA(isA<LinkError>()),
+          },
         );
-        expect(starts, 0);
-        expect(memory.buffer.asUint8List()[0], 0);
+        final global =
+            (instance.exports['value']! as GlobalImportExportValue).ref;
+        expect(() => global.value = null, throwsArgumentError);
+        expect((global.value as WasmFunction)([41]), 42);
+        expect(starts, 1);
+        expect(memory.buffer.asUint8List()[0], 0x78);
       },
     );
   });

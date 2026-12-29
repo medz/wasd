@@ -63,7 +63,7 @@ newer Core converter rejects the frozen draft's removed `cancellable` option.
 
 The interpreter shares live globals, tables, memories and tags across imports
 and exports. Scalar and `v128` globals and exception payloads use value
-semantics. Nullable `externref` and `funcref` preserve object identity and
+semantics. Typed and abstract references preserve object identity and
 guest target signatures, including asynchronous callbacks. Tables retain
 these references only while their slots are reachable. Failed links leave
 unbound tables untouched. See [host globals](host_globals.md) and

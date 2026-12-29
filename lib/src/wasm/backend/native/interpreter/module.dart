@@ -56,6 +56,7 @@ extension WasmRefTypeCodec on WasmRefType {
       case 0x71:
       case 0x72:
       case 0x73:
+      case 0x74:
       case 0x6e:
       case 0x6d:
       case 0x6c:
@@ -1147,9 +1148,9 @@ final class WasmModule {
       0x6c => HeapType.i31, // i31ref
       0x6b => HeapType.struct, // structref
       0x6a => HeapType.array, // arrayref
-      0x69 => HeapType.exn, // exnref legacy alias
+      0x69 => HeapType.exn, // exnref
       0x68 => HeapType.noexn, // noexn legacy alias
-      0x74 => HeapType.exn, // exnref
+      0x74 => HeapType.noexn, // nullexnref
       0x75 => HeapType.noexn, // noexn
       0x71 => HeapType.none, // nullref
       0x72 => HeapType.noextern, // nullexternref
@@ -1988,6 +1989,7 @@ final class WasmModule {
       case 0x71:
       case 0x72:
       case 0x73:
+      case 0x74:
       case 0x6e:
       case 0x6d:
       case 0x6c:
@@ -2047,9 +2049,10 @@ final class WasmModule {
       case 0x6d: // eqref
       case 0x6b: // structref
       case 0x6a: // arrayref
-      case 0x69: // i31ref
+      case 0x69: // exnref
       case 0x71: // nullref
       case 0x72: // nullexternref
+      case 0x74: // nullexnref
       case 0x73: // nullfuncref
         return true;
       default:

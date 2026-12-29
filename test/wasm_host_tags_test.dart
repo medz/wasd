@@ -455,28 +455,31 @@ void main() {
     'structref': [0x6b],
     'arrayref': [0x6a],
     'exnref': [0x69],
+    'nullexnref': [0x74],
     'nullref': [0x71],
     'nullexternref': [0x72],
     'nullfuncref': [0x73],
   }.entries) {
-    for (final imported in [false, true]) {
-      test('${entry.key} tag binding fails explicitly imported=$imported', () {
-        final module = Module(
-          _tagSignatureBytes(entry.value, imported: imported).buffer,
-          features: {CoreFeature.exceptionHandling},
-        );
-        expect(
-          () => Instance(module),
-          throwsA(
-            isA<LinkError>().having(
-              (error) => error.cause,
-              'cause',
-              isA<UnsupportedError>(),
-            ),
-          ),
-        );
+    test('${entry.key} tag preserves its declaration across re-export', () {
+      Module module(bool imported) => Module(
+        _tagSignatureBytes(entry.value, imported: imported).buffer,
+        features: {CoreFeature.exceptionHandling, CoreFeature.gc},
+      );
+      final tag = _tag(Instance(module(false)), 't');
+      final linked = Instance(module(true), {
+        'host': {'tag': ImportExportKind.tag(tag)},
       });
-    }
+      expect(_tag(linked, 't'), same(tag));
+      if (entry.value.first == 0x64) {
+        expect(() => Exception(tag, [null]), throwsArgumentError);
+      } else {
+        final empty = Exception(tag, [null]);
+        expect(empty.getArg(tag, 0), isNull);
+        if (entry.key == 'nullexnref') {
+          expect(() => Exception(tag, [empty]), throwsArgumentError);
+        }
+      }
+    });
   }
 }
 

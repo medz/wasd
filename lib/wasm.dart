@@ -26,6 +26,7 @@ export 'src/wasm/module.dart'
         TagImportExportValue,
         WasmFunction;
 export 'src/wasm/store.dart' show WasmLimitError, WasmStore;
+export 'src/wasm/backend/native/reference_values.dart' show WasmGcRef;
 export 'src/wasm/table.dart' show Table, TableDescriptor, TableKind;
 export 'src/wasm/tag.dart' show Tag, TagDescriptor;
 export 'src/wasm/value.dart'
@@ -36,6 +37,7 @@ export 'src/wasm/value.dart'
         FuncRef,
         Int32,
         Int64,
+        ReferenceValue,
         Value,
         ValueKind,
         Vector128;

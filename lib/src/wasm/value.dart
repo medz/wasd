@@ -22,7 +22,37 @@ enum ValueKind<T extends Value<T, V>, V extends Object?> {
 
   /// A 16-byte [ByteData] value. The interpreter copies the selected view
   /// into the guest and returns an independent copy on each read.
-  v128(Vector128._);
+  v128(Vector128._),
+
+  /// Nullable reference to any WebAssembly GC value in the interpreter.
+  anyref(ReferenceValue._anyref),
+
+  /// Nullable reference to a comparable GC value in the interpreter.
+  eqref(ReferenceValue._eqref),
+
+  /// Nullable reference to a boxed 31-bit integer in the interpreter.
+  i31ref(ReferenceValue._i31ref),
+
+  /// Nullable reference to a guest struct in the interpreter.
+  structref(ReferenceValue._structref),
+
+  /// Nullable reference to a guest array in the interpreter.
+  arrayref(ReferenceValue._arrayref),
+
+  /// Nullable reference to a guest exception in the interpreter.
+  exnref(ReferenceValue._exnref),
+
+  /// Nullable reference to the bottom GC type in the interpreter.
+  nullref(ReferenceValue._nullref),
+
+  /// Nullable reference to the bottom external type in the interpreter.
+  nullexternref(ReferenceValue._nullexternref),
+
+  /// Nullable reference to the bottom function type in the interpreter.
+  nullfuncref(ReferenceValue._nullfuncref),
+
+  /// Nullable reference to the bottom exception type in the interpreter.
+  nullexnref(ReferenceValue._nullexnref);
 
   /// Creates a [ValueKind] from a concrete value factory and optional alias.
   const ValueKind(this._factory, [this.alias]);
@@ -68,6 +98,26 @@ final class ExternRef extends Value<ExternRef, Object?> {
 
   @override
   ValueKind<ExternRef, Object?> get kind => .externref;
+}
+
+/// An interpreter reference. Its declared kind determines which guest
+/// references can be stored, and a concrete type may narrow it further.
+final class ReferenceValue extends Value<ReferenceValue, Object?> {
+  const ReferenceValue._anyref(super.ref) : kind = .anyref, super._();
+  const ReferenceValue._eqref(super.ref) : kind = .eqref, super._();
+  const ReferenceValue._i31ref(super.ref) : kind = .i31ref, super._();
+  const ReferenceValue._structref(super.ref) : kind = .structref, super._();
+  const ReferenceValue._arrayref(super.ref) : kind = .arrayref, super._();
+  const ReferenceValue._exnref(super.ref) : kind = .exnref, super._();
+  const ReferenceValue._nullref(super.ref) : kind = .nullref, super._();
+  const ReferenceValue._nullexternref(super.ref)
+    : kind = .nullexternref,
+      super._();
+  const ReferenceValue._nullfuncref(super.ref) : kind = .nullfuncref, super._();
+  const ReferenceValue._nullexnref(super.ref) : kind = .nullexnref, super._();
+
+  @override
+  final ValueKind<ReferenceValue, Object?> kind;
 }
 
 /// 32-bit integer value.

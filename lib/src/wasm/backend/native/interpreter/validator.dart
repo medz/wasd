@@ -4777,7 +4777,7 @@ abstract final class WasmValidator {
   }
 
   static String _refNullSignature(int encodedHeapTypeLead) {
-    final heapType = _legacyHeapTypeFromRefTypeCode(encodedHeapTypeLead);
+    final heapType = WasmModule.legacyHeapType(encodedHeapTypeLead);
     if (heapType != null) {
       return _encodeRefSignature(
         nullable: true,
@@ -4828,26 +4828,6 @@ abstract final class WasmValidator {
       }
     }
     return bytes;
-  }
-
-  static int? _legacyHeapTypeFromRefTypeCode(int code) {
-    return switch (code & 0xff) {
-      0x70 => HeapType.func, // funcref
-      0x6f => HeapType.extern, // externref
-      0x6e => HeapType.any, // anyref
-      0x6d => HeapType.eq, // eqref
-      0x6c => HeapType.i31, // i31ref
-      0x6b => HeapType.struct, // structref
-      0x6a => HeapType.array, // arrayref
-      0x69 => HeapType.exn, // exnref (legacy alias)
-      0x68 => HeapType.noexn, // noexn (legacy alias)
-      0x74 => HeapType.exn, // exnref
-      0x75 => HeapType.noexn, // noexn
-      0x71 => HeapType.none, // nullref
-      0x72 => HeapType.noextern, // nullexternref
-      0x73 => HeapType.nofunc, // nullfuncref
-      _ => null,
-    };
   }
 
   static bool _isKnownAbstractHeapType(int heapType) {
@@ -5483,7 +5463,7 @@ abstract final class WasmValidator {
     if (lead == 0x62 || lead == 0x61) {
       return _readHeapTypeForValidation(reader);
     }
-    final legacyHeap = _legacyHeapTypeFromRefTypeCode(lead);
+    final legacyHeap = WasmModule.legacyHeapType(lead);
     if (legacyHeap != null) {
       return legacyHeap;
     }

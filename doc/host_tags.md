@@ -22,16 +22,18 @@ final parameters = exported.type().parameters;
 ```
 
 The module must declare the matching `host.error` import and `error` export.
-Empty payloads and ordered `i32`, `i64`, `f32`, `f64`, `v128`, nullable `externref` and
-nullable `funcref` payloads are supported on Dart VM. Equivalent explicit
-nullable reference encodings are accepted.
-Bindings use simple final function types; non-final types, supertypes and
-multi-type recursive groups remain unsupported and fail before guest start.
+The interpreter supports empty payloads and ordered numeric, vector and
+[reference values](host_globals.md). Typed function references, GC values and
+exception references retain their identity. The tag's original declaration
+governs payload checks, including nullability. `type().parameters` reports
+the public kind for each value. A concrete struct reports `structref` and a
+concrete function reports `funcref`. Reuse the exported tag to preserve its
+identity and concrete signature.
+
 Missing providers, wrong import kinds and different payload types fail linking.
-Typed, nonnullable, GC and exception-reference public tag signatures
-remain unsupported. Numeric and reference tags cannot satisfy one another's
-signatures merely because they share an internal carrier. Every declaration is
-checked even when several imports use the same module and name.
+Each import is checked against its complete function type, even when several
+declarations use the same module and name. Equivalent types may occupy
+different indices across modules.
 
 The interpreter snapshots `v128` payloads from 16-byte `ByteData` views.
 `Exception.getArg` returns a fresh view for each read, preserving all lane

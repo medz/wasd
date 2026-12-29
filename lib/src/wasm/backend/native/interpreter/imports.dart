@@ -14,14 +14,15 @@ typedef WasmAsyncHostFunction = FutureOr<Object?> Function(List<Object?> args);
 
 final class WasmTagImport {
   const WasmTagImport({
-    required this.type,
+    required this.types,
+    required this.typeIndex,
     required this.nominalTypeKey,
-    required this.typeKey,
   });
 
-  final WasmFunctionType type;
+  final List<WasmFunctionType> types;
+  final int typeIndex;
+  WasmFunctionType get type => types[typeIndex];
   final String nominalTypeKey;
-  final String typeKey;
 }
 
 final class WasmImports {

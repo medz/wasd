@@ -14,6 +14,9 @@ JSAny? encodeAnyRef(ValueKind kind, Object? ref) => switch (kind) {
   ValueKind<Int64, BigInt>() => jsBigInt((ref as BigInt).toString().toJS),
   ValueKind<Float32, double>() => (ref as double).toJS,
   ValueKind<Float64, double>() => (ref as double).toJS,
+  ValueKind<ReferenceValue, Object?>() => throw UnsupportedError(
+    'Use Module.interpreted for GC and exception references.',
+  ),
   ValueKind<Vector128, dynamic>() => throw UnsupportedError(
     'JS backend does not support v128 ref encoding yet.',
   ),
@@ -28,6 +31,9 @@ Object? decodeAnyRef(ValueKind kind, JSAny? encoded) => switch (kind) {
   ValueKind<Int64, BigInt>() => BigInt.parse(jsString(encoded).toDart),
   ValueKind<Float32, double>() => (encoded as JSNumber).toDartDouble,
   ValueKind<Float64, double>() => (encoded as JSNumber).toDartDouble,
+  ValueKind<ReferenceValue, Object?>() => throw UnsupportedError(
+    'Use Module.interpreted for GC and exception references.',
+  ),
   ValueKind<Vector128, dynamic>() => throw UnsupportedError(
     'JS backend does not support v128 ref decoding yet.',
   ),

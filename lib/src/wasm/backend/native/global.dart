@@ -64,7 +64,7 @@ class Global<T extends Value<T, V>, V extends Object?>
       binding.setValue(
         WasmValue.fromExternal(
           binding.valueType,
-          ReferenceValues.encode(binding.valueTypeSignature, v),
+          ReferenceValues.encode(binding.valueTypeSignature, v, binding.types),
         ),
       );
     }
@@ -77,7 +77,6 @@ Object _publicValue(WasmValue value) => switch (value.type) {
 };
 
 wasm.Global fromRuntime(RuntimeGlobal binding) {
-  ReferenceValues.checkSignature(binding.valueTypeSignature);
   Global<T, V> wrap<T extends Value<T, V>, V extends Object?>(
     ValueKind<T, V> kind,
   ) => Global<T, V>._fromRuntime(
@@ -85,13 +84,21 @@ wasm.Global fromRuntime(RuntimeGlobal binding) {
     binding,
   );
   final signature = binding.valueTypeSignature;
-  if (ReferenceValues.isExtern(signature)) {
-    return wrap<ExternRef, Object?>(ValueKind.externref);
+  if (signature != null) {
+    final kind = ReferenceValues.kind(signature, binding.types);
+    if (kind == ValueKind.externref) {
+      return wrap<ExternRef, Object?>(ValueKind.externref);
+    }
+    if (kind == ValueKind.funcref) {
+      return wrap<FuncRef, Function?>(ValueKind.funcref);
+    }
+    if (kind == ValueKind.v128) {
+      return wrap<Vector128, ByteData>(ValueKind.v128);
+    }
+    if (kind is ValueKind<ReferenceValue, Object?>) {
+      return wrap<ReferenceValue, Object?>(kind);
+    }
   }
-  if (ReferenceValues.isFunction(signature)) {
-    return wrap<FuncRef, Function?>(ValueKind.funcref);
-  }
-  if (signature == '7b') return wrap<Vector128, ByteData>(ValueKind.v128);
   return switch (binding.valueType) {
     ir.WasmValueType.i32 => wrap<Int32, int>(ValueKind.i32),
     ir.WasmValueType.i64 => wrap<Int64, BigInt>(ValueKind.i64),

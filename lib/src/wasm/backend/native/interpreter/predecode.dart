@@ -1661,6 +1661,9 @@ abstract final class WasmPredecoder {
       case 0x7b:
       case 0x70:
       case 0x71:
+      case 0x72:
+      case 0x73:
+      case 0x74:
       case 0x6f:
       case 0x6e:
       case 0x6d:
@@ -1704,6 +1707,9 @@ abstract final class WasmPredecoder {
       case 0x7b:
       case 0x70:
       case 0x71:
+      case 0x72:
+      case 0x73:
+      case 0x74:
       case 0x6f:
       case 0x6e:
       case 0x6d:

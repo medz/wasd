@@ -515,7 +515,7 @@ void _publicTableTests() {
       expect(() => table.grow(1), throwsRangeError);
     });
 
-    test('VM unsupported public table types reject before data and start', () {
+    test('VM exported tables retain element type and nullability', () {
       for (final fixture in [
         'typed_export',
         'nonnullable_export',
@@ -524,21 +524,26 @@ void _publicTableTests() {
         final module = Module(hostTableFixture(fixture).buffer);
         final memory = Memory(const MemoryDescriptor(initial: 1));
         var starts = 0;
-        expect(
-          () => Instance(module, {
-            'host': {
-              'memory': ImportExportKind.memory(memory),
-              'started': ImportExportKind.function((_) {
-                starts++;
-                return null;
-              }),
-            },
-          }),
-          throwsA(isA<LinkError>()),
-          reason: fixture,
-        );
-        expect(starts, 0, reason: fixture);
-        expect(memory.buffer.asUint8List()[0], 0, reason: fixture);
+        final instance = Instance(module, {
+          'host': {
+            'memory': ImportExportKind.memory(memory),
+            'started': ImportExportKind.function((_) {
+              starts++;
+              return null;
+            }),
+          },
+        });
+        final table =
+            (instance.exports['values']! as TableImportExportValue).ref;
+        if (fixture == 'nonnullable_export') {
+          expect(() => table.set(0, null), throwsArgumentError);
+          expect((table.get(0) as WasmFunction)([41]), 42);
+        } else {
+          expect(table.get(0), isNull);
+          table.set(0, null);
+        }
+        expect(starts, 1, reason: fixture);
+        expect(memory.buffer.asUint8List()[0], 0x74, reason: fixture);
       }
     });
 

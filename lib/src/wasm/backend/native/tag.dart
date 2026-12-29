@@ -9,7 +9,7 @@ class Tag implements wasm.Tag {
     : _parameters = List<ValueKind>.unmodifiable(descriptor.parameters);
 
   Tag.fromRuntime(WasmTagImport binding)
-    : _parameters = _runtimeParameters(binding.type),
+    : _parameters = _runtimeParameters(binding),
       _host = binding;
 
   static var _nextHostTagId = 0;
@@ -25,59 +25,30 @@ class Tag implements wasm.Tag {
         .map((kind) => kind.carrier)
         .toList(growable: false);
     return _host ??= WasmTagImport(
-      type: ir.WasmFunctionType(
-        params: List.unmodifiable(params),
-        results: const [],
-        kind: ir.WasmCompositeTypeKind.function,
-        paramTypeSignatures: List.unmodifiable(
-          _parameters.map((kind) => kind.signature),
+      types: [
+        ir.WasmFunctionType(
+          params: List.unmodifiable(params),
+          results: const [],
+          kind: ir.WasmCompositeTypeKind.function,
+          paramTypeSignatures: List.unmodifiable(
+            _parameters.map((kind) => kind.signature),
+          ),
         ),
-      ),
+      ],
+      typeIndex: 0,
       nominalTypeKey: 'host:tag:${_nextHostTagId++}',
-      typeKey: '${params.map((type) => type.index).join(',')}->',
     );
   }
 
-  static void checkSupportedType(ir.WasmFunctionType type) {
-    _runtimeParameters(type);
-  }
-
-  String parameterSignature(int index) => _parameters[index].signature;
+  String parameterSignature(int index) => host.type.paramTypeSignatures[index];
 
   @override
   wasm.TagDescriptor type() =>
       wasm.TagDescriptor(parameters: List<ValueKind>.of(_parameters));
 
-  static List<ValueKind> _runtimeParameters(ir.WasmFunctionType type) {
-    if (!type.isFunctionType ||
-        (type.declaresSubtype && !type.subtypeFinal) ||
-        type.superTypeIndices.isNotEmpty ||
-        type.recGroupSize != 1 ||
-        type.descriptorTypeIndex != null ||
-        type.describesTypeIndex != null ||
-        type.results.isNotEmpty ||
-        type.resultTypeSignatures.isNotEmpty ||
-        type.paramTypeSignatures.length != type.params.length) {
-      throw UnsupportedError('Unsupported native tag payload signature.');
-    }
-    return List.unmodifiable([
-      for (var i = 0; i < type.params.length; i++)
-        switch ((
-          ir.WasmModule.canonicalTagSignature(type.paramTypeSignatures[i]),
-          type.params[i],
-        )) {
-          ('7f', ir.WasmValueType.i32) => ValueKind.i32,
-          ('7e', ir.WasmValueType.i64) => ValueKind.i64,
-          ('7d', ir.WasmValueType.f32) => ValueKind.f32,
-          ('7c', ir.WasmValueType.f64) => ValueKind.f64,
-          ('7b', ir.WasmValueType.i32) => ValueKind.v128,
-          ('6f', ir.WasmValueType.i32) => ValueKind.externref,
-          ('70', ir.WasmValueType.i32) => ValueKind.funcref,
-          _ => throw UnsupportedError(
-            'Native public tags support numeric, v128, nullable externref and '
-            'nullable funcref payloads only.',
-          ),
-        },
-    ]);
-  }
+  static List<ValueKind> _runtimeParameters(WasmTagImport binding) =>
+      List.unmodifiable([
+        for (final signature in binding.type.paramTypeSignatures)
+          ReferenceValues.kind(signature, binding.types),
+      ]);
 }

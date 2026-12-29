@@ -232,9 +232,10 @@ final class WasmInstance {
             final actualRefSignature = importedTable.refTypeSignature;
             final refTypeMatches =
                 expectedRefSignature != null && actualRefSignature != null
-                ? _referenceTypeSignaturesMatch(
-                    expectedRefSignature,
+                ? TypeRelation(importedTable.types, module.types).matchesValue(
                     actualRefSignature,
+                    expectedRefSignature,
+                    invariant: true,
                   )
                 : importedTable.refType == expected.refType;
             if (!refTypeMatches) {
@@ -356,6 +357,10 @@ final class WasmInstance {
                 !_isGlobalImportTypeCompatible(
                   expected: globalType,
                   actual: importedType,
+                  relation: TypeRelation(
+                    importedBinding?.types ?? const [],
+                    module.types,
+                  ),
                 )) {
               throw StateError(
                 'Imported global `${import.key}` has incompatible import type.',
@@ -367,6 +372,7 @@ final class WasmInstance {
             } else {
               globals.add(
                 RuntimeGlobal(
+                  types: module.types,
                   valueType: globalType.valueType,
                   mutable: globalType.mutable,
                   valueTypeSignature: globalType.valueTypeSignature,
@@ -391,13 +397,10 @@ final class WasmInstance {
             if (importedTagType == null) {
               throw StateError('Missing tag import `${import.key}`.');
             }
-            final expectedTagType = module.types[tagType.typeIndex];
-            if (!_sameFunctionSignature(
-                  importedTagType.type,
-                  expectedTagType,
-                ) ||
-                importedTagType.typeKey !=
-                    _tagNominalTypeKey(module, tagType.typeIndex)) {
+            if (!TypeRelation(
+              importedTagType.types,
+              module.types,
+            ).equivalent(importedTagType.typeIndex, tagType.typeIndex)) {
               throw StateError(
                 'Imported tag `${import.key}` has incompatible type.',
               );
@@ -433,6 +436,7 @@ final class WasmInstance {
       for (final tableType in module.tables) {
         tables.add(
           WasmTable(
+            types: module.types,
             store: store,
             refType: tableType.refType,
             min: tableType.min,
@@ -454,6 +458,7 @@ final class WasmInstance {
         );
         globals.add(
           RuntimeGlobal(
+            types: module.types,
             valueType: globalDef.type.valueType,
             mutable: globalDef.type.mutable,
             valueTypeSignature: globalDef.type.valueTypeSignature,
@@ -478,9 +483,9 @@ final class WasmInstance {
         }
         tagTypes.add(
           WasmTagImport(
-            type: module.types[tag.typeIndex],
+            types: module.types,
+            typeIndex: tag.typeIndex,
             nominalTypeKey: 'tag:${_nextTagIdentity++}',
-            typeKey: _tagNominalTypeKey(module, tag.typeIndex),
           ),
         );
       }
@@ -1544,6 +1549,7 @@ final class WasmInstance {
   static bool _isGlobalImportTypeCompatible({
     required WasmGlobalType expected,
     required WasmGlobalType actual,
+    required TypeRelation relation,
   }) {
     if (expected.mutable != actual.mutable) {
       return false;
@@ -1551,34 +1557,13 @@ final class WasmInstance {
 
     final expectedSignature = expected.valueTypeSignature;
     final actualSignature = actual.valueTypeSignature;
-    final expectedIsNumeric = _isNumericValueTypeSignature(expectedSignature);
-    final actualIsNumeric = _isNumericValueTypeSignature(actualSignature);
-
-    if (expectedIsNumeric || actualIsNumeric) {
-      if (expectedSignature != null && actualSignature != null) {
-        return expectedSignature == actualSignature;
-      }
-      return expected.valueType == actual.valueType;
-    }
-
-    if (expectedSignature != null && actualSignature != null) {
-      final expectedRef = _parseReferenceGlobalType(expectedSignature);
-      final actualRef = _parseReferenceGlobalType(actualSignature);
-      if (expectedRef != null && actualRef != null) {
-        if (expected.mutable) {
-          return _referenceGlobalTypeEquals(expectedRef, actualRef);
-        }
-        return _isReferenceGlobalSubtype(
-          actual: actualRef,
-          expected: expectedRef,
-        );
-      }
-      if (expected.mutable) {
-        return expectedSignature == actualSignature;
-      }
-    }
-
-    return expected.valueType == actual.valueType;
+    return expectedSignature == null || actualSignature == null
+        ? expected.valueType == actual.valueType
+        : relation.matchesValue(
+            actualSignature,
+            expectedSignature,
+            invariant: expected.mutable,
+          );
   }
 
   static bool _isNumericValueTypeSignature(String? signature) {
@@ -1587,140 +1572,6 @@ final class WasmInstance {
         signature == '7d' ||
         signature == '7c' ||
         signature == '7b';
-  }
-
-  static ({bool nullable, String kind, String? typeKey})?
-  _parseReferenceGlobalType(String signature) {
-    final bytes = _signatureBytes(signature);
-    if (bytes.isEmpty) {
-      return null;
-    }
-
-    final first = bytes.first;
-    if (bytes.length == 1) {
-      return switch (first) {
-        0x70 => (nullable: true, kind: 'func', typeKey: null),
-        0x6f => (nullable: true, kind: 'extern', typeKey: null),
-        _ => null,
-      };
-    }
-
-    if (first != 0x63 && first != 0x64) {
-      return null;
-    }
-
-    final nullable = first == 0x63;
-    final heapBytes = bytes.sublist(1);
-    if (heapBytes.isEmpty) {
-      return null;
-    }
-
-    if (heapBytes.length == 1) {
-      final heapCode = heapBytes.first;
-      switch (heapCode) {
-        case 0x70:
-          return (nullable: nullable, kind: 'func', typeKey: null);
-        case 0x6f:
-          return (nullable: nullable, kind: 'extern', typeKey: null);
-      }
-      if (heapCode >= 0x65 && heapCode <= 0x73) {
-        return (
-          nullable: nullable,
-          kind: 'other:${_bytesToSignature(heapBytes)}',
-          typeKey: null,
-        );
-      }
-    }
-
-    final heapReader = ByteReader(Uint8List.fromList(heapBytes));
-    final heapType = _readSignedLeb33WithFirst(
-      heapReader,
-      heapReader.readByte(),
-    );
-    if (!heapReader.isEOF) {
-      return (
-        nullable: nullable,
-        kind: 'other:${_bytesToSignature(heapBytes)}',
-        typeKey: null,
-      );
-    }
-
-    if (heapType >= 0) {
-      return (
-        nullable: nullable,
-        kind: 'typed-func',
-        typeKey: _bytesToSignature(heapBytes),
-      );
-    }
-
-    return switch (heapType) {
-      -16 => (nullable: nullable, kind: 'func', typeKey: null),
-      -17 => (nullable: nullable, kind: 'extern', typeKey: null),
-      _ => (
-        nullable: nullable,
-        kind: 'other:${_bytesToSignature(heapBytes)}',
-        typeKey: null,
-      ),
-    };
-  }
-
-  static bool _referenceGlobalTypeEquals(
-    ({bool nullable, String kind, String? typeKey}) lhs,
-    ({bool nullable, String kind, String? typeKey}) rhs,
-  ) {
-    return lhs.nullable == rhs.nullable &&
-        lhs.kind == rhs.kind &&
-        lhs.typeKey == rhs.typeKey;
-  }
-
-  static bool _referenceTypeSignaturesMatch(String expected, String actual) {
-    final expectedRef = _parseReferenceGlobalType(expected);
-    final actualRef = _parseReferenceGlobalType(actual);
-    if (expectedRef != null && actualRef != null) {
-      return _referenceGlobalTypeEquals(expectedRef, actualRef);
-    }
-    return expected == actual;
-  }
-
-  static bool _isReferenceGlobalSubtype({
-    required ({bool nullable, String kind, String? typeKey}) actual,
-    required ({bool nullable, String kind, String? typeKey}) expected,
-  }) {
-    if (actual.nullable && !expected.nullable) {
-      return false;
-    }
-
-    if (actual.kind == expected.kind) {
-      if (actual.kind == 'typed-func') {
-        return actual.typeKey == expected.typeKey;
-      }
-      return true;
-    }
-
-    if (actual.kind == 'typed-func' && expected.kind == 'func') {
-      return true;
-    }
-
-    return false;
-  }
-
-  static List<int> _signatureBytes(String signature) {
-    if (signature.isEmpty || signature.length.isOdd) {
-      return const <int>[];
-    }
-    final bytes = <int>[];
-    for (var i = 0; i < signature.length; i += 2) {
-      bytes.add(int.parse(signature.substring(i, i + 2), radix: 16));
-    }
-    return bytes;
-  }
-
-  static String _bytesToSignature(List<int> bytes) {
-    final buffer = StringBuffer();
-    for (final byte in bytes) {
-      buffer.write((byte & 0xff).toRadixString(16).padLeft(2, '0'));
-    }
-    return buffer.toString();
   }
 
   static void _validateSupportedMemoryType(
@@ -1844,24 +1695,6 @@ final class WasmInstance {
     return maxDepth + 1;
   }
 
-  static bool _sameFunctionSignature(WasmFunctionType a, WasmFunctionType b) {
-    if (a.params.length != b.params.length ||
-        a.results.length != b.results.length) {
-      return false;
-    }
-    for (var i = 0; i < a.params.length; i++) {
-      if (a.params[i] != b.params[i]) {
-        return false;
-      }
-    }
-    for (var i = 0; i < a.results.length; i++) {
-      if (a.results[i] != b.results[i]) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   static String? _typedFunctionImportTypeMismatch({
     required WasmFunctionType expected,
     required WasmFunctionType actual,
@@ -1965,23 +1798,6 @@ final class WasmInstance {
       }
     }
     return null;
-  }
-
-  static String _tagNominalTypeKey(WasmModule module, int typeIndex) {
-    if (typeIndex < 0 || typeIndex >= module.types.length) {
-      return 'invalid';
-    }
-    final type = module.types[typeIndex];
-    if (!type.isFunctionType) {
-      return 'invalid';
-    }
-    final paramsKey = type.params.map((value) => value.index).join(',');
-    final resultsKey = type.results.map((value) => value.index).join(',');
-    final shape = '$paramsKey->$resultsKey';
-    if (type.recGroupSize > 1) {
-      return '$shape@${type.recGroupPosition}/${type.recGroupSize}';
-    }
-    return shape;
   }
 
   static void _consumeHeapType(ByteReader reader) {

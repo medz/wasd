@@ -6,6 +6,7 @@ import 'module.dart';
 final class WasmTable {
   WasmTable({
     this.store,
+    this.types = const [],
     required this.refType,
     required this.min,
     this.max,
@@ -17,6 +18,7 @@ final class WasmTable {
          growable: true,
        );
 
+  final List<WasmFunctionType> types;
   final WasmStore? store;
   final WasmRefType refType;
   final int min;

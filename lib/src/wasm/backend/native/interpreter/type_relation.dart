@@ -159,14 +159,14 @@ abstract final class HeapType {
   static const i31 = -20;
   static const struct = -21;
   static const array = -22;
-  static const exn = -12;
-  static const noexn = -11;
+  static const exn = -23;
+  static const noexn = -12;
   static const none = -15;
   static const nofunc = -13;
   static const noextern = -14;
 
   static int canonical(int heapType) => switch (heapType) {
-    -23 => exn,
+    -11 => noexn,
     -24 => noexn,
     -25 => nofunc,
     -26 => noextern,
