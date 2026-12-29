@@ -1,13 +1,11 @@
 import 'dart:typed_data';
 
-import '../_native_wasm_bridge.dart' as _native;
-
-typedef WasmInstance = _native.WasmInstance;
-typedef Opcodes = _native.Opcodes;
+import 'package:wasd/wasm.dart';
 
 void main() {
-  final instance = WasmInstance.fromBytes(_moduleBytes);
-  final value = instance.invokeI32('sum', const [20, 22]);
+  final instance = Instance(Module.interpreted(_moduleBytes.buffer));
+  final sum = instance.exports['sum'] as FunctionImportExportValue;
+  final value = sum.ref(const [20, 22]);
   if (value != 42) {
     throw StateError('wasm compile smoke failed: expected 42, got $value');
   }
@@ -49,10 +47,10 @@ final Uint8List _moduleBytes = Uint8List.fromList(<int>[
   0x01,
   0x07,
   0x00,
-  Opcodes.localGet,
+  0x20,
   0x00,
-  Opcodes.localGet,
+  0x20,
   0x01,
-  Opcodes.i32Add,
-  Opcodes.end,
+  0x6a,
+  0x0b,
 ]);

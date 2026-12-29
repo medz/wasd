@@ -127,13 +127,6 @@ final class WasmMemory {
     return WasmI64.fromU32PairSigned(low: low, high: high);
   }
 
-  BigInt loadU64(int address) {
-    _checkBounds(address, 8);
-    final low = _view.getUint32(address, Endian.little);
-    final high = _view.getUint32(address + 4, Endian.little);
-    return WasmI64.fromU32PairUnsigned(low: low, high: high);
-  }
-
   double loadF32(int address) {
     _checkBounds(address, 4);
     return _view.getFloat32(address, Endian.little);
@@ -166,21 +159,6 @@ final class WasmMemory {
     final high = WasmI64.highU32(normalized);
     _view.setUint32(address, low, Endian.little);
     _view.setUint32(address + 4, high, Endian.little);
-  }
-
-  void storeF32(int address, double value) {
-    _checkBounds(address, 4);
-    _view.setFloat32(address, value, Endian.little);
-  }
-
-  void storeF64(int address, double value) {
-    _checkBounds(address, 8);
-    _view.setFloat64(address, value, Endian.little);
-  }
-
-  Uint8List readBytes(int address, int length) {
-    _checkBounds(address, length);
-    return Uint8List.fromList(_buffer.sublist(address, address + length));
   }
 
   Uint8List viewBytes(int address, int length) {
@@ -272,8 +250,6 @@ final class WasmMemory {
 
     return oldPages;
   }
-
-  Uint8List snapshot() => Uint8List.fromList(_buffer);
 
   void _checkBounds(int address, int width) {
     if (address < 0 || width < 0 || address + width > _buffer.length) {

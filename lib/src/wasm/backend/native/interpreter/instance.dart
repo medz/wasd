@@ -705,18 +705,6 @@ final class WasmInstance {
   WasmFunctionReference exportedFunctionReference(String exportName) =>
       _functionRefs[_functionExports[exportName]!];
 
-  WasmFunctionType exportedFunctionType(String exportName) {
-    final functionIndex = _functionExports[exportName];
-    if (functionIndex == null) {
-      throw ArgumentError.value(
-        exportName,
-        'exportName',
-        'Function export not found',
-      );
-    }
-    return functions[functionIndex].type;
-  }
-
   int exportedFunctionTypeDepth(String exportName) {
     final functionIndex = _functionExports[exportName];
     if (functionIndex == null) {
@@ -776,18 +764,6 @@ final class WasmInstance {
       );
     }
     return globals[globalIndex];
-  }
-
-  WasmFunctionType exportedTagType(String exportName) {
-    final tagType = _tagExports[exportName];
-    if (tagType == null) {
-      throw ArgumentError.value(
-        exportName,
-        'exportName',
-        'Tag export not found',
-      );
-    }
-    return tagType.type;
   }
 
   WasmTagImport exportedTagImport(String exportName) {
@@ -941,96 +917,6 @@ final class WasmInstance {
     return [result];
   }
 
-  Future<List<Object?>> invokeMultiAsync(
-    String exportName, [
-    List<Object?> args = const [],
-  ]) async {
-    final result = await invokeAsync(exportName, args);
-    if (result == null) {
-      return const [];
-    }
-    if (result is List<Object?>) {
-      return result;
-    }
-    return [result];
-  }
-
-  int invokeI32(String exportName, [List<Object?> args = const []]) {
-    final result = invoke(exportName, args);
-    if (result is! int) {
-      throw StateError('Export `$exportName` does not return an i32 value.');
-    }
-    return result.toSigned(32);
-  }
-
-  Future<int> invokeI32Async(
-    String exportName, [
-    List<Object?> args = const [],
-  ]) async {
-    final result = await invokeAsync(exportName, args);
-    if (result is! int) {
-      throw StateError('Export `$exportName` does not return an i32 value.');
-    }
-    return result.toSigned(32);
-  }
-
-  int invokeI64(String exportName, [List<Object?> args = const []]) {
-    final result = invoke(exportName, args);
-    if (result is! int && result is! BigInt) {
-      throw StateError('Export `$exportName` does not return an i64 value.');
-    }
-    return WasmI64.signed(result as Object).toInt();
-  }
-
-  Future<int> invokeI64Async(
-    String exportName, [
-    List<Object?> args = const [],
-  ]) async {
-    final result = await invokeAsync(exportName, args);
-    if (result is! int && result is! BigInt) {
-      throw StateError('Export `$exportName` does not return an i64 value.');
-    }
-    return WasmI64.signed(result as Object).toInt();
-  }
-
-  double invokeF32(String exportName, [List<Object?> args = const []]) {
-    final result = invoke(exportName, args);
-    if (result is! double) {
-      throw StateError('Export `$exportName` does not return an f32 value.');
-    }
-    return result;
-  }
-
-  Future<double> invokeF32Async(
-    String exportName, [
-    List<Object?> args = const [],
-  ]) async {
-    final result = await invokeAsync(exportName, args);
-    if (result is! double) {
-      throw StateError('Export `$exportName` does not return an f32 value.');
-    }
-    return result;
-  }
-
-  double invokeF64(String exportName, [List<Object?> args = const []]) {
-    final result = invoke(exportName, args);
-    if (result is! double) {
-      throw StateError('Export `$exportName` does not return an f64 value.');
-    }
-    return result;
-  }
-
-  Future<double> invokeF64Async(
-    String exportName, [
-    List<Object?> args = const [],
-  ]) async {
-    final result = await invokeAsync(exportName, args);
-    if (result is! double) {
-      throw StateError('Export `$exportName` does not return an f64 value.');
-    }
-    return result;
-  }
-
   Object readGlobal(String exportName) {
     final globalIndex = _globalExports[exportName];
     if (globalIndex == null) {
@@ -1041,56 +927,6 @@ final class WasmInstance {
       );
     }
     return globals[globalIndex].value.toExternal();
-  }
-
-  int readGlobalI32(String exportName) {
-    final value = readGlobal(exportName);
-    if (value is! int) {
-      throw StateError('Global `$exportName` is not i32.');
-    }
-    return value.toSigned(32);
-  }
-
-  int readGlobalI64(String exportName) {
-    final value = readGlobal(exportName);
-    if (value is! int && value is! BigInt) {
-      throw StateError('Global `$exportName` is not i64.');
-    }
-    return WasmI64.signed(value).toInt();
-  }
-
-  double readGlobalF32(String exportName) {
-    final value = readGlobal(exportName);
-    if (value is! double) {
-      throw StateError('Global `$exportName` is not f32.');
-    }
-    return value;
-  }
-
-  double readGlobalF64(String exportName) {
-    final value = readGlobal(exportName);
-    if (value is! double) {
-      throw StateError('Global `$exportName` is not f64.');
-    }
-    return value;
-  }
-
-  void writeGlobal(String exportName, Object? value) {
-    final globalIndex = _globalExports[exportName];
-    if (globalIndex == null) {
-      throw ArgumentError.value(
-        exportName,
-        'exportName',
-        'Global export not found',
-      );
-    }
-
-    final global = globals[globalIndex];
-    if (!global.mutable) {
-      throw StateError('Global export `$exportName` is immutable.');
-    }
-
-    global.setValue(WasmValue.fromExternal(global.valueType, value));
   }
 
   WasmMemory exportedMemory(String exportName) {

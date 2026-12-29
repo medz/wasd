@@ -28,59 +28,6 @@ final class _DecodedValueType {
   final bool runtimeSupported;
 }
 
-extension WasmValueTypeCodec on WasmValueType {
-  static WasmValueType fromByte(int value) {
-    switch (value) {
-      case 0x7f:
-        return WasmValueType.i32;
-      case 0x7e:
-        return WasmValueType.i64;
-      case 0x7d:
-        return WasmValueType.f32;
-      case 0x7c:
-        return WasmValueType.f64;
-      default:
-        throw UnsupportedError(
-          'Unsupported value type: 0x${value.toRadixString(16)}',
-        );
-    }
-  }
-}
-
-extension WasmRefTypeCodec on WasmRefType {
-  static WasmRefType fromByte(int value) {
-    switch (value) {
-      case 0x70:
-        return WasmRefType.funcref;
-      case 0x6f:
-      case 0x71:
-      case 0x72:
-      case 0x73:
-      case 0x74:
-      case 0x6e:
-      case 0x6d:
-      case 0x6c:
-      case 0x6b:
-      case 0x6a:
-      case 0x69:
-      case 0x68:
-      case 0x67:
-      case 0x66:
-      case 0x65:
-      case 0x64:
-      case 0x63:
-      case 0x62:
-      case 0x61:
-      case 0x60:
-        return WasmRefType.externref;
-      default:
-        throw UnsupportedError(
-          'Unsupported ref type: 0x${value.toRadixString(16)}',
-        );
-    }
-  }
-}
-
 abstract final class WasmImportKind {
   static const int function = 0x00;
   static const int table = 0x01;
