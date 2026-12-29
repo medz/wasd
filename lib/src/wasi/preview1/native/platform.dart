@@ -19,8 +19,26 @@ final class Host extends Preview1Host {
   final _secureRandom = math.Random.secure();
 
   @override
-  String resolvePath(String root, String relative) =>
-      _joinHostPath(root, relative);
+  String? canonicalPath(String path) {
+    try {
+      return io.Directory(path).resolveSymbolicLinksSync();
+    } on io.FileSystemException {
+      return null;
+    }
+  }
+
+  @override
+  bool isWithinRoot(String path, String root) =>
+      _isHostPathWithinRoot(path, root);
+
+  @override
+  String? childPath(String directory, String name) {
+    if (io.Platform.isWindows && name.contains(':')) return null;
+    return _joinNativeHostPath(
+      directory,
+      name.replaceAll('/', io.Platform.pathSeparator),
+    );
+  }
 
   bool isDirectory(String path) =>
       io.FileSystemEntity.typeSync(path, followLinks: false) ==
@@ -37,7 +55,8 @@ final class Host extends Preview1Host {
   }
 
   wasi_vfs.Preview1VirtualOpenResult openPreopenPath(
-    String guestPath, {
+    String guestPath,
+    HostPath hostPreopenPath, {
     required int rightsBase,
     required int rightsInheriting,
     required int descriptorFlags,
@@ -45,10 +64,6 @@ final class Host extends Preview1Host {
     required bool hasTrailingSeparator,
     required bool followSymlinks,
   }) {
-    final hostPreopenPath = preopenForGuestPath(guestPath);
-    if (hostPreopenPath == null) {
-      return const wasi_vfs.Preview1VirtualOpenResult.missing();
-    }
     var hostPath = hostPreopenPath.hostPath;
     final create = (oflags & wasi_common.oflagCreat) != 0;
     final exclusive = (oflags & wasi_common.oflagExcl) != 0;
@@ -582,8 +597,7 @@ final class Host extends Preview1Host {
 
     try {
       final resolvedTarget = io.File(targetHostPath).resolveSymbolicLinksSync();
-      final resolvedRoot = io.Directory(hostRoot).resolveSymbolicLinksSync();
-      if (!_isHostPathWithinRoot(resolvedTarget, resolvedRoot)) {
+      if (!_isHostPathWithinRoot(resolvedTarget, hostRoot)) {
         return (errno: wasi_common.errnoNotcapable, hostPath: null);
       }
       return (errno: wasi_common.errnoSuccess, hostPath: resolvedTarget);
@@ -770,13 +784,9 @@ final class Host extends Preview1Host {
   }
 
   ({int errno, wasi_vfs.Preview1VirtualPathEntry? entry}) pathEntry(
-    String guestPath, {
+    HostPath hostPreopenPath, {
     required bool followSymlinks,
   }) {
-    final hostPreopenPath = preopenForGuestPath(guestPath);
-    if (hostPreopenPath == null) {
-      return (errno: wasi_common.errnoNoent, entry: null);
-    }
     return _hostPathEntryForHostPath(
       hostPath: hostPreopenPath.hostPath,
       hostRoot: hostPreopenPath.hostRoot,
@@ -1089,27 +1099,11 @@ Map<String, String?> _buildHostPreopens(Map<String, String?> preopens) {
     }
     final directory = io.Directory(pathValue).absolute;
     if (directory.existsSync()) {
-      hostPreopens[wasi_vfs.normalizeGuestPath(entry.key)] = directory.path;
+      hostPreopens[wasi_vfs.normalizeGuestPath(entry.key)] = directory
+          .resolveSymbolicLinksSync();
     }
   }
   return hostPreopens;
-}
-
-String _joinHostPath(String root, String relative) {
-  if (relative.isEmpty) {
-    return root;
-  }
-  var path = root;
-  final separator = io.Platform.pathSeparator;
-  for (final segment in relative.split('/')) {
-    if (segment.isEmpty || segment == '.') {
-      continue;
-    }
-    path = path.endsWith(separator)
-        ? '$path$segment'
-        : '$path$separator$segment';
-  }
-  return path;
 }
 
 String _joinNativeHostPath(String root, String relative) {

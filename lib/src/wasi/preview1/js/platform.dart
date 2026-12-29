@@ -21,9 +21,16 @@ final class Host extends Preview1Host {
   late final _fs = _requireNodeBuiltin('node:fs')!;
 
   @override
-  String? resolvePath(String root, String relative) {
-    final path = _nodeResolvePath(root, relative);
-    return _nodePathWithinRoot(path, root) ? path : null;
+  String? canonicalPath(String path) => _nodeRealpathSync(_fs, path);
+
+  @override
+  bool isWithinRoot(String path, String root) =>
+      _nodePathWithinRoot(path, root);
+
+  @override
+  String? childPath(String directory, String name) {
+    final path = _nodeResolvePath(directory, name);
+    return _nodePathWithinRoot(path, directory) ? path : null;
   }
 
   bool isDirectory(String path) {
@@ -182,7 +189,8 @@ final class Host extends Preview1Host {
   }
 
   wasi_vfs.Preview1VirtualOpenResult openPreopenPath(
-    String guestPath, {
+    String guestPath,
+    HostPath hostPreopenPath, {
     required int rightsBase,
     required int rightsInheriting,
     required int descriptorFlags,
@@ -190,14 +198,7 @@ final class Host extends Preview1Host {
     required bool hasTrailingSeparator,
     required bool followSymlinks,
   }) {
-    final hostPreopenPath = preopenForGuestPath(guestPath);
-    if (hostPreopenPath == null) {
-      return const wasi_vfs.Preview1VirtualOpenResult.missing();
-    }
-    final fs = _requireNodeBuiltin('node:fs');
-    if (fs == null) {
-      return const wasi_vfs.Preview1VirtualOpenResult.missing();
-    }
+    final fs = _fs;
     var hostPath = hostPreopenPath.hostPath;
     final create = (oflags & wasi_common.oflagCreat) != 0;
     final exclusive = (oflags & wasi_common.oflagExcl) != 0;
@@ -671,8 +672,7 @@ final class Host extends Preview1Host {
     }
 
     final resolvedTarget = _nodeRealpathSync(fs, targetHostPath);
-    final resolvedRoot = _nodeRealpathSync(fs, hostRoot);
-    if (resolvedTarget == null || resolvedRoot == null) {
+    if (resolvedTarget == null) {
       final currentStat = _nodeLstat(fs, targetHostPath);
       if (currentStat == null) {
         return (errno: wasi_common.errnoNoent, hostPath: null);
@@ -682,24 +682,17 @@ final class Host extends Preview1Host {
       }
       return (errno: wasi_common.errnoPerm, hostPath: null);
     }
-    if (!_nodePathWithinRoot(resolvedTarget, resolvedRoot)) {
+    if (!_nodePathWithinRoot(resolvedTarget, hostRoot)) {
       return (errno: wasi_common.errnoNotcapable, hostPath: null);
     }
     return (errno: wasi_common.errnoSuccess, hostPath: resolvedTarget);
   }
 
   ({int errno, wasi_vfs.Preview1VirtualPathEntry? entry}) pathEntry(
-    String guestPath, {
+    HostPath hostPreopenPath, {
     required bool followSymlinks,
   }) {
-    final fs = _requireNodeBuiltin('node:fs');
-    if (fs == null) {
-      return (errno: wasi_common.errnoNoent, entry: null);
-    }
-    final hostPreopenPath = preopenForGuestPath(guestPath);
-    if (hostPreopenPath == null) {
-      return (errno: wasi_common.errnoNoent, entry: null);
-    }
+    final fs = _fs;
     return _hostPathEntryForHostPath(
       fs: fs,
       hostPath: hostPreopenPath.hostPath,
@@ -1269,7 +1262,10 @@ Map<String, String?> _buildHostPreopens(Map<String, String?> preopens) {
     final resolved = _nodeResolvePathWith(path, pathValue);
     final stat = _nodeLstat(fs, resolved);
     if (stat != null && _nodeStatMethod(stat, 'isDirectory')) {
-      hostPreopens[wasi_vfs.normalizeGuestPath(entry.key)] = resolved;
+      final root = _nodeRealpathSync(fs, resolved);
+      if (root != null) {
+        hostPreopens[wasi_vfs.normalizeGuestPath(entry.key)] = root;
+      }
     }
   }
   return hostPreopens;

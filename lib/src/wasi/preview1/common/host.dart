@@ -1,6 +1,9 @@
 import 'constants.dart' as wasi_common;
 import 'vfs.dart' as wasi_vfs;
 
+typedef HostPath = ({String hostRoot, String hostPath});
+typedef HostResolution = ({int errno, HostPath? path});
+
 /// Filesystem state shared by all Preview1 adapters.
 abstract base class Preview1Host {
   Preview1Host(this.vfs, this.preopens);
@@ -8,43 +11,71 @@ abstract base class Preview1Host {
   final wasi_vfs.Preview1VirtualFileSystem vfs;
   final Map<String, String?> preopens;
 
-  String? resolvePath(String root, String relative);
-  String? pathForGuestPath(String guestPath) =>
-      preopenForGuestPath(guestPath)?.hostPath;
+  String? canonicalPath(String path);
+  bool isWithinRoot(String path, String root);
+  String? childPath(String directory, String name);
 
-  ({String guestRoot, String hostRoot, String hostPath})? preopenForGuestPath(
-    String guestPath,
-  ) {
+  HostResolution resolveGuestPath(
+    String guestPath, {
+    required String base,
+    required String? opened,
+  }) {
+    const virtual = (errno: wasi_common.errnoSuccess, path: null);
+    const denied = (errno: wasi_common.errnoNotcapable, path: null);
+    if (preopens.isEmpty) return virtual;
     final normalized = wasi_vfs.normalizeGuestPath(guestPath);
     String? matchedGuestRoot;
-    for (final guestRoot in preopens.keys) {
-      final matches = guestRoot == '/'
-          ? normalized.startsWith('/')
-          : normalized == guestRoot || normalized.startsWith('$guestRoot/');
-      if (matches) {
-        if (matchedGuestRoot == null ||
-            guestRoot.length > matchedGuestRoot.length) {
-          matchedGuestRoot = guestRoot;
+    if (opened != null) {
+      // Follow an opened directory's checked target even if the guest
+      // originally reached it through a symlink that now points elsewhere.
+      matchedGuestRoot = base;
+    } else {
+      for (final root in preopens.keys) {
+        if ((root == '/' ||
+                normalized == root ||
+                normalized.startsWith('$root/')) &&
+            (matchedGuestRoot == null ||
+                root.length > matchedGuestRoot.length)) {
+          matchedGuestRoot = root;
         }
       }
     }
-    if (matchedGuestRoot == null) {
-      return null;
-    }
+    if (matchedGuestRoot == null) return virtual;
+    final hostRoot = opened ?? preopens[matchedGuestRoot];
+    if (hostRoot == null) return virtual;
 
-    final hostRoot = preopens[matchedGuestRoot];
-    if (hostRoot == null) return null;
-    final relative = matchedGuestRoot == '/'
-        ? normalized.substring(1)
-        : normalized == matchedGuestRoot
-        ? ''
-        : normalized.substring(matchedGuestRoot.length + 1);
-    final hostPath = resolvePath(hostRoot, relative);
-    if (hostPath == null) return null;
+    // The leaf may itself be the object of a no-follow operation. Resolve
+    // its parent, then use that checked directory for the actual host call.
+    final isRoot = normalized == matchedGuestRoot;
+    final slash = normalized.lastIndexOf('/');
+    final parent = isRoot || slash <= matchedGuestRoot.length
+        ? hostRoot
+        : childPath(
+            hostRoot,
+            normalized.substring(
+              matchedGuestRoot == '/' ? 1 : matchedGuestRoot.length + 1,
+              slash,
+            ),
+          );
+    if (parent == null) return denied;
+    final directory = canonicalPath(parent);
+    if (directory == null) {
+      // A virtual directory may overlay a directory absent on the host.
+      if (opened == null &&
+          !isRoot &&
+          vfs.pathEntry(wasi_vfs.dirnameOfGuestPath(normalized)) != null) {
+        return virtual;
+      }
+      return (errno: wasi_common.errnoNoent, path: null);
+    }
+    if (!isWithinRoot(directory, hostRoot)) return denied;
+    final path = isRoot
+        ? directory
+        : childPath(directory, normalized.substring(slash + 1));
+    if (path == null) return denied;
     return (
-      guestRoot: matchedGuestRoot,
-      hostRoot: hostRoot,
-      hostPath: hostPath,
+      errno: wasi_common.errnoSuccess,
+      path: (hostRoot: hostRoot, hostPath: path),
     );
   }
 }

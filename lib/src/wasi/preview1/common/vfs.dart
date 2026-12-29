@@ -31,7 +31,7 @@ final class Preview1VirtualFileSystem {
        },
        _preopenGuestPathsByFd = {
          for (final indexed in preopens.keys.toList().asMap().entries)
-           indexed.key + 3: indexed.value,
+           indexed.key + 3: normalizeGuestPath(indexed.value),
        },
        _preopenDirectoryFlagsByFd = {
          for (final indexed in preopens.keys.toList().asMap().entries)
@@ -2570,7 +2570,7 @@ String joinGuestPath(String preopen, String relative) {
     return normalizeGuestPath(relative);
   }
   final base = normalizeGuestPath(preopen);
-  final rel = relative.trim();
+  final rel = relative;
   if (rel.isEmpty || rel == '.') {
     return base;
   }

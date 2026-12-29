@@ -1777,9 +1777,10 @@ void main() {
         disk?.createDirectory('sandbox');
         disk?.writeFile('sandbox/host.txt', 'outside');
         final host = WASI(
-          preopens: {if (disk != null) '/': disk.path, '/sandbox': null},
+          preopens: {'/': disk?.path, '/sandbox': null},
           files: {
             '/sandbox/guest': Uint8List.fromList([42]),
+            '/outside': Uint8List.fromList([99]),
           },
         );
         host.finalizeBindings(instance);
@@ -1789,23 +1790,24 @@ void main() {
             (host.imports['wasi_snapshot_preview1']!['path_open']
                     as FunctionImportExportValue)
                 .ref;
-        Object? lookup(String name) {
+        Object? lookup(String name, {int flags = 0}) {
           Uint8List.view(buffer).setAll(64, name.codeUnits);
-          return open([
-            disk == null ? 3 : 4,
-            0,
-            64,
-            name.length,
-            0,
-            _rightFdRead,
-            0,
-            0,
-            96,
-          ]);
+          return open([4, flags, 64, name.length, 0, _rightFdRead, 0, 0, 96]);
         }
 
         expect(lookup('guest'), 0);
         expect(lookup('host.txt'), _errnoNoent);
+        final symlink =
+            host.imports['wasi_snapshot_preview1']!['path_symlink']
+                as FunctionImportExportValue;
+        Uint8List.view(buffer)
+          ..setAll(64, '../outside'.codeUnits)
+          ..setAll(80, 'jump'.codeUnits);
+        expect(symlink.ref([64, 10, 4, 80, 4]), 0);
+        expect(
+          lookup('jump', flags: _lookupflagSymlinkFollow),
+          _errnoNotcapable,
+        );
       });
 
       test('read-only preopens bound inheriting rights before open', () {
@@ -6258,11 +6260,12 @@ void main() {
             int lookupFlags = 0,
             int oflags = 0,
             int rightsBase = 0,
+            int relativeTo = 3,
           }) {
             final pathLen = writePath(pathPtr, path);
             data.setUint32(openedFdPtr, 0, Endian.little);
             return pathOpen.ref([
-                  3,
+                  relativeTo,
                   lookupFlags,
                   pathPtr,
                   pathLen,
@@ -6323,7 +6326,7 @@ void main() {
               'dir-link',
               lookupFlags: _lookupflagSymlinkFollow,
               oflags: _oflagDirectory,
-              rightsBase: _rightFdReaddir,
+              rightsBase: _rightFdReaddir | _rightPathOpen,
             ),
             0,
           );
@@ -6341,8 +6344,17 @@ void main() {
             _filetypeDirectory,
             _filetypeRegularFile,
           ]);
+          expect(pathFilestat('dir-link/nested.txt'), 0);
           expect(unlinkPath('dir-link'), 0);
           host.createSymlink(outside.path, 'dir-link');
+          // A replaced parent must be checked again, even for no-follow
+          // operations on a regular file below it.
+          expect(pathFilestat('dir-link/escape.txt'), _errnoNotcapable);
+          expect(openPath('dir-link/escape.txt'), _errnoNotcapable);
+          expect(unlinkPath('dir-link/escape.txt'), _errnoNotcapable);
+          expect(outside.readFile('escape.txt'), 'escape');
+          expect(openPath('nested.txt', relativeTo: dirFd), 0);
+          expect(fdClose.ref([data.getUint32(openedFdPtr, Endian.little)]), 0);
           bytes.fillRange(direntsPtr, direntsPtr + 128, 0);
           expect(fdReaddir.ref([dirFd, direntsPtr, 128, 0, bufusedPtr]), 0);
           final stableEntries = _readDirents(

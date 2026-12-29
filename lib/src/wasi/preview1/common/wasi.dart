@@ -1038,7 +1038,7 @@ final class WASI implements wasi_iface.WASI {
         if (right != wasi_common.errnoSuccess) {
           return right;
         }
-        final hostPath = _host.pathForGuestPath(resolved.path!);
+        final hostPath = resolved.host?.hostPath;
         if (hostPath != null) {
           return _errnoFromPathMutationResult(_host.createDirectory(hostPath));
         }
@@ -1062,63 +1062,22 @@ final class WASI implements wasi_iface.WASI {
         (oflags & ~wasi_common.oflagKnownMask) != 0) {
       return wasi_common.errnoInval;
     }
-    final directoryFd = _checkDirectoryFd(dirFd);
-    if (directoryFd != wasi_common.errnoSuccess) {
-      return directoryFd;
-    }
+    final resolved = _resolvePath(
+      dirFd: dirFd,
+      pathPtr: pathPtr,
+      pathLen: pathLen,
+      followSymlinks: (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0,
+    );
+    if (resolved.errno != wasi_common.errnoSuccess) return resolved.errno;
+    final openPath = resolved.path!;
     final right = _vfs.checkDescriptorRight(dirFd, wasi_common.rightPathOpen);
     if (right != wasi_common.errnoSuccess) {
       return right;
     }
-    if (_vfs.isDetachedOpenDirectoryFd(dirFd)) {
-      return wasi_common.errnoNoent;
-    }
-    final baseDirectory = _vfs.directoryPathForFd(dirFd)!;
-
-    final view = _memoryView();
-    if (view == null) {
-      return wasi_common.errnoInval;
-    }
-    final bytes = view.bytes;
+    final view = _memoryView()!;
     final data = view.data;
-    if (pathPtr < 0 ||
-        pathLen < 0 ||
-        pathPtr + pathLen > bytes.length ||
-        openedFdPtr < 0 ||
-        openedFdPtr + 4 > bytes.length) {
+    if (openedFdPtr < 0 || openedFdPtr + 4 > view.bytes.length) {
       return wasi_common.errnoInval;
-    }
-
-    final guestPath = wasi_vfs.resolveGuestPathInfo(
-      bytes: bytes,
-      preopenPath: baseDirectory,
-      pathPtr: pathPtr,
-      pathLen: pathLen,
-    );
-    if (platform.traceSyscalls) {
-      platform.trace(
-        '[wasi:path_open] dirFd=$dirFd preopen=$baseDirectory path=$guestPath len=$pathLen',
-      );
-    }
-    if (guestPath == null) {
-      return wasi_common.errnoInval;
-    }
-    final pathErrno = wasi_vfs.errnoForResolvedGuestPathInfo(guestPath);
-    if (pathErrno != null) {
-      return pathErrno;
-    }
-    final normalizedPath = wasi_vfs.normalizeGuestPath(guestPath.path);
-    final openPath = (lookupFlags & wasi_common.lookupflagSymlinkFollow) == 0
-        ? _vfs.resolveParentSymlinkPath(normalizedPath)
-        : _vfs.resolveSymlinkPath(normalizedPath);
-    if (openPath == null) {
-      return wasi_common.errnoNoent;
-    }
-    if (platform.traceSyscalls) {
-      final fileBytes = _vfs.lookupFile(openPath);
-      platform.trace(
-        '[wasi:path_open] guest=$normalizedPath open=$openPath found=${fileBytes != null}',
-      );
     }
     final requestedRightsBase = platform.asInt64(args[5]);
     final requestedRightsInheriting = platform.asInt64(args[6]);
@@ -1163,7 +1122,7 @@ final class WASI implements wasi_iface.WASI {
     if (_vfs.descriptorsFull) return wasi_common.errnoMfile;
     final existing = _vfs.pathEntry(openPath, followSymlinks: false);
     final create = (oflags & wasi_common.oflagCreat) != 0;
-    final hostPath = _host.pathForGuestPath(openPath);
+    final hostPath = resolved.host?.hostPath;
     final useHost =
         hostPath != null &&
         (create
@@ -1173,11 +1132,12 @@ final class WASI implements wasi_iface.WASI {
                   _host.isDirectory(hostPath));
     wasi_vfs.Preview1VirtualOpenResult openHost() => _host.openPreopenPath(
       openPath,
+      resolved.host!,
       rightsBase: requestedRightsBase,
       rightsInheriting: requestedRightsInheriting,
       descriptorFlags: descriptorFlags,
       oflags: oflags,
-      hasTrailingSeparator: guestPath.hasTrailingSeparator,
+      hasTrailingSeparator: resolved.hasTrailingSeparator,
       followSymlinks: (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0,
     );
     var opened = useHost
@@ -1188,7 +1148,7 @@ final class WASI implements wasi_iface.WASI {
             rightsInheriting: requestedRightsInheriting,
             descriptorFlags: descriptorFlags,
             oflags: oflags,
-            hasTrailingSeparator: guestPath.hasTrailingSeparator,
+            hasTrailingSeparator: resolved.hasTrailingSeparator,
           );
     if (!create &&
         !useHost &&
@@ -1238,7 +1198,7 @@ final class WASI implements wasi_iface.WASI {
         if (right != wasi_common.errnoSuccess) {
           return right;
         }
-        final hostPath = _host.pathForGuestPath(resolved.path!);
+        final hostPath = resolved.host?.hostPath;
         if (hostPath != null) {
           final hostResult = _host.preopens.containsKey(resolved.path!)
               ? wasi_vfs.Preview1PathMutationResult.notEmpty
@@ -1292,8 +1252,8 @@ final class WASI implements wasi_iface.WASI {
           return newRight;
         }
 
-        final oldHostPath = _host.pathForGuestPath(oldPath.path!);
-        final newHostPath = _host.pathForGuestPath(newPath.path!);
+        final oldHostPath = oldPath.host?.hostPath;
+        final newHostPath = newPath.host?.hostPath;
         if (oldHostPath != null && newHostPath != null) {
           final hostResult = _host.renamePath(
             oldGuestPath: oldPath.path!,
@@ -1331,6 +1291,7 @@ final class WASI implements wasi_iface.WASI {
         final oldPathFollowSymlinks =
             (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0;
         final oldPath = _resolvePath(
+          followSymlinks: oldPathFollowSymlinks,
           dirFd: platform.asInt(args[0]),
           pathPtr: platform.asInt(args[2]),
           pathLen: platform.asInt(args[3]),
@@ -1361,8 +1322,8 @@ final class WASI implements wasi_iface.WASI {
           return newRight;
         }
 
-        final oldHostPreopen = _host.preopenForGuestPath(oldPath.path!);
-        final newHostPath = _host.pathForGuestPath(newPath.path!);
+        final oldHostPreopen = oldPath.host;
+        final newHostPath = newPath.host?.hostPath;
         if (oldHostPreopen != null && newHostPath != null) {
           final hostResult = _host.linkPath(
             oldHostPath: oldHostPreopen.hostPath,
@@ -1430,7 +1391,7 @@ final class WASI implements wasi_iface.WASI {
         }
 
         final symlink = _vfs.symlinkForPath(resolved.path!);
-        final hostPath = _host.pathForGuestPath(resolved.path!);
+        final hostPath = resolved.host?.hostPath;
         if (hostPath != null) {
           final hostSymlink = _host.readSymlink(hostPath);
           if (hostSymlink.errno == wasi_common.errnoSuccess) {
@@ -1510,7 +1471,7 @@ final class WASI implements wasi_iface.WASI {
         if (right != wasi_common.errnoSuccess) {
           return right;
         }
-        final hostPath = _host.pathForGuestPath(linkPath.path!);
+        final hostPath = linkPath.host?.hostPath;
         if (hostPath != null) {
           return _errnoFromPathMutationResult(
             _host.createSymlink(
@@ -1549,7 +1510,7 @@ final class WASI implements wasi_iface.WASI {
         if (right != wasi_common.errnoSuccess) {
           return right;
         }
-        final hostPath = _host.pathForGuestPath(resolved.path!);
+        final hostPath = resolved.host?.hostPath;
         if (hostPath != null) {
           final hostResult = _host.unlinkFile(
             hostPath,
@@ -1568,95 +1529,69 @@ final class WASI implements wasi_iface.WASI {
         );
       });
 
-  wasm.FunctionImportExportValue
-  get _pathFilestatGetImport => wasm.ImportExportKind.function((
-    List<Object?> args,
-  ) {
-    if (args.length < 5) {
-      return wasi_common.errnoInval;
-    }
-    final dirFd = platform.asInt(args[0]);
-    final lookupFlags = platform.asInt(args[1]);
-    final pathPtr = platform.asInt(args[2]);
-    final pathLen = platform.asInt(args[3]);
-    final filestatPtr = platform.asInt(args[4]);
-    if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
-      return wasi_common.errnoInval;
-    }
-    final directoryFd = _checkDirectoryFd(dirFd);
-    if (directoryFd != wasi_common.errnoSuccess) {
-      return directoryFd;
-    }
-    final baseDirectory = _vfs.directoryPathForFd(dirFd)!;
-    final right = _vfs.checkDescriptorRight(
-      dirFd,
-      wasi_common.rightPathFilestatGet,
-    );
-    if (right != wasi_common.errnoSuccess) {
-      return right;
-    }
+  wasm.FunctionImportExportValue get _pathFilestatGetImport =>
+      wasm.ImportExportKind.function((List<Object?> args) {
+        if (args.length < 5) {
+          return wasi_common.errnoInval;
+        }
+        final dirFd = platform.asInt(args[0]);
+        final lookupFlags = platform.asInt(args[1]);
+        final pathPtr = platform.asInt(args[2]);
+        final pathLen = platform.asInt(args[3]);
+        final filestatPtr = platform.asInt(args[4]);
+        if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
+          return wasi_common.errnoInval;
+        }
+        final resolved = _resolvePath(
+          dirFd: dirFd,
+          pathPtr: pathPtr,
+          pathLen: pathLen,
+          followSymlinks:
+              (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0,
+        );
+        if (resolved.errno != wasi_common.errnoSuccess) return resolved.errno;
+        final statPath = resolved.path!;
+        final right = _vfs.checkDescriptorRight(
+          dirFd,
+          wasi_common.rightPathFilestatGet,
+        );
+        if (right != wasi_common.errnoSuccess) {
+          return right;
+        }
+        final view = _memoryView()!;
+        final data = view.data;
+        if (filestatPtr < 0 ||
+            filestatPtr + wasi_common.filestatSize > view.bytes.length) {
+          return wasi_common.errnoInval;
+        }
+        final bytes = view.bytes;
+        final entry = _vfs.pathEntry(statPath, followSymlinks: false);
+        if (entry == null) {
+          final host = resolved.host;
+          if (host == null) return wasi_common.errnoNoent;
+          final hostEntry = _host.pathEntry(
+            host,
+            followSymlinks:
+                (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0,
+          );
+          if (hostEntry.errno != wasi_common.errnoSuccess) {
+            return hostEntry.errno;
+          }
+          return _writeFilestatEntry(
+            bytes: bytes,
+            data: data,
+            filestatPtr: filestatPtr,
+            entry: hostEntry.entry!,
+          );
+        }
 
-    final view = _memoryView();
-    if (view == null) {
-      return wasi_common.errnoInval;
-    }
-    final bytes = view.bytes;
-    final data = view.data;
-    if (filestatPtr < 0 ||
-        filestatPtr + wasi_common.filestatSize > bytes.length) {
-      return wasi_common.errnoInval;
-    }
-    final guestPath = wasi_vfs.resolveGuestPathInfo(
-      bytes: bytes,
-      preopenPath: baseDirectory,
-      pathPtr: pathPtr,
-      pathLen: pathLen,
-    );
-    if (platform.traceSyscalls) {
-      platform.trace(
-        '[wasi:path_filestat_get] dirFd=$dirFd preopen=$baseDirectory path=$guestPath len=$pathLen',
-      );
-    }
-    if (guestPath == null) {
-      return wasi_common.errnoInval;
-    }
-    final pathErrno = wasi_vfs.errnoForResolvedGuestPathInfo(guestPath);
-    if (pathErrno != null) {
-      return pathErrno;
-    }
-
-    final normalizedPath = wasi_vfs.normalizeGuestPath(guestPath.path);
-    final statPath = (lookupFlags & wasi_common.lookupflagSymlinkFollow) == 0
-        ? _vfs.resolveParentSymlinkPath(normalizedPath)
-        : _vfs.resolveSymlinkPath(normalizedPath);
-    if (statPath == null) {
-      return wasi_common.errnoNoent;
-    }
-    final entry = _vfs.pathEntry(statPath, followSymlinks: false);
-    if (entry == null) {
-      final hostEntry = _host.pathEntry(
-        statPath,
-        followSymlinks:
-            (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0,
-      );
-      if (hostEntry.errno != wasi_common.errnoSuccess) {
-        return hostEntry.errno;
-      }
-      return _writeFilestatEntry(
-        bytes: bytes,
-        data: data,
-        filestatPtr: filestatPtr,
-        entry: hostEntry.entry!,
-      );
-    }
-
-    return _writeFilestatEntry(
-      bytes: bytes,
-      data: data,
-      filestatPtr: filestatPtr,
-      entry: entry,
-    );
-  });
+        return _writeFilestatEntry(
+          bytes: bytes,
+          data: data,
+          filestatPtr: filestatPtr,
+          entry: entry,
+        );
+      });
 
   int _writeFilestatEntry({
     required Uint8List bytes,
@@ -1684,7 +1619,10 @@ final class WASI implements wasi_iface.WASI {
         if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
           return wasi_common.errnoInval;
         }
+        final followSymlinks =
+            (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0;
         final resolved = _resolvePath(
+          followSymlinks: followSymlinks,
           dirFd: platform.asInt(args[0]),
           pathPtr: platform.asInt(args[2]),
           pathLen: platform.asInt(args[3]),
@@ -1699,15 +1637,11 @@ final class WASI implements wasi_iface.WASI {
         if (right != wasi_common.errnoSuccess) {
           return right;
         }
-        final followSymlinks =
-            (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0;
         final entry = _vfs.pathEntry(
           resolved.path!,
           followSymlinks: followSymlinks,
         );
-        final hostPreopen = entry == null
-            ? _host.preopenForGuestPath(resolved.path!)
-            : null;
+        final hostPreopen = entry == null ? resolved.host : null;
         if (entry == null && hostPreopen == null) return wasi_common.errnoNoent;
         final update = resolveFilestatTimeUpdate(
           args[4],
@@ -1803,6 +1737,7 @@ final class WASI implements wasi_iface.WASI {
   }
 
   _ResolvedPath _resolvePath({
+    bool followSymlinks = false,
     required int dirFd,
     required int pathPtr,
     required int pathLen,
@@ -1821,9 +1756,6 @@ final class WASI implements wasi_iface.WASI {
       return const _ResolvedPath.error(wasi_common.errnoInval);
     }
     final bytes = view.bytes;
-    if (pathPtr < 0 || pathLen < 0 || pathPtr + pathLen > bytes.length) {
-      return const _ResolvedPath.error(wasi_common.errnoInval);
-    }
 
     final guestPath = wasi_vfs.resolveGuestPathInfo(
       bytes: bytes,
@@ -1838,12 +1770,32 @@ final class WASI implements wasi_iface.WASI {
     if (pathErrno != null) {
       return _ResolvedPath.error(pathErrno);
     }
-    final resolvedPath = _vfs.resolveParentSymlinkPath(guestPath.path);
+    final resolvedPath = followSymlinks
+        ? _vfs.resolveSymlinkPath(guestPath.path)
+        : _vfs.resolveParentSymlinkPath(guestPath.path);
     if (resolvedPath == null) {
       return const _ResolvedPath.error(wasi_common.errnoNoent);
     }
+    if (resolvedPath != baseDirectory &&
+        !isChildGuestPath(resolvedPath, baseDirectory)) {
+      return const _ResolvedPath.error(wasi_common.errnoNotcapable);
+    }
+    final host = _host.resolveGuestPath(
+      resolvedPath,
+      opened: _vfs.openDirectoryHostPathForFd(dirFd),
+      base: baseDirectory,
+    );
+    if (platform.traceSyscalls) {
+      platform.trace(
+        '[wasi:path] dirFd=$dirFd preopen=$baseDirectory path=$resolvedPath errno=${host.errno}',
+      );
+    }
+    if (host.errno != wasi_common.errnoSuccess) {
+      return _ResolvedPath.error(host.errno);
+    }
     return _ResolvedPath.path(
       resolvedPath,
+      host.path,
       hasTrailingSeparator: guestPath.hasTrailingSeparator,
     );
   }
@@ -1993,7 +1945,18 @@ final class WASI implements wasi_iface.WASI {
   ({int errno, List<wasi_vfs.Preview1DirectoryEntry>? entries})
   _directoryEntriesForFd(int fd, String directoryPath) {
     final opened = _vfs.openDirectoryHostPathForFd(fd);
-    final path = opened ?? _host.pathForGuestPath(directoryPath);
+    final resolved = _host.resolveGuestPath(
+      directoryPath,
+      opened: opened,
+      base: directoryPath,
+    );
+    if (resolved.errno != wasi_common.errnoSuccess) {
+      if (opened == null || resolved.errno != wasi_common.errnoNoent) {
+        return (errno: resolved.errno, entries: null);
+      }
+      _vfs.detachOpenDirectoryFd(fd);
+    }
+    final path = resolved.path?.hostPath;
     if (path != null) {
       final result = _host.readDirectoryEntries(
         path,
@@ -2242,14 +2205,19 @@ final class _MemoryView {
 }
 
 final class _ResolvedPath {
-  const _ResolvedPath.path(this.path, {this.hasTrailingSeparator = false})
-    : errno = wasi_common.errnoSuccess;
+  const _ResolvedPath.path(
+    this.path,
+    this.host, {
+    this.hasTrailingSeparator = false,
+  }) : errno = wasi_common.errnoSuccess;
 
   const _ResolvedPath.error(this.errno)
     : path = null,
+      host = null,
       hasTrailingSeparator = false;
 
   final String? path;
+  final HostPath? host;
   final int errno;
   final bool hasTrailingSeparator;
 }
