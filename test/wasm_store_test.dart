@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/wasm.dart' as wasm;
@@ -37,6 +38,65 @@ void main() {
     );
     expect(wasm.Module.exports(tagged), isNotEmpty);
   });
+
+  test(
+    'portable v128 crosses functions, mutable globals and exception tags',
+    () async {
+      // echo(param) -> out, returning (imported vector, out); raise throws out.
+      final module = wasm.Module.interpreted(
+        base64Decode(
+          'AGFzbQEAAAABEwRgAXsAYAF7AXtgAXsCe3tgAAACHwMBaAZ2ZWN0b3IDewEBaAN0YWcEAAABaARlY2hvAAEDAwICAwYWAXsB/QwAAAAAAAAAAAAAAAAAAAAACwchBAN0YWcEAANvdXQDAQlyb3VuZHRyaXAAAQVyYWlzZQACChUCDAAjACAAEAAkASMBCwYAIwEIAAs=',
+        ).buffer,
+        features: {wasm.CoreFeature.simd, wasm.CoreFeature.exceptionHandling},
+      );
+      final store = wasm.WasmStore();
+      final tag = store.tag(
+        const wasm.TagDescriptor(parameters: [wasm.ValueKind.v128]),
+      );
+      final data = ByteData.view(Uint8List(21).buffer, 3, 16)
+        ..setUint32(0, 0x7fa12345);
+      final vector = store.global(
+        const wasm.GlobalDescriptor(value: wasm.ValueKind.v128, mutable: true),
+        data,
+      );
+      data.setUint32(0, 42);
+      final instance = store.instantiate(module, {
+        'h': {
+          'tag': wasm.ImportExportKind.tag(tag),
+          'vector': wasm.ImportExportKind.global(vector),
+          'echo': wasm.ImportExportKind.function((args) async {
+            final copy = args.single as ByteData;
+            copy.setUint8(15, 255);
+            return copy;
+          }),
+        },
+      });
+      final call = _function(instance, 'roundtrip');
+      final values = await Future<Object?>.value(call([data])) as List;
+      expect((values.first as ByteData).getUint32(0), 0x7fa12345);
+      expect((values.last as ByteData).getUint8(15), 255);
+      expect(data.getUint8(15), 0);
+      final out =
+          (instance.exports['out']! as wasm.GlobalImportExportValue).ref
+              as wasm.Global<wasm.Vector128, ByteData>;
+      out.value.setUint8(15, 0);
+      expect(out.value.getUint8(15), 255);
+      expect(() => out.value = ByteData(17), throwsArgumentError);
+      final error = wasm.Exception(tag, [out.value]);
+      out.value = data;
+      expect((error.getArg(tag, 0) as ByteData).getUint8(15), 255);
+      await expectLater(
+        Future<Object?>.sync(() => _function(instance, 'raise')([])),
+        throwsA(
+          isA<wasm.Exception>().having(
+            (e) => (e.getArg(tag, 0) as ByteData).getUint32(0),
+            'lane bits',
+            42,
+          ),
+        ),
+      );
+    },
+  );
 
   test('interpreter imports retain tag identity across an exception', () {
     final module = wasm.Module.interpreted(

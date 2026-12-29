@@ -20,7 +20,8 @@ enum ValueKind<T extends Value<T, V>, V extends Object?> {
   /// 64-bit integer type.
   i64(Int64._),
 
-  /// 128-bit vector type.
+  /// A 16-byte [ByteData] value. The interpreter copies the selected view
+  /// into the guest and returns an independent copy on each read.
   v128(Vector128._);
 
   /// Creates a [ValueKind] from a concrete value factory and optional alias.
@@ -104,7 +105,7 @@ final class Float64 extends Value<Float64, double> {
 /// 128-bit vector value.
 final class Vector128 extends Value<Vector128, ByteData> {
   /// Creates a [Vector128] from a 16-byte [ByteData] reference.
-  Vector128._(super.ref) : assert(ref.lengthInBytes == 16), super._() {
+  Vector128._(super.ref) : super._() {
     if (ref.lengthInBytes != 16) {
       throw ArgumentError.value(
         ref.lengthInBytes,

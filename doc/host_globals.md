@@ -27,12 +27,13 @@ start function. Missing globals, foreign implementations with no checkable
 descriptor, and unsupported global kinds also fail explicitly. VM
 reference bindings accept only the abstract nullable `externref` and `funcref`
 types, including their equivalent explicit `(ref null extern)` and
-`(ref null func)` encodings. Typed, nonnullable, GC and vector global boundaries
+`(ref null func)` encodings. Typed, nonnullable and GC global boundaries
 are rejected before data initialization or the start function; they are not
 silently omitted from exports.
 
 | Kind | Dart value | Binding behavior |
 | --- | --- | --- |
+| `ValueKind.v128` | `ByteData` | Copies exactly 16 bytes on read and write in the interpreter |
 | `ValueKind.i32` | `int` | Signed 32-bit wrapping |
 | `ValueKind.i64` | `BigInt` | Signed 64-bit wrapping; the host property stays `BigInt` |
 | `ValueKind.f32` | `double` | Rounded to binary32 |

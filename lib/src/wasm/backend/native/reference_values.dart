@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import '../../host_control_flow.dart';
+import '../../value.dart';
 import '../../module.dart' show WasmFunction;
 import 'exception.dart' as native_exception;
 import 'interpreter/module.dart';
@@ -26,6 +29,27 @@ final class _ExternalReference implements WasmReference {
   int get hashCode => identityHashCode(value);
 }
 
+/// The interpreter uses the i32 stack category for references and SIMD.
+/// The wire signature distinguishes these carriers at every public boundary.
+extension RuntimeValueKind on ValueKind {
+  String get signature => switch (this) {
+    ValueKind.i32 => '7f',
+    ValueKind.i64 => '7e',
+    ValueKind.f32 => '7d',
+    ValueKind.f64 => '7c',
+    ValueKind.v128 => '7b',
+    ValueKind.externref => '6f',
+    ValueKind.funcref => '70',
+  };
+
+  WasmValueType get carrier => switch (this) {
+    ValueKind.i64 => WasmValueType.i64,
+    ValueKind.f32 => WasmValueType.f32,
+    ValueKind.f64 => WasmValueType.f64,
+    _ => WasmValueType.i32,
+  };
+}
+
 /// Converts embedding values without a process-wide table of guest objects.
 abstract final class ReferenceValues {
   static final _targets = Expando<WasmFunctionReference>();
@@ -50,24 +74,24 @@ abstract final class ReferenceValues {
       signature == '70' || signature == '6370';
 
   static bool needsConversion(WasmFunctionType type) =>
-      type.paramTypeSignatures.any(_isReferenceSignature) ||
-      type.resultTypeSignatures.any(_isReferenceSignature);
+      type.paramTypeSignatures.any(_needsConversion) ||
+      type.resultTypeSignatures.any(_needsConversion);
 
-  static bool _isReferenceSignature(String signature) =>
-      !const {'7f', '7e', '7d', '7c', '7b'}.contains(signature);
+  static bool _needsConversion(String signature) =>
+      !const {'7f', '7e', '7d', '7c'}.contains(signature);
 
   static void checkFunctionSignature(WasmFunctionType type) {
     for (final signature in [
       ...type.paramTypeSignatures,
       ...type.resultTypeSignatures,
     ]) {
-      if (_isReferenceSignature(signature)) checkSignature(signature);
+      if (_needsConversion(signature)) checkSignature(signature);
     }
   }
 
   static void checkSignature(String? signature) {
     if (signature == null ||
-        const {'7f', '7e', '7d', '7c'}.contains(signature) ||
+        const {'7f', '7e', '7d', '7c', '7b'}.contains(signature) ||
         isExtern(signature) ||
         isFunction(signature)) {
       return;
@@ -79,6 +103,9 @@ abstract final class ReferenceValues {
   }
 
   static Object? encode(String? signature, Object? value) {
+    if (signature == '7b') {
+      return WasmV128(Uint8List.sublistView(value as ByteData));
+    }
     checkSignature(signature);
     if (isExtern(signature)) {
       return value == null ? -1 : _ExternalReference(value);
@@ -88,6 +115,11 @@ abstract final class ReferenceValues {
   }
 
   static Object? decode(String? signature, Object? value) {
+    if (signature == '7b') {
+      return ByteData.sublistView(
+        Uint8List.fromList((value as WasmV128).bytes),
+      );
+    }
     checkSignature(signature);
     if (isExtern(signature)) {
       if (value == -1) return null;

@@ -44,15 +44,15 @@ class Exception implements wasm.Exception {
       values: List<WasmValue>.unmodifiable([
         for (var i = 0; i < parameters.length; i++)
           switch (parameters[i]) {
-            ir.WasmValueType.i32 =>
+            ir.WasmValueType.i32 => WasmValue.fromExternal(
+              parameters[i],
               tag.parameterSignature(i) == '7f'
-                  ? WasmValue.i32(payload[i] as int)
-                  : WasmValue.reference(
-                      ReferenceValues.encode(
-                        tag.parameterSignature(i),
-                        payload[i],
-                      ),
+                  ? payload[i] as int
+                  : ReferenceValues.encode(
+                      tag.parameterSignature(i),
+                      payload[i],
                     ),
+            ),
             ir.WasmValueType.i64 => WasmValue.i64(payload[i] as BigInt),
             ir.WasmValueType.f32 => WasmValue.f32(payload[i] as double),
             ir.WasmValueType.f64 => WasmValue.f64(payload[i] as double),

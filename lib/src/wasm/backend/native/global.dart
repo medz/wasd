@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../global.dart' as wasm;
 import '../../value.dart';
 import 'interpreter/module.dart' as ir;
@@ -10,7 +12,9 @@ class Global<T extends Value<T, V>, V extends Object?>
     implements wasm.Global<T, V> {
   Global(this.descriptor, V initialValue)
     : _mutable = descriptor.mutable,
-      _value = initialValue;
+      _value = initialValue {
+    if (descriptor.value == ValueKind.v128) host;
+  }
 
   Global._fromRuntime(this.descriptor, RuntimeGlobal binding)
     : _mutable = binding.mutable,
@@ -24,26 +28,10 @@ class Global<T extends Value<T, V>, V extends Object?>
 
   // Bind only when used by Wasm, preserving the existing standalone value box.
   RuntimeGlobal get host {
-    final type = switch (descriptor.value) {
-      ValueKind.i32 => ir.WasmValueType.i32,
-      ValueKind.i64 => ir.WasmValueType.i64,
-      ValueKind.f32 => ir.WasmValueType.f32,
-      ValueKind.f64 => ir.WasmValueType.f64,
-      ValueKind.externref || ValueKind.funcref => ir.WasmValueType.i32,
-      _ => throw UnsupportedError('Native global imports do not support v128.'),
-    };
     final existing = _host;
     if (existing != null) return existing;
-    final signature = descriptor.value == ValueKind.externref
-        ? '6f'
-        : descriptor.value == ValueKind.funcref
-        ? '70'
-        : switch (type) {
-            ir.WasmValueType.i32 => '7f',
-            ir.WasmValueType.i64 => '7e',
-            ir.WasmValueType.f32 => '7d',
-            ir.WasmValueType.f64 => '7c',
-          };
+    final type = descriptor.value.carrier;
+    final signature = descriptor.value.signature;
     final binding = RuntimeGlobal(
       valueType: type,
       valueTypeSignature: signature,
@@ -90,49 +78,24 @@ Object _publicValue(WasmValue value) => switch (value.type) {
 
 wasm.Global fromRuntime(RuntimeGlobal binding) {
   ReferenceValues.checkSignature(binding.valueTypeSignature);
-  if (ReferenceValues.isExtern(binding.valueTypeSignature)) {
-    return Global<ExternRef, Object?>._fromRuntime(
-      wasm.GlobalDescriptor(
-        value: ValueKind.externref,
-        mutable: binding.mutable,
-      ),
-      binding,
-    );
+  Global<T, V> wrap<T extends Value<T, V>, V extends Object?>(
+    ValueKind<T, V> kind,
+  ) => Global<T, V>._fromRuntime(
+    wasm.GlobalDescriptor<T, V>(value: kind, mutable: binding.mutable),
+    binding,
+  );
+  final signature = binding.valueTypeSignature;
+  if (ReferenceValues.isExtern(signature)) {
+    return wrap<ExternRef, Object?>(ValueKind.externref);
   }
-  if (ReferenceValues.isFunction(binding.valueTypeSignature)) {
-    return Global<FuncRef, Function?>._fromRuntime(
-      wasm.GlobalDescriptor(value: ValueKind.funcref, mutable: binding.mutable),
-      binding,
-    );
+  if (ReferenceValues.isFunction(signature)) {
+    return wrap<FuncRef, Function?>(ValueKind.funcref);
   }
+  if (signature == '7b') return wrap<Vector128, ByteData>(ValueKind.v128);
   return switch (binding.valueType) {
-    ir.WasmValueType.i32 => Global<Int32, int>._fromRuntime(
-      wasm.GlobalDescriptor<Int32, int>(
-        value: ValueKind.i32,
-        mutable: binding.mutable,
-      ),
-      binding,
-    ),
-    ir.WasmValueType.i64 => Global<Int64, BigInt>._fromRuntime(
-      wasm.GlobalDescriptor<Int64, BigInt>(
-        value: ValueKind.i64,
-        mutable: binding.mutable,
-      ),
-      binding,
-    ),
-    ir.WasmValueType.f32 => Global<Float32, double>._fromRuntime(
-      wasm.GlobalDescriptor<Float32, double>(
-        value: ValueKind.f32,
-        mutable: binding.mutable,
-      ),
-      binding,
-    ),
-    ir.WasmValueType.f64 => Global<Float64, double>._fromRuntime(
-      wasm.GlobalDescriptor<Float64, double>(
-        value: ValueKind.f64,
-        mutable: binding.mutable,
-      ),
-      binding,
-    ),
+    ir.WasmValueType.i32 => wrap<Int32, int>(ValueKind.i32),
+    ir.WasmValueType.i64 => wrap<Int64, BigInt>(ValueKind.i64),
+    ir.WasmValueType.f32 => wrap<Float32, double>(ValueKind.f32),
+    ir.WasmValueType.f64 => wrap<Float64, double>(ValueKind.f64),
   };
 }

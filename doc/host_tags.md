@@ -22,16 +22,20 @@ final parameters = exported.type().parameters;
 ```
 
 The module must declare the matching `host.error` import and `error` export.
-Empty payloads and ordered `i32`, `i64`, `f32`, `f64`, nullable `externref` and
+Empty payloads and ordered `i32`, `i64`, `f32`, `f64`, `v128`, nullable `externref` and
 nullable `funcref` payloads are supported on Dart VM. Equivalent explicit
 nullable reference encodings are accepted.
 Bindings use simple final function types; non-final types, supertypes and
 multi-type recursive groups remain unsupported and fail before guest start.
 Missing providers, wrong import kinds and different payload types fail linking.
-Typed, nonnullable, GC, exception-reference and vector public tag signatures
+Typed, nonnullable, GC and exception-reference public tag signatures
 remain unsupported. Numeric and reference tags cannot satisfy one another's
 signatures merely because they share an internal carrier. Every declaration is
 checked even when several imports use the same module and name.
+
+The interpreter snapshots `v128` payloads from 16-byte `ByteData` views.
+`Exception.getArg` returns a fresh view for each read, preserving all lane
+bits, including NaN payloads.
 
 Each new tag has its own identity. Passing one tag under several import names
 shares that identity; two tags with identical signatures remain distinct.
@@ -110,7 +114,7 @@ host/guest exception parity or Dart2wasm on other engines.
 Throwing public exceptions from JavaScript host callbacks requires the engine's
 `WebAssembly.JSTag` support.
 
-Broader typed/GC/vector native tag bindings and whole-Core conformance remain separate
+Broader typed/GC native tag bindings and whole-Core conformance remain separate
 acceptance work under the [standards plan](standards.md).
 
 ```sh

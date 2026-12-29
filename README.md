@@ -104,8 +104,13 @@ conversion and the explicit Dart function-reference limitation.
 Native [exception tags](doc/host_tags.md) also support nullable `externref` and
 `funcref` payloads, preserving tag identity and values across host and guest
 throws. Function payloads retain their call signatures and asynchronous targets.
-Typed, nonnullable, GC and vector public tag payloads remain unsupported;
-JavaScript payload conversion keeps its existing limits.
+Typed, nonnullable and GC public tag payloads remain unsupported.
+
+The Dart interpreter accepts `v128` in functions, globals and exception tags.
+Pass a 16-byte `ByteData` view. Each transfer copies the selected bytes without
+interpreting the lanes. Use `Module.interpreted` and `WasmStore` for these
+bindings on Node and browsers. The JS engine adapter keeps its own conversion
+limits.
 
 ## Quick Start
 

@@ -1570,7 +1570,8 @@ final class WasmInstance {
     return signature == '7f' ||
         signature == '7e' ||
         signature == '7d' ||
-        signature == '7c';
+        signature == '7c' ||
+        signature == '7b';
   }
 
   static ({bool nullable, String kind, String? typeKey})?

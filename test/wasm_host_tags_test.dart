@@ -277,20 +277,18 @@ void main() {
     }
   });
 
-  test('unsupported exported tags fail before guest start effects', () {
+  test('a vector tag links before the start function runs', () {
     var calls = 0;
-    expect(
-      () => Instance(_module('unsupported_export_start'), {
-        'host': {
-          'tick': ImportExportKind.function((_) {
-            calls++;
-            return null;
-          }),
-        },
-      }),
-      throwsA(isA<LinkError>()),
-    );
-    expect(calls, 0);
+    final instance = Instance(_module('unsupported_export_start'), {
+      'host': {
+        'tick': ImportExportKind.function((_) {
+          calls++;
+          return null;
+        }),
+      },
+    });
+    expect(_tag(instance, 'tag').type().parameters, [ValueKind.v128]);
+    expect(calls, 1);
   });
 
   test('plain host tags cannot satisfy non-final defined types', () {
@@ -383,54 +381,45 @@ void main() {
       );
     });
 
-    if (kind == ValueKind.v128) {
-      test('unsupported v128 tag exports fail explicitly', () {
-        expect(
-          () => Instance(_module('v128_export')),
-          throwsA(isA<LinkError>()),
-        );
-      });
-    } else {
-      test('${kind.name} tags preserve exported types on re-import', () {
-        final provider = Instance(_module('${kind.name}_export'));
-        final tag = _tag(provider, 'tag');
-        expect(tag.type().parameters, [kind]);
-        tag.type().parameters.clear();
-        expect(tag.type().parameters, [kind]);
-        expect(
-          () => Instance(_module('${kind.name}_import'), {
-            'host': {'tag': ImportExportKind.tag(tag)},
-          }),
-          returnsNormally,
-        );
-      });
+    test('${kind.name} tags preserve exported types on re-import', () {
+      final provider = Instance(_module('${kind.name}_export'));
+      final tag = _tag(provider, 'tag');
+      expect(tag.type().parameters, [kind]);
+      tag.type().parameters.clear();
+      expect(tag.type().parameters, [kind]);
+      expect(
+        () => Instance(_module('${kind.name}_import'), {
+          'host': {'tag': ImportExportKind.tag(tag)},
+        }),
+        returnsNormally,
+      );
+    });
 
-      test('${kind.name} tag imports accept matching host tags', () {
-        final tag = Tag(TagDescriptor(parameters: [kind]));
-        expect(
-          () => Instance(_module('${kind.name}_import'), {
-            'host': {'tag': ImportExportKind.tag(tag)},
-          }),
-          returnsNormally,
-        );
-      });
+    test('${kind.name} tag imports accept matching host tags', () {
+      final tag = Tag(TagDescriptor(parameters: [kind]));
+      expect(
+        () => Instance(_module('${kind.name}_import'), {
+          'host': {'tag': ImportExportKind.tag(tag)},
+        }),
+        returnsNormally,
+      );
+    });
 
-      test('${kind.name} tag imports reject the other reference kind', () {
-        final ValueKind other = kind == ValueKind.externref
-            ? ValueKind.funcref
-            : ValueKind.externref;
-        expect(
-          () => Instance(_module('${kind.name}_import'), {
-            'host': {
-              'tag': ImportExportKind.tag(
-                Tag(TagDescriptor(parameters: [other])),
-              ),
-            },
-          }),
-          throwsA(isA<LinkError>()),
-        );
-      });
-    }
+    test('${kind.name} tag imports reject the other reference kind', () {
+      final ValueKind other = kind == ValueKind.externref
+          ? ValueKind.funcref
+          : ValueKind.externref;
+      expect(
+        () => Instance(_module('${kind.name}_import'), {
+          'host': {
+            'tag': ImportExportKind.tag(
+              Tag(TagDescriptor(parameters: [other])),
+            ),
+          },
+        }),
+        throwsA(isA<LinkError>()),
+      );
+    });
   }
 
   test('unused superset tags do not bind or block instantiation', () {
@@ -469,7 +458,6 @@ void main() {
     'nullref': [0x71],
     'nullexternref': [0x72],
     'nullfuncref': [0x73],
-    'v128': [0x7b],
   }.entries) {
     for (final imported in [false, true]) {
       test('${entry.key} tag binding fails explicitly imported=$imported', () {
