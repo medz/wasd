@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/windows_file.dart';
 import '../../wasi.dart' as wasi_iface;
 import '../common/constants.dart' as wasi_common;
 import '../common/host.dart';
@@ -1138,7 +1139,7 @@ bool _sameHostPath(String left, String right) =>
 
 bool _hostHardLink(String existingPath, String newPath) {
   if (io.Platform.isWindows) {
-    return _windowsCreateHardLink(existingPath, newPath);
+    return windowsHardLink(existingPath, newPath);
   }
   return _posixCreateHardLink(existingPath, newPath);
 }
@@ -1149,7 +1150,13 @@ _HostSetPathTimesResult _hostSetPathTimes({
   required bool noFollowSymlink,
 }) {
   if (io.Platform.isWindows) {
-    return _HostSetPathTimesResult.unsupported;
+    return windowsSetTimes(
+          hostPath,
+          update.accessTimeNanos,
+          update.modificationTimeNanos,
+        )
+        ? _HostSetPathTimesResult.success
+        : _HostSetPathTimesResult.permissionDenied;
   }
   return _posixSetPathTimes(
     hostPath: hostPath,
@@ -1231,24 +1238,10 @@ bool _posixCreateHardLink(String existingPath, String newPath) {
   }
 }
 
-bool _windowsCreateHardLink(String existingPath, String newPath) {
-  final createHardLink = _windowsCreateHardLinkFunction();
-  final newPathPointer = newPath.toNativeUtf16();
-  final existingPathPointer = existingPath.toNativeUtf16();
-  try {
-    return createHardLink(newPathPointer, existingPathPointer, ffi.nullptr) !=
-        0;
-  } finally {
-    malloc.free(newPathPointer);
-    malloc.free(existingPathPointer);
-  }
-}
-
 _PosixLinkDart? _cachedPosixLink;
 _PosixLinkatDart? _cachedPosixLinkat;
 _PosixUtimensatDart? _cachedPosixUtimensat;
 _PosixLstatDart? _cachedPosixLstat;
-_WindowsCreateHardLinkDart? _cachedWindowsCreateHardLink;
 
 _PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= _openPosixCLibrary()
     .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
@@ -1266,13 +1259,6 @@ _PosixUtimensatDart _posixUtimensatFunction() =>
 _PosixLstatDart _posixLstatFunction() =>
     _cachedPosixLstat ??= _openPosixCLibrary()
         .lookupFunction<_PosixLstatNative, _PosixLstatDart>('lstat');
-
-_WindowsCreateHardLinkDart _windowsCreateHardLinkFunction() =>
-    _cachedWindowsCreateHardLink ??= ffi.DynamicLibrary.open('kernel32.dll')
-        .lookupFunction<
-          _WindowsCreateHardLinkNative,
-          _WindowsCreateHardLinkDart
-        >('CreateHardLinkW');
 
 typedef _PosixClockNative =
     ffi.Int32 Function(ffi.Int32, ffi.Pointer<_NativeTimespec>);
@@ -1362,15 +1348,6 @@ typedef _PosixLstatNative =
 typedef _PosixLstatDart =
     int Function(ffi.Pointer<Utf8>, ffi.Pointer<ffi.Void>);
 
-typedef _WindowsCreateHardLinkNative =
-    ffi.Int32 Function(
-      ffi.Pointer<Utf16>,
-      ffi.Pointer<Utf16>,
-      ffi.Pointer<ffi.Void>,
-    );
-typedef _WindowsCreateHardLinkDart =
-    int Function(ffi.Pointer<Utf16>, ffi.Pointer<Utf16>, ffi.Pointer<ffi.Void>);
-
 final class _NativeTimespec extends ffi.Struct {
   @ffi.Int64()
   external int tvSec;
@@ -1459,7 +1436,14 @@ int _hostPathInode(String hostPath) =>
 
 _HostLstatInfo? _hostLstatInfo(String hostPath) {
   if (io.Platform.isWindows) {
-    return null;
+    final info = windowsLstat(hostPath);
+    if (info == null) return null;
+    return (
+      inode: info.inode,
+      linkCount: info.linkCount,
+      accessTimeNanos: info.accessTimeNanos,
+      modificationTimeNanos: info.modificationTimeNanos,
+    );
   }
   final pathPointer = hostPath.toNativeUtf8();
   final statBuffer = malloc<ffi.Uint8>(_hostStatBufferSize);

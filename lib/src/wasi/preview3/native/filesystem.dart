@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/windows_file.dart';
 import '../filesystem.dart';
 import 'stat_layout.dart';
 
@@ -246,7 +247,9 @@ WASIPreview3FilesystemMetadata _nativeMetadata(
   BigInt? symlinkFallbackSize,
 }) {
   try {
-    final metadata = _hostLstatMetadata(path);
+    final metadata = symlinkFallbackSize != null && io.Platform.isWindows
+        ? null
+        : _hostLstatMetadata(path);
     if (metadata != null) {
       return metadata;
     }
@@ -266,6 +269,17 @@ WASIPreview3FilesystemMetadata _nativeMetadata(
 }
 
 WASIPreview3FilesystemMetadata? _hostLstatMetadata(String hostPath) {
+  if (io.Platform.isWindows) {
+    final info = windowsLstat(hostPath);
+    if (info == null) return null;
+    return WASIPreview3FilesystemMetadata(
+      linkCount: BigInt.from(info.linkCount),
+      objectIdentity: '${info.volume}:${info.inode}',
+      size: BigInt.from(info.size),
+      accessTimeNanos: BigInt.from(info.accessTimeNanos),
+      modificationTimeNanos: BigInt.from(info.modificationTimeNanos),
+    );
+  }
   final abi = ffi.Abi.current();
   final layout = WASIPreview3NativeStatLayout.forAbi(abi);
   if (layout == null) {
@@ -739,23 +753,17 @@ WASIPreview3FilesystemMutationResult _setNativePathTimes(
   try {
     switch (type) {
       case io.FileSystemEntityType.file:
-        if (!io.Platform.isWindows) {
-          return _posixSetNativePathTimes(path, accessTime, modificationTime);
-        }
-        final file = io.File(path);
-        if (accessTime != null) {
-          file.setLastAccessedSync(accessTime);
-        }
-        if (modificationTime != null) {
-          file.setLastModifiedSync(modificationTime);
-        }
       case io.FileSystemEntityType.directory:
         if (!io.Platform.isWindows) {
           return _posixSetNativePathTimes(path, accessTime, modificationTime);
         }
-        return const WASIPreview3FilesystemMutationResult.error(
-          WASIPreview3FilesystemMutationError.unsupported,
-        );
+        if (!windowsSetTimes(
+          path,
+          update.accessTimeNanos,
+          update.modificationTimeNanos,
+        )) {
+          return _nativeMutationFailure(path);
+        }
       case io.FileSystemEntityType.link:
         return const WASIPreview3FilesystemMutationResult.error(
           WASIPreview3FilesystemMutationError.unsupported,
@@ -1203,7 +1211,7 @@ _NativeDirectoryContext? _nativeDirectoryContext(
 
 bool _nativeHardLink(String existingPath, String newPath) {
   if (io.Platform.isWindows) {
-    return _windowsCreateHardLink(existingPath, newPath);
+    return windowsHardLink(existingPath, newPath);
   }
   return _posixCreateHardLink(existingPath, newPath);
 }
@@ -1216,19 +1224,6 @@ bool _posixCreateHardLink(String existingPath, String newPath) {
   } finally {
     malloc.free(existingPathPointer);
     malloc.free(newPathPointer);
-  }
-}
-
-bool _windowsCreateHardLink(String existingPath, String newPath) {
-  final createHardLink = _windowsCreateHardLinkFunction();
-  final newPathPointer = newPath.toNativeUtf16();
-  final existingPathPointer = existingPath.toNativeUtf16();
-  try {
-    return createHardLink(newPathPointer, existingPathPointer, ffi.nullptr) !=
-        0;
-  } finally {
-    malloc.free(newPathPointer);
-    malloc.free(existingPathPointer);
   }
 }
 
@@ -1254,7 +1249,6 @@ _PosixUtimesDart? _cachedPosixUtimes;
 _PosixFutimensDart? _cachedPosixFutimens;
 _PosixLstatDart? _cachedPosixLstat;
 _PosixFstatDart? _cachedPosixFstat;
-_WindowsCreateHardLinkDart? _cachedWindowsCreateHardLink;
 
 _PosixOpenDart _posixOpenFunction() => _cachedPosixOpen ??= _openPosixCLibrary()
     .lookupFunction<_PosixOpenNative, _PosixOpenDart>('open');
@@ -1309,13 +1303,6 @@ _PosixLstatDart _posixLstatFunction(String symbol) =>
 _PosixFstatDart _posixFstatFunction(String symbol) =>
     _cachedPosixFstat ??= _openPosixCLibrary()
         .lookupFunction<_PosixFstatNative, _PosixFstatDart>(symbol);
-
-_WindowsCreateHardLinkDart _windowsCreateHardLinkFunction() =>
-    _cachedWindowsCreateHardLink ??= ffi.DynamicLibrary.open('kernel32.dll')
-        .lookupFunction<
-          _WindowsCreateHardLinkNative,
-          _WindowsCreateHardLinkDart
-        >('CreateHardLinkW');
 
 typedef _PosixOpenNative =
     ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Int32, ffi.Uint32);
@@ -1372,15 +1359,6 @@ typedef _PosixLstatDart =
 typedef _PosixFstatNative =
     ffi.Int32 Function(ffi.Int32, ffi.Pointer<ffi.Void>);
 typedef _PosixFstatDart = int Function(int, ffi.Pointer<ffi.Void>);
-
-typedef _WindowsCreateHardLinkNative =
-    ffi.Int32 Function(
-      ffi.Pointer<Utf16>,
-      ffi.Pointer<Utf16>,
-      ffi.Pointer<ffi.Void>,
-    );
-typedef _WindowsCreateHardLinkDart =
-    int Function(ffi.Pointer<Utf16>, ffi.Pointer<Utf16>, ffi.Pointer<ffi.Void>);
 
 const int _posixOpenReadOnly = 0;
 const int _posixOpenWriteOnly = 1;

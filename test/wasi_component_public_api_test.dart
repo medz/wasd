@@ -1683,6 +1683,10 @@ world filesystem-test {
       _expectUnitOk(await createWriteResult.readable.readWhenReady());
       expect(temp.readFile('created.txt'), 'new');
 
+      const descriptor = 'wasi:filesystem/types@0.3.0.descriptor';
+      host.componentHost.table.dropNamed(descriptor, file);
+      host.componentHost.table.dropNamed(descriptor, createdFile);
+
       final unlink =
           await program.invokeImportAsync(
                 'wasi:filesystem/types@0.3.0.descriptor.unlink-file-at',

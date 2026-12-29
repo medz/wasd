@@ -805,6 +805,7 @@ void main() {
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
     final pathOpen = preview1['path_open'] as FunctionImportExportValue;
+    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
     final pathLink = preview1['path_link'] as FunctionImportExportValue;
     final fdFilestatGet =
         preview1['fd_filestat_get'] as FunctionImportExportValue;
@@ -866,6 +867,7 @@ void main() {
     expect(fdFilestatGet.ref([sourceFd, filestatPtr]), 0);
     expect(_getUint64Le(data, filestatPtr + _filestatLinkCountOffset), 2);
 
+    expect(fdClose.ref([sourceFd]), 0);
     expect(pathUnlinkFile.ref([3, oldPathPtr, oldPath.length]), 0);
     expect(source.existsSync(), isFalse);
     expect(linked.readAsStringSync(), 'changed');
@@ -1352,12 +1354,18 @@ void main() {
     File('${temp.path}/target.txt').writeAsStringSync('root target');
     Link('${temp.path}/link.txt').createSync('target.txt');
 
-    final rootPath = Directory('/').absolute.path;
-    var guestPath = '${temp.absolute.path}${Platform.pathSeparator}link.txt';
-    if (guestPath.startsWith(rootPath)) {
-      guestPath = guestPath.substring(rootPath.length);
+    // On Windows the checkout and the temporary directory can be on
+    // different drives. Mount the root of the volume that contains the link.
+    var volume = temp.absolute;
+    while (volume.parent.path != volume.path) {
+      volume = volume.parent;
     }
-    guestPath = guestPath.replaceAll('\\', '/');
+    final rootPath = volume.path;
+    final guestPath =
+        '${temp.absolute.path.substring(rootPath.length)}/link.txt'.replaceAll(
+          '\\',
+          '/',
+        );
 
     final wasi = WASI(preopens: {'/': rootPath});
     final result = await WebAssembly.instantiate(
@@ -1519,6 +1527,7 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
+    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
     final pathOpen = preview1['path_open'] as FunctionImportExportValue;
     final fdFilestatGet =
         preview1['fd_filestat_get'] as FunctionImportExportValue;
@@ -1573,6 +1582,7 @@ void main() {
     expect(fdFilestatGet.ref([fd, filestatPtr]), 0);
     expect(_getUint64Le(data, filestatPtr + 40), fdAccessTime);
     expect(_getUint64Le(data, filestatPtr + 48), fdModificationTime);
+    expect(fdClose.ref([fd]), 0);
 
     expect(
       pathFilestatSetTimes.ref([
