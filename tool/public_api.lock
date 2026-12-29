@@ -1,0 +1,3374 @@
+CompileError [wasd, wasm]
+class CompileError extends WasmError
+  CompileError(String message, {Object? cause})
+
+CoreFeature [wasd, wasm]
+enum CoreFeature
+  values: multiMemory, exceptionHandling, multiTable, simd, gc, threads
+
+Exception [wasd, wasm]
+abstract interface class Exception
+  abstract Object? getArg(Tag tag, int index)
+  abstract bool isTag(Tag tag)
+  factory Exception(Tag tag, List<Object?> payload, [ExceptionOptions? options])
+
+ExceptionOptions [wasd, wasm]
+class ExceptionOptions
+  const ExceptionOptions({bool traceStack = false})
+  final bool traceStack
+
+ExportValue [wasd, wasm]
+sealed class ExportValue<T extends Object, R extends ExportValue<T, R>> extends ImportExportValue<T>
+  abstract ImportExportKind<T, R> get kind
+
+Exports [wasd, wasm]
+typedef Exports = Map<String, ExportValue<Object, ExportValue<Object, dynamic>>>
+
+ExternRef [wasd, wasm]
+final class ExternRef extends Value<ExternRef, Object?>
+  ValueKind<ExternRef, Object?> get kind
+
+Float32 [wasd, wasm]
+final class Float32 extends Value<Float32, double>
+  ValueKind<Float32, double> get kind
+
+Float64 [wasd, wasm]
+final class Float64 extends Value<Float64, double>
+  ValueKind<Float64, double> get kind
+
+FuncRef [wasd, wasm]
+final class FuncRef extends Value<FuncRef, Function>
+  T call<T extends Object?>(List<Object?>? positionalArguments, [Map<Symbol, Object?>? namedArguments])
+  ValueKind<FuncRef, Function> get kind
+
+FunctionImportExportValue [wasd, wasm]
+final class FunctionImportExportValue extends ExportValue<WasmFunction, FunctionImportExportValue> implements ImportValue<WasmFunction>
+  ImportExportKind<WasmFunction, FunctionImportExportValue> get kind
+
+Global [wasd, wasm]
+abstract interface class Global<T extends Value<T, V>, V extends Object?>
+  abstract V get value
+  abstract set value(V value)
+  factory Global<T, V>(GlobalDescriptor<T, V> descriptor, V value)
+
+GlobalDescriptor [wasd, wasm]
+class GlobalDescriptor<T extends Value<T, V>, V extends Object?>
+  const GlobalDescriptor<T, V>({required ValueKind<T, V> value, bool mutable = false})
+  final ValueKind<T, V> value
+  final bool mutable
+
+GlobalImportExportValue [wasd, wasm]
+final class GlobalImportExportValue extends ExportValue<Global<Value<dynamic, Object?>, Object?>, GlobalImportExportValue> implements ImportValue<Global<Value<dynamic, Object?>, Object?>>
+  ImportExportKind<Global<Value<dynamic, Object?>, Object?>, GlobalImportExportValue> get kind
+
+ImportExportKind [wasd, wasm]
+enum ImportExportKind<T extends Object, R extends ExportValue<T, R>>
+  values: ImportExportKind<WasmFunction, FunctionImportExportValue> function, ImportExportKind<Global<Value<dynamic, Object?>, Object?>, GlobalImportExportValue> global, ImportExportKind<Memory, MemoryImportExportValue> memory, ImportExportKind<Table<Value<dynamic, Object?>, Object?>, TableImportExportValue> table, ImportExportKind<Tag, TagImportExportValue> tag
+  R call(T ref)
+
+ImportExportValue [wasd, wasm]
+sealed class ImportExportValue<T extends Object>
+  final T ref
+
+ImportValue [wasd, wasm]
+sealed class ImportValue<T extends Object> extends ImportExportValue<T>
+
+Imports [wasd, wasm]
+typedef Imports = Map<String, ModuleImports>
+
+Instance [wasd, wasm]
+abstract interface class Instance
+  abstract Exports get exports
+  factory Instance(Module module, [Imports imports = const {}])
+
+Int32 [wasd, wasm]
+final class Int32 extends Value<Int32, int>
+  ValueKind<Int32, int> get kind
+
+Int64 [wasd, wasm]
+final class Int64 extends Value<Int64, BigInt>
+  ValueKind<Int64, BigInt> get kind
+
+IntImportValue [wasd, wasm]
+final class IntImportValue extends ImportValue<int>
+
+LinkError [wasd, wasm]
+class LinkError extends WasmError
+  LinkError(String message, {Object? cause})
+
+Memory [wasd, wasm]
+abstract interface class Memory
+  abstract ByteBuffer get buffer
+  abstract int grow(int delta)
+  factory Memory(MemoryDescriptor descriptor)
+
+MemoryDescriptor [wasd, wasm]
+class MemoryDescriptor
+  const MemoryDescriptor({required int initial, int? maximum, bool? shared})
+  const MemoryDescriptor.i64({required int initial, int? maximum, bool? shared})
+  final bool is64
+  final bool? shared
+  final int initial
+  final int? maximum
+
+MemoryImportExportValue [wasd, wasm]
+final class MemoryImportExportValue extends ExportValue<Memory, MemoryImportExportValue> implements ImportValue<Memory>
+  ImportExportKind<Memory, MemoryImportExportValue> get kind
+
+Module [wasd, wasm]
+abstract interface class Module
+  factory Module(ByteBuffer bytes, {Set<CoreFeature> features})
+  factory Module.interpreted(ByteBuffer bytes, {Set<CoreFeature> features})
+  static List<ByteBuffer> customSections(Module module, String name)
+  static List<ModuleExportDescriptor> exports(Module module)
+  static List<ModuleImportDescriptor> imports(Module module)
+  static Set<CoreFeature> get supportedFeatures
+
+ModuleExportDescriptor [wasd, wasm]
+class ModuleExportDescriptor
+  const ModuleExportDescriptor({required ImportExportKind<Object, ExportValue<Object, dynamic>> kind, required String name})
+  final ImportExportKind<Object, ExportValue<Object, dynamic>> kind
+  final String name
+
+ModuleImportDescriptor [wasd, wasm]
+class ModuleImportDescriptor
+  const ModuleImportDescriptor({required ImportExportKind<Object, ExportValue<Object, dynamic>> kind, required String module, required String name})
+  final ImportExportKind<Object, ExportValue<Object, dynamic>> kind
+  final String module
+  final String name
+
+ModuleImports [wasd, wasm]
+typedef ModuleImports = Map<String, ImportValue<Object>>
+
+ReferenceValue [wasd, wasm]
+final class ReferenceValue extends Value<ReferenceValue, Object?>
+  final ValueKind<ReferenceValue, Object?> kind
+
+RuntimeError [wasd, wasm]
+class RuntimeError extends WasmError
+  RuntimeError(String message, {Object? cause})
+
+Table [wasd, wasm]
+abstract interface class Table<T extends Value<T, V>, V extends Object?>
+  abstract V? get(int index)
+  abstract int get length
+  abstract int grow(int delta, [V? value])
+  abstract void set(int index, V? value)
+  factory Table<T, V>(TableDescriptor<T, V> descriptor, [V? value])
+
+TableDescriptor [wasd, wasm]
+class TableDescriptor<T extends Value<T, V>, V extends Object?>
+  const TableDescriptor<T, V>(TableKind<T, V> element, int initial, [int? maximum])
+  const TableDescriptor<T, V>.i64(TableKind<T, V> element, int initial, [int? maximum])
+  final TableKind<T, V> element
+  final bool is64
+  final int initial
+  final int? maximum
+
+TableImportExportValue [wasd, wasm]
+final class TableImportExportValue extends ExportValue<Table<Value<dynamic, Object?>, Object?>, TableImportExportValue> implements ImportValue<Table<Value<dynamic, Object?>, Object?>>
+  ImportExportKind<Table<Value<dynamic, Object?>, Object?>, TableImportExportValue> get kind
+
+TableKind [wasd, wasm]
+enum TableKind<T extends Value<T, V>, V extends Object?>
+  values: TableKind<FuncRef, Function> funcref, TableKind<ExternRef, Object?> externref, TableKind<ReferenceValue, Object?> anyref, TableKind<ReferenceValue, Object?> eqref, TableKind<ReferenceValue, Object?> i31ref, TableKind<ReferenceValue, Object?> structref, TableKind<ReferenceValue, Object?> arrayref, TableKind<ReferenceValue, Object?> exnref, TableKind<ReferenceValue, Object?> nullref, TableKind<ReferenceValue, Object?> nullexternref, TableKind<ReferenceValue, Object?> nullfuncref, TableKind<ReferenceValue, Object?> nullexnref
+  final String? alias
+  final ValueKind<T, V> value
+
+Tag [wasd, wasm]
+abstract interface class Tag
+  abstract TagDescriptor type()
+  factory Tag(TagDescriptor descriptor)
+
+TagDescriptor [wasd, wasm]
+class TagDescriptor
+  const TagDescriptor({required List<ValueKind<Value<dynamic, Object?>, Object?>> parameters})
+  final List<ValueKind<Value<dynamic, Object?>, Object?>> parameters
+
+TagImportExportValue [wasd, wasm]
+final class TagImportExportValue extends ExportValue<Tag, TagImportExportValue> implements ImportValue<Tag>
+  ImportExportKind<Tag, TagImportExportValue> get kind
+
+Value [wasd, wasm]
+sealed class Value<T extends Value<T, V>, V extends Object?>
+  abstract ValueKind<T, V> get kind
+  final V ref
+
+ValueKind [wasd, wasm]
+enum ValueKind<T extends Value<T, V>, V extends Object?>
+  values: ValueKind<FuncRef, Function> funcref, ValueKind<ExternRef, Object?> externref, ValueKind<Float32, double> f32, ValueKind<Float64, double> f64, ValueKind<Int32, int> i32, ValueKind<Int64, BigInt> i64, ValueKind<Vector128, ByteData> v128, ValueKind<ReferenceValue, Object?> anyref, ValueKind<ReferenceValue, Object?> eqref, ValueKind<ReferenceValue, Object?> i31ref, ValueKind<ReferenceValue, Object?> structref, ValueKind<ReferenceValue, Object?> arrayref, ValueKind<ReferenceValue, Object?> exnref, ValueKind<ReferenceValue, Object?> nullref, ValueKind<ReferenceValue, Object?> nullexternref, ValueKind<ReferenceValue, Object?> nullfuncref, ValueKind<ReferenceValue, Object?> nullexnref
+  T call(V ref)
+  final String? alias
+
+Vector128 [wasd, wasm]
+final class Vector128 extends Value<Vector128, ByteData>
+  ValueKind<Vector128, ByteData> get kind
+
+WASI [wasd, wasi]
+abstract interface class WASI
+  abstract Imports get imports
+  abstract int start(Instance instance)
+  abstract void finalizeBindings(Instance instance, {Memory? memory})
+  abstract void initialize(Instance instance)
+  factory WASI({List<String> args = const [], Map<String, String> env = const {}, Map<String, String?> preopens = const {}, Map<String, Uint8List> files = const {}, bool returnOnExit = true, int? maxDescriptors, bool canMutatePreopens = true, int stdin = 0, List<int> stdinData = const <int>[], int stdout = 1, int stderr = 2, Map<int, WASIPreview1Socket> sockets = const <int, WASIPreview1Socket>{}, WASIOutputSink? stdoutSink, WASIOutputSink? stderrSink, WASIProcRaiseHandler? procRaiseHandler, bool allowProcessSignals = false, WASIVersion version = WASIVersion.preview1})
+  static WASIPreview2ComponentHost preview2({Set<WASINetworkAccess> network = const {}, int? maxHandles, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
+  static WASIPreview3ComponentHost preview3({Set<WASINetworkAccess> network = const {}, int? maxHandles, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
+
+WASIComponentAsyncCopyResult [wasd, wasi]
+final class WASIComponentAsyncCopyResult
+  factory WASIComponentAsyncCopyResult.cancelled([int copiedElements = 0])
+  factory WASIComponentAsyncCopyResult.completed(int copiedElements)
+  factory WASIComponentAsyncCopyResult.dropped([int copiedElements = 0])
+  final WASIComponentAsyncCopyStatus status
+  final int copiedElements
+  int get packedResult
+
+WASIComponentAsyncCopyStatus [wasd, wasi]
+enum WASIComponentAsyncCopyStatus
+  values: completed, dropped, cancelled
+  final int code
+
+WASIComponentAsyncEndpointFailure [wasd, wasi]
+enum WASIComponentAsyncEndpointFailure
+  values: dropped, cancelled
+
+WASIComponentAsyncEndpointHandles [wasd, wasi]
+final class WASIComponentAsyncEndpointHandles
+  WASIComponentAsyncEndpointHandles({required int readable, required int writable})
+  factory WASIComponentAsyncEndpointHandles.unpack(int packed)
+  final int readable
+  final int writable
+  int get packed
+
+WASIComponentAsyncEndpointStateError [wasd, wasi]
+final class WASIComponentAsyncEndpointStateError extends StateError
+  WASIComponentAsyncEndpointStateError(WASIComponentAsyncEndpointFailure failure, String message)
+  final WASIComponentAsyncEndpointFailure failure
+
+WASIComponentAsyncHost [wasd, wasi]
+final class WASIComponentAsyncHost implements WASIComponentAsyncEndpointBindings
+  List<WASIComponentAsyncValueBinding> componentAsyncValueBindings(WasmComponent component)
+  Object liftReadableEndpoint(int componentTypeIndex, int handle)
+  Object peekReadableEndpoint(int componentTypeIndex, int handle)
+  WASIComponentAsyncHost({WASIComponentResourceTable? table, WASIComponentBackpressure? backpressure})
+  WASIComponentAsyncValueBindingSet createAsyncValueBindingSet<T>(Iterable<WASIComponentAsyncValueBinding> bindings, {String Function(WASIComponentAsyncValueBinding)? nameForBinding, int? Function(WASIComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(WASIComponentAsyncValueBinding)? onDrop, void Function(WASIComponentAsyncValueBinding, T)? onDiscard})
+  WASIComponentCanonicalAsyncHandleProgram bindCanonicalDefinitionsToHandles(WasmComponent component)
+  WASIComponentCanonicalAsyncOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  WASIComponentCanonicalAsyncProgram bindCanonicalDefinitions(WasmComponent component)
+  WASIComponentWaitable? waitableForHandle(int handle)
+  final WASIComponentBackpressure backpressure
+  final WASIComponentResourceTable table
+  int lowerReadableEndpoint(int componentTypeIndex, Object value)
+  void checkAsyncValueBindingsAvailable(Iterable<WASIComponentAsyncValueBinding> bindings)
+  void defineAsyncValueBindings<T>(Iterable<WASIComponentAsyncValueBinding> bindings, {String Function(WASIComponentAsyncValueBinding)? nameForBinding, int? Function(WASIComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(WASIComponentAsyncValueBinding)? onDrop, void Function(WASIComponentAsyncValueBinding, T)? onDiscard})
+  void defineFutureType<T>(int componentTypeIndex, String name, {void Function()? onDrop, void Function(T)? onDiscard})
+  void defineFutureTypeFromComponent<T>(WasmComponent component, int componentTypeIndex, String name, {void Function()? onDrop, void Function(T)? onDiscard})
+  void defineStreamType<T>(int componentTypeIndex, String name, {int? maxBufferedElements, void Function()? onDrop, void Function(T)? onDiscard})
+  void defineStreamTypeFromComponent<T>(WasmComponent component, int componentTypeIndex, String name, {int? maxBufferedElements, void Function()? onDrop, void Function(T)? onDiscard})
+  void rollbackReadableEndpoint(int handle)
+
+WASIComponentAsyncValueBinding [wasd, wasi]
+final class WASIComponentAsyncValueBinding
+  WasmComponentPrimitiveValueType? get primitive
+  bool get isUnit
+  final String name
+  final WASIComponentAsyncValueBindingKind kind
+  final WASIComponentAsyncValueMemoryLayout? memoryLayout
+  final int componentTypeIndex
+
+WASIComponentAsyncValueBindingKind [wasd, wasi]
+enum WASIComponentAsyncValueBindingKind
+  values: stream, future
+
+WASIComponentAsyncValueBindingSet [wasd, wasi]
+final class WASIComponentAsyncValueBindingSet implements WASIComponentAsyncEndpointBindings
+  Object liftReadableEndpoint(int componentTypeIndex, int handle)
+  Object peekReadableEndpoint(int componentTypeIndex, int handle)
+  WASIComponentCanonicalAsyncOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  int lowerReadableEndpoint(int componentTypeIndex, Object value)
+  void rollbackReadableEndpoint(int handle)
+
+WASIComponentAsyncValueMemoryLayout [wasd, wasi]
+final class WASIComponentAsyncValueMemoryLayout
+  final int alignment
+  final int byteLength
+
+WASIComponentBackpressure [wasd, wasi]
+final class WASIComponentBackpressure
+  Future<bool> enter({Future<void>? cancellation})
+  Future<void> waitUntilReleased()
+  WASIComponentBackpressure()
+  bool get isActive
+  int decrement()
+  int get count
+  int increment()
+  int setActive(bool active)
+  int setCount(int count)
+  static const int maxCount
+
+WASIComponentCancellationDelivery [wasd, wasi]
+abstract interface class WASIComponentCancellationDelivery
+  WASIComponentCancellationDelivery()
+  abstract void deliverCancellation()
+
+WASIComponentCanonicalAdapterCallback [wasd, wasi]
+typedef WASIComponentCanonicalAdapterCallback = FutureOr<Object?> Function(List<Object?>)
+
+WASIComponentCanonicalAdapterFlatCasePlan [wasd, wasi]
+final class WASIComponentCanonicalAdapterFlatCasePlan
+  const WASIComponentCanonicalAdapterFlatCasePlan({required String label, required WASIComponentCanonicalAdapterFlatValuePlan? value})
+  final String label
+  final WASIComponentCanonicalAdapterFlatValuePlan? value
+
+WASIComponentCanonicalAdapterFlatFieldPlan [wasd, wasi]
+final class WASIComponentCanonicalAdapterFlatFieldPlan
+  const WASIComponentCanonicalAdapterFlatFieldPlan({required String label, required WASIComponentCanonicalAdapterFlatValuePlan value})
+  final String label
+  final WASIComponentCanonicalAdapterFlatValuePlan value
+
+WASIComponentCanonicalAdapterFlatType [wasd, wasi]
+enum WASIComponentCanonicalAdapterFlatType
+  values: i32, i64, f32, f64
+
+WASIComponentCanonicalAdapterFlatValueKind [wasd, wasi]
+enum WASIComponentCanonicalAdapterFlatValueKind
+  values: primitive, record, tuple, fixedList, flags, enumeration, list, map, option, result, variant, resource, errorContext, stream, future
+
+WASIComponentCanonicalAdapterFlatValuePlan [wasd, wasi]
+final class WASIComponentCanonicalAdapterFlatValuePlan
+  List<WASIComponentCanonicalAdapterFlatType> get flatTypes
+  const WASIComponentCanonicalAdapterFlatValuePlan.asyncValue({required WASIComponentCanonicalAdapterFlatValueKind kind, required int? asyncTypeIndex})
+  const WASIComponentCanonicalAdapterFlatValuePlan.composite({required WASIComponentCanonicalAdapterFlatValueKind kind, required List<WASIComponentCanonicalAdapterFlatFieldPlan> fields})
+  const WASIComponentCanonicalAdapterFlatValuePlan.enumeration({required List<String> labels})
+  const WASIComponentCanonicalAdapterFlatValuePlan.errorContext()
+  const WASIComponentCanonicalAdapterFlatValuePlan.flags({required List<String> labels})
+  const WASIComponentCanonicalAdapterFlatValuePlan.list({required WASIComponentCanonicalAdapterFlatValuePlan? element, required WASIComponentCanonicalValueMemoryCodec? memoryCodec})
+  const WASIComponentCanonicalAdapterFlatValuePlan.map({required WASIComponentCanonicalAdapterFlatValuePlan? element, required WASIComponentCanonicalValueMemoryCodec? memoryCodec})
+  const WASIComponentCanonicalAdapterFlatValuePlan.option({required WASIComponentCanonicalAdapterFlatValuePlan? element})
+  const WASIComponentCanonicalAdapterFlatValuePlan.primitive(WasmComponentPrimitiveValueType? primitive)
+  const WASIComponentCanonicalAdapterFlatValuePlan.resource({required WASIComponentResourceHandleKind? handleKind, required int? resourceTypeIndex})
+  const WASIComponentCanonicalAdapterFlatValuePlan.result({required WASIComponentCanonicalAdapterFlatValuePlan? ok, required WASIComponentCanonicalAdapterFlatValuePlan? error})
+  const WASIComponentCanonicalAdapterFlatValuePlan.variant({required List<WASIComponentCanonicalAdapterFlatCasePlan> cases})
+  final List<String> labels
+  final List<WASIComponentCanonicalAdapterFlatCasePlan> cases
+  final List<WASIComponentCanonicalAdapterFlatFieldPlan> fields
+  final WASIComponentCanonicalAdapterFlatValueKind kind
+  final WASIComponentCanonicalAdapterFlatValuePlan? element
+  final WASIComponentCanonicalAdapterFlatValuePlan? error
+  final WASIComponentCanonicalAdapterFlatValuePlan? ok
+  final WASIComponentCanonicalValueMemoryCodec? memoryCodec
+  final WASIComponentResourceHandleKind? handleKind
+  final WasmComponentPrimitiveValueType? primitive
+  final int? asyncTypeIndex
+  final int? resourceTypeIndex
+  int get flatLength
+
+WASIComponentCanonicalAdapterHost [wasd, wasi]
+final class WASIComponentCanonicalAdapterHost
+  WASIComponentCanonicalAdapterOperation bindLiftCoreFunction(WASIComponentCanonicalAdapterPlan plan, WASIComponentCanonicalAdapterCallback coreFunction)
+  WASIComponentCanonicalAdapterOperation bindLowerComponentFunction(WASIComponentCanonicalAdapterPlan plan, WASIComponentCanonicalAdapterCallback componentFunction)
+  WASIComponentCanonicalAdapterProgram bindAdapterPlans(Iterable<WASIComponentCanonicalAdapterPlan> plans, {WASIComponentAsyncValueBindingSet? asyncValueBindingSet, Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const {}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const {}})
+  const WASIComponentCanonicalAdapterHost({WASIComponentAsyncHost? asyncHost, WASIComponentCanonicalBorrowLoweringFactory? borrowLowering})
+  final WASIComponentAsyncHost? asyncHost
+  final WASIComponentCanonicalBorrowLoweringFactory? borrowLowering
+  void checkAdapterCallbacks(Iterable<WASIComponentCanonicalAdapterPlan> plans, {Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const {}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const {}})
+
+WASIComponentCanonicalAdapterOperation [wasd, wasi]
+final class WASIComponentCanonicalAdapterOperation
+  Future<List<Object?>> invokeFlatAsync(List<Object?> flatArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Future<List<Object?>> invokeLoweredCoreAsync(List<Object?> coreArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Future<Object?> invokeAsync(List<Object?> args)
+  Future<Object?> invokeLiftedCoreAsync(List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Future<Object?> invokeWithMemoryAsync(Memory memory, List<int> paramPointers, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  List<Object?> invokeFlat(List<Object?> flatArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  List<Object?> invokeLoweredCore(List<Object?> coreArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  List<Object?> prepareAsyncLiftCoreArgs(List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Object? finishAsyncLiftResult(Object? taskResult, {Memory? memory})
+  Object? invoke(List<Object?> args)
+  Object? invokeLiftedCore(List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Object? invokeWithMemory(Memory memory, List<int> paramPointers, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  WASIComponentCanonicalAsyncLowerCall startAsyncLowerCore(List<Object?> coreArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  WasmComponentCanonicalKind get kind
+  final WASIComponentCanonicalAdapterPlan plan
+  int get canonicalIndex
+
+WASIComponentCanonicalAdapterPlan [wasd, wasi]
+final class WASIComponentCanonicalAdapterPlan
+  WasmComponentCanonicalKind get kind
+  bool get hasDynamicPayload
+  bool get hasResourceHandles
+  const WASIComponentCanonicalAdapterPlan({required int canonicalIndex, required WasmComponentCanonicalDefinition definition, required WasmComponentFunctionType functionType, required List<WASIComponentCanonicalAdapterValuePlan> params, required WASIComponentCanonicalAdapterValuePlan? result, required List<WASIComponentResourceUse> resourceUses, required WASIComponentCanonicalStringEncoding stringEncoding, required int? memoryIndex, required int? reallocIndex, required int? postReturnIndex, required int? callbackIndex, required bool isAsync})
+  final List<WASIComponentCanonicalAdapterValuePlan> params
+  final List<WASIComponentResourceUse> resourceUses
+  final WASIComponentCanonicalAdapterValuePlan? result
+  final WASIComponentCanonicalStringEncoding stringEncoding
+  final WasmComponentCanonicalDefinition definition
+  final WasmComponentFunctionType functionType
+  final bool isAsync
+  final int canonicalIndex
+  final int? callbackIndex
+  final int? memoryIndex
+  final int? postReturnIndex
+  final int? reallocIndex
+
+WASIComponentCanonicalAdapterProgram [wasd, wasi]
+final class WASIComponentCanonicalAdapterProgram
+  Future<List<Object?>> invokeFlatAsync(int canonicalIndex, List<Object?> flatArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Future<List<Object?>> invokeLoweredCoreAsync(int canonicalIndex, List<Object?> coreArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
+  Future<Object?> invokeLiftedCoreAsync(int canonicalIndex, List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Future<Object?> invokeWithMemoryAsync(int canonicalIndex, Memory memory, List<int> paramPointers, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  List<Object?> invokeFlat(int canonicalIndex, List<Object?> flatArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  List<Object?> invokeLoweredCore(int canonicalIndex, List<Object?> coreArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  List<Object?> prepareAsyncLiftCoreArgs(int canonicalIndex, List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Object? finishAsyncLiftResult(int canonicalIndex, Object? taskResult, {Memory? memory})
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  Object? invokeLiftedCore(int canonicalIndex, List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<int> paramPointers, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  WASIComponentCanonicalAdapterProgram({required List<WASIComponentCanonicalAdapterOperation> operations})
+  WASIComponentCanonicalAsyncLowerCall startAsyncLowerCore(int canonicalIndex, List<Object?> coreArgs, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  final List<WASIComponentCanonicalAdapterOperation> operations
+  void requireMayLeave(int canonicalIndex)
+
+WASIComponentCanonicalAdapterValuePlan [wasd, wasi]
+final class WASIComponentCanonicalAdapterValuePlan
+  bool get hasDynamicPayload
+  bool get hasMemoryCodec
+  const WASIComponentCanonicalAdapterValuePlan({required String path, required String? label, required WasmComponentValueType type, required WASIComponentCanonicalValueMemoryCodec? memoryCodec, required WASIComponentCanonicalAdapterFlatValuePlan? flatLayout, required List<WASIComponentResourceUse> resourceUses})
+  final List<WASIComponentResourceUse> resourceUses
+  final String path
+  final String? label
+  final WASIComponentCanonicalAdapterFlatValuePlan? flatLayout
+  final WASIComponentCanonicalValueMemoryCodec? memoryCodec
+  final WasmComponentValueType type
+  int? get alignment
+  int? get byteLength
+  int? get flatLength
+
+WASIComponentCanonicalAsyncHandleProgram [wasd, wasi]
+final class WASIComponentCanonicalAsyncHandleProgram
+  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
+  Future<Object?> invokeWithMemoryAsync(int canonicalIndex, Memory memory, List<Object?> args, {WASIComponentCanonicalRealloc? realloc})
+  Future<Object?> invokeWithoutMemoryAsync(int canonicalIndex, List<Object?> args)
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<Object?> args, {WASIComponentCanonicalRealloc? realloc})
+  Object? invokeWithMemoryEvent(int canonicalIndex, Memory memory, List<Object?> args, {WASIComponentCanonicalRealloc? realloc})
+  Object? invokeWithoutMemoryEvent(int canonicalIndex, List<Object?> args)
+  const WASIComponentCanonicalAsyncHandleProgram({required List<WASIComponentCanonicalAsyncOperation> operations})
+  final List<WASIComponentCanonicalAsyncOperation> operations
+
+WASIComponentCanonicalAsyncLowerCall [wasd, wasi]
+final class WASIComponentCanonicalAsyncLowerCall
+  final FutureOr<Object?> result
+  void complete(Object? value)
+
+WASIComponentCanonicalAsyncOperation [wasd, wasi]
+final class WASIComponentCanonicalAsyncOperation
+  Future<List<Object?>> streamReadHandleWhenAvailable(int readable, int maxElements)
+  Future<List<Object?>> streamReadWhenAvailable(Object? readable, int maxElements)
+  Future<Object?> futureReadHandleWhenReady(int readable)
+  Future<Object?> futureReadWhenReady(Object? readable)
+  Future<WASIComponentAsyncCopyResult> futureReadHandleToMemoryWhenReady(int readable, Memory memory, int pointer, [WASIComponentCanonicalRealloc? realloc])
+  Future<WASIComponentAsyncCopyResult> futureReadHandleWithoutMemoryWhenReady(int readable)
+  Future<WASIComponentAsyncCopyResult> futureWriteHandleFromMemoryWhenRead(int writable, Memory memory, int pointer)
+  Future<WASIComponentAsyncCopyResult> futureWriteHandleWithoutMemoryWhenRead(int writable)
+  Future<WASIComponentAsyncCopyResult> streamReadHandleToMemoryWhenAvailable(int readable, Memory memory, int pointer, int maxElements, [WASIComponentCanonicalRealloc? realloc])
+  Future<WASIComponentAsyncCopyResult> streamReadHandleWithoutMemoryWhenAvailable(int readable, int maxElements)
+  Future<WASIComponentAsyncCopyResult> streamWriteHandleFromMemoryWhenAvailable(int writable, Memory memory, int pointer, int elementCount)
+  Future<WASIComponentAsyncCopyResult> streamWriteHandleWithoutMemoryWhenAvailable(int writable, int elementCount)
+  Future<int> futureCancelReadHandleWhenReady(int readable)
+  Future<int> futureCancelWriteHandleWhenReady(int writable)
+  Future<int> streamCancelReadHandleWhenReady(int readable)
+  Future<int> streamCancelWriteHandleWhenReady(int writable)
+  Future<int> streamWriteHandleWhenAvailable(int writable, Object? values)
+  Future<int> streamWriteWhenAvailable(Object? writable, Object? values)
+  List<Object?> streamRead(Object? readable, int maxElements)
+  List<Object?> streamReadHandle(int readable, int maxElements)
+  Object futureNew()
+  Object streamNew()
+  Object? futureRead(Object? readable)
+  Object? futureReadHandle(int readable)
+  WASIComponentAsyncCopyResult futureReadHandleToMemory(int readable, Memory memory, int pointer, [WASIComponentCanonicalRealloc? realloc])
+  WASIComponentAsyncCopyResult futureReadToMemory(Object? readable, Memory memory, int pointer, [WASIComponentCanonicalRealloc? realloc])
+  WASIComponentAsyncCopyResult futureWrite(Object? writable, Object? value)
+  WASIComponentAsyncCopyResult futureWriteFromMemory(Object? writable, Memory memory, int pointer)
+  WASIComponentAsyncCopyResult futureWriteHandle(int writable, Object? value)
+  WASIComponentAsyncCopyResult futureWriteHandleFromMemory(int writable, Memory memory, int pointer)
+  WASIComponentAsyncCopyResult streamReadHandleToMemory(int readable, Memory memory, int pointer, int maxElements, [WASIComponentCanonicalRealloc? realloc])
+  WASIComponentAsyncCopyResult streamReadToMemory(Object? readable, Memory memory, int pointer, int maxElements, [WASIComponentCanonicalRealloc? realloc])
+  WASIComponentAsyncCopyResult streamWriteFromMemory(Object? writable, Memory memory, int pointer, int elementCount)
+  WASIComponentAsyncCopyResult streamWriteHandleFromMemory(int writable, Memory memory, int pointer, int elementCount)
+  WASIComponentAsyncEndpointHandles futureNewHandles()
+  WASIComponentAsyncEndpointHandles streamNewHandles()
+  final WASIComponentCanonicalStringEncoding stringEncoding
+  final WasmComponentCanonicalKind kind
+  final bool isAsync
+  final int? componentTypeIndex
+  int backpressureDecrement()
+  int backpressureIncrement()
+  int futureCancelReadHandle(int readable)
+  int futureCancelWriteHandle(int writable)
+  int futureNewPackedHandles()
+  int futureReadHandleToMemoryEvent(int readable, Memory memory, int pointer, [WASIComponentCanonicalRealloc? realloc])
+  int futureReadHandleWithoutMemoryEvent(int readable)
+  int futureWriteHandleFromMemoryEvent(int writable, Memory memory, int pointer)
+  int futureWriteHandleWithoutMemoryEvent(int writable)
+  int streamCancelReadHandle(int readable)
+  int streamCancelWriteHandle(int writable)
+  int streamNewPackedHandles()
+  int streamReadHandleToMemoryEvent(int readable, Memory memory, int pointer, int maxElements, [WASIComponentCanonicalRealloc? realloc])
+  int streamReadHandleWithoutMemoryEvent(int readable, int maxElements)
+  int streamWrite(Object? writable, Object? values)
+  int streamWriteHandle(int writable, Object? values)
+  int streamWriteHandleFromMemoryEvent(int writable, Memory memory, int pointer, int elementCount)
+  int streamWriteHandleWithoutMemoryEvent(int writable, int elementCount)
+  void futureCancelRead(Object? readable)
+  void futureCancelWrite(Object? writable)
+  void futureDropReadable(Object? readable)
+  void futureDropReadableHandle(int readable)
+  void futureDropWritable(Object? writable)
+  void futureDropWritableHandle(int writable)
+  void streamCancelRead(Object? readable)
+  void streamCancelWrite(Object? writable)
+  void streamDropReadable(Object? readable)
+  void streamDropReadableHandle(int readable)
+  void streamDropWritable(Object? writable)
+  void streamDropWritableHandle(int writable)
+
+WASIComponentCanonicalAsyncProgram [wasd, wasi]
+final class WASIComponentCanonicalAsyncProgram
+  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  const WASIComponentCanonicalAsyncProgram({required List<WASIComponentCanonicalAsyncOperation> operations})
+  final List<WASIComponentCanonicalAsyncOperation> operations
+
+WASIComponentCanonicalBindingPlan [wasd, wasi]
+final class WASIComponentCanonicalBindingPlan
+  WASIComponentCanonicalProgram bind()
+  WASIComponentCanonicalProgram bindWithAdapterOperations(Iterable<WASIComponentCanonicalAdapterOperation> adapterOperations, {WASIComponentResourceBindingSet<Object>? resourceBindingSet, WASIComponentAsyncValueBindingSet? asyncValueBindingSet})
+  bool get canBind
+  bool get requiresAdapterOperations
+  final List<WASIComponentCanonicalHostUnsupportedDefinition> unsupportedDefinitions
+  final List<WasmComponentCanonicalDefinition> canonicalDefinitions
+  final List<WasmComponentTypeDefinition> typeDefinitions
+  final List<WasmComponentValidationError> validationErrors
+  final WasmComponentTypeScope? typeScope
+
+WASIComponentCanonicalBorrowCallScope [wasd, wasi]
+final class WASIComponentCanonicalBorrowCallScope implements WASIComponentCanonicalBorrowScope
+  int get activeBorrows
+  int lowerHandle(int sourceHandle)
+  void addBorrow()
+  void close()
+  void releaseBorrow()
+
+WASIComponentCanonicalBorrowHandleLowerer [wasd, wasi]
+typedef WASIComponentCanonicalBorrowHandleLowerer = int Function(int)
+
+WASIComponentCanonicalBorrowLowering [wasd, wasi]
+final class WASIComponentCanonicalBorrowLowering
+  const WASIComponentCanonicalBorrowLowering({required WASIComponentCanonicalBorrowHandleLowerer lower, required void Function() close, required bool isCallScoped})
+  final WASIComponentCanonicalBorrowHandleLowerer lower
+  final bool isCallScoped
+  final void Function() close
+
+WASIComponentCanonicalBorrowLoweringFactory [wasd, wasi]
+typedef WASIComponentCanonicalBorrowLoweringFactory = WASIComponentCanonicalBorrowLowering? Function(bool)
+
+WASIComponentCanonicalBorrowScope [wasd, wasi]
+abstract interface class WASIComponentCanonicalBorrowScope
+  WASIComponentCanonicalBorrowScope()
+  abstract void addBorrow()
+  abstract void releaseBorrow()
+
+WASIComponentCanonicalCapabilityArea [wasd, wasi]
+enum WASIComponentCanonicalCapabilityArea
+  values: adapterGeneration, resource, asyncValue, waitable, subtask, task, context, threadIdentity, threadScheduling, errorContext
+
+WASIComponentCanonicalContextOperation [wasd, wasi]
+final class WASIComponentCanonicalContextOperation
+  final WasmComponentCanonicalKind kind
+  final int index
+  int contextGet()
+  void contextSet(int value)
+
+WASIComponentCanonicalContextProgram [wasd, wasi]
+final class WASIComponentCanonicalContextProgram
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  const WASIComponentCanonicalContextProgram({required List<WASIComponentCanonicalContextOperation> operations})
+  final List<WASIComponentCanonicalContextOperation> operations
+
+WASIComponentCanonicalErrorContextOperation [wasd, wasi]
+final class WASIComponentCanonicalErrorContextOperation
+  String debugMessage(int handle)
+  WASIComponentMemoryString debugMessageIntoMemory(int handle, Memory memory, int resultPointer, WASIComponentCanonicalRealloc realloc)
+  WASIComponentMemoryString debugMessageToMemory(int handle, Memory memory, WASIComponentCanonicalRealloc realloc)
+  final WASIComponentCanonicalStringEncoding stringEncoding
+  final WASIComponentErrorContextHost host
+  final WasmComponentCanonicalKind kind
+  int create(String message)
+  int createFromMemory(Memory memory, int pointer, int length)
+  void drop(int handle)
+
+WASIComponentCanonicalErrorContextProgram [wasd, wasi]
+final class WASIComponentCanonicalErrorContextProgram
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<Object?> args, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  const WASIComponentCanonicalErrorContextProgram({required List<WASIComponentCanonicalErrorContextOperation> operations})
+  final List<WASIComponentCanonicalErrorContextOperation> operations
+
+WASIComponentCanonicalHost [wasd, wasi]
+final class WASIComponentCanonicalHost
+  List<WASIComponentCanonicalHostUnsupportedDefinition> unsupportedCanonicalDefinitions(Iterable<WasmComponentCanonicalDefinition> definitions)
+  List<WASIComponentCanonicalKindCapability> get canonicalKindCapabilities
+  WASIComponentCanonicalBindingPlan prepareComponent(WasmComponent component, {bool validate = true})
+  WASIComponentCanonicalHost({WASIComponentResourceTable? table, WASIComponentBackpressure? backpressure, WASIComponentContext? context, int availableParallelism = 1})
+  WASIComponentCanonicalKindCapability canonicalKindCapability(WasmComponentCanonicalKind kind)
+  WASIComponentCanonicalOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  WASIComponentCanonicalProgram bindCanonicalDefinitions(Iterable<WasmComponentCanonicalDefinition> definitions)
+  WASIComponentCanonicalProgram bindComponent(WasmComponent component, {bool validate = true})
+  bool supportsCanonicalKind(WasmComponentCanonicalKind kind)
+  final WASIComponentResourceTable table
+  late final WASIComponentAsyncHost asyncHost
+  late final WASIComponentCanonicalAdapterHost adapterHost
+  late final WASIComponentContextHost contextHost
+  late final WASIComponentErrorContextHost errorContextHost
+  late final WASIComponentResourceHost resourceHost
+  late final WASIComponentSubtaskHost subtaskHost
+  late final WASIComponentTaskHost taskHost
+  late final WASIComponentThreadHost threadHost
+  late final WASIComponentWaitableHost waitableHost
+
+WASIComponentCanonicalHostAdapterException [wasd, wasi]
+final class WASIComponentCanonicalHostAdapterException implements Exception
+  String toString()
+  const WASIComponentCanonicalHostAdapterException({required int canonicalIndex, required WasmComponentCanonicalDefinition definition, required String reason})
+  final String reason
+  final WasmComponentCanonicalDefinition definition
+  final int canonicalIndex
+
+WASIComponentCanonicalHostUnsupportedDefinition [wasd, wasi]
+final class WASIComponentCanonicalHostUnsupportedDefinition
+  String toString()
+  WasmComponentCanonicalKind get kind
+  const WASIComponentCanonicalHostUnsupportedDefinition({required int canonicalIndex, required WasmComponentCanonicalDefinition definition, required String reason})
+  final String reason
+  final WasmComponentCanonicalDefinition definition
+  final int canonicalIndex
+
+WASIComponentCanonicalHostUnsupportedException [wasd, wasi]
+final class WASIComponentCanonicalHostUnsupportedException implements Exception
+  String toString()
+  WASIComponentCanonicalHostUnsupportedException(Iterable<WASIComponentCanonicalHostUnsupportedDefinition> definitions)
+  final List<WASIComponentCanonicalHostUnsupportedDefinition> definitions
+
+WASIComponentCanonicalHostValidationException [wasd, wasi]
+final class WASIComponentCanonicalHostValidationException implements Exception
+  String toString()
+  const WASIComponentCanonicalHostValidationException(List<WasmComponentValidationError> errors)
+  final List<WasmComponentValidationError> errors
+
+WASIComponentCanonicalKindCapability [wasd, wasi]
+final class WASIComponentCanonicalKindCapability
+  bool get isSupported
+  const WASIComponentCanonicalKindCapability({required WasmComponentCanonicalKind kind, required WASIComponentCanonicalCapabilityArea area, String? unsupportedReason})
+  final String? unsupportedReason
+  final WASIComponentCanonicalCapabilityArea area
+  final WasmComponentCanonicalKind kind
+
+WASIComponentCanonicalOperation [wasd, wasi]
+final class WASIComponentCanonicalOperation
+  Future<List<Object?>> invokeFlatAsync(List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Future<Object?> invokeAsync(List<Object?> args)
+  Future<Object?> invokeWithMemoryAsync(Memory memory, List<Object?> args, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  List<Object?> invokeFlat(List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Object? invoke(List<Object?> args)
+  Object? invokeWithMemory(Memory memory, List<Object?> args, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  Object? invokeWithMemoryEvent(Memory memory, List<Object?> args, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  final WasmComponentCanonicalKind kind
+
+WASIComponentCanonicalProgram [wasd, wasi]
+final class WASIComponentCanonicalProgram
+  Future<List<Object?>> invokeFlatAsync(int canonicalIndex, List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
+  Future<Object?> invokeWithMemoryAsync(int canonicalIndex, Memory memory, List<Object?> args, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  List<Object?> invokeFlat(int canonicalIndex, List<Object?> args, {Memory? memory, WASIComponentCanonicalRealloc? realloc})
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<Object?> args, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  Object? invokeWithMemoryEvent(int canonicalIndex, Memory memory, List<Object?> args, {int? resultPointer, WASIComponentCanonicalRealloc? realloc})
+  const WASIComponentCanonicalProgram({required List<WASIComponentCanonicalOperation> operations})
+  final List<WASIComponentCanonicalOperation> operations
+
+WASIComponentCanonicalRealloc [wasd, wasi]
+typedef WASIComponentCanonicalRealloc = int Function(int, int, int, int)
+
+WASIComponentCanonicalResourceOperation [wasd, wasi]
+final class WASIComponentCanonicalResourceOperation
+  Object resourceRep(int handle)
+  final WASIComponentResourceTable table
+  final WasmComponentCanonicalKind kind
+  final int componentTypeIndex
+  int resourceNew(Object representation)
+  void resourceDrop(int handle)
+
+WASIComponentCanonicalResourceProgram [wasd, wasi]
+final class WASIComponentCanonicalResourceProgram
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  const WASIComponentCanonicalResourceProgram({required List<WASIComponentCanonicalResourceOperation> operations})
+  final List<WASIComponentCanonicalResourceOperation> operations
+
+WASIComponentCanonicalStringEncoding [wasd, wasi]
+enum WASIComponentCanonicalStringEncoding
+  values: utf8, utf16, latin1Utf16
+  static WASIComponentCanonicalStringEncoding fromCanonicalOptions(List<WasmComponentCanonicalOption> options)
+
+WASIComponentCanonicalSubtaskOperation [wasd, wasi]
+final class WASIComponentCanonicalSubtaskOperation
+  Future<int> subtaskCancelWhenReady(int subtask)
+  final WasmComponentCanonicalKind kind
+  final bool isAsync
+  int subtaskCancel(int subtask)
+  void subtaskDrop(int subtask)
+
+WASIComponentCanonicalSubtaskProgram [wasd, wasi]
+final class WASIComponentCanonicalSubtaskProgram
+  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  const WASIComponentCanonicalSubtaskProgram({required List<WASIComponentCanonicalSubtaskOperation> operations})
+  final List<WASIComponentCanonicalSubtaskOperation> operations
+
+WASIComponentCanonicalTaskOperation [wasd, wasi]
+final class WASIComponentCanonicalTaskOperation
+  bool get hasResult
+  bool get isResultIndirect
+  final WASIComponentCanonicalStringEncoding stringEncoding
+  final WasmComponentCanonicalKind kind
+  final WasmComponentCanonicalResult? result
+  final int? resultFlatLength
+  void taskCancel()
+  void taskReturn({Object? result})
+
+WASIComponentCanonicalTaskProgram [wasd, wasi]
+final class WASIComponentCanonicalTaskProgram
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<Object?> args)
+  const WASIComponentCanonicalTaskProgram({required List<WASIComponentCanonicalTaskOperation> operations})
+  final List<WASIComponentCanonicalTaskOperation> operations
+
+WASIComponentCanonicalThreadOperation [wasd, wasi]
+final class WASIComponentCanonicalThreadOperation
+  Future<int> threadYield()
+  final WasmComponentCanonicalKind kind
+  final bool cancellable
+  final bool shared
+  int threadAvailableParallelism()
+  int threadIndex()
+
+WASIComponentCanonicalThreadProgram [wasd, wasi]
+final class WASIComponentCanonicalThreadProgram
+  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  const WASIComponentCanonicalThreadProgram({required List<WASIComponentCanonicalThreadOperation> operations})
+  final List<WASIComponentCanonicalThreadOperation> operations
+
+WASIComponentCanonicalValueMemoryCodec [wasd, wasi]
+final class WASIComponentCanonicalValueMemoryCodec
+  ({int length, int pointer}) storeFlatList(Memory memory, Object? value, {WASIComponentCanonicalRealloc? realloc, WASIComponentCanonicalStringEncoding stringEncoding = WASIComponentCanonicalStringEncoding.utf8})
+  List<Object?> loadMany(Memory memory, int pointer, int elementCount, {WASIComponentCanonicalStringEncoding stringEncoding = WASIComponentCanonicalStringEncoding.utf8})
+  List<T> loadManyAs<T>(Memory memory, int pointer, int elementCount, String name, {WASIComponentCanonicalStringEncoding stringEncoding = WASIComponentCanonicalStringEncoding.utf8})
+  Object? load(Memory memory, int pointer, {WASIComponentCanonicalStringEncoding stringEncoding = WASIComponentCanonicalStringEncoding.utf8})
+  T loadAs<T>(Memory memory, int pointer, String name, {WASIComponentCanonicalStringEncoding stringEncoding = WASIComponentCanonicalStringEncoding.utf8})
+  WasmComponentPrimitiveValueType? get primitive
+  WasmComponentValueData loadFlatList(Memory memory, int pointer, int length, {WASIComponentCanonicalStringEncoding stringEncoding = WASIComponentCanonicalStringEncoding.utf8})
+  bool get requiresRealloc
+  int get alignment
+  int get byteLength
+  static WASIComponentCanonicalValueMemoryCodec? fromAdapterValueType(WasmComponentValueType type, List<WasmComponentTypeDefinition> definitions, {WasmComponentTypeScope? typeScope})
+  static WASIComponentCanonicalValueMemoryCodec? fromAsyncElementType(WasmComponentValueType type, List<WasmComponentTypeDefinition> definitions, {WasmComponentTypeScope? typeScope})
+  static WASIComponentCanonicalValueMemoryCodec? fromValueType(WasmComponentValueType type, List<WasmComponentTypeDefinition> definitions, {WasmComponentTypeScope? typeScope})
+  static const WASIComponentCanonicalValueMemoryCodec canonicalU32Handle
+  void store(Memory memory, int pointer, Object? value, {WASIComponentCanonicalRealloc? realloc, WASIComponentCanonicalStringEncoding stringEncoding = WASIComponentCanonicalStringEncoding.utf8})
+  void storeMany(Memory memory, int pointer, List<Object?> values, {WASIComponentCanonicalRealloc? realloc, WASIComponentCanonicalStringEncoding stringEncoding = WASIComponentCanonicalStringEncoding.utf8})
+  void validate(String name, Object? value)
+
+WASIComponentCanonicalWaitableOperation [wasd, wasi]
+final class WASIComponentCanonicalWaitableOperation
+  Future<int> waitableSetWaitToMemory(int waitableSet, Memory memory, int pointer)
+  final WasmComponentCanonicalKind kind
+  final bool cancellable
+  int waitableSetNew()
+  int waitableSetPollToMemory(int waitableSet, Memory memory, int pointer)
+  void waitableJoin(int waitable, int waitableSet)
+  void waitableSetDrop(int waitableSet)
+
+WASIComponentCanonicalWaitableProgram [wasd, wasi]
+final class WASIComponentCanonicalWaitableProgram
+  Future<Object?> invokeWithMemoryAsync(int canonicalIndex, Memory memory, List<Object?> args)
+  Object? invoke(int canonicalIndex, List<Object?> args)
+  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<Object?> args)
+  const WASIComponentCanonicalWaitableProgram({required List<WASIComponentCanonicalWaitableOperation> operations})
+  final List<WASIComponentCanonicalWaitableOperation> operations
+
+WASIComponentContext [wasd, wasi]
+final class WASIComponentContext
+  String get name
+  WASIComponentContext({String name = 'context', Iterable<int> initialSlots = const []})
+  int get(int index)
+  void set(int index, int value)
+
+WASIComponentContextHost [wasd, wasi]
+final class WASIComponentContextHost
+  Future<T> runWithContextAsync<T>(WASIComponentContext context, Future<T> Function() callback)
+  T runWithContext<T>(WASIComponentContext context, T Function() callback)
+  WASIComponentCanonicalContextOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  WASIComponentCanonicalContextProgram bindCanonicalDefinitions(WasmComponent component)
+  WASIComponentContext get currentContext
+  WASIComponentContextHost({WASIComponentContext? context})
+  int contextGet(int index)
+  void contextSet(int index, int value)
+
+WASIComponentCurrent [wasd, wasi]
+final class WASIComponentCurrent<T extends Object>
+  Future<R> runAsync<R>(T value, Future<R> Function() callback)
+  R run<R>(T value, R Function() callback)
+  R runWithLifetime<R>(T value, R Function() callback)
+  T? get current
+  WASIComponentCurrent<T>([T? current])
+
+WASIComponentErrorContext [wasd, wasi]
+final class WASIComponentErrorContext
+  const WASIComponentErrorContext(String message)
+  final String message
+
+WASIComponentErrorContextHost [wasd, wasi]
+final class WASIComponentErrorContextHost
+  String debugMessage(int handle)
+  WASIComponentCanonicalErrorContextOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  WASIComponentCanonicalErrorContextProgram bindCanonicalDefinitions(WasmComponent component)
+  WASIComponentErrorContextHost({WASIComponentResourceTable? table})
+  final WASIComponentResourceTable table
+  int create(String message)
+  void drop(int handle)
+
+WASIComponentFuture [wasd, wasi]
+final class WASIComponentFuture<T>
+  String get name
+  WASIComponentFuture<T>(String name, {void Function()? onDrop, void Function()? onReadableDrop, void Function(T)? onDiscard})
+  bool get isCancelled
+  bool get isDropped
+  late final WASIComponentReadableFuture<T> readable
+  late final WASIComponentWritableFuture<T> writable
+
+WASIComponentHost [wasd, wasi]
+final class WASIComponentHost
+  WASIComponentHost({WASIComponentCanonicalHost? canonicalHost})
+  WASIComponentHostBinding bindComponent(WasmComponent component, {bool validate = true, Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, String Function(WASIComponentResourceBinding)? resourceName, void Function(WASIComponentResourceBinding, Object)? onResourceDrop, String Function(WASIComponentAsyncValueBinding)? asyncValueName, int? Function(WASIComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(WASIComponentAsyncValueBinding)? onAsyncValueDrop})
+  WASIComponentHostBindingPlan prepareComponent(WasmComponent component, {bool validate = true})
+  WASIComponentResourceTable get table
+  final WASIComponentCanonicalHost canonicalHost
+
+WASIComponentHostBinding [wasd, wasi]
+final class WASIComponentHostBinding
+  final List<WASIComponentAsyncValueBinding> asyncValueBindings
+  final List<WASIComponentResourceType<Object>> resourceTypes
+  final WASIComponentCanonicalProgram program
+  final WASIComponentHost host
+
+WASIComponentHostBindingError [wasd, wasi]
+final class WASIComponentHostBindingError
+  String toString()
+  WasmComponentCanonicalKind get kind
+  const WASIComponentHostBindingError({required int canonicalIndex, required WasmComponentCanonicalDefinition definition, required String reason})
+  final String reason
+  final WasmComponentCanonicalDefinition definition
+  final int canonicalIndex
+
+WASIComponentHostBindingException [wasd, wasi]
+final class WASIComponentHostBindingException implements Exception
+  String toString()
+  WASIComponentHostBindingException(Iterable<WASIComponentHostBindingError> errors)
+  final List<WASIComponentHostBindingError> errors
+
+WASIComponentHostBindingPlan [wasd, wasi]
+final class WASIComponentHostBindingPlan
+  List<WASIComponentCanonicalHostUnsupportedDefinition> get unsupportedDefinitions
+  List<WasmComponentValidationError> get validationErrors
+  WASIComponentCanonicalAdapterProgram bindAdapters({Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}})
+  WASIComponentHostBinding bind({bool instanceLocalAsyncValues = false, Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, String Function(WASIComponentResourceBinding)? resourceName, void Function(WASIComponentResourceBinding, Object)? onResourceDrop, String Function(WASIComponentAsyncValueBinding)? asyncValueName, int? Function(WASIComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(WASIComponentAsyncValueBinding)? onAsyncValueDrop})
+  bool get canBind
+  bool get canBindWithAdapters
+  final List<WASIComponentAsyncValueBinding> asyncValueBindings
+  final List<WASIComponentCanonicalAdapterPlan> adapterPlans
+  final List<WASIComponentHostBindingError> bindingErrors
+  final List<WASIComponentResourceBinding> resourceBindings
+  final List<WASIComponentResourceUse> resourceUses
+  final WASIComponentCanonicalBindingPlan canonicalPlan
+
+WASIComponentMemoryString [wasd, wasi]
+final class WASIComponentMemoryString
+  const WASIComponentMemoryString({required int pointer, required int canonicalLength, required int byteLength})
+  final int byteLength
+  final int canonicalLength
+  final int pointer
+
+WASIComponentReadableFuture [wasd, wasi]
+final class WASIComponentReadableFuture<T>
+  Future<T> readWhenReady()
+  Future<T> readWhenReadyForCopy({bool asynchronous = true, bool deferCompletion = false})
+  T read()
+  T readForCopy()
+  bool get isCancelled
+  bool get isDropped
+  bool get isReady
+  void cancel()
+  void cancelPendingCopy()
+  void cancelRequestedCopy()
+  void dispose()
+  void drop()
+  void finishDeferredCopy({required bool cancelled})
+  void requestCopyCancellation()
+  void requireCopyIdle()
+  void requireDroppable()
+
+WASIComponentReadableStream [wasd, wasi]
+final class WASIComponentReadableStream<T>
+  Future<List<T>> readWhenAvailable(int maxElements)
+  Future<List<T>> readWhenAvailableForCopy(int maxElements, {bool asynchronous = true, bool deferCompletion = false})
+  Future<int> forwardTo(WASIComponentWritableStream<T> writable, int maxElements, {int chunkSize = 1})
+  List<T> read(int maxElements)
+  List<T> readForCopy(int maxElements)
+  bool get hasQueuedValues
+  bool get isCancelled
+  bool get isDropped
+  bool get isEndOfStream
+  void cancel()
+  void cancelPendingCopy()
+  void cancelRequestedCopy()
+  void dispose()
+  void drop()
+  void finishDeferredCopy({required bool dropped})
+  void requestCopyCancellation()
+  void requireCopyIdle()
+  void requireDroppable()
+
+WASIComponentResourceBinding [wasd, wasi]
+final class WASIComponentResourceBinding
+  const WASIComponentResourceBinding({required int componentTypeIndex, required String name, required WASIComponentResourceRepresentation representation, required bool isAbstract})
+  final String name
+  final WASIComponentResourceRepresentation representation
+  final bool isAbstract
+  final int componentTypeIndex
+
+WASIComponentResourceBindingSet [wasd, wasi]
+final class WASIComponentResourceBindingSet<T extends Object>
+  WASIComponentCanonicalResourceOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  final List<WASIComponentResourceType<T>> resourceTypes
+  final WASIComponentResourceTable table
+
+WASIComponentResourceHandleKind [wasd, wasi]
+enum WASIComponentResourceHandleKind
+  values: own, borrow
+
+WASIComponentResourceHost [wasd, wasi]
+final class WASIComponentResourceHost
+  List<WASIComponentResourceBinding> componentResourceBindings(WasmComponent component)
+  List<WASIComponentResourceType<T>> defineComponentResourceTypes<T extends Object>(WasmComponent component, {String Function(WASIComponentResourceBinding)? nameForBinding, void Function(WASIComponentResourceBinding, T)? onDrop})
+  List<WASIComponentResourceType<T>> defineResourceBindings<T extends Object>(Iterable<WASIComponentResourceBinding> bindings, {String Function(WASIComponentResourceBinding)? nameForBinding, void Function(WASIComponentResourceBinding, T)? onDrop})
+  List<WASIComponentResourceUse> componentCanonicalResourceUses(WasmComponent component, {Iterable<WASIComponentResourceBinding>? resourceBindings})
+  WASIComponentCanonicalResourceOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  WASIComponentCanonicalResourceProgram bindCanonicalDefinitions(WasmComponent component)
+  WASIComponentResourceBindingSet<T> createResourceBindingSet<T extends Object>(Iterable<WASIComponentResourceBinding> bindings, {String Function(WASIComponentResourceBinding)? nameForBinding, void Function(WASIComponentResourceBinding, T)? onDrop})
+  WASIComponentResourceHost({WASIComponentResourceTable? table})
+  WASIComponentResourceType<T> defineResourceType<T extends Object>(int componentTypeIndex, String name, {void Function(T)? onDrop})
+  WASIComponentResourceType<T> defineResourceTypeFromComponent<T extends Object>(WasmComponent component, int componentTypeIndex, String name, {void Function(T)? onDrop})
+  final WASIComponentResourceTable table
+  void checkResourceBindingsAvailable(Iterable<WASIComponentResourceBinding> bindings)
+
+WASIComponentResourceRepresentation [wasd, wasi]
+enum WASIComponentResourceRepresentation
+  values: unconstrained, i32, i64, f32, f64
+  final int? coreValueTypeCode
+  static WASIComponentResourceRepresentation fromCoreValueTypeCode(int? code)
+
+WASIComponentResourceScopeLease [wasd, wasi]
+final class WASIComponentResourceScopeLease
+  void release()
+
+WASIComponentResourceTable [wasd, wasi]
+final class WASIComponentResourceTable
+  Future<R> borrowAsync<T extends Object, R>(WASIComponentResourceType<T> type, int handle, Future<R> Function(T) callback)
+  Future<T> runScoped<T>(FutureOr<T> Function() callback)
+  R borrow<T extends Object, R>(WASIComponentResourceType<T> type, int handle, R Function(T) callback)
+  T get<T extends Object>(WASIComponentResourceType<T> type, int handle)
+  T resourceRep<T extends Object>(WASIComponentResourceType<T> type, int handle)
+  T take<T extends Object>(WASIComponentResourceType<T> type, int handle)
+  T takeDetachingChildren<T extends Object>(WASIComponentResourceType<T> type, int handle)
+  WASIComponentCanonicalBorrowCallScope createBorrowCallScope()
+  WASIComponentResourceScopeLease retainCurrentScope()
+  WASIComponentResourceScopeLease? retainCanonicalScope()
+  WASIComponentResourceTable({int? maxHandles})
+  WASIComponentResourceType<T> defineType<T extends Object>(String name, {void Function(T)? onDrop})
+  bool contains(int handle)
+  bool containsType<T extends Object>(WASIComponentResourceType<T> type, int handle)
+  final int? maxHandles
+  int get activeCount
+  int insert<T extends Object>(WASIComponentResourceType<T> type, T resource)
+  int insertBorrowHandle(int sourceHandle, WASIComponentCanonicalBorrowScope scope)
+  int insertPersistent<T extends Object>(WASIComponentResourceType<T> type, T resource)
+  int resourceNew<T extends Object>(WASIComponentResourceType<T> type, T representation)
+  void attachChild(int parentHandle, int childHandle)
+  void drop<T extends Object>(WASIComponentResourceType<T> type, int handle)
+  void dropNamed(String expectedTypeName, int handle)
+  void resourceDrop<T extends Object>(WASIComponentResourceType<T> type, int handle)
+
+WASIComponentResourceType [wasd, wasi]
+final class WASIComponentResourceType<T extends Object>
+  String toString()
+  final String name
+  final int id
+
+WASIComponentResourceUse [wasd, wasi]
+final class WASIComponentResourceUse
+  const WASIComponentResourceUse({required int canonicalIndex, required WasmComponentCanonicalKind canonicalKind, required String path, required WASIComponentResourceHandleKind handleKind, required int resourceTypeIndex, required WASIComponentResourceBinding? binding, WasmComponentTypeDefinition? resourceTypeDefinition})
+  final String path
+  final WASIComponentResourceBinding? binding
+  final WASIComponentResourceHandleKind handleKind
+  final WasmComponentCanonicalKind canonicalKind
+  final WasmComponentTypeDefinition? resourceTypeDefinition
+  final int canonicalIndex
+  final int resourceTypeIndex
+
+WASIComponentStream [wasd, wasi]
+final class WASIComponentStream<T>
+  String get name
+  WASIComponentStream<T>(String name, {int? maxBufferedElements, void Function()? onDrop, void Function()? onReadableDrop, void Function(T)? onDiscard})
+  bool get isDropped
+  int get queuedLength
+  int? get maxBufferedElements
+  late final WASIComponentReadableStream<T> readable
+  late final WASIComponentWritableStream<T> writable
+
+WASIComponentSubtask [wasd, wasi]
+final class WASIComponentSubtask
+  Object? get result
+  String get name
+  WASIComponentSubtask({String name = 'subtask', WASIComponentSubtaskState state = WASIComponentSubtaskState.starting, void Function(WASIComponentSubtask)? onCancel})
+  WASIComponentSubtaskState get state
+  bool get cancellationRequested
+  bool get hasResult
+  bool get resolveDelivered
+  bool get resolved
+  final WASIComponentWaitable waitable
+  set onCancel(void Function(WASIComponentSubtask)? callback)
+  void addCancellationListener(void Function(WASIComponentSubtask) callback)
+  void cancelBeforeReturned()
+  void cancelBeforeStarted()
+  void markFailed(Object error, StackTrace stackTrace)
+  void markReturned({Object? result, bool hasResult = false})
+  void markStarted()
+
+WASIComponentSubtaskHost [wasd, wasi]
+final class WASIComponentSubtaskHost
+  Future<int> subtaskCancelWhenReady(int subtask, {required bool isAsync})
+  WASIComponentCanonicalSubtaskOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  WASIComponentCanonicalSubtaskProgram bindCanonicalDefinitions(WasmComponent component)
+  WASIComponentSubtaskHost({WASIComponentResourceTable? table})
+  WASIComponentWaitable? waitableForHandle(int handle)
+  final WASIComponentResourceTable table
+  int createSubtask({String name = 'subtask', WASIComponentSubtaskState state = WASIComponentSubtaskState.starting, void Function(WASIComponentSubtask)? onCancel})
+  int insertSubtask(WASIComponentSubtask subtask)
+  int subtaskCancel(int subtask, {required bool isAsync})
+  void subtaskDrop(int subtask)
+
+WASIComponentSubtaskState [wasd, wasi]
+enum WASIComponentSubtaskState
+  values: starting, started, returned, cancelledBeforeStarted, cancelledBeforeReturned
+  bool get isResolved
+  final int code
+
+WASIComponentTask [wasd, wasi]
+final class WASIComponentTask implements WASIComponentCancellationDelivery, WASIComponentCanonicalBorrowScope
+  Future<bool> enter(WASIComponentBackpressure backpressure)
+  Future<void> get whenCancellationRequested
+  Object? get result
+  String get name
+  WASIComponentTask({String name = 'task', WASIComponentSubtask? subtask, void Function(WASIComponentTask)? onCancellationRequested})
+  WASIComponentTaskCancellationState get cancellationState
+  WASIComponentTaskState get state
+  bool get cancellationRequested
+  bool get hasResult
+  int get borrowCount
+  void addBorrow()
+  void cancel()
+  void deliverCancellation()
+  void markStarted()
+  void releaseBorrow()
+  void requestCancellation()
+  void returnResult({Object? result, bool hasResult = false})
+
+WASIComponentTaskCancellationState [wasd, wasi]
+enum WASIComponentTaskCancellationState
+  values: none, pending, delivered
+
+WASIComponentTaskHost [wasd, wasi]
+final class WASIComponentTaskHost
+  Future<T> runWithTaskAsync<T>(WASIComponentTask task, Future<T> Function() callback)
+  T runWithTask<T>(WASIComponentTask task, T Function() callback)
+  WASIComponentCanonicalTaskOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition, {List<WasmComponentTypeDefinition> typeDefinitions = const [], WasmComponentTypeScope? typeScope})
+  WASIComponentCanonicalTaskProgram bindCanonicalDefinitions(WasmComponent component)
+  WASIComponentTask createTask({String name = 'task', WASIComponentSubtask? subtask})
+  WASIComponentTask? get currentTask
+  WASIComponentTaskHost({WASIComponentWaitableHost? waitableHost})
+  void taskCancel()
+  void taskReturn({Object? result, bool hasResult = false})
+
+WASIComponentTaskState [wasd, wasi]
+enum WASIComponentTaskState
+  values: created, started, returned, cancelled
+  bool get isResolved
+
+WASIComponentThread [wasd, wasi]
+final class WASIComponentThread
+  String get name
+  final WASIComponentContext context
+  final int index
+
+WASIComponentThreadHost [wasd, wasi]
+final class WASIComponentThreadHost
+  Future<T> runWithThreadAsync<T>(WASIComponentThread thread, Future<T> Function() callback)
+  Future<int> threadYield({bool cancellable = false})
+  T runWithThread<T>(WASIComponentThread thread, T Function() callback)
+  WASIComponentCanonicalThreadOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  WASIComponentCanonicalThreadProgram bindCanonicalDefinitions(WasmComponent component)
+  WASIComponentThread createThread({String name = 'thread', WASIComponentContext? context})
+  WASIComponentThread get currentThread
+  WASIComponentThreadHost({WASIComponentContextHost? contextHost, WASIComponentWaitableHost? waitableHost, int availableParallelism = 1})
+  final WASIComponentContextHost contextHost
+  int get threadCount
+  int threadAvailableParallelism()
+  int threadIndex()
+
+WASIComponentVersionProfile [wasd, wasi]
+final class WASIComponentVersionProfile
+  bool includesCapability(WASIComponentCanonicalKindCapability capability)
+  factory WASIComponentVersionProfile.forVersion(WASIVersion version)
+  final Set<WASIComponentCanonicalCapabilityArea> canonicalAreas
+  final String label
+  final WASIVersion version
+  static const WASIComponentVersionProfile preview1
+  static const WASIComponentVersionProfile preview2
+  static const WASIComponentVersionProfile preview3
+
+WASIComponentVersionSupportError [wasd, wasi]
+final class WASIComponentVersionSupportError
+  String get reason
+  String toString()
+  WasmComponentCanonicalKind get kind
+  const WASIComponentVersionSupportError({required int canonicalIndex, required WasmComponentCanonicalDefinition definition, required WASIComponentVersionProfile profile, required WASIComponentCanonicalKindCapability capability})
+  final WASIComponentCanonicalKindCapability capability
+  final WASIComponentVersionProfile profile
+  final WasmComponentCanonicalDefinition definition
+  final int canonicalIndex
+
+WASIComponentVersionUnsupportedException [wasd, wasi]
+final class WASIComponentVersionUnsupportedException implements Exception
+  String toString()
+  WASIComponentVersionUnsupportedException(Iterable<WASIComponentVersionSupportError> errors)
+  final List<WASIComponentVersionSupportError> errors
+
+WASIComponentVersionedBindingPlan [wasd, wasi]
+final class WASIComponentVersionedBindingPlan
+  List<WASIComponentCanonicalAdapterPlan> get adapterPlans
+  List<WASIComponentCanonicalHostUnsupportedDefinition> get unsupportedDefinitions
+  List<WASIComponentHostBindingError> get bindingErrors
+  List<WASIComponentResourceUse> get resourceUses
+  List<WasmComponentValidationError> get validationErrors
+  WASIComponentCanonicalAdapterProgram bindAdapters({Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}})
+  WASIComponentHostBinding bind({Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, String Function(WASIComponentResourceBinding)? resourceName, void Function(WASIComponentResourceBinding, Object)? onResourceDrop, String Function(WASIComponentAsyncValueBinding)? asyncValueName, int? Function(WASIComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(WASIComponentAsyncValueBinding)? onAsyncValueDrop})
+  WASIComponentVersionedHost get host
+  bool get canBind
+  bool get canBindWithAdapters
+  final List<WASIComponentVersionSupportError> versionErrors
+  final WASIComponentHostBindingPlan componentPlan
+
+WASIComponentVersionedHost [wasd, wasi]
+final class WASIComponentVersionedHost
+  WASIComponentCanonicalAdapterProgram bindAdapters(WasmComponent component, {bool validate = true, Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}})
+  WASIComponentHostBinding bindComponent(WasmComponent component, {bool validate = true, Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, String Function(WASIComponentResourceBinding)? resourceName, void Function(WASIComponentResourceBinding, Object)? onResourceDrop, String Function(WASIComponentAsyncValueBinding)? asyncValueName, int? Function(WASIComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(WASIComponentAsyncValueBinding)? onAsyncValueDrop})
+  WASIComponentVersionedBindingPlan prepareComponent(WasmComponent component, {bool validate = true})
+  WASIComponentVersionedHost({required WASIVersion version, WASIComponentHost? componentHost})
+  WASIComponentVersionedWitWorldPlan prepareWitWorld(WASIComponentWitDocument document, {String? worldName, Set<String> features = const {}})
+  WASIComponentWitAdapterProgram bindWitWorld(WASIComponentWitDocument document, {String? worldName, Set<String> features = const {}, Map<String, WASIComponentWitAdapterCallback> imports = const <String, WASIComponentWitAdapterCallback>{}, Map<String, WASIComponentWitAdapterCallback> exports = const <String, WASIComponentWitAdapterCallback>{}})
+  final WASIComponentHost componentHost
+  final WASIComponentVersionProfile profile
+
+WASIComponentVersionedWitWorldError [wasd, wasi]
+final class WASIComponentVersionedWitWorldError
+  String toString()
+  const WASIComponentVersionedWitWorldError({required WASIComponentVersionProfile profile, required WASIComponentWitWorldItem item, required String targetName, required String reason, WASIComponentWitFunction? function})
+  final String reason
+  final String targetName
+  final WASIComponentVersionProfile profile
+  final WASIComponentWitFunction? function
+  final WASIComponentWitWorldItem item
+
+WASIComponentVersionedWitWorldPlan [wasd, wasi]
+final class WASIComponentVersionedWitWorldPlan
+  List<WASIComponentWitWorldItem> get items
+  WASIComponentWitAdapterProgram bindAdapters({Map<String, WASIComponentWitAdapterCallback> imports = const <String, WASIComponentWitAdapterCallback>{}, Map<String, WASIComponentWitAdapterCallback> exports = const <String, WASIComponentWitAdapterCallback>{}})
+  bool get canBindAdapters
+  bool get canIngest
+  final List<WASIComponentVersionedWitWorldError> versionErrors
+  final List<WASIComponentWitAdapterBindingError> bindingErrors
+  final List<WASIComponentWitFunctionBinding> functions
+  final List<WASIComponentWitInterfaceBinding> interfaces
+  final WASIComponentVersionProfile profile
+  final WASIComponentWitDocument document
+  final WASIComponentWitWorld world
+
+WASIComponentVersionedWitWorldUnsupportedException [wasd, wasi]
+final class WASIComponentVersionedWitWorldUnsupportedException implements Exception
+  String toString()
+  WASIComponentVersionedWitWorldUnsupportedException(Iterable<WASIComponentVersionedWitWorldError> errors)
+  final List<WASIComponentVersionedWitWorldError> errors
+
+WASIComponentWaitable [wasd, wasi]
+final class WASIComponentWaitable
+  Future<T> withSyncWaiter<T>(Future<T> Function() callback)
+  Future<WASIComponentWaitableEvent> cancelCopyWhenReady({required void Function() requestCancel, required void Function() cancel})
+  Future<WASIComponentWaitableEvent> waitForPendingEvent()
+  String get name
+  WASIComponentWaitable(String name)
+  WASIComponentWaitableEvent takePendingEvent()
+  WASIComponentWaitableEvent? cancelCopy({required bool asynchronous, required void Function() requestCancel, required void Function() cancel})
+  bool get hasActiveCopy
+  bool get hasPendingEvent
+  bool get hasSyncWaiter
+  bool get inWaitableSet
+  void beginCopy()
+  void dispose()
+  void drop()
+  void finishCopy({required bool dropped})
+  void join(WASIComponentWaitableSet? set)
+  void requireDroppable()
+  void setPendingEvent(WASIComponentWaitableEvent Function() event)
+
+WASIComponentWaitableEvent [wasd, wasi]
+final class WASIComponentWaitableEvent
+  bool get isNone
+  const WASIComponentWaitableEvent({required WASIComponentWaitableEventCode code, int payload1 = 0, int payload2 = 0})
+  final WASIComponentWaitableEventCode code
+  final int payload1
+  final int payload2
+  static const WASIComponentWaitableEvent none
+  static const WASIComponentWaitableEvent taskCancelled
+  void writePayloadToMemory(Memory memory, int pointer)
+
+WASIComponentWaitableEventCode [wasd, wasi]
+enum WASIComponentWaitableEventCode
+  values: none, subtask, streamRead, streamWrite, futureRead, futureWrite, taskCancelled
+  final int value
+
+WASIComponentWaitableHost [wasd, wasi]
+final class WASIComponentWaitableHost
+  Future<T> runWithTaskAsync<T>(Object task, Future<T> Function() callback)
+  Future<WASIComponentWaitableEvent> waitableSetWait(int waitableSet, {bool cancellable = false})
+  Future<int> waitableSetWaitToMemory(int waitableSet, Memory memory, int pointer, {bool cancellable = false})
+  T runWithTask<T>(Object task, T Function() callback)
+  WASIComponentCanonicalWaitableOperation bindCanonicalDefinition(WasmComponentCanonicalDefinition definition)
+  WASIComponentCanonicalWaitableProgram bindCanonicalDefinitions(WasmComponent component)
+  WASIComponentWaitableHost({WASIComponentResourceTable? table, Iterable<WASIComponentWaitableResolver> waitableResolvers = const []})
+  bool deliverTaskCancellation()
+  bool get hasPendingTaskCancellation
+  final WASIComponentResourceTable table
+  int createWaitable(String name)
+  int insertWaitable(WASIComponentWaitable waitable)
+  int waitableSetNew()
+  int waitableSetPollToMemory(int waitableSet, Memory memory, int pointer, {bool cancellable = false})
+  void addWaitableResolver(WASIComponentWaitableResolver resolver)
+  void dropWaitable(int waitable)
+  void releaseTask(Object task)
+  void requestTaskCancellation([Object? task])
+  void waitableJoin(int waitable, int waitableSet)
+  void waitableSetDrop(int waitableSet)
+
+WASIComponentWaitableResolver [wasd, wasi]
+typedef WASIComponentWaitableResolver = WASIComponentWaitable? Function(int)
+
+WASIComponentWaitableSet [wasd, wasi]
+final class WASIComponentWaitableSet
+  Future<WASIComponentWaitableEvent> wait()
+  Future<WASIComponentWaitableEvent> waitUntil(Future<WASIComponentWaitableEvent> interrupt)
+  String get name
+  WASIComponentWaitableEvent poll()
+  WASIComponentWaitableSet(String name)
+  bool get hasPendingEvent
+  bool get isEmpty
+  int get length
+  void dispose()
+  void requireDroppable()
+
+WASIComponentWitAdapterBindingError [wasd, wasi]
+final class WASIComponentWitAdapterBindingError
+  String toString()
+  const WASIComponentWitAdapterBindingError({required WASIComponentWitFunctionBinding function, required String reason})
+  final String reason
+  final WASIComponentWitFunctionBinding function
+
+WASIComponentWitAdapterBindingException [wasd, wasi]
+final class WASIComponentWitAdapterBindingException implements Exception
+  String toString()
+  WASIComponentWitAdapterBindingException(Iterable<WASIComponentWitAdapterBindingError> errors)
+  final List<WASIComponentWitAdapterBindingError> errors
+
+WASIComponentWitAdapterCallback [wasd, wasi]
+typedef WASIComponentWitAdapterCallback = FutureOr<Object?> Function(List<Object?>)
+
+WASIComponentWitAdapterOperation [wasd, wasi]
+final class WASIComponentWitAdapterOperation
+  Future<Object?> invokeAsync(List<Object?> args)
+  Object? invoke(List<Object?> args)
+  String get qualifiedName
+  WASIComponentWitWorldItemDirection get direction
+  final WASIComponentWitFunctionBinding function
+
+WASIComponentWitAdapterParam [wasd, wasi]
+final class WASIComponentWitAdapterParam
+  const WASIComponentWitAdapterParam({required String? label, required WASIComponentWitAdapterValueType type})
+  final String? label
+  final WASIComponentWitAdapterValueType type
+
+WASIComponentWitAdapterProgram [wasd, wasi]
+final class WASIComponentWitAdapterProgram
+  Future<Object?> invokeExportAsync(String qualifiedName, List<Object?> args)
+  Future<Object?> invokeImportAsync(String qualifiedName, List<Object?> args)
+  Object? invokeExport(String qualifiedName, List<Object?> args)
+  Object? invokeImport(String qualifiedName, List<Object?> args)
+  factory WASIComponentWitAdapterProgram.bind(Iterable<WASIComponentWitFunctionBinding> functions, {Map<String, WASIComponentWitAdapterCallback> imports = const <String, WASIComponentWitAdapterCallback>{}, Map<String, WASIComponentWitAdapterCallback> exports = const <String, WASIComponentWitAdapterCallback>{}})
+  final List<WASIComponentWitAdapterOperation> operations
+
+WASIComponentWitAdapterRecordField [wasd, wasi]
+final class WASIComponentWitAdapterRecordField
+  const WASIComponentWitAdapterRecordField({required String name, required WASIComponentWitAdapterValueType type})
+  final String name
+  final WASIComponentWitAdapterValueType type
+
+WASIComponentWitAdapterSignature [wasd, wasi]
+final class WASIComponentWitAdapterSignature
+  bool get canBind
+  final List<WASIComponentWitAdapterParam> params
+  final String? unsupportedReason
+  final WASIComponentWitAdapterValueType? result
+  final bool isAsync
+
+WASIComponentWitAdapterValueKind [wasd, wasi]
+enum WASIComponentWitAdapterValueKind
+  values: primitive, option, list, map, stream, future, tuple, record, flags, enumeration, variant, resource, result
+
+WASIComponentWitAdapterValueType [wasd, wasi]
+final class WASIComponentWitAdapterValueType
+  WASIComponentWitAdapterValueType.enumeration({required String text, required List<String> labels})
+  WASIComponentWitAdapterValueType.flags({required String text, required List<String> labels})
+  WASIComponentWitAdapterValueType.future({required String text, required WASIComponentWitAdapterValueType element})
+  WASIComponentWitAdapterValueType.list({required String text, required WASIComponentWitAdapterValueType element})
+  WASIComponentWitAdapterValueType.map({required String text, required WASIComponentWitAdapterValueType key, required WASIComponentWitAdapterValueType value})
+  WASIComponentWitAdapterValueType.option({required String text, required WASIComponentWitAdapterValueType element})
+  WASIComponentWitAdapterValueType.primitive({required String text, required WasmComponentPrimitiveValueType primitive})
+  WASIComponentWitAdapterValueType.record({required String text, required List<WASIComponentWitAdapterRecordField> fields})
+  WASIComponentWitAdapterValueType.resource({required String text, required String resourceName, required bool isBorrowed, Object? resourceIdentity})
+  WASIComponentWitAdapterValueType.result({required String text, required WASIComponentWitAdapterValueType? ok, required WASIComponentWitAdapterValueType? error})
+  WASIComponentWitAdapterValueType.stream({required String text, required WASIComponentWitAdapterValueType element})
+  WASIComponentWitAdapterValueType.tuple({required String text, required List<WASIComponentWitAdapterValueType> elements})
+  WASIComponentWitAdapterValueType.variant({required String text, required List<WASIComponentWitAdapterVariantCase> cases})
+  final List<String> labels
+  final List<WASIComponentWitAdapterRecordField> fields
+  final List<WASIComponentWitAdapterValueType> elements
+  final List<WASIComponentWitAdapterVariantCase> cases
+  final Object? resourceIdentity
+  final String text
+  final String? resourceName
+  final WASIComponentWitAdapterValueKind kind
+  final WASIComponentWitAdapterValueType? element
+  final WASIComponentWitAdapterValueType? error
+  final WASIComponentWitAdapterValueType? key
+  final WASIComponentWitAdapterValueType? ok
+  final WASIComponentWitAdapterValueType? value
+  final WasmComponentPrimitiveValueType? primitive
+  final bool isBorrowedResource
+
+WASIComponentWitAdapterVariantCase [wasd, wasi]
+final class WASIComponentWitAdapterVariantCase
+  const WASIComponentWitAdapterVariantCase({required String name, required WASIComponentWitAdapterValueType? type})
+  final String name
+  final WASIComponentWitAdapterValueType? type
+
+WASIComponentWitDependencyError [wasd, wasi]
+typedef WASIComponentWitDependencyError = ({WASIComponentWitWorldItem item, String reason, String target})
+
+WASIComponentWitDiagnostic [wasd, wasi]
+final class WASIComponentWitDiagnostic
+  String toString()
+  const WASIComponentWitDiagnostic({required String sourceName, required int line, required int column, required String message})
+  final String message
+  final String sourceName
+  final int column
+  final int line
+
+WASIComponentWitDocument [wasd, wasi]
+final class WASIComponentWitDocument
+  WASIComponentWitDocument({required List<WASIComponentWitInterface> interfaces, required List<WASIComponentWitWorld> worlds, WASIComponentWitPackage? package})
+  WASIComponentWitInterface? interfaceNamed(String name)
+  WASIComponentWitWorld? worldNamed(String name)
+  factory WASIComponentWitDocument.parse(String source, {String sourceName = '<wit>'})
+  final List<WASIComponentWitInterface> interfaces
+  final List<WASIComponentWitWorld> worlds
+  final WASIComponentWitPackage? package
+
+WASIComponentWitEnum [wasd, wasi]
+final class WASIComponentWitEnum
+  WASIComponentWitEnum({required String name, required List<WASIComponentWitLabel> cases, required WASIComponentWitSpan span, String? externalId})
+  final List<WASIComponentWitLabel> cases
+  final String name
+  final String? externalId
+  final WASIComponentWitSpan span
+
+WASIComponentWitFlags [wasd, wasi]
+final class WASIComponentWitFlags
+  WASIComponentWitFlags({required String name, required List<WASIComponentWitLabel> labels, required WASIComponentWitSpan span, String? externalId})
+  final List<WASIComponentWitLabel> labels
+  final String name
+  final String? externalId
+  final WASIComponentWitSpan span
+
+WASIComponentWitFunction [wasd, wasi]
+final class WASIComponentWitFunction
+  String get callbackName
+  bool get isAsync
+  bool get usesPreview3AsyncFeatures
+  const WASIComponentWitFunction({required String name, required String signature, required WASIComponentWitSpan span, String? externalId, bool isConstructor = false})
+  final String name
+  final String signature
+  final String? externalId
+  final WASIComponentWitSpan span
+  final bool isConstructor
+
+WASIComponentWitFunctionBinding [wasd, wasi]
+final class WASIComponentWitFunctionBinding
+  String get qualifiedName
+  final String interfaceName
+  final WASIComponentWitAdapterSignature signature
+  final WASIComponentWitFunction function
+  final WASIComponentWitWorldItem item
+  final WASIComponentWitWorldItemDirection direction
+
+WASIComponentWitInterface [wasd, wasi]
+final class WASIComponentWitInterface
+  WASIComponentWitEnum? enumNamed(String name)
+  WASIComponentWitFlags? flagsNamed(String name)
+  WASIComponentWitInterface({required String name, required List<WASIComponentWitFunction> functions, required List<WASIComponentWitRecord> records, required List<WASIComponentWitVariant> variants, required List<WASIComponentWitFlags> flags, required List<WASIComponentWitEnum> enums, required List<WASIComponentWitResource> resources, required List<WASIComponentWitTypeAlias> typeAliases, required List<WASIComponentWitUse> uses, required WASIComponentWitSpan span})
+  WASIComponentWitRecord? recordNamed(String name)
+  WASIComponentWitResource? resourceNamed(String name)
+  WASIComponentWitTypeAlias? typeAliasNamed(String name)
+  WASIComponentWitUseItem? useItemNamed(String name)
+  WASIComponentWitVariant? variantNamed(String name)
+  final List<WASIComponentWitEnum> enums
+  final List<WASIComponentWitFlags> flags
+  final List<WASIComponentWitFunction> functions
+  final List<WASIComponentWitRecord> records
+  final List<WASIComponentWitResource> resources
+  final List<WASIComponentWitTypeAlias> typeAliases
+  final List<WASIComponentWitUse> uses
+  final List<WASIComponentWitVariant> variants
+  final String name
+  final WASIComponentWitSpan span
+
+WASIComponentWitInterfaceBinding [wasd, wasi]
+final class WASIComponentWitInterfaceBinding
+  WASIComponentWitWorldItemDirection get direction
+  final String canonicalName
+  final String interfaceName
+  final WASIComponentWitDocument document
+  final WASIComponentWitInterface interface
+  final WASIComponentWitWorldItem item
+  final bool isImplicit
+
+WASIComponentWitLabel [wasd, wasi]
+final class WASIComponentWitLabel
+  const WASIComponentWitLabel({required String name, required WASIComponentWitSpan span})
+  final String name
+  final WASIComponentWitSpan span
+
+WASIComponentWitPackage [wasd, wasi]
+final class WASIComponentWitPackage
+  String get text
+  const WASIComponentWitPackage({required String namespace, required String name, required WASIComponentWitSpan span, String? version})
+  final String name
+  final String namespace
+  final String? version
+  final WASIComponentWitSpan span
+
+WASIComponentWitParseException [wasd, wasi]
+final class WASIComponentWitParseException implements Exception
+  String toString()
+  const WASIComponentWitParseException(WASIComponentWitDiagnostic diagnostic)
+  final WASIComponentWitDiagnostic diagnostic
+
+WASIComponentWitRecord [wasd, wasi]
+final class WASIComponentWitRecord
+  WASIComponentWitRecord({required String name, required List<WASIComponentWitRecordField> fields, required WASIComponentWitSpan span, String? externalId})
+  final List<WASIComponentWitRecordField> fields
+  final String name
+  final String? externalId
+  final WASIComponentWitSpan span
+
+WASIComponentWitRecordField [wasd, wasi]
+final class WASIComponentWitRecordField
+  const WASIComponentWitRecordField({required String name, required String type, required WASIComponentWitSpan span})
+  final String name
+  final String type
+  final WASIComponentWitSpan span
+
+WASIComponentWitResolvedTarget [wasd, wasi]
+final class WASIComponentWitResolvedTarget
+  String qualifiedInterfaceName(String interfaceName)
+  const WASIComponentWitResolvedTarget({required WASIComponentWitDocument document, required String memberName})
+  final String memberName
+  final WASIComponentWitDocument document
+
+WASIComponentWitResource [wasd, wasi]
+final class WASIComponentWitResource
+  const WASIComponentWitResource({required String name, required WASIComponentWitSpan span, String? externalId})
+  final String name
+  final String? externalId
+  final WASIComponentWitSpan span
+
+WASIComponentWitSpan [wasd, wasi]
+final class WASIComponentWitSpan
+  String get location
+  const WASIComponentWitSpan({required String sourceName, required int offset, required int line, required int column, required int length})
+  final String sourceName
+  final int column
+  final int length
+  final int line
+  final int offset
+
+WASIComponentWitTarget [wasd, wasi]
+final class WASIComponentWitTarget
+  bool get isLocal
+  bool get isQualified
+  const WASIComponentWitTarget({required String text, required WASIComponentWitSpan span})
+  final String text
+  final WASIComponentWitSpan span
+
+WASIComponentWitTargetResolutionException [wasd, wasi]
+final class WASIComponentWitTargetResolutionException implements Exception
+  String toString()
+  const WASIComponentWitTargetResolutionException(String target, String reason)
+  final String reason
+  final String target
+
+WASIComponentWitTargetResolver [wasd, wasi]
+typedef WASIComponentWitTargetResolver = WASIComponentWitResolvedTarget? Function(String)
+
+WASIComponentWitTypeAlias [wasd, wasi]
+final class WASIComponentWitTypeAlias
+  const WASIComponentWitTypeAlias({required String name, required String target, required WASIComponentWitSpan span, String? externalId})
+  final String name
+  final String target
+  final String? externalId
+  final WASIComponentWitSpan span
+
+WASIComponentWitUse [wasd, wasi]
+final class WASIComponentWitUse
+  WASIComponentWitUse({required WASIComponentWitTarget target, required List<WASIComponentWitUseItem> items, required WASIComponentWitSpan span})
+  final List<WASIComponentWitUseItem> items
+  final WASIComponentWitSpan span
+  final WASIComponentWitTarget target
+
+WASIComponentWitUseItem [wasd, wasi]
+final class WASIComponentWitUseItem
+  const WASIComponentWitUseItem({required String name, required String alias, required WASIComponentWitTarget target, required WASIComponentWitSpan span})
+  final String alias
+  final String name
+  final WASIComponentWitSpan span
+  final WASIComponentWitTarget target
+
+WASIComponentWitVariant [wasd, wasi]
+final class WASIComponentWitVariant
+  WASIComponentWitVariant({required String name, required List<WASIComponentWitVariantCase> cases, required WASIComponentWitSpan span, String? externalId})
+  final List<WASIComponentWitVariantCase> cases
+  final String name
+  final String? externalId
+  final WASIComponentWitSpan span
+
+WASIComponentWitVariantCase [wasd, wasi]
+final class WASIComponentWitVariantCase
+  const WASIComponentWitVariantCase({required String name, required String? type, required WASIComponentWitSpan span})
+  final String name
+  final String? type
+  final WASIComponentWitSpan span
+
+WASIComponentWitWorld [wasd, wasi]
+final class WASIComponentWitWorld
+  Iterable<WASIComponentWitWorldItem> get exports
+  Iterable<WASIComponentWitWorldItem> get imports
+  Iterable<WASIComponentWitWorldItem> get includes
+  WASIComponentWitWorld({required String name, required List<WASIComponentWitWorldItem> items, required WASIComponentWitSpan span})
+  final List<WASIComponentWitWorldItem> items
+  final String name
+  final WASIComponentWitSpan span
+
+WASIComponentWitWorldItem [wasd, wasi]
+final class WASIComponentWitWorldItem
+  bool get isExport
+  bool get isImport
+  const WASIComponentWitWorldItem({required WASIComponentWitWorldItemDirection direction, required WASIComponentWitTarget target, required WASIComponentWitSpan span, String? name, String? externalId, Map<String, String> renames = const <String, String>{}})
+  final Map<String, String> renames
+  final String? externalId
+  final String? name
+  final WASIComponentWitSpan span
+  final WASIComponentWitTarget target
+  final WASIComponentWitWorldItemDirection direction
+
+WASIComponentWitWorldItemDirection [wasd, wasi]
+enum WASIComponentWitWorldItemDirection
+  values: import, export, include
+
+WASIComponentWritableFuture [wasd, wasi]
+final class WASIComponentWritableFuture<T>
+  Future<void> completeSourceWhenReadForCopy(WASIComponentAsyncCopySource<Object?> source, {bool asynchronous = true, bool deferCompletion = false})
+  Future<void> completeWhenRead(T value)
+  Future<void> completeWhenReadForCopy(T value, {bool asynchronous = true, bool deferCompletion = false})
+  bool get canComplete
+  bool get hasPendingReader
+  bool get hasPendingWriteDelivery
+  bool get isCancelled
+  bool get isCompleted
+  bool get isDropped
+  void cancel()
+  void cancelPendingCopy()
+  void cancelRequestedCopy()
+  void cancelWriteDelivery()
+  void complete(T value)
+  void completeForCopy(T value)
+  void completeSourceForCopy(WASIComponentAsyncCopySource<Object?> source)
+  void dispose()
+  void drop()
+  void finishDeferredCopy({required bool cancelled})
+  void requestCopyCancellation()
+  void requireCopyIdle()
+  void requireDroppable()
+
+WASIComponentWritableStream [wasd, wasi]
+final class WASIComponentWritableStream<T>
+  Future<int> writeSourceWhenAvailableForCopy(WASIComponentAsyncCopySource<Object?> source, {bool asynchronous = true, bool deferCompletion = false})
+  Future<int> writeWhenAvailable(Iterable<T> values)
+  Future<int> writeWhenAvailableForCopy(Iterable<T> values, {bool asynchronous = true, bool deferCompletion = false})
+  bool canWriteImmediately(int elementCount)
+  bool get isCancelled
+  bool get isClosed
+  bool get isDropped
+  int writeAllForCopy(Iterable<T> values)
+  int writeSourceForCopy(WASIComponentAsyncCopySource<Object?> source)
+  void cancel()
+  void cancelPendingCopy()
+  void cancelRequestedCopy()
+  void close()
+  void dispose()
+  void drop()
+  void finishDeferredCopy({required bool dropped})
+  void requestCopyCancellation()
+  void requireCopyIdle()
+  void requireDroppable()
+  void write(T value)
+  void writeAll(Iterable<T> values)
+
+WASINetworkAccess [wasd, wasi]
+enum WASINetworkAccess
+  values: sockets, http
+
+WASIOutputSink [wasd, wasi]
+typedef WASIOutputSink = void Function(Uint8List)
+
+WASIPreview1Socket [wasd, wasi]
+final class WASIPreview1Socket
+  List<Uint8List> get remainingReceiveMessages
+  List<Uint8List> get sentMessages
+  Uint8List get remainingReceiveData
+  Uint8List get sentData
+  WASIPreview1Socket({List<int> receiveData = const <int>[], Iterable<WASIPreview1Socket> pendingAccepted = const <WASIPreview1Socket>[], bool canAccept = true, int? readReadyBytes, WASIPreview1SocketReceiveDataProvider? receiveDataProvider, WASIPreview1SocketSendHandler? sendHandler, bool? writeReady})
+  WASIPreview1Socket.datagram({Iterable<List<int>> receiveMessages = const <List<int>>[], WASIPreview1SocketReceiveMessageProvider? receiveMessageProvider, WASIPreview1SocketSendMessageHandler? sendMessageHandler, int? readReadyBytes, bool? writeReady})
+  WASIPreview1Socket? accept()
+  bool ensureReceiveMessage()
+  bool get canAccept
+  bool get hasPendingAccept
+  bool get hasReceiveMessage
+  bool get isDatagram
+  bool get isStream
+  bool receiveShutdown
+  bool sendShutdown
+  bool? writeReady
+  int ensureReceiveData(int minUnreadBytes, {bool drainUntilSatisfied = false})
+  int get nextReceiveMessageLength
+  int get remainingReceiveLength
+  int readInto(Uint8List target, int targetStart, int length, {bool peek = false, int socketOffset = 0})
+  int readMessageInto(Uint8List target, int targetStart, int length, {int messageOffset = 0})
+  int writeFrom(Uint8List source, int sourceStart, int length)
+  int writeMessage(List<int> data)
+  int? get readReadyBytes
+  set readReadyBytes(int? value)
+  void addReceiveData(List<int> data)
+  void clearSentData()
+  void consumeReceiveMessage()
+  void queueAccepted(WASIPreview1Socket socket)
+  void shutdown({required bool receive, required bool send})
+
+WASIPreview1SocketReceiveDataProvider [wasd, wasi]
+typedef WASIPreview1SocketReceiveDataProvider = List<int> Function(int)
+
+WASIPreview1SocketReceiveMessageProvider [wasd, wasi]
+typedef WASIPreview1SocketReceiveMessageProvider = List<int>? Function()
+
+WASIPreview1SocketSendHandler [wasd, wasi]
+typedef WASIPreview1SocketSendHandler = int Function(Uint8List, int, int)
+
+WASIPreview1SocketSendMessageHandler [wasd, wasi]
+typedef WASIPreview1SocketSendMessageHandler = int Function(Uint8List)
+
+WASIPreview2AddressResolver [wasd, wasi]
+typedef WASIPreview2AddressResolver = FutureOr<Iterable<WASIPreview2IpAddress>> Function(String)
+
+WASIPreview2AddressResolverError [wasd, wasi]
+final class WASIPreview2AddressResolverError implements Exception
+  const WASIPreview2AddressResolverError(String errorCode)
+  final String errorCode
+
+WASIPreview2CliHost [wasd, wasi]
+final class WASIPreview2CliHost
+  Uint8List get stderrBytes
+  Uint8List get stdoutBytes
+  WASIPreview2CliHost({WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2InputStream? stdin, WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, bool terminalStdin = false, bool terminalStdout = false, bool terminalStderr = false})
+  WASIPreview2OutputStream get stderrStream
+  WASIPreview2OutputStream get stdoutStream
+  bool get isStderrTerminal
+  bool get isStdinTerminal
+  bool get isStdoutTerminal
+  final List<String> args
+  final Map<String, String> env
+  final String? initialCwd
+  final Uint8List stdinData
+  final WASIPreview2StreamsHost streamsHost
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+  late final int stderrHandle
+  late final int stdinHandle
+  late final int stdoutHandle
+  late final int? terminalStderrHandle
+  late final int? terminalStdinHandle
+  late final int? terminalStdoutHandle
+
+WASIPreview2ClocksHost [wasd, wasi]
+final class WASIPreview2ClocksHost
+  WASIPreview2ClocksHost({WASIPreview2PollHost? pollHost})
+  final WASIPreview2PollHost pollHost
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview2CommandResult [wasd, wasi]
+final class WASIPreview2CommandResult
+  const WASIPreview2CommandResult({required int exitCode})
+  final int exitCode
+
+WASIPreview2CommandRunner [wasd, wasi]
+final class WASIPreview2CommandRunner
+  Future<WASIPreview2CommandResult> run(WasmComponent component)
+  const WASIPreview2CommandRunner(WASIPreview2ComponentHost host, {WasmStore? store})
+  final WASIPreview2ComponentHost host
+  final WasmStore? store
+
+WASIPreview2ComponentExecutionException [wasd, wasi]
+final class WASIPreview2ComponentExecutionException extends WasmComponentExecutionException
+  const WASIPreview2ComponentExecutionException(String message)
+
+WASIPreview2ComponentHost [wasd, wasi]
+final class WASIPreview2ComponentHost
+  WASIComponentCanonicalAdapterProgram bindAdapters(WasmComponent component, {bool validate = true, Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}})
+  WASIComponentHost get componentHost
+  WASIComponentHostBinding bindComponent(WasmComponent component, {bool validate = true, Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, String Function(WASIComponentResourceBinding)? resourceName, void Function(WASIComponentResourceBinding, Object)? onResourceDrop, String Function(WASIComponentAsyncValueBinding)? asyncValueName, int? Function(WASIComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(WASIComponentAsyncValueBinding)? onAsyncValueDrop})
+  WASIComponentVersionProfile get profile
+  WASIComponentVersionedBindingPlan prepareComponent(WasmComponent component, {bool validate = true})
+  WASIComponentVersionedWitWorldPlan prepareWitWorld(WASIComponentWitDocument document, {String? worldName, Set<String> features = const {}})
+  WASIComponentWitAdapterProgram bindWitWorld(WASIComponentWitDocument document, {String? worldName, Set<String> features = const {}, Map<String, WASIComponentWitAdapterCallback> imports = const <String, WASIComponentWitAdapterCallback>{}, Map<String, WASIComponentWitAdapterCallback> exports = const <String, WASIComponentWitAdapterCallback>{}})
+  WASIPreview2CliHost get cliHost
+  WASIPreview2ClocksHost get clocksHost
+  WASIPreview2ComponentHost({WASIComponentHost? componentHost, Set<WASINetworkAccess> network = const {}, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, WASIPreview2PollHost? pollHost, WASIPreview2RandomHost? randomHost, WASIPreview2SocketsHost? socketsHost, WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
+  WASIPreview2FilesystemHost get filesystemHost
+  WASIPreview2HttpHost get httpHost
+  WASIPreview2IoErrorHost get errorHost
+  WASIPreview2PollHost get pollHost
+  WASIPreview2RandomHost get randomHost
+  WASIPreview2SocketsHost get socketsHost
+  WASIPreview2StreamsHost get streamsHost
+  factory WASIPreview2ComponentHost.native({WASIComponentHost? componentHost, Set<WASINetworkAccess> network = const {}, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
+  final WASIComponentVersionedHost versionedHost
+  late final Map<String, WASIComponentWitAdapterCallback> standardImports
+  void close({bool force = false})
+
+WASIPreview2Exit [wasd, wasi]
+final class WASIPreview2Exit implements ComponentCommandExit
+  String toString()
+  bool get isSuccess
+  const WASIPreview2Exit(int statusCode)
+  final int statusCode
+
+WASIPreview2FilesystemDescriptorKind [wasd, wasi]
+enum WASIPreview2FilesystemDescriptorKind
+  values: unknown, directory, symbolicLink, regularFile
+
+WASIPreview2FilesystemDirectory [wasd, wasi]
+final class WASIPreview2FilesystemDirectory
+  List<WASIPreview2FilesystemDirectoryEntry> get entries
+  WASIPreview2FilesystemDirectory({Iterable<WASIPreview2FilesystemDirectoryEntry> entries = const <WASIPreview2FilesystemDirectoryEntry>[], bool canMutate = false, Object? mutationContext, WASIPreview2FilesystemMetadataProvider? metadata, WASIPreview2FilesystemDirectoryMutationCallback? createDirectory, WASIPreview2FilesystemDirectoryFileCreateCallback? createFile, WASIPreview2FilesystemDirectoryLinkCallback? link, WASIPreview2FilesystemDirectoryRenameCallback? rename, WASIPreview2FilesystemDirectorySymlinkCallback? symlink, WASIPreview2FilesystemDirectoryReadLinkCallback? readLink, WASIPreview2FilesystemSetTimesCallback? setTimes, WASIPreview2FilesystemDirectoryMutationCallback? removeDirectory, WASIPreview2FilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool? createdFileSupportsSync, bool? createdFileSupportsSyncData})
+  WASIPreview2FilesystemDirectory.dynamic({required WASIPreview2FilesystemDirectoryEntriesProvider entries, WASIPreview2FilesystemDirectoryEntryResolver? resolveEntry, bool canMutate = false, Object? mutationContext, WASIPreview2FilesystemMetadataProvider? metadata, WASIPreview2FilesystemDirectoryMutationCallback? createDirectory, WASIPreview2FilesystemDirectoryFileCreateCallback? createFile, WASIPreview2FilesystemDirectoryLinkCallback? link, WASIPreview2FilesystemDirectoryRenameCallback? rename, WASIPreview2FilesystemDirectorySymlinkCallback? symlink, WASIPreview2FilesystemDirectoryReadLinkCallback? readLink, WASIPreview2FilesystemSetTimesCallback? setTimes, WASIPreview2FilesystemDirectoryMutationCallback? removeDirectory, WASIPreview2FilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool createdFileSupportsSync = false, bool createdFileSupportsSyncData = false})
+  final Object? mutationContext
+  final bool canMutate
+  final bool createdFileCanMutate
+  final bool createdFileSupportsSync
+  final bool createdFileSupportsSyncData
+
+WASIPreview2FilesystemDirectoryEntriesProvider [wasd, wasi]
+typedef WASIPreview2FilesystemDirectoryEntriesProvider = Iterable<WASIPreview2FilesystemDirectoryEntry> Function()
+
+WASIPreview2FilesystemDirectoryEntry [wasd, wasi]
+final class WASIPreview2FilesystemDirectoryEntry
+  Uint8List get bytes
+  WASIPreview2FilesystemDirectoryEntry.directory(String name, {WASIPreview2FilesystemDirectory? directory, WASIPreview2FilesystemMetadataProvider? metadata})
+  WASIPreview2FilesystemDirectoryEntry.regularFile(String name, {BigInt? size, List<int> bytes = const <int>[], bool canMutate = false, WASIPreview2FilesystemFileBytesProvider? readBytes, WASIPreview2FilesystemFileSizeProvider? currentSize, WASIPreview2FilesystemMetadataProvider? metadata, WASIPreview2FilesystemFileWriteCallback? writeBytes, WASIPreview2FilesystemFileSetSizeCallback? setSize, WASIPreview2FilesystemFileSyncCallback? syncData, WASIPreview2FilesystemFileSyncCallback? sync, WASIPreview2FilesystemSetTimesCallback? setTimes})
+  WASIPreview2FilesystemDirectoryEntry.symbolicLink(String name, {required String target, WASIPreview2FilesystemMetadataProvider? metadata})
+  final BigInt size
+  final String name
+  final WASIPreview2FilesystemDescriptorKind kind
+  final WASIPreview2FilesystemDirectory? directory
+  final bool canMutate
+
+WASIPreview2FilesystemDirectoryEntryResolver [wasd, wasi]
+typedef WASIPreview2FilesystemDirectoryEntryResolver = WASIPreview2FilesystemDirectoryEntry? Function(String)
+
+WASIPreview2FilesystemDirectoryFileCreateCallback [wasd, wasi]
+typedef WASIPreview2FilesystemDirectoryFileCreateCallback = WASIPreview2FilesystemDirectoryEntry? Function(String)
+
+WASIPreview2FilesystemDirectoryLinkCallback [wasd, wasi]
+typedef WASIPreview2FilesystemDirectoryLinkCallback = WASIPreview2FilesystemMutationResult Function(String, WASIPreview2FilesystemDirectory, String)
+
+WASIPreview2FilesystemDirectoryMutationCallback [wasd, wasi]
+typedef WASIPreview2FilesystemDirectoryMutationCallback = WASIPreview2FilesystemMutationResult Function(String)
+
+WASIPreview2FilesystemDirectoryReadLinkCallback [wasd, wasi]
+typedef WASIPreview2FilesystemDirectoryReadLinkCallback = WASIPreview2FilesystemReadLinkResult Function(String)
+
+WASIPreview2FilesystemDirectoryRenameCallback [wasd, wasi]
+typedef WASIPreview2FilesystemDirectoryRenameCallback = WASIPreview2FilesystemMutationResult Function(String, WASIPreview2FilesystemDirectory, String)
+
+WASIPreview2FilesystemDirectorySymlinkCallback [wasd, wasi]
+typedef WASIPreview2FilesystemDirectorySymlinkCallback = WASIPreview2FilesystemMutationResult Function(String, String)
+
+WASIPreview2FilesystemFileBytesProvider [wasd, wasi]
+typedef WASIPreview2FilesystemFileBytesProvider = Uint8List Function(BigInt)
+
+WASIPreview2FilesystemFileSetSizeCallback [wasd, wasi]
+typedef WASIPreview2FilesystemFileSetSizeCallback = WASIPreview2FilesystemMutationResult Function(BigInt)
+
+WASIPreview2FilesystemFileSizeProvider [wasd, wasi]
+typedef WASIPreview2FilesystemFileSizeProvider = BigInt Function()
+
+WASIPreview2FilesystemFileSyncCallback [wasd, wasi]
+typedef WASIPreview2FilesystemFileSyncCallback = WASIPreview2FilesystemMutationResult Function()
+
+WASIPreview2FilesystemFileWriteCallback [wasd, wasi]
+typedef WASIPreview2FilesystemFileWriteCallback = WASIPreview2FilesystemMutationResult Function(BigInt, Uint8List)
+
+WASIPreview2FilesystemHost [wasd, wasi]
+base class WASIPreview2FilesystemHost
+  WASIPreview2FilesystemHost({Map<String, WASIPreview2FilesystemDirectory> preopens = const <String, WASIPreview2FilesystemDirectory>{}, WASIComponentResourceTable? table, WASIPreview2StreamsHost? streamsHost})
+  final WASIComponentResourceTable table
+  final WASIPreview2StreamsHost streamsHost
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview2FilesystemMetadata [wasd, wasi]
+final class WASIPreview2FilesystemMetadata
+  const WASIPreview2FilesystemMetadata({BigInt? linkCount, BigInt? size, String? objectIdentity, BigInt? accessTimeNanos, BigInt? modificationTimeNanos, BigInt? statusChangeTimeNanos})
+  final BigInt? accessTimeNanos
+  final BigInt? linkCount
+  final BigInt? modificationTimeNanos
+  final BigInt? size
+  final BigInt? statusChangeTimeNanos
+  final String? objectIdentity
+
+WASIPreview2FilesystemMetadataProvider [wasd, wasi]
+typedef WASIPreview2FilesystemMetadataProvider = WASIPreview2FilesystemMetadata Function()
+
+WASIPreview2FilesystemMutationError [wasd, wasi]
+enum WASIPreview2FilesystemMutationError
+  values: access, wouldBlock, exist, invalid, io, isDirectory, noEntry, notDirectory, notEmpty, notPermitted, readOnly, unsupported
+  final String errorCode
+
+WASIPreview2FilesystemMutationResult [wasd, wasi]
+final class WASIPreview2FilesystemMutationResult
+  bool get isOk
+  const WASIPreview2FilesystemMutationResult.error(WASIPreview2FilesystemMutationError? error)
+  const WASIPreview2FilesystemMutationResult.ok()
+  final WASIPreview2FilesystemMutationError? error
+
+WASIPreview2FilesystemReadLinkResult [wasd, wasi]
+final class WASIPreview2FilesystemReadLinkResult
+  bool get isOk
+  const WASIPreview2FilesystemReadLinkResult.error(WASIPreview2FilesystemMutationError? error)
+  const WASIPreview2FilesystemReadLinkResult.ok(String? target)
+  final String? target
+  final WASIPreview2FilesystemMutationError? error
+
+WASIPreview2FilesystemSetTimesCallback [wasd, wasi]
+typedef WASIPreview2FilesystemSetTimesCallback = WASIPreview2FilesystemMutationResult Function(WASIPreview2FilesystemTimestampUpdate)
+
+WASIPreview2FilesystemTimestampUpdate [wasd, wasi]
+final class WASIPreview2FilesystemTimestampUpdate
+  bool get hasChanges
+  const WASIPreview2FilesystemTimestampUpdate({BigInt? accessTimeNanos, BigInt? modificationTimeNanos})
+  final BigInt? accessTimeNanos
+  final BigInt? modificationTimeNanos
+
+WASIPreview2HttpBackend [wasd, wasi]
+abstract interface class WASIPreview2HttpBackend
+  WASIPreview2HttpBackend()
+  abstract WASIPreview2HttpResult<WASIPreview2HttpFutureIncomingResponse> handle(WASIPreview2HttpOutgoingRequest request, WASIPreview2HttpRequestOptions? options)
+
+WASIPreview2HttpFieldEntry [wasd, wasi]
+final class WASIPreview2HttpFieldEntry
+  const WASIPreview2HttpFieldEntry(String name, List<int> value)
+  final List<int> value
+  final String name
+
+WASIPreview2HttpFields [wasd, wasi]
+final class WASIPreview2HttpFields
+  List<List<int>> values(String name)
+  List<WASIPreview2HttpFieldEntry> get entries
+  String? append(String name, List<int> value)
+  String? delete(String name)
+  String? set(String name, List<List<int>> values)
+  WASIPreview2HttpFields immutableClone()
+  WASIPreview2HttpFields mutableClone()
+  WASIPreview2HttpFields({List<WASIPreview2HttpFieldEntry> entries = const <WASIPreview2HttpFieldEntry>[], bool mutable = true})
+  bool has(String name)
+  final bool mutable
+
+WASIPreview2HttpFutureIncomingResponse [wasd, wasi]
+final class WASIPreview2HttpFutureIncomingResponse
+  Future<void> waitReady()
+  WASIPreview2HttpFutureIncomingResponse(Future<WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse>> future, {void Function()? onDrop})
+  WASIPreview2HttpFutureIncomingResponse.completed(WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse> result)
+  bool get isReady
+
+WASIPreview2HttpFutureTrailers [wasd, wasi]
+final class WASIPreview2HttpFutureTrailers
+  Future<void> waitReady()
+  WASIPreview2HttpFutureTrailers(Future<WASIPreview2HttpResult<WASIPreview2HttpFields?>> future)
+  WASIPreview2HttpFutureTrailers.completed(WASIPreview2HttpResult<WASIPreview2HttpFields?> result)
+  bool get isReady
+
+WASIPreview2HttpHost [wasd, wasi]
+base class WASIPreview2HttpHost
+  WASIPreview2HttpHost({WASIComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIPreview2HttpBackend? backend, BigInt? maximumRequestTimeoutNanos})
+  final BigInt? maximumRequestTimeoutNanos
+  final WASIComponentResourceTable table
+  final WASIPreview2HttpBackend backend
+  final WASIPreview2PollHost pollHost
+  final WASIPreview2StreamsHost streamsHost
+  int insertFields(WASIPreview2HttpFields fields)
+  int insertIncomingRequest(WASIPreview2HttpIncomingRequest request)
+  int insertResponseOutparam(WASIPreview2HttpResponseOutparam outparam)
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+  void close({bool force = false})
+
+WASIPreview2HttpIncomingBody [wasd, wasi]
+final class WASIPreview2HttpIncomingBody
+  WASIPreview2HttpFutureTrailers finish()
+  WASIPreview2HttpIncomingBody(WASIPreview2InputStream stream, {WASIPreview2HttpFutureTrailers? trailers, void Function()? onDrop})
+  WASIPreview2InputStream? takeStream()
+
+WASIPreview2HttpIncomingRequest [wasd, wasi]
+final class WASIPreview2HttpIncomingRequest
+  WASIPreview2HttpIncomingBody? consume()
+  WASIPreview2HttpIncomingRequest({required WASIPreview2HttpMethod method, required WASIPreview2HttpFields headers, String? pathWithQuery, WASIPreview2HttpScheme? scheme, String? authority, WASIPreview2HttpIncomingBody? body})
+  final String? authority
+  final String? pathWithQuery
+  final WASIPreview2HttpFields headers
+  final WASIPreview2HttpMethod method
+  final WASIPreview2HttpScheme? scheme
+
+WASIPreview2HttpIncomingResponse [wasd, wasi]
+final class WASIPreview2HttpIncomingResponse
+  WASIPreview2HttpIncomingBody? consume()
+  WASIPreview2HttpIncomingResponse({required int status, required WASIPreview2HttpFields headers, required WASIPreview2HttpIncomingBody body})
+  final WASIPreview2HttpFields headers
+  final int status
+
+WASIPreview2HttpInformationalResponse [wasd, wasi]
+final class WASIPreview2HttpInformationalResponse
+  const WASIPreview2HttpInformationalResponse({required int status, required WASIPreview2HttpFields headers})
+  final WASIPreview2HttpFields headers
+  final int status
+
+WASIPreview2HttpMethod [wasd, wasi]
+final class WASIPreview2HttpMethod
+  String get wireName
+  const WASIPreview2HttpMethod.other(String value)
+  const WASIPreview2HttpMethod.standard(String label)
+  final String label
+  final String? other
+
+WASIPreview2HttpOutgoingBody [wasd, wasi]
+final class WASIPreview2HttpOutgoingBody
+  Future<WASIPreview2HttpResult<void>> get done
+  List<int> get bytes
+  Stream<List<int>> get chunks
+  WASIPreview2HttpFields? get trailers
+  WASIPreview2HttpOutgoingBody({BigInt? contentLength})
+  WASIPreview2HttpResult<void> finish(WASIPreview2HttpFields? trailers)
+  WASIPreview2OutputStream? takeStream()
+  bool get isFinished
+  void rejectTrailersWith(String errorCode)
+
+WASIPreview2HttpOutgoingRequest [wasd, wasi]
+final class WASIPreview2HttpOutgoingRequest
+  String? authority
+  String? pathWithQuery
+  WASIPreview2HttpMethod method
+  WASIPreview2HttpOutgoingBody? get bodyResource
+  WASIPreview2HttpOutgoingBody? takeBody()
+  WASIPreview2HttpOutgoingRequest(WASIPreview2HttpFields headers)
+  WASIPreview2HttpScheme? scheme
+  final WASIPreview2HttpFields headers
+
+WASIPreview2HttpOutgoingResponse [wasd, wasi]
+final class WASIPreview2HttpOutgoingResponse
+  WASIPreview2HttpOutgoingBody? get bodyResource
+  WASIPreview2HttpOutgoingBody? takeBody()
+  WASIPreview2HttpOutgoingResponse(WASIPreview2HttpFields headers)
+  final WASIPreview2HttpFields headers
+  int statusCode
+
+WASIPreview2HttpRequestOptions [wasd, wasi]
+final class WASIPreview2HttpRequestOptions
+  BigInt? betweenBytesTimeout
+  BigInt? connectTimeout
+  BigInt? firstByteTimeout
+  WASIPreview2HttpRequestOptions()
+
+WASIPreview2HttpResponseOutparam [wasd, wasi]
+final class WASIPreview2HttpResponseOutparam
+  List<WASIPreview2HttpInformationalResponse> get informationalResponses
+  WASIPreview2HttpResponseOutparam()
+  WASIPreview2HttpResult<WASIPreview2HttpOutgoingResponse>? get response
+  WASIPreview2HttpResult<void> sendInformational(int status, WASIPreview2HttpFields headers)
+  bool set(WASIPreview2HttpResult<WASIPreview2HttpOutgoingResponse> response)
+
+WASIPreview2HttpResult [wasd, wasi]
+final class WASIPreview2HttpResult<T>
+  bool get isOk
+  const WASIPreview2HttpResult<T>.error(String errorCode)
+  const WASIPreview2HttpResult<T>.ok(T value)
+  final String? errorCode
+  final T? value
+
+WASIPreview2HttpScheme [wasd, wasi]
+final class WASIPreview2HttpScheme
+  String get wireName
+  const WASIPreview2HttpScheme.other(String value)
+  const WASIPreview2HttpScheme.standard(String label)
+  final String label
+  final String? other
+
+WASIPreview2IncomingDatagram [wasd, wasi]
+final class WASIPreview2IncomingDatagram
+  const WASIPreview2IncomingDatagram({required Uint8List data, required WASIPreview2IpSocketAddress remoteAddress})
+  final Uint8List data
+  final WASIPreview2IpSocketAddress remoteAddress
+
+WASIPreview2InputStream [wasd, wasi]
+final class WASIPreview2InputStream
+  Future<String?> get done
+  String? get completionError
+  WASIPreview2InputStream({List<int> bytes = const <int>[], bool closed = false})
+  bool get isDone
+  bool get isReadable
+  void append(List<int> bytes)
+  void close()
+  void fail(String debugString)
+
+WASIPreview2IoError [wasd, wasi]
+final class WASIPreview2IoError
+  const WASIPreview2IoError(String debugString)
+  final String debugString
+
+WASIPreview2IoErrorHost [wasd, wasi]
+final class WASIPreview2IoErrorHost
+  String debugString(int handle)
+  WASIPreview2IoErrorHost({WASIComponentResourceTable? table})
+  final WASIComponentResourceTable table
+  int insert(WASIPreview2IoError error)
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview2IpAddress [wasd, wasi]
+final class WASIPreview2IpAddress
+  List<int> get parts
+  WASIPreview2IpAddress.ipv4(int a, int b, int c, int d)
+  WASIPreview2IpAddress.ipv6(int a, int b, int c, int d, int e, int f, int g, int h)
+  final WASIPreview2IpAddressFamily family
+
+WASIPreview2IpAddressFamily [wasd, wasi]
+enum WASIPreview2IpAddressFamily
+  values: ipv4, ipv6
+
+WASIPreview2IpSocketAddress [wasd, wasi]
+final class WASIPreview2IpSocketAddress
+  String get host
+  WASIPreview2IpAddressFamily get family
+  WASIPreview2IpSocketAddress.ipv4({required int port, required int a, required int b, required int c, required int d})
+  WASIPreview2IpSocketAddress.ipv6({required int port, required int a, required int b, required int c, required int d, required int e, required int f, required int g, required int h, int flowInfo = 0, int scopeId = 0})
+  final WASIPreview2IpAddress address
+  final int flowInfo
+  final int port
+  final int scopeId
+
+WASIPreview2NativeFilesystemHost [wasd, wasi]
+final class WASIPreview2NativeFilesystemHost extends WASIPreview2FilesystemHost
+  WASIPreview2NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, WASIPreview2StreamsHost? streamsHost})
+
+WASIPreview2NativeFilesystemHost [wasd, wasi] (dart:io)
+final class WASIPreview2NativeFilesystemHost extends WASIPreview2FilesystemHost
+  WASIPreview2NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, WASIPreview2StreamsHost? streamsHost})
+
+WASIPreview2NativeHttpHost [wasd, wasi]
+final class WASIPreview2NativeHttpHost extends WASIPreview2HttpHost
+  WASIPreview2NativeHttpHost({WASIComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost})
+
+WASIPreview2NativeHttpHost [wasd, wasi] (dart:io)
+final class WASIPreview2NativeHttpHost extends WASIPreview2HttpHost
+  WASIPreview2NativeHttpHost({WASIComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, HttpClient? client})
+  void close({bool force = false})
+
+WASIPreview2NativeSocketsHost [wasd, wasi]
+final class WASIPreview2NativeSocketsHost extends WASIPreview2SocketsHost
+  WASIPreview2NativeSocketsHost({WASIComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIPreview2AddressResolver? resolveAddresses})
+
+WASIPreview2NativeSocketsHost [wasd, wasi] (dart:io)
+final class WASIPreview2NativeSocketsHost extends WASIPreview2SocketsHost
+  WASIPreview2NativeSocketsHost({WASIComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIPreview2AddressResolver? resolveAddresses})
+
+WASIPreview2OutgoingDatagram [wasd, wasi]
+final class WASIPreview2OutgoingDatagram
+  const WASIPreview2OutgoingDatagram({required Uint8List data, WASIPreview2IpSocketAddress? remoteAddress})
+  final Uint8List data
+  final WASIPreview2IpSocketAddress? remoteAddress
+
+WASIPreview2OutputStream [wasd, wasi]
+final class WASIPreview2OutputStream
+  List<int> get bytes
+  WASIPreview2OutputStream({int maxWriteSize = 65536, String? Function(Uint8List)? onWrite})
+  bool get isWritable
+  void close()
+  void fail(String debugString)
+
+WASIPreview2PollHost [wasd, wasi]
+final class WASIPreview2PollHost
+  WASIPreview2PollHost({WASIComponentResourceTable? table})
+  final WASIComponentResourceTable table
+  int insert(WASIPreview2Pollable pollable)
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview2Pollable [wasd, wasi]
+final class WASIPreview2Pollable
+  Future<void> block()
+  WASIPreview2Pollable({required bool Function() isReady, required Future<void> Function() waitReady})
+  bool get isReady
+
+WASIPreview2ProxyRunner [wasd, wasi]
+final class WASIPreview2ProxyRunner
+  Future<WASIPreview2HttpResponseOutparam> handle(WasmComponent component, WASIPreview2HttpIncomingRequest request)
+  const WASIPreview2ProxyRunner(WASIPreview2ComponentHost host, {WasmStore? store})
+  final WASIPreview2ComponentHost host
+  final WasmStore? store
+
+WASIPreview2RandomHost [wasd, wasi]
+final class WASIPreview2RandomHost
+  WASIPreview2RandomHost({Random? secureRandom, Random? insecureRandom})
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview2SocketOperation [wasd, wasi]
+final class WASIPreview2SocketOperation<T>
+  Future<void> waitReady()
+  WASIPreview2SocketOperation<T>.completed(WASIPreview2SocketResult<T> result)
+  WASIPreview2SocketOperation<T>.pending(Future<WASIPreview2SocketResult<T>> future, {void Function(T)? disposeValue})
+  WASIPreview2SocketResult<T>? get resultOrNull
+  bool get isReady
+  void dispose({void Function(T)? disposeValue})
+
+WASIPreview2SocketOptionsBackend [wasd, wasi]
+abstract interface class WASIPreview2SocketOptionsBackend
+  WASIPreview2SocketOptionsBackend()
+  abstract bool get supportsTcpSocketOptions
+  abstract bool get supportsUdpSocketOptions
+
+WASIPreview2SocketResult [wasd, wasi]
+final class WASIPreview2SocketResult<T>
+  bool get isOk
+  const WASIPreview2SocketResult<T>.error(String? errorCode)
+  const WASIPreview2SocketResult<T>.ok(T? value)
+  final String? errorCode
+  final T? value
+
+WASIPreview2SocketsBackend [wasd, wasi]
+abstract interface class WASIPreview2SocketsBackend
+  WASIPreview2SocketsBackend()
+  abstract WASIPreview2SocketOperation<WASIPreview2IpSocketAddress> startTcpBind(WASIPreview2IpSocketAddress localAddress)
+  abstract WASIPreview2SocketOperation<WASIPreview2TcpConnection> startTcpConnect({required WASIPreview2IpSocketAddress remoteAddress, WASIPreview2IpSocketAddress? localAddress})
+  abstract WASIPreview2SocketOperation<WASIPreview2TcpListener> startTcpListen({required WASIPreview2IpSocketAddress localAddress, required BigInt backlog})
+  abstract WASIPreview2SocketOperation<WASIPreview2UdpBinding> startUdpBind(WASIPreview2IpSocketAddress localAddress)
+
+WASIPreview2SocketsHost [wasd, wasi]
+base class WASIPreview2SocketsHost
+  WASIPreview2SocketsHost({WASIComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIPreview2AddressResolver? resolveAddresses, WASIPreview2SocketsBackend? backend})
+  final WASIComponentResourceTable table
+  final WASIPreview2PollHost pollHost
+  final WASIPreview2StreamsHost streamsHost
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview2StreamsHost [wasd, wasi]
+final class WASIPreview2StreamsHost
+  WASIPreview2InputStream inputStream(int handle)
+  WASIPreview2OutputStream outputStream(int handle)
+  factory WASIPreview2StreamsHost({WASIComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2IoErrorHost? errorHost})
+  final WASIComponentResourceTable table
+  final WASIPreview2IoErrorHost errorHost
+  final WASIPreview2PollHost pollHost
+  int insertInputStream(WASIPreview2InputStream stream)
+  int insertOutputStream([WASIPreview2OutputStream? stream])
+  int insertPersistentInputStream(WASIPreview2InputStream stream)
+  int insertPersistentOutputStream([WASIPreview2OutputStream? stream])
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview2TcpConnection [wasd, wasi]
+final class WASIPreview2TcpConnection
+  const WASIPreview2TcpConnection({required WASIPreview2InputStream inputStream, required WASIPreview2OutputStream outputStream, required WASIPreview2IpSocketAddress localAddress, required WASIPreview2IpSocketAddress remoteAddress, void Function(String)? close, String? Function(String)? shutdown, void Function()? dispose})
+  final String? Function(String)? shutdown
+  final WASIPreview2InputStream inputStream
+  final WASIPreview2IpSocketAddress localAddress
+  final WASIPreview2IpSocketAddress remoteAddress
+  final WASIPreview2OutputStream outputStream
+  final void Function()? dispose
+  final void Function(String)? close
+
+WASIPreview2TcpListener [wasd, wasi]
+abstract interface class WASIPreview2TcpListener
+  WASIPreview2TcpListener()
+  abstract Future<void> waitAccept()
+  abstract WASIPreview2IpSocketAddress get localAddress
+  abstract WASIPreview2SocketResult<WASIPreview2TcpConnection> accept()
+  abstract bool get canAccept
+  abstract void close()
+
+WASIPreview2TerminalInput [wasd, wasi]
+final class WASIPreview2TerminalInput
+  const WASIPreview2TerminalInput()
+
+WASIPreview2TerminalOutput [wasd, wasi]
+final class WASIPreview2TerminalOutput
+  const WASIPreview2TerminalOutput()
+
+WASIPreview2UdpBinding [wasd, wasi]
+abstract interface class WASIPreview2UdpBinding
+  WASIPreview2UdpBinding()
+  abstract BigInt get sendCapacity
+  abstract Future<void> waitReceive()
+  abstract Future<void> waitSend()
+  abstract WASIPreview2IpSocketAddress get localAddress
+  abstract WASIPreview2IpSocketAddress? get remoteAddress
+  abstract WASIPreview2SocketResult<BigInt> send(List<WASIPreview2OutgoingDatagram> datagrams)
+  abstract WASIPreview2SocketResult<List<WASIPreview2IncomingDatagram>> receive(BigInt maxResults)
+  abstract bool get canReceive
+  abstract bool get canSend
+  abstract void close()
+
+WASIPreview2UnsupportedHttpBackend [wasd, wasi]
+final class WASIPreview2UnsupportedHttpBackend implements WASIPreview2HttpBackend
+  WASIPreview2HttpResult<WASIPreview2HttpFutureIncomingResponse> handle(WASIPreview2HttpOutgoingRequest request, WASIPreview2HttpRequestOptions? options)
+  const WASIPreview2UnsupportedHttpBackend()
+
+WASIPreview2UnsupportedSocketsBackend [wasd, wasi]
+final class WASIPreview2UnsupportedSocketsBackend implements WASIPreview2SocketsBackend
+  WASIPreview2SocketOperation<WASIPreview2IpSocketAddress> startTcpBind(WASIPreview2IpSocketAddress localAddress)
+  WASIPreview2SocketOperation<WASIPreview2TcpConnection> startTcpConnect({required WASIPreview2IpSocketAddress remoteAddress, WASIPreview2IpSocketAddress? localAddress})
+  WASIPreview2SocketOperation<WASIPreview2TcpListener> startTcpListen({required WASIPreview2IpSocketAddress localAddress, required BigInt backlog})
+  WASIPreview2SocketOperation<WASIPreview2UdpBinding> startUdpBind(WASIPreview2IpSocketAddress localAddress)
+  const WASIPreview2UnsupportedSocketsBackend()
+
+WASIPreview3AddressResolver [wasd, wasi]
+typedef WASIPreview3AddressResolver = FutureOr<Iterable<WASIPreview3IpAddress>> Function(String)
+
+WASIPreview3AddressResolverError [wasd, wasi]
+final class WASIPreview3AddressResolverError implements Exception
+  const WASIPreview3AddressResolverError(String errorCode)
+  final String errorCode
+
+WASIPreview3CliHost [wasd, wasi]
+final class WASIPreview3CliHost
+  Uint8List get stderrBytes
+  Uint8List get stdoutBytes
+  WASIPreview3CliHost({WASIComponentResourceTable? table, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, bool terminalStdin = false, bool terminalStdout = false, bool terminalStderr = false})
+  final List<String> args
+  final Map<String, String> env
+  final String? initialCwd
+  final Uint8List stdinData
+  final WASIComponentResourceTable table
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview3CliOutputHandler [wasd, wasi]
+typedef WASIPreview3CliOutputHandler = void Function(Uint8List)
+
+WASIPreview3ClocksHost [wasd, wasi]
+final class WASIPreview3ClocksHost
+  WASIPreview3ClocksHost()
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview3CommandResult [wasd, wasi]
+final class WASIPreview3CommandResult
+  const WASIPreview3CommandResult({required int exitCode})
+  final int exitCode
+
+WASIPreview3CommandRunner [wasd, wasi]
+final class WASIPreview3CommandRunner
+  Future<WASIPreview3CommandResult> run(WasmComponent component)
+  const WASIPreview3CommandRunner(WASIPreview3ComponentHost host, {WasmStore? store})
+  final WASIPreview3ComponentHost host
+  final WasmStore? store
+
+WASIPreview3ComponentExecutionException [wasd, wasi]
+final class WASIPreview3ComponentExecutionException extends WasmComponentExecutionException
+  const WASIPreview3ComponentExecutionException(String message)
+
+WASIPreview3ComponentHost [wasd, wasi]
+final class WASIPreview3ComponentHost
+  WASIComponentCanonicalAdapterProgram bindAdapters(WasmComponent component, {bool validate = true, Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}})
+  WASIComponentHost get componentHost
+  WASIComponentHostBinding bindComponent(WasmComponent component, {bool validate = true, Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions = const <int, WASIComponentCanonicalAdapterCallback>{}, String Function(WASIComponentResourceBinding)? resourceName, void Function(WASIComponentResourceBinding, Object)? onResourceDrop, String Function(WASIComponentAsyncValueBinding)? asyncValueName, int? Function(WASIComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(WASIComponentAsyncValueBinding)? onAsyncValueDrop})
+  WASIComponentVersionProfile get profile
+  WASIComponentVersionedBindingPlan prepareComponent(WasmComponent component, {bool validate = true})
+  WASIComponentVersionedWitWorldPlan prepareWitWorld(WASIComponentWitDocument document, {String? worldName})
+  WASIComponentWitAdapterProgram bindWitWorld(WASIComponentWitDocument document, {String? worldName, Map<String, WASIComponentWitAdapterCallback> imports = const <String, WASIComponentWitAdapterCallback>{}, Map<String, WASIComponentWitAdapterCallback> exports = const <String, WASIComponentWitAdapterCallback>{}})
+  WASIPreview2ComponentHost get preview2CompatibilityHost
+  WASIPreview3CliHost get cliHost
+  WASIPreview3ClocksHost get clocksHost
+  WASIPreview3FilesystemHost get filesystemHost
+  WASIPreview3HttpHost get httpHost
+  WASIPreview3RandomHost get randomHost
+  WASIPreview3SocketsHost get socketsHost
+  factory WASIPreview3ComponentHost({WASIComponentHost? componentHost, Set<WASINetworkAccess> network = const {}, WASIPreview2ComponentHost? preview2CompatibilityHost, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIPreview3RandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
+  factory WASIPreview3ComponentHost.native({WASIComponentHost? componentHost, Set<WASINetworkAccess> network = const {}, WASIPreview2ComponentHost? preview2CompatibilityHost, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIPreview3RandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
+  final WASIComponentVersionedHost versionedHost
+  late final Map<String, WASIComponentWitAdapterCallback> standardImports
+  void close({bool force = false})
+
+WASIPreview3Exit [wasd, wasi]
+final class WASIPreview3Exit implements ComponentCommandExit
+  String toString()
+  bool get isSuccess
+  const WASIPreview3Exit(int statusCode)
+  final int statusCode
+
+WASIPreview3FilesystemDescriptorKind [wasd, wasi]
+enum WASIPreview3FilesystemDescriptorKind
+  values: blockDevice, characterDevice, directory, fifo, symbolicLink, regularFile, socket, other
+
+WASIPreview3FilesystemDirectory [wasd, wasi]
+final class WASIPreview3FilesystemDirectory
+  List<WASIPreview3FilesystemDirectoryEntry> get entries
+  WASIPreview3FilesystemDirectory({Iterable<WASIPreview3FilesystemDirectoryEntry> entries = const <WASIPreview3FilesystemDirectoryEntry>[], bool canMutate = false, Object? mutationContext, WASIPreview3FilesystemMetadataProvider? metadata, WASIPreview3FilesystemDirectoryMutationCallback? createDirectory, WASIPreview3FilesystemDirectoryFileCreateCallback? createFile, WASIPreview3FilesystemDirectoryLinkCallback? link, WASIPreview3FilesystemDirectoryRenameCallback? rename, WASIPreview3FilesystemDirectorySymlinkCallback? symlink, WASIPreview3FilesystemDirectoryReadLinkCallback? readLink, WASIPreview3FilesystemSetTimesCallback? setTimes, WASIPreview3FilesystemDirectoryMutationCallback? removeDirectory, WASIPreview3FilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool createdFileSupportsSync = true, bool createdFileSupportsSyncData = true})
+  WASIPreview3FilesystemDirectory.dynamic({required WASIPreview3FilesystemDirectoryEntriesProvider entries, WASIPreview3FilesystemDirectoryEntryResolver? resolveEntry, bool canMutate = false, Object? mutationContext, WASIPreview3FilesystemMetadataProvider? metadata, WASIPreview3FilesystemDirectoryMutationCallback? createDirectory, WASIPreview3FilesystemDirectoryFileCreateCallback? createFile, WASIPreview3FilesystemDirectoryLinkCallback? link, WASIPreview3FilesystemDirectoryRenameCallback? rename, WASIPreview3FilesystemDirectorySymlinkCallback? symlink, WASIPreview3FilesystemDirectoryReadLinkCallback? readLink, WASIPreview3FilesystemSetTimesCallback? setTimes, WASIPreview3FilesystemDirectoryMutationCallback? removeDirectory, WASIPreview3FilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool createdFileSupportsSync = false, bool createdFileSupportsSyncData = false})
+  final Object? mutationContext
+  final bool canMutate
+  final bool createdFileCanMutate
+  final bool createdFileSupportsSync
+  final bool createdFileSupportsSyncData
+
+WASIPreview3FilesystemDirectoryEntriesProvider [wasd, wasi]
+typedef WASIPreview3FilesystemDirectoryEntriesProvider = Iterable<WASIPreview3FilesystemDirectoryEntry> Function()
+
+WASIPreview3FilesystemDirectoryEntry [wasd, wasi]
+final class WASIPreview3FilesystemDirectoryEntry
+  Uint8List get bytes
+  WASIPreview3FilesystemDirectoryEntry.directory(String name, {WASIPreview3FilesystemDirectory? directory, WASIPreview3FilesystemMetadataProvider? metadata, WASIPreview3FilesystemFileOpenCallback? openDescriptor, WASIPreview3FilesystemFileCloseCallback? closeDescriptor})
+  WASIPreview3FilesystemDirectoryEntry.regularFile(String name, {BigInt? size, List<int> bytes = const <int>[], bool canMutate = false, WASIPreview3FilesystemFileBytesProvider? readBytes, WASIPreview3FilesystemFileChunkProvider? readChunk, WASIPreview3FilesystemFileSizeProvider? currentSize, WASIPreview3FilesystemMetadataProvider? metadata, WASIPreview3FilesystemFileWriteCallback? writeBytes, WASIPreview3FilesystemFileSetSizeCallback? setSize, WASIPreview3FilesystemFileAdviseCallback? advise, WASIPreview3FilesystemFileSyncCallback? syncData, WASIPreview3FilesystemFileSyncCallback? sync, WASIPreview3FilesystemSetTimesCallback? setTimes, WASIPreview3FilesystemFileOpenCallback? openDescriptor, WASIPreview3FilesystemFileCloseCallback? closeDescriptor})
+  WASIPreview3FilesystemDirectoryEntry.special(String name, {required WASIPreview3FilesystemDescriptorKind kind, BigInt? size, String? otherTypeName, WASIPreview3FilesystemMetadataProvider? metadata})
+  WASIPreview3FilesystemDirectoryEntry.symbolicLink(String name, {required String target, WASIPreview3FilesystemMetadataProvider? metadata})
+  final BigInt size
+  final String name
+  final String? otherTypeName
+  final WASIPreview3FilesystemDescriptorKind kind
+  final WASIPreview3FilesystemDirectory? directory
+  final bool canMutate
+
+WASIPreview3FilesystemDirectoryEntryResolver [wasd, wasi]
+typedef WASIPreview3FilesystemDirectoryEntryResolver = WASIPreview3FilesystemDirectoryEntry? Function(String)
+
+WASIPreview3FilesystemDirectoryFileCreateCallback [wasd, wasi]
+typedef WASIPreview3FilesystemDirectoryFileCreateCallback = WASIPreview3FilesystemDirectoryEntry? Function(String)
+
+WASIPreview3FilesystemDirectoryLinkCallback [wasd, wasi]
+typedef WASIPreview3FilesystemDirectoryLinkCallback = WASIPreview3FilesystemMutationResult Function(String, WASIPreview3FilesystemDirectory, String)
+
+WASIPreview3FilesystemDirectoryMutationCallback [wasd, wasi]
+typedef WASIPreview3FilesystemDirectoryMutationCallback = WASIPreview3FilesystemMutationResult Function(String)
+
+WASIPreview3FilesystemDirectoryReadLinkCallback [wasd, wasi]
+typedef WASIPreview3FilesystemDirectoryReadLinkCallback = WASIPreview3FilesystemReadLinkResult Function(String)
+
+WASIPreview3FilesystemDirectoryRenameCallback [wasd, wasi]
+typedef WASIPreview3FilesystemDirectoryRenameCallback = WASIPreview3FilesystemMutationResult Function(String, WASIPreview3FilesystemDirectory, String)
+
+WASIPreview3FilesystemDirectorySymlinkCallback [wasd, wasi]
+typedef WASIPreview3FilesystemDirectorySymlinkCallback = WASIPreview3FilesystemMutationResult Function(String, String)
+
+WASIPreview3FilesystemFileAdviseCallback [wasd, wasi]
+typedef WASIPreview3FilesystemFileAdviseCallback = WASIPreview3FilesystemMutationResult Function(BigInt, BigInt, String)
+
+WASIPreview3FilesystemFileBytesProvider [wasd, wasi]
+typedef WASIPreview3FilesystemFileBytesProvider = Uint8List Function(BigInt)
+
+WASIPreview3FilesystemFileChunkProvider [wasd, wasi]
+typedef WASIPreview3FilesystemFileChunkProvider = Uint8List Function(BigInt, int)
+
+WASIPreview3FilesystemFileCloseCallback [wasd, wasi]
+typedef WASIPreview3FilesystemFileCloseCallback = void Function(Set<String>)
+
+WASIPreview3FilesystemFileOpenCallback [wasd, wasi]
+typedef WASIPreview3FilesystemFileOpenCallback = WASIPreview3FilesystemMutationResult Function(Set<String>)
+
+WASIPreview3FilesystemFileSetSizeCallback [wasd, wasi]
+typedef WASIPreview3FilesystemFileSetSizeCallback = WASIPreview3FilesystemMutationResult Function(BigInt)
+
+WASIPreview3FilesystemFileSizeProvider [wasd, wasi]
+typedef WASIPreview3FilesystemFileSizeProvider = BigInt Function()
+
+WASIPreview3FilesystemFileSyncCallback [wasd, wasi]
+typedef WASIPreview3FilesystemFileSyncCallback = WASIPreview3FilesystemMutationResult Function()
+
+WASIPreview3FilesystemFileWriteCallback [wasd, wasi]
+typedef WASIPreview3FilesystemFileWriteCallback = WASIPreview3FilesystemMutationResult Function(BigInt, Uint8List)
+
+WASIPreview3FilesystemHost [wasd, wasi]
+base class WASIPreview3FilesystemHost
+  WASIPreview3FilesystemHost({Map<String, WASIPreview3FilesystemDirectory> preopens = const <String, WASIPreview3FilesystemDirectory>{}, WASIComponentResourceTable? table})
+  final WASIComponentResourceTable table
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview3FilesystemMetadata [wasd, wasi]
+final class WASIPreview3FilesystemMetadata
+  const WASIPreview3FilesystemMetadata({BigInt? linkCount, BigInt? size, String? objectIdentity, BigInt? accessTimeNanos, BigInt? modificationTimeNanos, BigInt? statusChangeTimeNanos})
+  final BigInt? accessTimeNanos
+  final BigInt? linkCount
+  final BigInt? modificationTimeNanos
+  final BigInt? size
+  final BigInt? statusChangeTimeNanos
+  final String? objectIdentity
+
+WASIPreview3FilesystemMetadataProvider [wasd, wasi]
+typedef WASIPreview3FilesystemMetadataProvider = WASIPreview3FilesystemMetadata Function()
+
+WASIPreview3FilesystemMutationError [wasd, wasi]
+enum WASIPreview3FilesystemMutationError
+  values: access, already, badDescriptor, busy, deadlock, quota, exist, fileTooLarge, illegalByteSequence, inProgress, interrupted, invalid, io, loop, tooManyLinks, messageSize, nameTooLong, noDevice, isDirectory, noEntry, noLock, insufficientMemory, notDirectory, notEmpty, notRecoverable, notPermitted, overflow, readOnly, insufficientSpace, crossDevice, unsupported, noTty, noSuchDevice, pipe, invalidSeek, textFileBusy
+  final String errorCode
+
+WASIPreview3FilesystemMutationResult [wasd, wasi]
+final class WASIPreview3FilesystemMutationResult
+  bool get isOk
+  const WASIPreview3FilesystemMutationResult.error(WASIPreview3FilesystemMutationError? error)
+  const WASIPreview3FilesystemMutationResult.ok()
+  const WASIPreview3FilesystemMutationResult.other([String? message])
+  final String? otherMessage
+  final WASIPreview3FilesystemMutationError? error
+  final bool isOther
+
+WASIPreview3FilesystemReadLinkResult [wasd, wasi]
+final class WASIPreview3FilesystemReadLinkResult
+  bool get isOk
+  const WASIPreview3FilesystemReadLinkResult.error(WASIPreview3FilesystemMutationError? error)
+  const WASIPreview3FilesystemReadLinkResult.ok(String? target)
+  final String? target
+  final WASIPreview3FilesystemMutationError? error
+
+WASIPreview3FilesystemSetTimesCallback [wasd, wasi]
+typedef WASIPreview3FilesystemSetTimesCallback = WASIPreview3FilesystemMutationResult Function(WASIPreview3FilesystemTimestampUpdate)
+
+WASIPreview3FilesystemTimestampUpdate [wasd, wasi]
+final class WASIPreview3FilesystemTimestampUpdate
+  bool get hasChanges
+  const WASIPreview3FilesystemTimestampUpdate({BigInt? accessTimeNanos, BigInt? modificationTimeNanos})
+  final BigInt? accessTimeNanos
+  final BigInt? modificationTimeNanos
+
+WASIPreview3HttpBackend [wasd, wasi]
+abstract interface class WASIPreview3HttpBackend
+  WASIPreview3HttpBackend()
+  abstract FutureOr<WASIPreview3HttpResult<WASIPreview3HttpResponse>> handle(WASIPreview3HttpRequest request)
+
+WASIPreview3HttpFieldEntry [wasd, wasi]
+typedef WASIPreview3HttpFieldEntry = WASIPreview2HttpFieldEntry
+
+WASIPreview3HttpFields [wasd, wasi]
+typedef WASIPreview3HttpFields = WASIPreview2HttpFields
+
+WASIPreview3HttpHost [wasd, wasi]
+base class WASIPreview3HttpHost
+  WASIPreview3HttpHost({WASIComponentResourceTable? table, WASIPreview3HttpBackend? clientBackend, WASIPreview3HttpBackend? handlerBackend, BigInt? maximumRequestTimeoutNanos})
+  WASIPreview3HttpResponse takeResponse(int handle, {bool retainResourceScope = false})
+  final BigInt? maximumRequestTimeoutNanos
+  final WASIComponentResourceTable table
+  final WASIPreview3HttpBackend clientBackend
+  final WASIPreview3HttpBackend handlerBackend
+  int insertFields(WASIPreview3HttpFields fields)
+  int insertRequest(WASIPreview3HttpRequest request)
+  int insertResponse(WASIPreview3HttpResponse response)
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+  void close({bool force = false})
+
+WASIPreview3HttpMethod [wasd, wasi]
+typedef WASIPreview3HttpMethod = WASIPreview2HttpMethod
+
+WASIPreview3HttpRequest [wasd, wasi]
+final class WASIPreview3HttpRequest
+  Future<WASIPreview3HttpResult<WASIPreview3HttpFields?>> readTrailers()
+  String? authority
+  String? pathWithQuery
+  WASIPreview3HttpMethod method
+  WASIPreview3HttpRequest({required WASIPreview3HttpFields headers, WASIComponentStream<int>? contents, required WASIComponentFuture<WasmComponentValueData> trailers, WASIPreview3HttpRequestOptions? options, WASIComponentFuture<WasmComponentValueData>? transmissionResult, void Function()? onDrop, WASIPreview3HttpFields Function(int)? takeTrailers})
+  WASIPreview3HttpScheme? scheme
+  factory WASIPreview3HttpRequest.noTrailers({required WASIPreview3HttpFields headers, WASIComponentStream<int>? contents, WASIPreview3HttpRequestOptions? options, void Function()? onDrop})
+  final WASIComponentFuture<WasmComponentValueData> trailers
+  final WASIComponentStream<int>? contents
+  final WASIPreview3HttpFields headers
+  final WASIPreview3HttpRequestOptions? options
+  void cancel()
+  void completeTransmission(WASIPreview3HttpResult<void> result)
+
+WASIPreview3HttpRequestOptions [wasd, wasi]
+final class WASIPreview3HttpRequestOptions
+  BigInt? betweenBytesTimeout
+  BigInt? connectTimeout
+  BigInt? firstByteTimeout
+  WASIPreview3HttpRequestOptions immutableClone()
+  WASIPreview3HttpRequestOptions mutableClone()
+  WASIPreview3HttpRequestOptions({BigInt? connectTimeout, BigInt? firstByteTimeout, BigInt? betweenBytesTimeout, bool mutable = true})
+  final bool mutable
+
+WASIPreview3HttpResponse [wasd, wasi]
+final class WASIPreview3HttpResponse
+  Future<WASIPreview3HttpResult<WASIPreview3HttpFields?>> readTrailers()
+  Future<void> cancel()
+  Future<void> completeTransmission(WASIPreview3HttpResult<void> result)
+  WASIPreview3HttpResponse({required WASIPreview3HttpFields headers, WASIComponentStream<int>? contents, required WASIComponentFuture<WasmComponentValueData> trailers, WASIComponentFuture<WasmComponentValueData>? transmissionResult, void Function()? onDrop, WASIPreview3HttpFields Function(int)? takeTrailers})
+  factory WASIPreview3HttpResponse.noTrailers({required WASIPreview3HttpFields headers, WASIComponentStream<int>? contents, void Function()? onDrop})
+  final WASIComponentFuture<WasmComponentValueData> trailers
+  final WASIComponentStream<int>? contents
+  final WASIPreview3HttpFields headers
+  int statusCode
+
+WASIPreview3HttpResult [wasd, wasi]
+final class WASIPreview3HttpResult<T>
+  bool get isOk
+  const WASIPreview3HttpResult<T>.error(String errorCode)
+  const WASIPreview3HttpResult<T>.ok(T value)
+  final String? errorCode
+  final T? value
+
+WASIPreview3HttpScheme [wasd, wasi]
+typedef WASIPreview3HttpScheme = WASIPreview2HttpScheme
+
+WASIPreview3IncomingDatagram [wasd, wasi]
+final class WASIPreview3IncomingDatagram
+  const WASIPreview3IncomingDatagram({required Uint8List data, required WASIPreview3IpSocketAddress remoteAddress})
+  final Uint8List data
+  final WASIPreview3IpSocketAddress remoteAddress
+
+WASIPreview3IpAddress [wasd, wasi]
+final class WASIPreview3IpAddress
+  List<int> get parts
+  String get host
+  String toString()
+  WASIPreview3IpAddress.ipv4(int a, int b, int c, int d)
+  WASIPreview3IpAddress.ipv6(int a, int b, int c, int d, int e, int f, int g, int h)
+  bool ==(Object other)
+  final WASIPreview3IpAddressFamily family
+  int get hashCode
+  static WASIPreview3IpAddress? parse(String value)
+
+WASIPreview3IpAddressFamily [wasd, wasi]
+enum WASIPreview3IpAddressFamily
+  values: ipv4, ipv6
+
+WASIPreview3IpSocketAddress [wasd, wasi]
+final class WASIPreview3IpSocketAddress
+  String get host
+  String toString()
+  WASIPreview3IpAddressFamily get family
+  WASIPreview3IpSocketAddress.ipv4({required int port, required int a, required int b, required int c, required int d})
+  WASIPreview3IpSocketAddress.ipv6({required int port, required int a, required int b, required int c, required int d, required int e, required int f, required int g, required int h, int flowInfo = 0, int scopeId = 0})
+  bool ==(Object other)
+  final WASIPreview3IpAddress address
+  final int flowInfo
+  final int port
+  final int scopeId
+  int get hashCode
+
+WASIPreview3NativeFilesystemHost [wasd, wasi]
+final class WASIPreview3NativeFilesystemHost extends WASIPreview3FilesystemHost
+  WASIPreview3NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, WASIComponentResourceTable? table})
+
+WASIPreview3NativeFilesystemHost [wasd, wasi] (dart:io)
+final class WASIPreview3NativeFilesystemHost extends WASIPreview3FilesystemHost
+  WASIPreview3NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, WASIComponentResourceTable? table})
+
+WASIPreview3NativeHttpHost [wasd, wasi]
+final class WASIPreview3NativeHttpHost extends WASIPreview3HttpHost
+  WASIPreview3NativeHttpHost({WASIComponentResourceTable? table, WASIPreview3HttpBackend? handlerBackend})
+
+WASIPreview3NativeHttpHost [wasd, wasi] (dart:io)
+final class WASIPreview3NativeHttpHost extends WASIPreview3HttpHost
+  WASIPreview3NativeHttpHost({WASIComponentResourceTable? table, WASIPreview3HttpBackend? handlerBackend, HttpClient? client})
+  void close({bool force = false})
+
+WASIPreview3NativeSocketsHost [wasd, wasi]
+final class WASIPreview3NativeSocketsHost extends WASIPreview3SocketsHost
+  WASIPreview3NativeSocketsHost({WASIComponentResourceTable? table, WASIPreview3AddressResolver? resolveAddresses})
+
+WASIPreview3NativeSocketsHost [wasd, wasi] (dart:io)
+final class WASIPreview3NativeSocketsHost extends WASIPreview3SocketsHost
+  WASIPreview3NativeSocketsHost({WASIComponentResourceTable? table, WASIPreview3AddressResolver? resolveAddresses})
+
+WASIPreview3RandomHost [wasd, wasi]
+final class WASIPreview3RandomHost
+  WASIPreview3RandomHost({Random? secureRandom, Random? insecureRandom})
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview3ServiceRunner [wasd, wasi]
+final class WASIPreview3ServiceRunner
+  Future<WASIPreview3HttpResult<WASIPreview3HttpResponse>> handle(WasmComponent component, WASIPreview3HttpRequest request)
+  Future<void> dispose()
+  Future<void> settle()
+  WASIPreview3ServiceRunner(WASIPreview3ComponentHost host, {WasmStore? store})
+  final WASIPreview3ComponentHost host
+  final WasmStore? store
+
+WASIPreview3SocketOperation [wasd, wasi]
+final class WASIPreview3SocketOperation<T>
+  Future<WASIPreview3SocketResult<T>> wait()
+  WASIPreview3SocketOperation<T>.completed(WASIPreview3SocketResult<T> result)
+  WASIPreview3SocketOperation<T>.pending(Future<WASIPreview3SocketResult<T>> future, {void Function(T)? disposeValue, void Function()? cancel})
+  WASIPreview3SocketResult<T>? get resultOrNull
+  void dispose({void Function(T)? disposeValue})
+
+WASIPreview3SocketOptionsBackend [wasd, wasi]
+abstract interface class WASIPreview3SocketOptionsBackend
+  WASIPreview3SocketOptionsBackend()
+  abstract String? applyTcpSocketOptions({required WASIPreview3TcpSocketOptions options, WASIPreview3TcpConnection? connection, WASIPreview3TcpListener? listener})
+  abstract String? applyUdpSocketOptions({required WASIPreview3UdpSocketOptions options, WASIPreview3UdpBinding? binding})
+  abstract bool get supportsTcpSocketOptions
+  abstract bool get supportsUdpSocketOptions
+
+WASIPreview3SocketResult [wasd, wasi]
+final class WASIPreview3SocketResult<T>
+  bool get isOk
+  const WASIPreview3SocketResult<T>.error(String? errorCode)
+  const WASIPreview3SocketResult<T>.ok([T? value])
+  final String? errorCode
+  final T? value
+
+WASIPreview3SocketsBackend [wasd, wasi]
+abstract interface class WASIPreview3SocketsBackend
+  WASIPreview3SocketsBackend()
+  abstract WASIPreview3SocketOperation<WASIPreview3TcpBinding> startTcpBind(WASIPreview3IpSocketAddress localAddress, {required BigInt backlog})
+  abstract WASIPreview3SocketOperation<WASIPreview3TcpConnection> startTcpConnect({required WASIPreview3IpSocketAddress remoteAddress, WASIPreview3IpSocketAddress? localAddress, WASIPreview3TcpBinding? binding})
+  abstract WASIPreview3SocketOperation<WASIPreview3TcpListener> startTcpListen({required WASIPreview3IpSocketAddress localAddress, required BigInt backlog, WASIPreview3TcpBinding? binding})
+  abstract WASIPreview3SocketOperation<WASIPreview3UdpBinding> startUdpBind(WASIPreview3IpSocketAddress localAddress)
+
+WASIPreview3SocketsHost [wasd, wasi]
+base class WASIPreview3SocketsHost
+  WASIPreview3SocketsHost({WASIComponentResourceTable? table, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3SocketsBackend? backend})
+  final WASIComponentResourceTable table
+  late final Map<String, WASIComponentWitAdapterCallback> imports
+
+WASIPreview3TcpBinding [wasd, wasi]
+abstract interface class WASIPreview3TcpBinding
+  WASIPreview3TcpBinding()
+  abstract WASIPreview3IpSocketAddress get localAddress
+  abstract void close()
+
+WASIPreview3TcpConnection [wasd, wasi]
+final class WASIPreview3TcpConnection
+  const WASIPreview3TcpConnection({required WASIComponentStream<int> incoming, required Future<WASIPreview3SocketResult<void>> incomingDone, required WASIPreview3TcpWrite write, required WASIPreview3TcpFinishSend finishSend, required void Function() closeReceive, required WASIPreview3IpSocketAddress localAddress, required WASIPreview3IpSocketAddress remoteAddress, required void Function() close})
+  final Future<WASIPreview3SocketResult<void>> incomingDone
+  final WASIComponentStream<int> incoming
+  final WASIPreview3IpSocketAddress localAddress
+  final WASIPreview3IpSocketAddress remoteAddress
+  final WASIPreview3TcpFinishSend finishSend
+  final WASIPreview3TcpWrite write
+  final void Function() close
+  final void Function() closeReceive
+
+WASIPreview3TcpFinishSend [wasd, wasi]
+typedef WASIPreview3TcpFinishSend = FutureOr<WASIPreview3SocketResult<void>> Function()
+
+WASIPreview3TcpListener [wasd, wasi]
+abstract interface class WASIPreview3TcpListener
+  WASIPreview3TcpListener()
+  abstract Future<void> waitAccept()
+  abstract WASIPreview3IpSocketAddress get localAddress
+  abstract WASIPreview3SocketResult<WASIPreview3TcpConnection> accept()
+  abstract bool get canAccept
+  abstract void close()
+
+WASIPreview3TcpSocketOptions [wasd, wasi]
+final class WASIPreview3TcpSocketOptions
+  const WASIPreview3TcpSocketOptions({required bool keepAliveEnabled, required BigInt keepAliveIdle, required BigInt keepAliveInterval, required int keepAliveCount, required int hopLimit, required BigInt receiveBufferSize, required BigInt sendBufferSize})
+  final BigInt keepAliveIdle
+  final BigInt keepAliveInterval
+  final BigInt receiveBufferSize
+  final BigInt sendBufferSize
+  final bool keepAliveEnabled
+  final int hopLimit
+  final int keepAliveCount
+
+WASIPreview3TcpWrite [wasd, wasi]
+typedef WASIPreview3TcpWrite = FutureOr<WASIPreview3SocketResult<void>> Function(Uint8List)
+
+WASIPreview3TerminalInput [wasd, wasi]
+final class WASIPreview3TerminalInput
+  const WASIPreview3TerminalInput()
+
+WASIPreview3TerminalOutput [wasd, wasi]
+final class WASIPreview3TerminalOutput
+  const WASIPreview3TerminalOutput()
+
+WASIPreview3UdpBinding [wasd, wasi]
+abstract interface class WASIPreview3UdpBinding
+  WASIPreview3UdpBinding()
+  abstract Future<WASIPreview3SocketResult<WASIPreview3IncomingDatagram>> receive()
+  abstract Future<WASIPreview3SocketResult<void>> send(Uint8List data, WASIPreview3IpSocketAddress remoteAddress)
+  abstract WASIPreview3IpSocketAddress get localAddress
+  abstract void close()
+
+WASIPreview3UdpBindingLifecycle [wasd, wasi]
+abstract interface class WASIPreview3UdpBindingLifecycle implements WASIPreview3UdpBinding
+  WASIPreview3UdpBindingLifecycle()
+  abstract bool get isClosed
+
+WASIPreview3UdpSocketOptions [wasd, wasi]
+final class WASIPreview3UdpSocketOptions
+  const WASIPreview3UdpSocketOptions({required int hopLimit, required BigInt receiveBufferSize, required BigInt sendBufferSize})
+  final BigInt receiveBufferSize
+  final BigInt sendBufferSize
+  final int hopLimit
+
+WASIPreview3UnsupportedHttpBackend [wasd, wasi]
+final class WASIPreview3UnsupportedHttpBackend implements WASIPreview3HttpBackend
+  WASIPreview3HttpResult<WASIPreview3HttpResponse> handle(WASIPreview3HttpRequest request)
+  const WASIPreview3UnsupportedHttpBackend()
+
+WASIPreview3UnsupportedSocketsBackend [wasd, wasi]
+final class WASIPreview3UnsupportedSocketsBackend implements WASIPreview3SocketsBackend
+  WASIPreview3SocketOperation<WASIPreview3TcpBinding> startTcpBind(WASIPreview3IpSocketAddress localAddress, {required BigInt backlog})
+  WASIPreview3SocketOperation<WASIPreview3TcpConnection> startTcpConnect({required WASIPreview3IpSocketAddress remoteAddress, WASIPreview3IpSocketAddress? localAddress, WASIPreview3TcpBinding? binding})
+  WASIPreview3SocketOperation<WASIPreview3TcpListener> startTcpListen({required WASIPreview3IpSocketAddress localAddress, required BigInt backlog, WASIPreview3TcpBinding? binding})
+  WASIPreview3SocketOperation<WASIPreview3UdpBinding> startUdpBind(WASIPreview3IpSocketAddress localAddress)
+  const WASIPreview3UnsupportedSocketsBackend()
+
+WASIProcRaiseHandler [wasd, wasi]
+typedef WASIProcRaiseHandler = void Function(WASIProcessSignal)
+
+WASIProcessSignal [wasd, wasi]
+enum WASIProcessSignal
+  values: none, hup, interrupt, quit, ill, trap, abrt, bus, fpe, kill, usr1, segv, usr2, pipe, alrm, term, chld, cont, stop, tstp, ttin, ttou, urg, xcpu, xfsz, vtalrm, prof, winch, poll, pwr, sys
+  final int code
+  static WASIProcessSignal? fromPreview1Code(int code)
+
+WASIVersion [wasd, wasi]
+enum WASIVersion
+  values: preview1, preview2, preview3
+
+WasmComponent [wasd, wasm]
+final class WasmComponent
+  List<WasmComponentDefinitionEvent> get definitionEvents
+  List<WasmComponentFunctionType?> get componentFunctionIndexTypes
+  List<WasmComponentFunctionTypeContext?> get componentFunctionIndexTypeContexts
+  List<WasmComponentTypeDefinition> get componentTypeIndexDefinitions
+  List<WasmComponentValidationError> validate({bool allowNestedNames = true})
+  List<WasmComponentValueType?> get componentValueIndexTypes
+  Module coreModuleAt(int index)
+  WasmComponent nestedComponentInContext(int index)
+  WasmComponentTypeScope get componentTypeIndexScope
+  final List<WasmComponent> components
+  final List<WasmComponentAlias> aliases
+  final List<WasmComponentCanonicalDefinition> canonicalDefinitions
+  final List<WasmComponentCoreInstance> coreInstances
+  final List<WasmComponentCoreType> coreTypes
+  final List<WasmComponentExport> exports
+  final List<WasmComponentImport> imports
+  final List<WasmComponentInstance> instances
+  final List<WasmComponentSection> sections
+  final List<WasmComponentStart> starts
+  final List<WasmComponentTypeDefinition> typeDefinitions
+  final List<WasmComponentValueDefinition> valueDefinitions
+  late final List<WasmModule> coreModules
+  static WasmComponent decode(Uint8List bytes, {WasmFeatureSet features = const WasmFeatureSet(componentModel: true), bool allowLegacyAsync = true})
+  static bool hasComponentPreamble(List<int> bytes)
+
+WasmComponentAlias [wasd, wasm]
+final class WasmComponentAlias
+  const WasmComponentAlias({required WasmComponentSort sort, required WasmComponentAliasTarget target})
+  final WasmComponentAliasTarget target
+  final WasmComponentSort sort
+
+WasmComponentAliasTarget [wasd, wasm]
+final class WasmComponentAliasTarget
+  const WasmComponentAliasTarget.coreExport({required int? coreInstanceIndex, required String? name})
+  const WasmComponentAliasTarget.export({required int? instanceIndex, required String? name})
+  const WasmComponentAliasTarget.outer({required int? componentDepth, required int? index})
+  final String? name
+  final WasmComponentAliasTargetKind kind
+  final int? componentDepth
+  final int? coreInstanceIndex
+  final int? index
+  final int? instanceIndex
+
+WasmComponentAliasTargetKind [wasd, wasm]
+enum WasmComponentAliasTargetKind
+  values: export, coreExport, outer
+
+WasmComponentCanonicalDefinition [wasd, wasm]
+final class WasmComponentCanonicalDefinition
+  const WasmComponentCanonicalDefinition({required WasmComponentCanonicalKind kind, int? coreFunctionIndex, int? functionIndex, int? typeIndex, int? tableIndex, int? memoryIndex, int? contextIndex, List<WasmComponentCanonicalOption> options = const <WasmComponentCanonicalOption>[], WasmComponentCanonicalResult? result, bool isAsync = false, bool isCancellable = false, bool isShared = false})
+  final List<WasmComponentCanonicalOption> options
+  final WasmComponentCanonicalKind kind
+  final WasmComponentCanonicalResult? result
+  final bool isAsync
+  final bool isCancellable
+  final bool isShared
+  final int? contextIndex
+  final int? coreFunctionIndex
+  final int? functionIndex
+  final int? memoryIndex
+  final int? tableIndex
+  final int? typeIndex
+
+WasmComponentCanonicalKind [wasd, wasm]
+enum WasmComponentCanonicalKind
+  values: lift, lower, resourceNew, resourceDrop, resourceRep, backpressureInc, backpressureDec, taskReturn, taskCancel, contextGet, contextSet, threadYield, subtaskCancel, subtaskDrop, streamNew, streamRead, streamWrite, streamCancelRead, streamCancelWrite, streamDropReadable, streamDropWritable, futureNew, futureRead, futureWrite, futureCancelRead, futureCancelWrite, futureDropReadable, futureDropWritable, errorContextNew, errorContextDebugMessage, errorContextDrop, waitableSetNew, waitableSetWait, waitableSetPoll, waitableSetDrop, waitableJoin, threadIndex, threadNewIndirect, threadResumeLater, threadSuspend, threadSuspendThenResume, threadYieldThenResume, threadSuspendThenPromote, threadYieldThenPromote, threadSpawnRef, threadSpawnIndirect, threadAvailableParallelism, streamForward, futureForward
+
+WasmComponentCanonicalOption [wasd, wasm]
+final class WasmComponentCanonicalOption
+  const WasmComponentCanonicalOption({required WasmComponentCanonicalOptionKind kind, int? index})
+  final WasmComponentCanonicalOptionKind kind
+  final int? index
+
+WasmComponentCanonicalOptionKind [wasd, wasm]
+enum WasmComponentCanonicalOptionKind
+  values: stringEncodingUtf8, stringEncodingUtf16, stringEncodingLatin1Utf16, memory, realloc, postReturn, async, callback
+
+WasmComponentCanonicalResult [wasd, wasm]
+final class WasmComponentCanonicalResult
+  const WasmComponentCanonicalResult.none()
+  const WasmComponentCanonicalResult.value(WasmComponentValueType? valueType)
+  final WasmComponentValueType? valueType
+
+WasmComponentComponentType [wasd, wasm]
+final class WasmComponentComponentType
+  const WasmComponentComponentType({required List<WasmComponentTypeDeclaration> declarations})
+  final List<WasmComponentTypeDeclaration> declarations
+
+WasmComponentCoreExternDescriptor [wasd, wasm]
+final class WasmComponentCoreExternDescriptor
+  const WasmComponentCoreExternDescriptor({required WasmComponentCoreSortKind kind, int? typeIndex, WasmLimits? limits, bool? mutable, String? valueTypeSignature})
+  final String? valueTypeSignature
+  final WasmComponentCoreSortKind kind
+  final WasmLimits? limits
+  final bool? mutable
+  final int? typeIndex
+
+WasmComponentCoreInlineExport [wasd, wasm]
+final class WasmComponentCoreInlineExport
+  const WasmComponentCoreInlineExport({required String name, required WasmComponentCoreSortIndex sort})
+  final String name
+  final WasmComponentCoreSortIndex sort
+
+WasmComponentCoreInstance [wasd, wasm]
+final class WasmComponentCoreInstance
+  const WasmComponentCoreInstance.inlineExports({required List<WasmComponentCoreInlineExport> exports})
+  const WasmComponentCoreInstance.instantiate({required int? moduleIndex, required List<WasmComponentCoreInstantiationArgument> arguments})
+  final List<WasmComponentCoreInlineExport> exports
+  final List<WasmComponentCoreInstantiationArgument> arguments
+  final WasmComponentCoreInstanceKind kind
+  final int? moduleIndex
+
+WasmComponentCoreInstanceKind [wasd, wasm]
+enum WasmComponentCoreInstanceKind
+  values: instantiate, inlineExports
+
+WasmComponentCoreInstantiationArgument [wasd, wasm]
+final class WasmComponentCoreInstantiationArgument
+  const WasmComponentCoreInstantiationArgument({required String name, required int instanceIndex})
+  final String name
+  final int instanceIndex
+
+WasmComponentCoreSortIndex [wasd, wasm]
+final class WasmComponentCoreSortIndex
+  const WasmComponentCoreSortIndex({required WasmComponentCoreSortKind kind, required int index})
+  final WasmComponentCoreSortKind kind
+  final int index
+
+WasmComponentCoreSortKind [wasd, wasm]
+enum WasmComponentCoreSortKind
+  values: function, table, memory, global, tag, type, module, instance
+
+WasmComponentCoreType [wasd, wasm]
+final class WasmComponentCoreType
+  const WasmComponentCoreType({required WasmComponentCoreTypeKind kind, List<WasmComponentCoreType> types = const <WasmComponentCoreType>[], List<WasmComponentCoreTypeDeclaration> declarations = const <WasmComponentCoreTypeDeclaration>[], List<int> superTypeIndices = const <int>[], List<int> parameterTypeCodes = const <int>[], List<int> resultTypeCodes = const <int>[]})
+  final List<WasmComponentCoreType> types
+  final List<WasmComponentCoreTypeDeclaration> declarations
+  final List<int> parameterTypeCodes
+  final List<int> resultTypeCodes
+  final List<int> superTypeIndices
+  final WasmComponentCoreTypeKind kind
+
+WasmComponentCoreTypeDeclaration [wasd, wasm]
+final class WasmComponentCoreTypeDeclaration
+  const WasmComponentCoreTypeDeclaration({required WasmComponentCoreTypeDeclarationKind kind, String? module, String? name, WasmComponentCoreType? coreType, WasmComponentCoreExternDescriptor? descriptor, WasmComponentAlias? alias})
+  final String? module
+  final String? name
+  final WasmComponentAlias? alias
+  final WasmComponentCoreExternDescriptor? descriptor
+  final WasmComponentCoreType? coreType
+  final WasmComponentCoreTypeDeclarationKind kind
+
+WasmComponentCoreTypeDeclarationKind [wasd, wasm]
+enum WasmComponentCoreTypeDeclarationKind
+  values: import, type, alias, export
+
+WasmComponentCoreTypeKind [wasd, wasm]
+enum WasmComponentCoreTypeKind
+  values: function, struct, array, recursive, subtype, module
+
+WasmComponentDefinedValueType [wasd, wasm]
+final class WasmComponentDefinedValueType
+  const WasmComponentDefinedValueType({required WasmComponentDefinedValueTypeKind kind, WasmComponentPrimitiveValueType? primitive, List<WasmComponentLabeledValueType> fields = const <WasmComponentLabeledValueType>[], List<WasmComponentVariantCase> cases = const <WasmComponentVariantCase>[], WasmComponentValueType? elementType, WasmComponentValueType? keyType, WasmComponentValueType? valueType, int? fixedLength, List<WasmComponentValueType> types = const <WasmComponentValueType>[], List<String> labels = const <String>[], WasmComponentValueType? okType, WasmComponentValueType? errorType, int? typeIndex})
+  final List<String> labels
+  final List<WasmComponentLabeledValueType> fields
+  final List<WasmComponentValueType> types
+  final List<WasmComponentVariantCase> cases
+  final WasmComponentDefinedValueTypeKind kind
+  final WasmComponentPrimitiveValueType? primitive
+  final WasmComponentValueType? elementType
+  final WasmComponentValueType? errorType
+  final WasmComponentValueType? keyType
+  final WasmComponentValueType? okType
+  final WasmComponentValueType? valueType
+  final int? fixedLength
+  final int? typeIndex
+
+WasmComponentDefinedValueTypeKind [wasd, wasm]
+enum WasmComponentDefinedValueTypeKind
+  values: primitive, record, variant, list, map, fixedList, tuple, flags, enumeration, option, result, own, borrow, stream, future
+
+WasmComponentDefinitionEvent [wasd, wasm]
+final class WasmComponentDefinitionEvent
+  const WasmComponentDefinitionEvent({required WasmComponentDefinitionKind kind, required int index})
+  final WasmComponentDefinitionKind kind
+  final int index
+
+WasmComponentDefinitionKind [wasd, wasm]
+enum WasmComponentDefinitionKind
+  values: import, export, coreType, coreModule, coreInstance, component, instance, typeCount, type, alias, canonical, start, value
+
+WasmComponentExecutionException [wasd, wasm]
+base class WasmComponentExecutionException implements Exception
+  String toString()
+  const WasmComponentExecutionException(String message)
+  final String message
+
+WasmComponentExport [wasd, wasm]
+final class WasmComponentExport
+  const WasmComponentExport({required String name, required WasmComponentSortIndex sort, String? versionSuffix, String? implementsInterface, String? externalId, WasmComponentExternDescriptor? descriptor})
+  final String name
+  final String? externalId
+  final String? implementsInterface
+  final String? versionSuffix
+  final WasmComponentExternDescriptor? descriptor
+  final WasmComponentSortIndex sort
+
+WasmComponentExternBoundKind [wasd, wasm]
+enum WasmComponentExternBoundKind
+  values: none, equality, subtypeResource, valueType
+
+WasmComponentExternDescriptor [wasd, wasm]
+final class WasmComponentExternDescriptor
+  const WasmComponentExternDescriptor({required WasmComponentExternKind kind, WasmComponentExternBoundKind boundKind = WasmComponentExternBoundKind.none, WasmComponentCoreSortKind? coreKind, int? typeIndex, int? valueIndex, WasmComponentValueType? valueType, int? valueTypeCode})
+  final WasmComponentCoreSortKind? coreKind
+  final WasmComponentExternBoundKind boundKind
+  final WasmComponentExternKind kind
+  final WasmComponentValueType? valueType
+  final int? typeIndex
+  final int? valueIndex
+  final int? valueTypeCode
+
+WasmComponentExternKind [wasd, wasm]
+enum WasmComponentExternKind
+  values: coreModule, function, value, componentType, component, instance
+
+WasmComponentFunctionType [wasd, wasm]
+final class WasmComponentFunctionType
+  const WasmComponentFunctionType({required List<WasmComponentLabeledValueType> params, WasmComponentValueType? result, bool isAsync = false})
+  final List<WasmComponentLabeledValueType> params
+  final WasmComponentValueType? result
+  final bool isAsync
+
+WasmComponentFunctionTypeContext [wasd, wasm]
+final class WasmComponentFunctionTypeContext
+  const WasmComponentFunctionTypeContext({required WasmComponentFunctionType functionType, required List<WasmComponentTypeDefinition> typeDefinitions, WasmComponentTypeScope? typeScope})
+  final List<WasmComponentTypeDefinition> typeDefinitions
+  final WasmComponentFunctionType functionType
+  final WasmComponentTypeScope? typeScope
+
+WasmComponentImport [wasd, wasm]
+final class WasmComponentImport
+  const WasmComponentImport({required String name, required WasmComponentExternDescriptor descriptor, String? versionSuffix, String? implementsInterface, String? externalId})
+  final String name
+  final String? externalId
+  final String? implementsInterface
+  final String? versionSuffix
+  final WasmComponentExternDescriptor descriptor
+
+WasmComponentInlineExport [wasd, wasm]
+final class WasmComponentInlineExport
+  const WasmComponentInlineExport({required String name, required WasmComponentSortIndex sort, String? versionSuffix, String? implementsInterface, String? externalId})
+  final String name
+  final String? externalId
+  final String? implementsInterface
+  final String? versionSuffix
+  final WasmComponentSortIndex sort
+
+WasmComponentInstance [wasd, wasm]
+final class WasmComponentInstance
+  const WasmComponentInstance.inlineExports({required List<WasmComponentInlineExport> exports})
+  const WasmComponentInstance.instantiate({required int? componentIndex, required List<WasmComponentInstantiationArgument> arguments})
+  final List<WasmComponentInlineExport> exports
+  final List<WasmComponentInstantiationArgument> arguments
+  final WasmComponentInstanceKind kind
+  final int? componentIndex
+
+WasmComponentInstanceKind [wasd, wasm]
+enum WasmComponentInstanceKind
+  values: instantiate, inlineExports
+
+WasmComponentInstanceType [wasd, wasm]
+final class WasmComponentInstanceType
+  const WasmComponentInstanceType({required List<WasmComponentTypeDeclaration> declarations})
+  final List<WasmComponentTypeDeclaration> declarations
+
+WasmComponentInstantiationArgument [wasd, wasm]
+final class WasmComponentInstantiationArgument
+  const WasmComponentInstantiationArgument({required String name, required WasmComponentSortIndex sort})
+  final String name
+  final WasmComponentSortIndex sort
+
+WasmComponentLabeledValueType [wasd, wasm]
+final class WasmComponentLabeledValueType
+  const WasmComponentLabeledValueType({required String label, required WasmComponentValueType type})
+  final String label
+  final WasmComponentValueType type
+
+WasmComponentPrimitiveValueType [wasd, wasm]
+enum WasmComponentPrimitiveValueType
+  values: boolean, s8, u8, s16, u16, s32, u32, s64, u64, f32, f64, char, string, errorContext
+
+WasmComponentResourceType [wasd, wasm]
+final class WasmComponentResourceType
+  const WasmComponentResourceType({required int? representationTypeCode, int? destructorFunctionIndex, int? callbackFunctionIndex, bool isAsync = false, bool isAbstract = false})
+  const WasmComponentResourceType.abstract()
+  final bool isAbstract
+  final bool isAsync
+  final int? callbackFunctionIndex
+  final int? destructorFunctionIndex
+  final int? representationTypeCode
+
+WasmComponentRuntime [wasd, wasm]
+abstract interface class WasmComponentRuntime
+  abstract Future<Object?> invokeExport(String name, List<Object?> args, {String? interface})
+  abstract Future<void> dispose()
+  abstract Future<void> initialize()
+  abstract Future<void> settle()
+  factory WasmComponentRuntime({required WasmComponent component, WasmStore? store, Map<String, FutureOr<Object?> Function(List<Object?>)> imports})
+
+WasmComponentSection [wasd, wasm]
+final class WasmComponentSection
+  const WasmComponentSection({required int id, required int offset, required int payloadOffset, required int payloadSize, String? customName})
+  final String? customName
+  final int id
+  final int offset
+  final int payloadOffset
+  final int payloadSize
+
+WasmComponentSort [wasd, wasm]
+final class WasmComponentSort
+  const WasmComponentSort({required WasmComponentSortKind kind, WasmComponentCoreSortKind? coreKind})
+  final WasmComponentCoreSortKind? coreKind
+  final WasmComponentSortKind kind
+
+WasmComponentSortIndex [wasd, wasm]
+final class WasmComponentSortIndex
+  const WasmComponentSortIndex({required WasmComponentSortKind kind, required int index, WasmComponentCoreSortKind? coreKind})
+  final WasmComponentCoreSortKind? coreKind
+  final WasmComponentSortKind kind
+  final int index
+
+WasmComponentSortKind [wasd, wasm]
+enum WasmComponentSortKind
+  values: core, function, value, componentType, component, instance
+
+WasmComponentStart [wasd, wasm]
+final class WasmComponentStart
+  const WasmComponentStart({required int functionIndex, required List<int> arguments, required int resultCount})
+  final List<int> arguments
+  final int functionIndex
+  final int resultCount
+
+WasmComponentTypeDeclaration [wasd, wasm]
+final class WasmComponentTypeDeclaration
+  const WasmComponentTypeDeclaration({required WasmComponentTypeDeclarationKind kind, WasmComponentCoreType? coreType, WasmComponentTypeDefinition? type, WasmComponentAlias? alias, WasmComponentImport? import, WasmComponentTypeExport? export})
+  final WasmComponentAlias? alias
+  final WasmComponentCoreType? coreType
+  final WasmComponentImport? import
+  final WasmComponentTypeDeclarationKind kind
+  final WasmComponentTypeDefinition? type
+  final WasmComponentTypeExport? export
+
+WasmComponentTypeDeclarationKind [wasd, wasm]
+enum WasmComponentTypeDeclarationKind
+  values: coreType, type, alias, import, export
+
+WasmComponentTypeDefinition [wasd, wasm]
+final class WasmComponentTypeDefinition
+  const WasmComponentTypeDefinition({required WasmComponentTypeKind kind, WasmComponentDefinedValueType? definedValue, WasmComponentFunctionType? function, WasmComponentComponentType? component, WasmComponentInstanceType? instance, WasmComponentResourceType? resource})
+  final WasmComponentComponentType? component
+  final WasmComponentDefinedValueType? definedValue
+  final WasmComponentFunctionType? function
+  final WasmComponentInstanceType? instance
+  final WasmComponentResourceType? resource
+  final WasmComponentTypeKind kind
+
+WasmComponentTypeDefinitionContext [wasd, wasm]
+final class WasmComponentTypeDefinitionContext
+  WasmComponentTypeScope? get instanceTypeScope
+  const WasmComponentTypeDefinitionContext({required WasmComponentTypeDefinition definition, required WasmComponentTypeScope typeScope})
+  final WasmComponentTypeDefinition definition
+  final WasmComponentTypeScope typeScope
+
+WasmComponentTypeExport [wasd, wasm]
+final class WasmComponentTypeExport
+  const WasmComponentTypeExport({required String name, required WasmComponentExternDescriptor descriptor, String? versionSuffix, String? implementsInterface, String? externalId})
+  final String name
+  final String? externalId
+  final String? implementsInterface
+  final String? versionSuffix
+  final WasmComponentExternDescriptor descriptor
+
+WasmComponentTypeKind [wasd, wasm]
+enum WasmComponentTypeKind
+  values: definedValue, function, component, instance, resource
+
+WasmComponentTypeScope [wasd, wasm]
+final class WasmComponentTypeScope
+  List<WasmComponentTypeDefinition> get definitions
+  WasmComponentTypeDefinition? definitionAt(int? index)
+  WasmComponentTypeDefinitionContext? definitionContextAt(int? index)
+  int get length
+
+WasmComponentValidationError [wasd, wasm]
+final class WasmComponentValidationError
+  String toString()
+  const WasmComponentValidationError({required String path, required String message})
+  final String message
+  final String path
+
+WasmComponentValueData [wasd, wasm]
+final class WasmComponentValueData
+  List<Object?> get itemValues
+  Object? get payload
+  WasmComponentValueData({required WasmComponentValueDataKind kind, required Uint8List rawBytes, bool? boolean, Object? integer, double? floatingPoint, String? string, List<WasmComponentValueData> items = const <WasmComponentValueData>[], List<Object?>? runtimeItems, int? index, String? label, List<String> labels = const <String>[], WasmComponentValueData? associatedValue, Object? associatedPayload, bool? isSome, bool? isOk})
+  final List<Object?>? runtimeItems
+  final List<String> labels
+  final List<WasmComponentValueData> items
+  final Object? associatedPayload
+  final Object? integer
+  final String? label
+  final String? string
+  final Uint8List rawBytes
+  final WasmComponentValueData? associatedValue
+  final WasmComponentValueDataKind kind
+  final bool? boolean
+  final bool? isOk
+  final bool? isSome
+  final double? floatingPoint
+  final int? index
+
+WasmComponentValueDataKind [wasd, wasm]
+enum WasmComponentValueDataKind
+  values: boolean, integer, floatingPoint, string, tuple, record, list, map, fixedList, variant, flags, enumeration, option, result, raw
+
+WasmComponentValueDefinition [wasd, wasm]
+final class WasmComponentValueDefinition
+  const WasmComponentValueDefinition({required WasmComponentValueType type, required int payloadSize, required Uint8List rawBytes, required WasmComponentValueData value})
+  final Uint8List rawBytes
+  final WasmComponentValueData value
+  final WasmComponentValueType type
+  final int payloadSize
+
+WasmComponentValueType [wasd, wasm]
+final class WasmComponentValueType
+  const WasmComponentValueType.primitive(WasmComponentPrimitiveValueType? primitive)
+  const WasmComponentValueType.typeIndex(int? typeIndex)
+  final WasmComponentPrimitiveValueType? primitive
+  final WasmComponentValueTypeKind kind
+  final int? typeIndex
+
+WasmComponentValueTypeKind [wasd, wasm]
+enum WasmComponentValueTypeKind
+  values: primitive, typeIndex
+
+WasmComponentVariantCase [wasd, wasm]
+final class WasmComponentVariantCase
+  const WasmComponentVariantCase({required String label, WasmComponentValueType? type})
+  final String label
+  final WasmComponentValueType? type
+
+WasmError [wasd, wasm]
+abstract class WasmError extends Error
+  String toString()
+  WasmError(String message, {Object? cause})
+  final Object? cause
+  final String message
+
+WasmFeatureProfile [wasd, wasm]
+enum WasmFeatureProfile
+  values: core, stable, full
+
+WasmFeatureSet [wasd, wasm]
+final class WasmFeatureSet
+  Set<String> get enabledFeatures
+  WasmFeatureSet copyWith({bool? simd, bool? threads, bool? exceptionHandling, bool? gc, bool? componentModel, Set<String>? additionalEnabled, Set<String>? additionalDisabled})
+  bool isEnabled(String featureName)
+  const WasmFeatureSet({bool simd = false, bool threads = false, bool exceptionHandling = false, bool gc = false, bool componentModel = false, Set<String> additionalEnabled = const <String>{}, Set<String> additionalDisabled = const <String>{}})
+  factory WasmFeatureSet.layeredDefaults({WasmFeatureProfile profile = WasmFeatureProfile.stable, Set<String> additionalEnabled = const <String>{}, Set<String> additionalDisabled = const <String>{}})
+  final Set<String> additionalDisabled
+  final Set<String> additionalEnabled
+  final bool componentModel
+  final bool exceptionHandling
+  final bool gc
+  final bool simd
+  final bool threads
+
+WasmFunction [wasd, wasm]
+typedef WasmFunction = Object? Function(List<Object?>)
+
+WasmGcRef [wasd, wasm]
+final class WasmGcRef
+
+WasmLimitError [wasd, wasm]
+final class WasmLimitError extends RuntimeError implements WasmHostControlFlowException
+  WasmLimitError(String message)
+
+WasmLimits [wasd, wasm]
+final class WasmLimits
+  const WasmLimits({required int min, int? max, bool shared = false, bool memory64 = false, int pageSizeLog2 = 16})
+  final bool memory64
+  final bool shared
+  final int min
+  final int pageSizeLog2
+  final int? max
+
+WasmStore [wasd, wasm]
+final class WasmStore
+  Global<T, V> global<T extends Value<T, V>, V extends Object?>(GlobalDescriptor<T, V> descriptor, V value)
+  Instance instantiate(Module module, [Imports imports = const {}])
+  Memory memory(MemoryDescriptor descriptor)
+  Table<T, V> table<T extends Value<T, V>, V extends Object?>(TableDescriptor<T, V> descriptor, [V? value])
+  Tag tag(TagDescriptor descriptor)
+  WasmStore({int? fuel, int? maxMemoryBytes, int? maxTableElements, int maxCallDepth = 1024})
+  final int maxCallDepth
+  int? get remainingFuel
+
+WebAssembly [wasd, wasm]
+abstract interface class WebAssembly
+  WebAssembly()
+  abstract Instance get instance
+  abstract Module get module
+  static Future<Instance> instantiateModule(Module module, [Imports imports = const {}])
+  static Future<Module> compile(ByteBuffer bytes)
+  static Future<Module> compileStreaming(Stream<List<int>> source)
+  static Future<WebAssembly> instantiate(ByteBuffer bytes, [Imports imports = const {}])
+  static Future<WebAssembly> instantiateStreaming(Stream<List<int>> source, [Imports imports = const {}])
+  static bool validate(ByteBuffer bytes)
+
+checkWASIComponentCanonicalStringRecordRange [wasd, wasi]
+void checkWASIComponentCanonicalStringRecordRange(Memory memory, int pointer, int elementCount)
+
+componentCanonicalAdapterPlans [wasd, wasi]
+List<WASIComponentCanonicalAdapterPlan> componentCanonicalAdapterPlans(WasmComponent component, {Iterable<WASIComponentResourceUse>? resourceUses})
+
+componentCanonicalFlatLayout [wasd, wasi]
+WASIComponentCanonicalAdapterFlatValuePlan? componentCanonicalFlatLayout(WasmComponentValueType type, List<WasmComponentTypeDefinition> definitions, {WasmComponentTypeScope? typeScope})
+
+isWASIComponentUnicodeScalar [wasd, wasi]
+bool isWASIComponentUnicodeScalar(int value)
+
+readWASIComponentCanonicalString [wasd, wasi]
+String readWASIComponentCanonicalString(Memory memory, int pointer, int canonicalLength, WASIComponentCanonicalStringEncoding encoding)
+
+readWASIComponentCanonicalStringRecord [wasd, wasi]
+String readWASIComponentCanonicalStringRecord(Memory memory, int pointer, WASIComponentCanonicalStringEncoding encoding)
+
+singleWASIComponentUnicodeScalar [wasd, wasi]
+int? singleWASIComponentUnicodeScalar(Object? value)
+
+wasiComponentAsyncBlocked [wasd, wasi]
+const int wasiComponentAsyncBlocked
+
+wasiComponentAsyncValueTypeIndex [wasd, wasi]
+int? wasiComponentAsyncValueTypeIndex(WasmComponent component, int sourceTypeIndex, List<WasmComponentTypeDefinition> sourceDefinitions, {WasmComponentTypeScope? sourceTypeScope})
+
+wasiComponentContextSlotCount [wasd, wasi]
+const int wasiComponentContextSlotCount
+
+wasiComponentSubtaskBlocked [wasd, wasi]
+const int wasiComponentSubtaskBlocked
+
+wasiComponentWitAdapterBindingErrors [wasd, wasi]
+List<WASIComponentWitAdapterBindingError> wasiComponentWitAdapterBindingErrors(List<WASIComponentWitFunctionBinding> functions)
+
+wasiComponentWitWorldBindings [wasd, wasi]
+({List<WASIComponentWitDependencyError> dependencyErrors, List<WASIComponentWitFunctionBinding> functions, List<WASIComponentWitInterfaceBinding> interfaces}) wasiComponentWitWorldBindings(WASIComponentWitDocument document, WASIComponentWitWorld world, {WASIComponentWitTargetResolver? resolveTarget, Set<String>? visiting, String Function(String)? qualifyInterfaceName})
+
+wasiComponentWitWorldFunctions [wasd, wasi]
+List<WASIComponentWitFunctionBinding> wasiComponentWitWorldFunctions(WASIComponentWitDocument document, WASIComponentWitWorld world, {WASIComponentWitTargetResolver? resolveTarget, Set<String>? visiting, String Function(String)? qualifyInterfaceName})
+
+writeWASIComponentCanonicalString [wasd, wasi]
+WASIComponentMemoryString writeWASIComponentCanonicalString(Memory memory, WASIComponentCanonicalRealloc realloc, String value, WASIComponentCanonicalStringEncoding encoding)
+
+writeWASIComponentMemoryStringRecord [wasd, wasi]
+void writeWASIComponentMemoryStringRecord(Memory memory, int pointer, WASIComponentMemoryString result)

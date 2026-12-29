@@ -45,7 +45,8 @@ jobs:
             python3 -B tool/wasi_preview3_contract.py --sources "$sources"
           done
       - run: dart analyze
-      - run: dart analyze tool/core_spec_runner.dart
+      - run: dart analyze tool/core_spec_runner.dart tool/public_api.dart
+      - run: dart run tool/public_api.dart
       - run: dart analyze tool/component_spec_runner.dart
       - run: dart analyze tool/wasi_testsuite_preview1_gate.dart tool/wasi_host_coverage.dart
       - run: dart test test/wasm_core_features_test.dart test/wasm_store_test.dart
