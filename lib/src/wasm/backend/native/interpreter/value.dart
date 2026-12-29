@@ -28,6 +28,9 @@ final class WasmV128 {
   final Uint8List bytes;
 }
 
+/// Opaque guest references follow the lifetime of the values that contain them.
+abstract interface class WasmReference {}
+
 final class WasmValue {
   const WasmValue._(this.type, this.raw);
 
@@ -62,6 +65,14 @@ final class WasmValue {
   }
 
   const WasmValue.vector(WasmV128 vector) : this._(WasmValueType.i32, vector);
+
+  factory WasmValue.reference(Object? value) {
+    if (value == null) return nullReference;
+    if (value is int) return WasmValue.i32(value);
+    return WasmValue._(WasmValueType.i32, value as WasmReference);
+  }
+
+  Object? get reference => raw == -1 ? null : raw;
 
   factory WasmValue.i32(int value) {
     final normalized = value.toSigned(32);
@@ -107,6 +118,7 @@ final class WasmValue {
   factory WasmValue.fromExternal(WasmValueType type, Object? value) {
     switch (type) {
       case WasmValueType.i32:
+        if (value is WasmReference) return WasmValue.reference(value);
         if (value is WasmV128) return WasmValue.vector(value);
         if (value is! int) {
           throw StateError('Expected i32 value (int), got `$value`.');

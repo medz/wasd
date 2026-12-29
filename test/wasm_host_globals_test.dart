@@ -1,7 +1,6 @@
 import 'package:test/test.dart';
 import 'package:wasd/wasm.dart';
 import 'package:wasd/src/wasm/backend/native/global.dart' as native_global;
-import 'package:wasd/src/wasm/backend/native/interpreter/vm.dart' show WasmVm;
 import 'package:wasd/src/wasm/backend/native/reference_values.dart'
     show ReferenceValues;
 
@@ -743,13 +742,13 @@ void _referenceGlobalTests() {
                         as native_global.Global;
                 // Exercise the synchronous VM path using a genuine function
                 // reference and a carrier produced by the public Global API.
-                final results = WasmVm.invokePublicFunctionReference(
-                  reference,
+                final results = reference.vm.invokeFunction(
+                  reference.functionIndex,
                   [box.host.value],
                 );
                 expect(results, hasLength(1));
                 expect(
-                  box.references.decode(
+                  ReferenceValues.decode(
                     kind == 'extern' ? '6f' : '70',
                     results.single.toExternal(),
                   ),

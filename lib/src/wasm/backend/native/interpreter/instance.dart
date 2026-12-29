@@ -22,6 +22,7 @@ typedef WasmInstantiationPhaseMeasure =
     T Function<T>(String name, T Function() action);
 
 final class WasmInstance {
+  static int _nextTagIdentity = 0;
   WasmInstance._({
     required this.module,
     required this.memories,
@@ -32,9 +33,9 @@ final class WasmInstance {
     required List<bool> memory64ByIndex,
     required List<bool> table64ByIndex,
     required List<Uint8List?> dataSegments,
-    required List<List<int?>?> elementSegments,
+    required List<List<Object?>?> elementSegments,
     required List<int> elementSegmentRefTypeCodes,
-    required int functionRefNamespace,
+    required WasmFunctionSpace functionRefs,
     required List<WasmFunctionType> tagTypes,
     required List<String> tagNominalTypeKeys,
     required Map<String, int> functionExports,
@@ -50,17 +51,18 @@ final class WasmInstance {
        _tableExports = tableExports,
        _tagExports = tagExports,
        _globalTypes = globalTypes,
-       _functionRefNamespace = functionRefNamespace,
+       _functionRefs = functionRefs,
        _hasAsyncOnlyHostImports = hasAsyncOnlyHostImports,
        _vm = WasmVm(
          functions: functions,
+         hasAsyncOnlyHostImports: hasAsyncOnlyHostImports,
          types: module.types,
          tagTypes: tagTypes,
          tagNominalTypeKeys: tagNominalTypeKeys,
          tables: tables,
          memories: memories,
          globals: globals,
-         functionRefNamespace: functionRefNamespace,
+         functionRefs: functionRefs,
          memory64ByIndex: memory64ByIndex,
          table64ByIndex: table64ByIndex,
          dataSegments: dataSegments,
@@ -81,7 +83,7 @@ final class WasmInstance {
   final Map<String, WasmTable> _tableExports;
   final Map<String, WasmTagImport> _tagExports;
   final List<WasmGlobalType> _globalTypes;
-  final int _functionRefNamespace;
+  final WasmFunctionSpace _functionRefs;
   final bool _hasAsyncOnlyHostImports;
   final WasmVm _vm;
   late final List<bool> _asyncRequiredByFunction =
@@ -127,7 +129,7 @@ final class WasmInstance {
       );
     }
 
-    final functionRefNamespace = WasmVm.allocateFunctionRefNamespace();
+    final functionRefs = WasmFunctionSpace();
     final functions = <RuntimeFunction>[];
     final globals = <RuntimeGlobal>[];
     final globalTypes = <WasmGlobalType>[];
@@ -151,15 +153,10 @@ final class WasmInstance {
             }
             final expectedFunctionType = module.types[typeIndex];
 
-            final callback = imports.functions[import.key];
-            final asyncCallback = imports.asyncFunctions[import.key];
-            if (callback == null && asyncCallback == null) {
-              throw StateError('Missing function import `${import.key}`.');
-            }
-            if (callback == null && asyncCallback != null) {
-              hasAsyncOnlyHostImports = true;
-            }
-            final importedFunctionType = imports.functionTypes[import.key];
+            final importedReference = imports.functionReferences[import.key];
+            final importedFunctionType =
+                importedReference?.function.type ??
+                imports.functionTypes[import.key];
             if (importedFunctionType != null) {
               final mismatch = _typedFunctionImportTypeMismatch(
                 expected: expectedFunctionType,
@@ -172,14 +169,25 @@ final class WasmInstance {
                 );
               }
             }
-            final importedReference = imports.functionReferences[import.key];
             if (importedReference != null) {
-              WasmVm.bindFunctionReference(
-                namespace: functionRefNamespace,
-                functionIndex: functions.length,
-                reference: importedReference,
+              functionRefs.bind(functions.length, importedReference);
+              functions.add(
+                ImportedRuntimeFunction(
+                  type: expectedFunctionType,
+                  declaredTypeIndex: typeIndex,
+                  target: importedReference,
+                ),
               );
+              hasAsyncOnlyHostImports |=
+                  importedReference.vm.hasAsyncOnlyHostImports;
+              continue;
             }
+            final callback = imports.functions[import.key];
+            final asyncCallback = imports.asyncFunctions[import.key];
+            if (callback == null && asyncCallback == null) {
+              throw StateError('Missing function import `${import.key}`.');
+            }
+            hasAsyncOnlyHostImports |= callback == null;
             final syncCallback =
                 callback ??
                 (List<Object?> _) => throw UnsupportedError(
@@ -431,7 +439,7 @@ final class WasmInstance {
           globalDef.initExpr,
           globals,
           module.types,
-          functionRefNamespace: functionRefNamespace,
+          functionRefs: functionRefs,
         );
         globals.add(
           RuntimeGlobal(
@@ -460,8 +468,7 @@ final class WasmInstance {
         tagTypes.add(
           WasmTagImport(
             type: module.types[tag.typeIndex],
-            nominalTypeKey:
-                'inst:$functionRefNamespace:tag:${module.importedTagCount + localTagIndex}',
+            nominalTypeKey: 'tag:${_nextTagIdentity++}',
             typeKey: _tagNominalTypeKey(module, tag.typeIndex),
           ),
         );
@@ -484,12 +491,10 @@ final class WasmInstance {
           initExpr,
           importedGlobals,
           module.types,
-          functionRefNamespace: functionRefNamespace,
-        ).castTo(WasmValueType.i32).asI32();
-        final refValue = initValue == -1 ? null : initValue;
+          functionRefs: functionRefs,
+        ).reference;
         final table = tables[tableIndex];
-        final fill = List<int?>.filled(table.length, refValue, growable: false);
-        table.initialize(0, fill);
+        table.fillRange(0, table.length, initValue);
       }
     });
 
@@ -539,61 +544,15 @@ final class WasmInstance {
         growable: false,
       ),
     );
-    final elementConstRefClones = <int, int>{};
-    final deferredFloatReferences = phase('evaluate_float_element_globals', () {
-      final result = <WasmElementSegment, Map<int, int?>>{};
-      for (final segment in module.elements) {
-        if (segment.deferredFloatExpressions.isEmpty) {
-          continue;
-        }
-        final references = <int, int?>{};
-        for (final entry in segment.deferredFloatExpressions.entries) {
-          final reference = _evaluateConstExpr(
-            entry.value,
-            globals,
-            module.types,
-            functionRefNamespace: functionRefNamespace,
-          ).castTo(WasmValueType.i32).asI32();
-          references[entry.key] = reference == -1 ? null : reference;
-        }
-        result[segment] = references;
-      }
-      return result;
-    });
     final elementSegments = phase(
       'retain_element_segments',
-      () => List<List<int?>?>.generate(module.elements.length, (index) {
-        final segment = module.elements[index];
-        if (!segment.isPassive) {
-          return null;
-        }
-        final carriesFunctionRefs = _elementCarriesFunctionRefs(
-          module,
-          segment,
-        );
-        return segment.functionIndices.indexed
-            .map((entry) {
-              final (index, functionIndex) = entry;
-              final deferred = deferredFloatReferences[segment];
-              if (deferred != null && deferred.containsKey(index)) {
-                return deferred[index];
-              }
-              return functionIndex == null
-                  ? null
-                  : _resolveElementReference(
-                      WasmVm.cloneConstArrayRefForInstance(
-                        functionIndex,
-                        types: module.types,
-                        clones: elementConstRefClones,
-                      ),
-                      carriesFunctionRefs: carriesFunctionRefs,
-                      globals: globals,
-                      functionCount: functions.length,
-                      functionRefNamespace: functionRefNamespace,
-                    );
-            })
-            .toList(growable: false);
-      }, growable: false),
+      () => [
+        for (final segment in module.elements)
+          if (segment.isPassive)
+            _elementValues(module, segment, globals, functionRefs)
+          else
+            null,
+      ],
     );
     final elementSegmentRefTypeCodes = phase(
       'retain_element_segment_types',
@@ -670,7 +629,7 @@ final class WasmInstance {
         dataSegments: dataSegments,
         elementSegments: elementSegments,
         elementSegmentRefTypeCodes: elementSegmentRefTypeCodes,
-        functionRefNamespace: functionRefNamespace,
+        functionRefs: functionRefs,
         tagTypes: List<WasmFunctionType>.unmodifiable(
           tagTypes.map((tag) => tag.type),
         ),
@@ -686,13 +645,7 @@ final class WasmInstance {
       ),
     );
 
-    phase(
-      'initialize_active_elements',
-      () => instance._initializeActiveElements(
-        elementConstRefClones,
-        deferredFloatReferences,
-      ),
-    );
+    phase('initialize_active_elements', instance._initializeActiveElements);
     phase('initialize_active_data', instance._initializeActiveDataSegments);
     phase('run_start_function', instance._runStartFunction);
 
@@ -714,10 +667,8 @@ final class WasmInstance {
 
   bool get hasAsyncOnlyHostImports => _hasAsyncOnlyHostImports;
 
-  int exportedFunctionReference(String exportName) => WasmVm.functionRefIdFor(
-    namespace: _functionRefNamespace,
-    functionIndex: _functionExports[exportName]!,
-  );
+  WasmFunctionReference exportedFunctionReference(String exportName) =>
+      _functionRefs[_functionExports[exportName]!];
 
   WasmFunctionType exportedFunctionType(String exportName) {
     final functionIndex = _functionExports[exportName];
@@ -898,6 +849,8 @@ final class WasmInstance {
         }
         final function = functions[index];
         final next = switch (function) {
+          ImportedRuntimeFunction() =>
+            function.target.vm.hasAsyncOnlyHostImports,
           HostRuntimeFunction() =>
             function.asyncCallback != null && !function.supportsSync,
           DefinedRuntimeFunction() => _definedFunctionRequiresAsync(
@@ -1129,48 +1082,23 @@ final class WasmInstance {
     return exported;
   }
 
-  static int? _resolveElementReference(
-    int rawReference, {
-    required bool carriesFunctionRefs,
-    required List<RuntimeGlobal> globals,
-    required int functionCount,
-    required int functionRefNamespace,
-  }) {
-    final globalIndex = WasmModule.decodeElementGlobalRef(
-      rawReference,
-      globalCount: globals.length,
-    );
-    if (globalIndex != null) {
-      final globalRaw = globals[globalIndex].value
-          .castTo(WasmValueType.i32)
-          .asI32();
-      if (globalRaw == -1) {
-        return null;
-      }
-      if (carriesFunctionRefs && globalRaw >= 0 && globalRaw < functionCount) {
-        return WasmVm.functionRefIdFor(
-          namespace: functionRefNamespace,
-          functionIndex: globalRaw,
-        );
-      }
-      return globalRaw;
-    }
-    if (!carriesFunctionRefs) {
-      return rawReference;
-    }
-    if (rawReference < 0) {
-      return rawReference;
-    }
-    return WasmVm.functionRefIdFor(
-      namespace: functionRefNamespace,
-      functionIndex: rawReference,
-    );
-  }
+  static List<Object?> _elementValues(
+    WasmModule module,
+    WasmElementSegment segment,
+    List<RuntimeGlobal> globals,
+    WasmFunctionSpace functions,
+  ) => [
+    for (final index in segment.functionIndices) functions[index],
+    for (final expression in segment.expressions)
+      _evaluateConstExpr(
+        expression,
+        globals,
+        module.types,
+        functionRefs: functions,
+      ).reference,
+  ];
 
-  void _initializeActiveElements(
-    Map<int, int> elementConstRefClones,
-    Map<WasmElementSegment, Map<int, int?>> deferredFloatReferences,
-  ) {
+  void _initializeActiveElements() {
     if (module.elements.isEmpty) {
       return;
     }
@@ -1199,46 +1127,10 @@ final class WasmInstance {
           table64ByIndex[element.tableIndex];
       final offset = _constExprTableOffset(offsetValue, isTable64: isTable64);
 
-      final carriesFunctionRefs = _elementCarriesFunctionRefs(module, element);
-      if (carriesFunctionRefs) {
-        for (final functionIndex in element.functionIndices) {
-          if (functionIndex == null) {
-            continue;
-          }
-          if (functionIndex < 0) {
-            continue;
-          }
-          if (functionIndex >= functions.length) {
-            throw FormatException(
-              'Invalid function index in element: $functionIndex',
-            );
-          }
-        }
-      }
-
-      final initializedRefs = element.functionIndices.indexed
-          .map((entry) {
-            final (index, functionIndex) = entry;
-            final deferred = deferredFloatReferences[element];
-            if (deferred != null && deferred.containsKey(index)) {
-              return deferred[index];
-            }
-            return functionIndex == null
-                ? null
-                : _resolveElementReference(
-                    WasmVm.cloneConstArrayRefForInstance(
-                      functionIndex,
-                      types: module.types,
-                      clones: elementConstRefClones,
-                    ),
-                    carriesFunctionRefs: carriesFunctionRefs,
-                    globals: globals,
-                    functionCount: functions.length,
-                    functionRefNamespace: _functionRefNamespace,
-                  );
-          })
-          .toList(growable: false);
-      table.initialize(offset, initializedRefs);
+      table.initialize(
+        offset,
+        _elementValues(module, element, globals, _functionRefs),
+      );
     }
   }
 
@@ -1287,21 +1179,6 @@ final class WasmInstance {
       throw FormatException('Start function must have signature [] -> [].');
     }
 
-    if (globals.any(
-      (global) =>
-          global.valueTypeSignature == '70' ||
-          global.valueTypeSignature == '6370',
-    )) {
-      // Start may move an imported async reference into a table and clear its
-      // global before any exported function can observe that dependency.
-      WasmVm.functionReferenceNeedsAsync(
-        WasmVm.functionRefIdFor(
-          namespace: _functionRefNamespace,
-          functionIndex: startIndex,
-        ),
-      );
-    }
-
     final results = _vm.invokeFunction(startIndex, const []);
     if (results.isNotEmpty) {
       throw StateError('Start function must not produce a value.');
@@ -1312,7 +1189,7 @@ final class WasmInstance {
     Uint8List expr,
     List<RuntimeGlobal> globals,
     List<WasmFunctionType> types, {
-    int? functionRefNamespace,
+    WasmFunctionSpace? functionRefs,
   }) {
     final reader = ByteReader(expr);
     final stack = <WasmValue>[];
@@ -1368,13 +1245,7 @@ final class WasmInstance {
 
         case Opcodes.refFunc:
           final functionIndex = reader.readVarUint32();
-          final functionRef = functionRefNamespace == null
-              ? functionIndex
-              : WasmVm.functionRefIdFor(
-                  namespace: functionRefNamespace,
-                  functionIndex: functionIndex,
-                );
-          stack.add(WasmValue.i32(functionRef));
+          stack.add(WasmValue.reference(functionRefs![functionIndex]));
 
         case 0xfd:
           final subOpcode = reader.readVarUint32();
@@ -1427,7 +1298,7 @@ final class WasmInstance {
                     fields[fieldIndex] = pop();
                   }
                   stack.add(
-                    WasmValue.i32(
+                    WasmValue.reference(
                       WasmVm.allocateConstStructRef(
                         typeIndex: typeIndex,
                         fields: fields,
@@ -1445,7 +1316,7 @@ final class WasmInstance {
                       .map(WasmValue.defaultForSignature)
                       .toList(growable: false);
                   stack.add(
-                    WasmValue.i32(
+                    WasmValue.reference(
                       WasmVm.allocateConstStructRef(
                         typeIndex: typeIndex,
                         fields: fields,
@@ -1457,8 +1328,8 @@ final class WasmInstance {
                       type.descriptorTypeIndex == null) {
                     throw const FormatException('Const expr type mismatch.');
                   }
-                  final descriptor = pop().castTo(WasmValueType.i32).asI32();
-                  if (descriptor == -1) {
+                  final descriptor = pop().reference;
+                  if (descriptor == null) {
                     throw StateError('null descriptor reference');
                   }
                   final fields = List<WasmValue>.filled(
@@ -1474,7 +1345,7 @@ final class WasmInstance {
                     fields[fieldIndex] = pop();
                   }
                   stack.add(
-                    WasmValue.i32(
+                    WasmValue.reference(
                       WasmVm.allocateConstStructRef(
                         typeIndex: typeIndex,
                         descriptorRef: descriptor,
@@ -1487,15 +1358,15 @@ final class WasmInstance {
                       type.descriptorTypeIndex == null) {
                     throw const FormatException('Const expr type mismatch.');
                   }
-                  final descriptor = pop().castTo(WasmValueType.i32).asI32();
-                  if (descriptor == -1) {
+                  final descriptor = pop().reference;
+                  if (descriptor == null) {
                     throw StateError('null descriptor reference');
                   }
                   final fields = type.fieldSignatures
                       .map(WasmValue.defaultForSignature)
                       .toList(growable: false);
                   stack.add(
-                    WasmValue.i32(
+                    WasmValue.reference(
                       WasmVm.allocateConstStructRef(
                         typeIndex: typeIndex,
                         descriptorRef: descriptor,
@@ -1518,7 +1389,7 @@ final class WasmInstance {
                     growable: false,
                   );
                   stack.add(
-                    WasmValue.i32(
+                    WasmValue.reference(
                       WasmVm.allocateConstArrayRef(
                         typeIndex: typeIndex,
                         elements: elements,
@@ -1542,7 +1413,7 @@ final class WasmInstance {
                     growable: false,
                   );
                   stack.add(
-                    WasmValue.i32(
+                    WasmValue.reference(
                       WasmVm.allocateConstArrayRef(
                         typeIndex: typeIndex,
                         elements: elements,
@@ -1567,7 +1438,7 @@ final class WasmInstance {
                     elements[elementIndex] = pop();
                   }
                   stack.add(
-                    WasmValue.i32(
+                    WasmValue.reference(
                       WasmVm.allocateConstArrayRef(
                         typeIndex: typeIndex,
                         elements: elements,
@@ -1582,11 +1453,19 @@ final class WasmInstance {
             case Opcodes.refI31:
               final value =
                   pop().castTo(WasmValueType.i32).asI32() & 0x7fffffff;
-              stack.add(WasmValue.i32(WasmVm.allocateConstI31Ref(value)));
+              stack.add(WasmValue.reference(WasmVm.allocateConstI31Ref(value)));
             case Opcodes.anyConvertExtern:
+              stack.add(
+                WasmValue.reference(
+                  WasmVm.anyConvertExternRef(pop().reference),
+                ),
+              );
             case Opcodes.externConvertAny:
-              final reference = pop().castTo(WasmValueType.i32).asI32();
-              stack.add(WasmValue.i32(reference));
+              stack.add(
+                WasmValue.reference(
+                  WasmVm.externConvertAnyRef(pop().reference),
+                ),
+              );
             default:
               throw UnsupportedError(
                 'Unsupported const expr opcode: 0x${pseudoOpcode.toRadixString(16)}',
@@ -1822,49 +1701,6 @@ final class WasmInstance {
       return _referenceGlobalTypeEquals(expectedRef, actualRef);
     }
     return expected == actual;
-  }
-
-  static bool _elementCarriesFunctionRefs(
-    WasmModule module,
-    WasmElementSegment segment,
-  ) {
-    if (segment.usesLegacyFunctionIndices ||
-        segment.refTypeCode == 0x70 ||
-        segment.refTypeCode == 0x73) {
-      return true;
-    }
-
-    final signature = segment.refTypeSignature;
-    if (signature == null || signature.isEmpty) {
-      return false;
-    }
-    final parsed = _parseReferenceGlobalType(signature);
-    if (parsed == null) {
-      return false;
-    }
-    if (parsed.kind == 'func') {
-      return true;
-    }
-    if (parsed.kind != 'typed-func') {
-      return false;
-    }
-    final typeKey = parsed.typeKey;
-    if (typeKey == null || typeKey.isEmpty) {
-      return false;
-    }
-    final typeBytes = _signatureBytes(typeKey);
-    if (typeBytes.isEmpty) {
-      return false;
-    }
-    final heapReader = ByteReader(Uint8List.fromList(typeBytes));
-    final heapType = _readSignedLeb33WithFirst(
-      heapReader,
-      heapReader.readByte(),
-    );
-    if (!heapReader.isEOF || heapType < 0 || heapType >= module.types.length) {
-      return false;
-    }
-    return module.types[heapType].isFunctionType;
   }
 
   static bool _isReferenceGlobalSubtype({

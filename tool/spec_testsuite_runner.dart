@@ -26,6 +26,7 @@ typedef WasmValueType = native_bridge.WasmValueType;
 typedef WasmF32Bits = native_bridge.WasmF32Bits;
 typedef WasmF64Bits = native_bridge.WasmF64Bits;
 typedef WasmV128 = native_bridge.WasmV128;
+typedef WasmReference = native_bridge.WasmReference;
 typedef RuntimeGlobal = native_bridge.RuntimeGlobal;
 
 enum _SpecSuite { core, proposal, all }
@@ -1034,7 +1035,7 @@ final class _ScriptExecutionState {
       if (expected.expectsNullRef) {
         return actual == null || (actual is int && actual == -1);
       }
-      return actual is int && actual != -1;
+      return actual is WasmReference || (actual is int && actual != -1);
     }
     switch (expected.type) {
       case 'either':

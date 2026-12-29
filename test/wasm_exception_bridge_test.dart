@@ -4,7 +4,7 @@ library;
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasm/backend/native/instance.dart' as native;
+import 'package:wasd/src/wasm/backend/native/exception.dart' as native;
 import 'package:wasd/src/wasm/backend/native/interpreter/features.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/imports.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart';
@@ -54,7 +54,7 @@ void main() {
   for (final asyncHost in [false, true]) {
     for (final caughtInGuest in [false, true]) {
       test(
-        'numeric host exceptions do not retain stores $asyncHost/$caughtInGuest',
+        'numeric host exceptions preserve payload and identity $asyncHost/$caughtInGuest',
         () async {
           final tag = wasm.Tag(
             const wasm.TagDescriptor(parameters: [wasm.ValueKind.i32]),
@@ -90,27 +90,21 @@ void main() {
           final run =
               (instance.exports['catch']! as wasm.FunctionImportExportValue)
                   .ref;
-          final before = (instance as native.Instance).referencePeerCount;
-          for (var i = 0; i < 128; i++) {
-            if (caughtInGuest) {
-              expect(await Future<Object?>.sync(() => run([0])), 42);
-            } else {
-              await expectLater(
-                Future<Object?>.sync(() => run([0])),
-                throwsA(
-                  isA<wasm.Exception>().having(
-                    (error) => identical(error, latest),
-                    'original exception',
-                    isTrue,
-                  ),
+          if (caughtInGuest) {
+            expect(await Future<Object?>.sync(() => run([0])), 42);
+          } else {
+            await expectLater(
+              Future<Object?>.sync(() => run([0])),
+              throwsA(
+                isA<wasm.Exception>().having(
+                  (error) => identical(error, latest),
+                  'original exception',
+                  isTrue,
                 ),
-              );
-            }
-            latest = null;
+              ),
+            );
           }
-          // Numeric payloads need no store transfer, whether the guest catches
-          // them or they pass through the public exception conversion path.
-          expect(instance.referencePeerCount, before);
+          expect((latest! as native.Exception).host.values.single.raw, 42);
         },
       );
     }

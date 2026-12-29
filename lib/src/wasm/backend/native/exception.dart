@@ -13,27 +13,14 @@ class Exception implements wasm.Exception {
     wasm.ExceptionOptions? options,
   ]) {
     final nativeTag = tag as native_tag.Tag;
-    final hasReferences = nativeTag.host.type.paramTypeSignatures.any(
-      (signature) => !const {'7f', '7e', '7d', '7c'}.contains(signature),
-    );
-    final references = hasReferences ? ReferenceValues() : null;
-    final host = _encode(nativeTag, payload, references);
-    return _wrappers[host] = Exception._fromRuntime(host, references);
+    final host = _encode(nativeTag, payload);
+    return _wrappers[host] = Exception._fromRuntime(host);
   }
 
-  Exception._fromRuntime(this.host, this._references);
+  Exception._fromRuntime(this.host);
 
-  factory Exception.fromRuntime(
-    WasmGuestException host,
-    ReferenceValues references,
-  ) {
-    final wrapper = _wrappers[host] ??= Exception._fromRuntime(
-      host,
-      references,
-    );
-    wrapper.retainIn(references);
-    return wrapper;
-  }
+  factory Exception.fromRuntime(WasmGuestException host) =>
+      _wrappers[host] ??= Exception._fromRuntime(host);
 
   static final _wrappers = Expando<Exception>('WebAssembly.Exception');
 
@@ -41,20 +28,7 @@ class Exception implements wasm.Exception {
   // guest -> Dart -> guest propagation. Native does not capture an extra stack.
   final WasmGuestException host;
 
-  // Known numeric host payloads need no store; opaque guest carriers retain
-  // their instance owner without requiring a publicly supported tag type.
-  final ReferenceValues? _references;
-
-  void retainIn(ReferenceValues references) {
-    final owner = _references;
-    if (owner != null) references.connect(owner);
-  }
-
-  static WasmGuestException _encode(
-    native_tag.Tag tag,
-    List<Object?> payload,
-    ReferenceValues? references,
-  ) {
+  static WasmGuestException _encode(native_tag.Tag tag, List<Object?> payload) {
     final binding = tag.host;
     final parameters = binding.type.params;
     if (payload.length != parameters.length) {
@@ -70,15 +44,15 @@ class Exception implements wasm.Exception {
       values: List<WasmValue>.unmodifiable([
         for (var i = 0; i < parameters.length; i++)
           switch (parameters[i]) {
-            ir.WasmValueType.i32 => WasmValue.i32(
-              (references == null
-                      ? payload[i]
-                      : references.encode(
-                          tag.parameterSignature(i),
-                          payload[i],
-                        ))
-                  as int,
-            ),
+            ir.WasmValueType.i32 =>
+              tag.parameterSignature(i) == '7f'
+                  ? WasmValue.i32(payload[i] as int)
+                  : WasmValue.reference(
+                      ReferenceValues.encode(
+                        tag.parameterSignature(i),
+                        payload[i],
+                      ),
+                    ),
             ir.WasmValueType.i64 => WasmValue.i64(payload[i] as BigInt),
             ir.WasmValueType.f32 => WasmValue.f32(payload[i] as double),
             ir.WasmValueType.f64 => WasmValue.f64(payload[i] as double),
@@ -106,9 +80,7 @@ class Exception implements wasm.Exception {
     final raw = value.type == ir.WasmValueType.i64
         ? value.asI64()
         : value.toExternal();
-    final references = _references;
-    if (references == null) return raw;
-    return references.decode(
+    return ReferenceValues.decode(
       (candidate as native_tag.Tag).parameterSignature(index),
       raw,
     );

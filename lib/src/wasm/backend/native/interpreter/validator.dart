@@ -725,8 +725,8 @@ abstract final class WasmValidator {
     ];
 
     for (final element in module.elements) {
-      for (final expr in element.deferredFloatExpressions.values) {
-        _validateFloatGlobalElementExpr(
+      for (final expr in element.expressions) {
+        _validateElementExpr(
           module,
           expr,
           availableGlobals,
@@ -771,43 +771,13 @@ abstract final class WasmValidator {
           );
         }
       }
-      final carriesFunctionRefs = element.refTypeCode == 0x70;
-      if (carriesFunctionRefs) {
-        for (final functionIndex in element.functionIndices) {
-          if (functionIndex == null) {
-            continue;
-          }
-          if (functionIndex >= 0) {
-            _checkIndex(functionIndex, functionCount, 'element function');
-            continue;
-          }
-          final globalIndex = WasmModule.decodeElementGlobalRef(
-            functionIndex,
-            globalCount: availableGlobals.length,
-          );
-          if (globalIndex != null) {
-            final globalType = availableGlobals[globalIndex];
-            if (globalType.mutable) {
-              throw FormatException(
-                'Validation failed: element init expr global.get '
-                '$globalIndex must be immutable.',
-              );
-            }
-            if (globalType.valueType != WasmValueType.i32) {
-              throw FormatException(
-                'Validation failed: element init expr global.get '
-                '$globalIndex has non-reference type.',
-              );
-            }
-          }
-        }
+      for (final index in element.functionIndices) {
+        _checkIndex(index, functionCount, 'element function');
       }
     }
   }
 
-  // This typed pass only validates the newly deferred float-global array path.
-  // Existing decoded element references retain their original validation.
-  static Set<int> _validateFloatGlobalElementExpr(
+  static void _validateElementExpr(
     WasmModule module,
     Uint8List expr,
     List<WasmGlobalType> globals,
@@ -815,7 +785,6 @@ abstract final class WasmValidator {
   ) {
     final reader = ByteReader(expr);
     final stack = <String>[];
-    final functionRefs = <int>{};
 
     Never mismatch() => throw const FormatException(
       'Validation failed: element type mismatch.',
@@ -874,7 +843,6 @@ abstract final class WasmValidator {
             module.importedFunctionCount + module.functionTypeIndices.length,
             'element function',
           );
-          functionRefs.add(index);
           stack.add(
             _encodeRefSignature(
               nullable: false,
@@ -931,7 +899,7 @@ abstract final class WasmValidator {
         case Opcodes.end:
           if (!reader.isEOF || stack.length != 1) mismatch();
           pop(expectedResult);
-          return functionRefs;
+          return;
         default:
           mismatch();
       }
@@ -5768,28 +5736,10 @@ abstract final class WasmValidator {
       }
     }
     for (final element in module.elements) {
-      for (final functionIndex in element.functionIndices) {
-        if (functionIndex != null && functionIndex >= 0) {
-          declared.add(functionIndex);
-        }
-      }
-      if (element.deferredFloatExpressions.isNotEmpty) {
-        final globals = <WasmGlobalType>[
-          ...module.imports
-              .where((i) => i.kind == WasmImportKind.global)
-              .map((i) => i.globalType!),
-          ...module.globals.map((global) => global.type),
-        ];
-        for (final expr in element.deferredFloatExpressions.values) {
-          declared.addAll(
-            _validateFloatGlobalElementExpr(
-              module,
-              expr,
-              globals,
-              element.refTypeSignature ??
-                  element.refTypeCode.toRadixString(16).padLeft(2, '0'),
-            ),
-          );
+      declared.addAll(element.functionIndices);
+      if (element.expressions.isNotEmpty) {
+        for (final expr in element.expressions) {
+          declared.addAll(_constExprFunctionRefs(expr));
         }
       }
     }

@@ -9,7 +9,7 @@ final class WasmTable {
     this.max,
     this.isTable64 = false,
     this.refTypeSignature,
-  }) : _entries = List<int?>.filled(
+  }) : _entries = List<Object?>.filled(
          _validatedMin(min, max),
          null,
          growable: true,
@@ -20,34 +20,20 @@ final class WasmTable {
   final int? max;
   final bool isTable64;
   final String? refTypeSignature;
-  final List<int?> _entries;
-  bool hostAccessible = false;
-  Set<int>? _functionReferences;
-
-  // Retain function origins when entries move or are cleared, without scanning
-  // table slots to discover asynchronous dependencies at every public call.
-  Iterable<int> get functionReferences => _functionReferences ?? const <int>{};
-
-  void _retainFunctionReference(int? reference) {
-    if (refType == WasmRefType.funcref && reference != null && reference >= 0) {
-      (_functionReferences ??= <int>{}).add(reference);
-    }
-  }
-
+  final List<Object?> _entries;
   int get length => _entries.length;
 
-  int? operator [](int index) {
+  Object? operator [](int index) {
     _checkIndex(index);
     return _entries[index];
   }
 
-  void operator []=(int index, int? functionIndex) {
+  void operator []=(int index, Object? value) {
     _checkIndex(index);
-    _entries[index] = functionIndex;
-    _retainFunctionReference(functionIndex);
+    _entries[index] = value;
   }
 
-  int grow(int delta, [int? fill]) {
+  int grow(int delta, [Object? fill]) {
     if (delta < 0) {
       throw ArgumentError.value(delta, 'delta');
     }
@@ -62,7 +48,6 @@ final class WasmTable {
     }
 
     _entries.length = newLength;
-    if (delta > 0) _retainFunctionReference(fill);
     for (var i = oldLength; i < newLength; i++) {
       _entries[i] = fill;
     }
@@ -70,26 +55,21 @@ final class WasmTable {
     return oldLength;
   }
 
-  void initialize(int offset, List<int?> functionIndices) {
-    initializeRange(
-      offset,
-      functionIndices,
-      sourceOffset: 0,
-      length: functionIndices.length,
-    );
+  void initialize(int offset, List<Object?> values) {
+    initializeRange(offset, values, sourceOffset: 0, length: values.length);
   }
 
   void initializeRange(
     int offset,
-    List<int?> functionIndices, {
+    List<Object?> values, {
     int sourceOffset = 0,
     int? length,
   }) {
-    final writeLength = length ?? (functionIndices.length - sourceOffset);
+    final writeLength = length ?? (values.length - sourceOffset);
     if (sourceOffset < 0 ||
         writeLength < 0 ||
-        sourceOffset > functionIndices.length ||
-        writeLength > functionIndices.length - sourceOffset) {
+        sourceOffset > values.length ||
+        writeLength > values.length - sourceOffset) {
       throw RangeError('Invalid source range for table initialization.');
     }
     if (offset < 0 || offset + writeLength > _entries.length) {
@@ -99,10 +79,7 @@ final class WasmTable {
       );
     }
 
-    for (var i = 0; i < writeLength; i++) {
-      _entries[offset + i] = functionIndices[sourceOffset + i];
-      _retainFunctionReference(functionIndices[sourceOffset + i]);
-    }
+    _entries.setRange(offset, offset + writeLength, values, sourceOffset);
   }
 
   void copyEntries({
@@ -135,14 +112,9 @@ final class WasmTable {
       source._entries,
       sourceOffset,
     );
-    if (!identical(this, source) &&
-        refType == WasmRefType.funcref &&
-        source._functionReferences != null) {
-      (_functionReferences ??= <int>{}).addAll(source._functionReferences!);
-    }
   }
 
-  void fillRange(int offset, int length, int? value) {
+  void fillRange(int offset, int length, Object? value) {
     if (length < 0) {
       throw ArgumentError.value(length, 'length');
     }
@@ -153,10 +125,9 @@ final class WasmTable {
       );
     }
     _entries.fillRange(offset, offset + length, value);
-    if (length > 0) _retainFunctionReference(value);
   }
 
-  List<int?> snapshot() => List<int?>.unmodifiable(_entries);
+  List<Object?> snapshot() => List<Object?>.unmodifiable(_entries);
 
   void _checkIndex(int index) {
     if (index < 0 || index >= _entries.length) {

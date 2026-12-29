@@ -12,7 +12,7 @@ class Global<T extends Value<T, V>, V extends Object?>
     : _mutable = descriptor.mutable,
       _value = initialValue;
 
-  Global._fromRuntime(this.descriptor, RuntimeGlobal binding, this._references)
+  Global._fromRuntime(this.descriptor, RuntimeGlobal binding)
     : _mutable = binding.mutable,
       _value = null,
       _host = binding;
@@ -21,9 +21,6 @@ class Global<T extends Value<T, V>, V extends Object?>
   final bool _mutable;
   Object? _value;
   RuntimeGlobal? _host;
-  ReferenceValues? _references;
-
-  ReferenceValues get references => _references ??= ReferenceValues();
 
   // Bind only when used by Wasm, preserving the existing standalone value box.
   RuntimeGlobal get host {
@@ -53,10 +50,7 @@ class Global<T extends Value<T, V>, V extends Object?>
       mutable: _mutable,
       value: WasmValue.fromExternal(
         type,
-        ReferenceValues.isExtern(signature) ||
-                ReferenceValues.isFunction(signature)
-            ? references.encode(signature, _value)
-            : _value,
+        ReferenceValues.encode(signature, _value),
       ),
     );
     _host = binding;
@@ -69,11 +63,7 @@ class Global<T extends Value<T, V>, V extends Object?>
     final binding = _host;
     if (binding == null) return _value as V;
     final value = _publicValue(binding.value);
-    if (ReferenceValues.isExtern(binding.valueTypeSignature) ||
-        ReferenceValues.isFunction(binding.valueTypeSignature)) {
-      return references.decode(binding.valueTypeSignature, value) as V;
-    }
-    return value as V;
+    return ReferenceValues.decode(binding.valueTypeSignature, value) as V;
   }
 
   @override
@@ -86,10 +76,7 @@ class Global<T extends Value<T, V>, V extends Object?>
       binding.setValue(
         WasmValue.fromExternal(
           binding.valueType,
-          ReferenceValues.isExtern(binding.valueTypeSignature) ||
-                  ReferenceValues.isFunction(binding.valueTypeSignature)
-              ? references.encode(binding.valueTypeSignature, v)
-              : v,
+          ReferenceValues.encode(binding.valueTypeSignature, v),
         ),
       );
     }
@@ -101,7 +88,7 @@ Object _publicValue(WasmValue value) => switch (value.type) {
   _ => value.toExternal(),
 };
 
-wasm.Global fromRuntime(RuntimeGlobal binding, ReferenceValues references) {
+wasm.Global fromRuntime(RuntimeGlobal binding) {
   ReferenceValues.checkSignature(binding.valueTypeSignature);
   if (ReferenceValues.isExtern(binding.valueTypeSignature)) {
     return Global<ExternRef, Object?>._fromRuntime(
@@ -110,14 +97,12 @@ wasm.Global fromRuntime(RuntimeGlobal binding, ReferenceValues references) {
         mutable: binding.mutable,
       ),
       binding,
-      references,
     );
   }
   if (ReferenceValues.isFunction(binding.valueTypeSignature)) {
     return Global<FuncRef, Function?>._fromRuntime(
       wasm.GlobalDescriptor(value: ValueKind.funcref, mutable: binding.mutable),
       binding,
-      references,
     );
   }
   return switch (binding.valueType) {
@@ -127,7 +112,6 @@ wasm.Global fromRuntime(RuntimeGlobal binding, ReferenceValues references) {
         mutable: binding.mutable,
       ),
       binding,
-      references,
     ),
     ir.WasmValueType.i64 => Global<Int64, BigInt>._fromRuntime(
       wasm.GlobalDescriptor<Int64, BigInt>(
@@ -135,7 +119,6 @@ wasm.Global fromRuntime(RuntimeGlobal binding, ReferenceValues references) {
         mutable: binding.mutable,
       ),
       binding,
-      references,
     ),
     ir.WasmValueType.f32 => Global<Float32, double>._fromRuntime(
       wasm.GlobalDescriptor<Float32, double>(
@@ -143,7 +126,6 @@ wasm.Global fromRuntime(RuntimeGlobal binding, ReferenceValues references) {
         mutable: binding.mutable,
       ),
       binding,
-      references,
     ),
     ir.WasmValueType.f64 => Global<Float64, double>._fromRuntime(
       wasm.GlobalDescriptor<Float64, double>(
@@ -151,7 +133,6 @@ wasm.Global fromRuntime(RuntimeGlobal binding, ReferenceValues references) {
         mutable: binding.mutable,
       ),
       binding,
-      references,
     ),
   };
 }

@@ -7,6 +7,7 @@ import 'memory.dart';
 import 'module.dart';
 import 'runtime_global.dart';
 import 'table.dart';
+import 'vm.dart' show WasmFunctionReference;
 
 typedef WasmHostFunction = Object? Function(List<Object?> args);
 typedef WasmAsyncHostFunction = FutureOr<Object?> Function(List<Object?> args);
@@ -42,7 +43,7 @@ final class WasmImports {
   final Map<String, WasmAsyncHostFunction> asyncFunctions;
   final Map<String, WasmFunctionType> functionTypes;
   final Map<String, int> functionTypeDepths;
-  final Map<String, int> functionReferences;
+  final Map<String, WasmFunctionReference> functionReferences;
   final Map<String, WasmMemory> memories;
   final Map<String, WasmTable> tables;
   final Map<String, Object?> globals;

@@ -35,6 +35,7 @@ typedef WasmImportKind = _native_module.WasmImportKind;
 typedef WasmGlobalType = _native_module.WasmGlobalType;
 typedef WasmRefType = _native_module.WasmRefType;
 typedef WasmValueType = _native_module.WasmValueType;
+typedef WasmReference = _native_value.WasmReference;
 typedef WasmV128 = _native_value.WasmV128;
 typedef WasmF32Bits = _native_value.WasmF32Bits;
 typedef WasmF64Bits = _native_value.WasmF64Bits;

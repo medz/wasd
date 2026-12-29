@@ -1090,7 +1090,8 @@ void main() {
 final class _TestHostControlFlowException
     implements WasmHostControlFlowException {}
 
-({native_vm.WasmVm vm, int reference}) _hostFunctionVm(
+({native_vm.WasmVm vm, native_vm.WasmFunctionReference reference})
+_hostFunctionVm(
   Object? Function(List<Object?> args) callback, {
   Future<Object?> Function(List<Object?> args)? asyncCallback,
 }) {
@@ -1099,7 +1100,7 @@ final class _TestHostControlFlowException
     results: <native_module.WasmValueType>[native_module.WasmValueType.i32],
     kind: native_module.WasmCompositeTypeKind.function,
   );
-  final namespace = native_vm.WasmVm.allocateFunctionRefNamespace();
+  final functions = native_vm.WasmFunctionSpace();
   final vm = native_vm.WasmVm(
     functions: <native_runtime.RuntimeFunction>[
       native_runtime.HostRuntimeFunction(
@@ -1116,18 +1117,12 @@ final class _TestHostControlFlowException
     tables: const [],
     memories: const [],
     globals: const [],
-    functionRefNamespace: namespace,
+    functionRefs: functions,
     memory64ByIndex: const <bool>[],
     table64ByIndex: const <bool>[],
     dataSegments: const <Uint8List?>[],
-    elementSegments: const <List<int?>?>[],
+    elementSegments: const <List<Object?>?>[],
     elementSegmentRefTypeCodes: const <int>[],
   );
-  return (
-    vm: vm,
-    reference: native_vm.WasmVm.functionRefIdFor(
-      namespace: namespace,
-      functionIndex: 0,
-    ),
-  );
+  return (vm: vm, reference: functions[0]);
 }

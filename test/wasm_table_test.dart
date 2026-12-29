@@ -411,7 +411,8 @@ void _publicTableTests() {
         final pureIncrement =
             (pure.exports['increment']! as FunctionImportExportValue).ref;
         table.set(0, pureIncrement);
-        expect(await _tableInvoke(instance, 'call', [0, 9]), 10);
+        // A former occupant must not force later synchronous calls to suspend.
+        expect(_tableCall(instance, 'call', [0, 9]), 10);
         table.set(0, increment);
         expect(await _tableInvoke(instance, 'call', [0, 19]), 20);
         expect(entered, 2);

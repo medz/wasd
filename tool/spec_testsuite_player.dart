@@ -23,6 +23,7 @@ typedef WasmValueType = _native.WasmValueType;
 typedef WasmF32Bits = _native.WasmF32Bits;
 typedef WasmF64Bits = _native.WasmF64Bits;
 typedef WasmV128 = _native.WasmV128;
+typedef WasmReference = _native.WasmReference;
 typedef RuntimeGlobal = _native.RuntimeGlobal;
 
 @JS('globalThis.wasdSpecReadText')
@@ -921,7 +922,7 @@ final class _ScriptExecutionState {
       if (expected.expectsNullRef) {
         return actual == null || (actual is int && actual == -1);
       }
-      return actual is int && actual != -1;
+      return actual is WasmReference || (actual is int && actual != -1);
     }
     switch (expected.type) {
       case 'either':

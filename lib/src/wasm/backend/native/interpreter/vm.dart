@@ -64,13 +64,13 @@ final class _LabelFrame {
   final List<TryTableCatchClause>? tryTableCatches;
   final List<LegacyCatchClause>? legacyCatches;
   final int? delegateDepth;
-  int? activeExceptionRef;
+  WasmGuestException? activeException;
   int? activeCatchInstructionIndex;
 }
 
 enum _GcRefKind { i31, struct, array, extern, anyExtern }
 
-final class _GcRefObject {
+final class _GcRefObject implements WasmReference {
   _GcRefObject.i31(this.i31Value)
     : kind = _GcRefKind.i31,
       typeIndex = null,
@@ -82,22 +82,18 @@ final class _GcRefObject {
   _GcRefObject.struct({
     required this.typeIndex,
     this.descriptorRef,
-    required List<WasmValue> fields,
+    required this.fields,
   }) : kind = _GcRefKind.struct,
        i31Value = null,
-       fields = List<WasmValue>.from(fields),
        elements = null,
        externValue = null;
 
-  _GcRefObject.array({
-    required this.typeIndex,
-    required List<WasmValue> elements,
-  }) : kind = _GcRefKind.array,
-       i31Value = null,
-       descriptorRef = null,
-       fields = null,
-       elements = List<WasmValue>.from(elements),
-       externValue = null;
+  _GcRefObject.array({required this.typeIndex, required this.elements})
+    : kind = _GcRefKind.array,
+      i31Value = null,
+      descriptorRef = null,
+      fields = null,
+      externValue = null;
 
   _GcRefObject.extern(this.externValue)
     : kind = _GcRefKind.extern,
@@ -118,45 +114,48 @@ final class _GcRefObject {
   final _GcRefKind kind;
   final int? i31Value;
   final int? typeIndex;
-  final int? descriptorRef;
+  final Object? descriptorRef;
   final List<WasmValue>? fields;
   final List<WasmValue>? elements;
-  final int? externValue;
+  final Object? externValue;
 }
 
-final class _FunctionRefTarget {
-  const _FunctionRefTarget({required this.vm, required this.functionIndex});
+// Initializers can refer to functions before the instance has finished linking.
+// Only functions that escape their index space need an object identity.
+final class WasmFunctionSpace {
+  late final WasmVm vm;
+  final Map<int, WasmFunctionReference> _references = {};
 
-  final WasmVm vm;
-  final int functionIndex;
+  WasmFunctionReference operator [](int index) => _references.putIfAbsent(
+    index,
+    () => WasmFunctionReference._(this, index),
+  );
 
-  RuntimeFunction get function => vm._functions[functionIndex];
-}
-
-final class WasmGuestException implements Exception {
-  WasmGuestException({required this.nominalTypeKey, required this.values});
-
-  factory WasmGuestException.fromReference(int reference) {
-    final exception = WasmVm._exceptionObjects[reference];
-    if (exception == null) {
-      throw StateError('throw_ref to non-exception reference.');
-    }
-    return exception;
+  void bind(int index, WasmFunctionReference imported) {
+    _references[index] = imported;
   }
+}
 
+final class WasmFunctionReference implements WasmReference {
+  WasmFunctionReference._(this._space, this.functionIndex);
+  final WasmFunctionSpace _space;
+  final int functionIndex;
+  WasmVm get vm => _space.vm;
+  RuntimeFunction get function => vm._functions[functionIndex];
+
+  FutureOr<List<WasmValue>> invoke(List<WasmValue> args) => vm._execute(
+    functionIndex,
+    args,
+    depth: 0,
+    argsNormalized: false,
+    mode: _CallMode.async,
+  );
+}
+
+final class WasmGuestException implements Exception, WasmReference {
+  WasmGuestException({required this.nominalTypeKey, required this.values});
   final String nominalTypeKey;
   final List<WasmValue> values;
-  int? _reference;
-
-  // Only materialized exnrefs need a store entry. Ordinary throw/catch can
-  // propagate this object across synchronous and asynchronous interpreters.
-  int get exceptionRef {
-    final existing = _reference;
-    if (existing != null) return existing;
-    final reference = WasmVm._nextExceptionRef++;
-    WasmVm._exceptionObjects[reference] = this;
-    return _reference = reference;
-  }
 }
 
 enum _CallMode { sync, async, forceAsync }
@@ -188,13 +187,14 @@ final class WasmVm {
     required List<WasmTable> tables,
     required List<WasmMemory> memories,
     required List<RuntimeGlobal> globals,
-    required int functionRefNamespace,
+    required WasmFunctionSpace functionRefs,
     required List<bool> memory64ByIndex,
     required List<bool> table64ByIndex,
     required List<Uint8List?> dataSegments,
-    required List<List<int?>?> elementSegments,
+    required List<List<Object?>?> elementSegments,
     required List<int> elementSegmentRefTypeCodes,
     this.maxCallDepth = 1024,
+    this.hasAsyncOnlyHostImports = false,
   }) : _functions = functions,
        _types = types,
        _tagTypes = tagTypes,
@@ -202,7 +202,7 @@ final class WasmVm {
        _tables = tables,
        _memories = memories,
        _globals = globals,
-       _functionRefNamespace = functionRefNamespace,
+       _functionRefs = functionRefs,
        _memory64ByIndex = memory64ByIndex,
        _table64ByIndex = table64ByIndex,
        _dataSegments = dataSegments,
@@ -232,19 +232,7 @@ final class WasmVm {
         'does not match element segment count ${_elementSegments.length}.',
       );
     }
-    for (var i = 0; i < _functions.length; i++) {
-      final ref = functionRefIdFor(
-        namespace: _functionRefNamespace,
-        functionIndex: i,
-      );
-      final target = _functionRefTargets.putIfAbsent(
-        ref,
-        () => _FunctionRefTarget(vm: this, functionIndex: i),
-      );
-      if (!identical(target.vm, this)) {
-        (_functionReferenceDependencies ??= <WasmVm>{}).add(target.vm);
-      }
-    }
+    functionRefs.vm = this;
   }
 
   final List<RuntimeFunction> _functions;
@@ -254,16 +242,14 @@ final class WasmVm {
   final List<WasmTable> _tables;
   final List<WasmMemory> _memories;
   final List<RuntimeGlobal> _globals;
-  final int _functionRefNamespace;
+  final WasmFunctionSpace _functionRefs;
   final List<bool> _memory64ByIndex;
   final List<bool> _table64ByIndex;
   final List<Uint8List?> _dataSegments;
-  final List<List<int?>?> _elementSegments;
+  final List<List<Object?>?> _elementSegments;
   final List<int> _elementSegmentRefTypeCodes;
   final int maxCallDepth;
-  bool _hasAsyncFunctionReferenceDependency = false;
-  Set<WasmVm>? _functionReferenceDependencies;
-
+  final bool hasAsyncOnlyHostImports;
   static const int _nullRef = -1;
   static const int _heapAny = -18;
   static const int _heapEq = -19;
@@ -275,214 +261,24 @@ final class WasmVm {
   static const int _heapNone = -15;
   static const int _heapNofunc = -13;
   static const int _heapNoextern = -14;
-  static const int constGcRefKindStruct = 1;
-  static const int constGcRefKindArray = 2;
-  static const int constGcRefKindI31 = 3;
-  static const int _constGcRefBase = -0x40000000;
-  static int _nextConstGcRefId = 0;
-  static int _nextFunctionRefNamespace = 1;
-  static int _nextFunctionRefId = 0x40000000;
-  static final Map<int, ({int kind, int typeIndex, int? descriptorRef})>
-  _constGcRefs = <int, ({int kind, int typeIndex, int? descriptorRef})>{};
-  static final Map<String, int> _functionRefIdsByKey = <String, int>{};
-  static final Map<int, _FunctionRefTarget> _functionRefTargets =
-      <int, _FunctionRefTarget>{};
-  static int _nextExceptionRef = 0x20000000;
-  static final Map<int, WasmGuestException> _exceptionObjects =
-      <int, WasmGuestException>{};
-  static int _nextGcObjectId = 0;
-  static final Map<int, _GcRefObject> _sharedGcObjects = <int, _GcRefObject>{};
-  static final Map<int, int> _sharedI31Refs = <int, int>{};
   static final BigInt _u32MaskBigInt = BigInt.from(0xffffffff);
   static final BigInt _u64MaskBigInt = (BigInt.one << 64) - BigInt.one;
 
-  static int allocateFunctionRefNamespace() => _nextFunctionRefNamespace++;
-
-  static WasmFunctionType functionReferenceType(int reference) =>
-      _functionReferenceTarget(reference).function.type;
-
-  static _FunctionRefTarget _functionReferenceTarget(int reference) =>
-      _functionRefTargets[reference] ??
-      (throw ArgumentError('Unknown function reference.'));
-
-  static void retainFunctionReferenceDependency(int reference, int dependency) {
-    if (dependency == _nullRef) return;
-    final vm = _functionReferenceTarget(reference).vm;
-    final source = _functionReferenceTarget(dependency).vm;
-    if (!identical(vm, source)) {
-      (vm._functionReferenceDependencies ??= <WasmVm>{}).add(source);
-    }
-  }
-
-  static bool functionReferenceNeedsAsync(int reference) {
-    final owner = _functionReferenceTarget(reference).vm;
-    if (owner._hasAsyncFunctionReferenceDependency) return true;
-    final visited = <WasmVm>{};
-    var mutableReferenceState = false;
-    var hostCallback = false;
-    bool visit(WasmVm vm) {
-      if (!visited.add(vm)) return false;
-      if (vm._hasAsyncFunctionReferenceDependency) return true;
-      mutableReferenceState |= vm._globals.any(
-        (global) =>
-            global.mutable &&
-            (global.valueTypeSignature == '70' ||
-                global.valueTypeSignature == '6370'),
-      );
-      mutableReferenceState |= vm._tables.any(
-        (table) =>
-            table.hostAccessible &&
-            table.refType == WasmRefType.funcref &&
-            (table.refTypeSignature == null ||
-                table.refTypeSignature == '70' ||
-                table.refTypeSignature == '6370'),
-      );
-      // A host callback may throw a previously unseen function reference in a
-      // tag payload, then guest code can call it during the same invocation.
-      mutableReferenceState |= vm._tagTypes.any(
-        (type) => type.paramTypeSignatures.any(
-          (signature) => WasmModule.canonicalTagSignature(signature) == '70',
-        ),
-      );
-      for (var i = 0; i < vm._functions.length; i++) {
-        final function = vm._functions[i];
-        mutableReferenceState |= function.type.paramTypeSignatures.any(
-          (signature) => signature == '70' || signature == '6370',
-        );
-        if (function is! HostRuntimeFunction) continue;
-        final target =
-            _functionRefTargets[functionRefIdFor(
-              namespace: vm._functionRefNamespace,
-              functionIndex: i,
-            )];
-        hostCallback |= identical(target?.vm, vm);
-        if (!function.supportsSync ||
-            function.type.resultTypeSignatures.any(
-              (signature) => signature == '70' || signature == '6370',
-            )) {
-          return vm._hasAsyncFunctionReferenceDependency = true;
-        }
-      }
-      for (final global in vm._globals) {
-        if (global.valueTypeSignature != '70' &&
-            global.valueTypeSignature != '6370') {
-          continue;
-        }
-        final target = _functionRefTargets[global.value.asI32()];
-        if (target != null && !identical(vm, target.vm)) {
-          (vm._functionReferenceDependencies ??= <WasmVm>{}).add(target.vm);
-        }
-        if (target != null && visit(target.vm)) {
-          // A guest may move this reference into a table and clear the global.
-          // Retain async capability without scanning table entries on each call.
-          return vm._hasAsyncFunctionReferenceDependency = true;
-        }
-      }
-      for (final table in vm._tables) {
-        for (final reference in table.functionReferences) {
-          final target = _functionRefTargets[reference];
-          if (target == null || identical(vm, target.vm)) continue;
-          (vm._functionReferenceDependencies ??= <WasmVm>{}).add(target.vm);
-          if (visit(target.vm)) {
-            return vm._hasAsyncFunctionReferenceDependency = true;
-          }
-        }
-      }
-      final dependencies = vm._functionReferenceDependencies;
-      if (dependencies != null) {
-        for (final dependency in dependencies) {
-          if (visit(dependency)) {
-            return vm._hasAsyncFunctionReferenceDependency = true;
-          }
-        }
-      }
-      return false;
-    }
-
-    final needsAsync = visit(owner) || (mutableReferenceState && hostCallback);
-    if (needsAsync) owner._hasAsyncFunctionReferenceDependency = true;
-    return needsAsync;
-  }
-
-  static List<WasmValue> invokePublicFunctionReference(
-    int reference,
-    List<WasmValue> args,
-  ) {
-    final target = _functionReferenceTarget(reference);
-    return target.vm.invokeFunction(target.functionIndex, args);
-  }
-
-  static Future<List<WasmValue>> invokePublicFunctionReferenceAsync(
-    int reference,
-    List<WasmValue> args,
-  ) {
-    final target = _functionReferenceTarget(reference);
-    return target.vm.invokeFunctionRefAsync(
-      reference,
-      args,
-      depth: 0,
-      force: true,
-    );
-  }
-
-  static void bindFunctionReference({
-    required int namespace,
-    required int functionIndex,
-    required int reference,
-  }) {
-    _functionReferenceTarget(reference);
-    if (namespace <= 0 || functionIndex < 0) {
-      throw ArgumentError('Invalid function reference location.');
-    }
-    final key = '$namespace:$functionIndex';
-    final existing = _functionRefIdsByKey[key];
-    if (existing != null && existing != reference) {
-      throw StateError('Function reference location is already bound.');
-    }
-    _functionRefIdsByKey[key] = reference;
-  }
-
-  static int functionRefIdFor({
-    required int namespace,
-    required int functionIndex,
-  }) {
-    if (namespace <= 0) {
-      throw RangeError.value(namespace, 'namespace', 'must be > 0');
-    }
-    if (functionIndex < 0) {
-      throw RangeError.value(functionIndex, 'functionIndex', 'must be >= 0');
-    }
-    final key = '$namespace:$functionIndex';
-    final existing = _functionRefIdsByKey[key];
-    if (existing != null) {
-      return existing;
-    }
-    if (_nextFunctionRefId > 0x7fffffff) {
-      throw StateError('Function reference id space exhausted.');
-    }
-    final allocated = _nextFunctionRefId++;
-    _functionRefIdsByKey[key] = allocated;
-    return allocated;
-  }
-
-  bool functionRefMatchesType(int reference, int typeIndex) {
-    final target = _functionRefTargets[reference];
-    return target != null &&
-        _functionTargetMatchesType(target, typeIndex, exact: false);
-  }
+  bool functionRefMatchesType(Object? reference, int typeIndex) =>
+      reference is WasmFunctionReference &&
+      _functionTargetMatchesType(reference, typeIndex, exact: false);
 
   Future<List<WasmValue>> invokeFunctionRefAsync(
-    int reference,
+    Object? reference,
     List<WasmValue> args, {
     required int depth,
     required bool force,
   }) async {
-    final target = _functionRefTargets[reference];
-    if (target == null) {
+    if (reference is! WasmFunctionReference) {
       throw StateError('Function reference does not target a function.');
     }
-    return target.vm._execute(
-      target.functionIndex,
+    return reference.vm._execute(
+      reference.functionIndex,
       args,
       depth: depth,
       argsNormalized: true,
@@ -490,220 +286,48 @@ final class WasmVm {
     );
   }
 
-  static int encodeConstGcRef({
-    required int kind,
+  static WasmReference allocateConstStructRef({
     required int typeIndex,
-    int? descriptorRef,
-  }) {
-    if (kind <= 0 || kind > 0x3ff) {
-      throw RangeError.range(kind, 1, 0x3ff, 'kind');
-    }
-    if (typeIndex < 0) {
-      throw RangeError.value(typeIndex, 'typeIndex', 'must be >= 0');
-    }
-    final id = _nextConstGcRefId++;
-    final reference = _constGcRefBase - id;
-    _constGcRefs[reference] = (
-      kind: kind,
-      typeIndex: typeIndex,
-      descriptorRef: descriptorRef,
-    );
-    return reference;
-  }
-
-  static ({int kind, int typeIndex, int? descriptorRef})? decodeConstGcRef(
-    int reference,
-  ) {
-    return _constGcRefs[reference];
-  }
-
-  static int allocateConstStructRef({
-    required int typeIndex,
-    int? descriptorRef,
+    Object? descriptorRef,
     required List<WasmValue> fields,
-  }) {
-    return _allocateSharedGcObject(
-      _GcRefObject.struct(
-        typeIndex: typeIndex,
-        descriptorRef: descriptorRef,
-        fields: fields,
-      ),
-    );
-  }
+  }) => _GcRefObject.struct(
+    typeIndex: typeIndex,
+    descriptorRef: descriptorRef,
+    fields: fields,
+  );
 
-  static int allocateConstArrayRef({
+  static WasmReference allocateConstArrayRef({
     required int typeIndex,
     required List<WasmValue> elements,
-  }) {
-    return _allocateSharedGcObject(
-      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
-    );
-  }
+  }) => _GcRefObject.array(typeIndex: typeIndex, elements: elements);
 
-  // Element-expression arrays are decoded as module-owned templates. Clone
-  // their reference-valued children once per instance, retaining aliases within
-  // the graph. Numeric fields must never be interpreted as reference handles.
-  static int cloneConstArrayRefForInstance(
-    int reference, {
-    required List<WasmFunctionType> types,
-    required Map<int, int> clones,
-  }) {
-    final original = _sharedGcObjects[reference];
-    if (original == null || original.kind != _GcRefKind.array) {
-      return reference;
-    }
-    final existing = clones[reference];
-    if (existing != null) {
-      return existing;
-    }
-    final elements = List<WasmValue>.from(original.elements!);
-    final cloned = allocateConstArrayRef(
-      typeIndex: original.typeIndex!,
-      elements: elements,
-    );
-    clones[reference] = cloned;
-    final signature = types[original.typeIndex!].fieldSignatures.single;
-    final typeCode = int.parse(signature.substring(0, 2), radix: 16);
-    if (typeCode == 0x63 ||
-        typeCode == 0x64 ||
-        (typeCode >= 0x65 && typeCode <= 0x73)) {
-      final clonedElements = _sharedGcObjects[cloned]!.elements!;
-      for (var i = 0; i < elements.length; i++) {
-        clonedElements[i] = WasmValue.i32(
-          cloneConstArrayRefForInstance(
-            elements[i].asI32(),
-            types: types,
-            clones: clones,
-          ),
-        );
-      }
-    }
-    return cloned;
-  }
+  static WasmReference allocateConstI31Ref(int value) =>
+      _GcRefObject.i31(value & 0x7fffffff);
 
-  static int allocateConstI31Ref(int value) {
-    return _canonicalI31Ref(value);
-  }
+  static Object? anyConvertExternRef(Object? reference) => switch (reference) {
+    null => null,
+    _GcRefObject(kind: _GcRefKind.extern) => reference.externValue,
+    _GcRefObject(kind: _GcRefKind.anyExtern) => reference,
+    _ => _GcRefObject.anyExtern(reference),
+  };
 
-  static int? anyConvertExternRef(int? externReference) {
-    if (externReference == null) {
-      return null;
-    }
-    final existing = _sharedGcObjects[externReference];
-    if (existing != null) {
-      if (existing.kind == _GcRefKind.anyExtern) {
-        return externReference;
-      }
-      if (existing.kind == _GcRefKind.extern) {
-        return existing.externValue;
-      }
-    }
-    return _allocateSharedGcObject(_GcRefObject.anyExtern(externReference));
-  }
+  static Object? externConvertAnyRef(Object? reference) => switch (reference) {
+    null => null,
+    _GcRefObject(kind: _GcRefKind.anyExtern) => reference.externValue,
+    _GcRefObject(kind: _GcRefKind.extern) => reference,
+    _ => _GcRefObject.extern(reference),
+  };
 
-  static int? externConvertAnyRef(int? anyReference) {
-    if (anyReference == null) {
-      return null;
+  static bool _refEquals(Object? lhs, Object? rhs) {
+    if (identical(lhs, rhs)) return true;
+    if (lhs is! _GcRefObject || rhs is! _GcRefObject || lhs.kind != rhs.kind) {
+      return false;
     }
-    final existing = _sharedGcObjects[anyReference];
-    if (existing != null) {
-      if (existing.kind == _GcRefKind.anyExtern) {
-        return existing.externValue;
-      }
-      if (existing.kind == _GcRefKind.extern) {
-        return anyReference;
-      }
-    }
-    return _allocateSharedGcObject(_GcRefObject.extern(anyReference));
-  }
-
-  static int i31Get({required int reference, required bool signed}) {
-    final object = _requireSharedGcObject(reference);
-    if (object.kind != _GcRefKind.i31) {
-      throw StateError('i31.get expects an i31 reference.');
-    }
-    final value = object.i31Value!;
-    if (!signed) {
-      return value & 0x7fffffff;
-    }
-    return (value & 0x40000000) != 0 ? (value | ~0x7fffffff) : value;
-  }
-
-  static _GcRefObject _requireSharedGcObject(int reference) {
-    final cached = _sharedGcObjects[reference];
-    if (cached != null) {
-      return cached;
-    }
-    final constRef = decodeConstGcRef(reference);
-    if (constRef != null && constRef.kind == constGcRefKindI31) {
-      final materialized = _GcRefObject.i31(constRef.typeIndex & 0x7fffffff);
-      _sharedGcObjects[reference] = materialized;
-      return materialized;
-    }
-    throw StateError('Invalid GC reference: $reference');
-  }
-
-  static ({int typeIndex, int? descriptorRef, List<WasmValue> fields})
-  requireStructRef(int reference) {
-    final object = _requireSharedGcObject(reference);
-    if (object.kind != _GcRefKind.struct ||
-        object.typeIndex == null ||
-        object.fields == null) {
-      throw StateError('Invalid struct reference: $reference');
-    }
-    return (
-      typeIndex: object.typeIndex!,
-      descriptorRef: object.descriptorRef,
-      fields: object.fields!,
-    );
-  }
-
-  static ({int typeIndex, List<WasmValue> elements}) requireArrayRef(
-    int reference,
-  ) {
-    final object = _requireSharedGcObject(reference);
-    if (object.kind != _GcRefKind.array ||
-        object.typeIndex == null ||
-        object.elements == null) {
-      throw StateError('Invalid array reference: $reference');
-    }
-    return (typeIndex: object.typeIndex!, elements: object.elements!);
-  }
-
-  static int? descriptorForRef(int reference) {
-    if (reference >= 0) {
-      return null;
-    }
-    final constRef = decodeConstGcRef(reference);
-    if (constRef != null) {
-      return constRef.descriptorRef;
-    }
-    final object = _requireSharedGcObject(reference);
-    return object.descriptorRef;
-  }
-
-  bool gcRefMatches(int? reference, GcRefTypeImmediate refType) {
-    return _gcRefMatches(reference, refType);
-  }
-
-  bool gcRefMatchesWithDescriptor({
-    required int? value,
-    required int? descriptor,
-    required GcRefTypeImmediate targetType,
-  }) {
-    return _gcRefMatchesWithDescriptor(
-      value: value,
-      descriptor: descriptor,
-      targetType: targetType,
-    );
-  }
-
-  static int _canonicalI31Ref(int value) {
-    final normalized = value & 0x7fffffff;
-    return _sharedI31Refs.putIfAbsent(
-      normalized,
-      () => _allocateSharedGcObject(_GcRefObject.i31(normalized)),
-    );
+    return switch (lhs.kind) {
+      _GcRefKind.i31 => lhs.i31Value == rhs.i31Value,
+      _GcRefKind.anyExtern => lhs.externValue == rhs.externValue,
+      _ => false,
+    };
   }
 
   int _checkTagIndex(int index) => _checkIndex(index, _tagTypes.length, 'tag');
@@ -819,6 +443,16 @@ final class WasmVm {
             ? currentArgs
             : _normalizeValues(currentArgs, function.type.params);
 
+        if (function is ImportedRuntimeFunction) {
+          final target = function.target;
+          return target.vm._execute(
+            target.functionIndex,
+            normalizedArgs,
+            depth: depth,
+            argsNormalized: true,
+            mode: mode,
+          );
+        }
         if (function is HostRuntimeFunction) {
           final externalArgs = normalizedArgs
               .map((value) => value.toExternal())
@@ -1012,7 +646,7 @@ final class WasmVm {
               }
               final label = labels.removeLast();
               label
-                ..activeExceptionRef = null
+                ..activeException = null
                 ..activeCatchInstructionIndex = null;
               _exitLabel(label, stack);
               pc++;
@@ -1125,7 +759,7 @@ final class WasmVm {
                     '$name expected non-function type $typeIndex.',
                   );
                 }
-                final _FunctionRefTarget target;
+                final WasmFunctionReference target;
                 if (indirect) {
                   final tableIndex = _checkTableIndex(
                     instruction.secondaryImmediate!,
@@ -1139,11 +773,12 @@ final class WasmVm {
                   if (reference == null) {
                     throw StateError('call_indirect to null table element.');
                   }
-                  target =
-                      _functionRefTargets[reference] ??
-                      (throw StateError(
-                        'call_indirect to non-function table element.',
-                      ));
+                  if (reference is! WasmFunctionReference) {
+                    throw StateError(
+                      'call_indirect to non-function table element.',
+                    );
+                  }
+                  target = reference;
                 } else {
                   target = _requireFunctionTarget(_popRef(stack), opName: name);
                 }
@@ -3109,11 +2744,7 @@ final class WasmVm {
 
             case Opcodes.refFunc:
               final functionIndex = _checkFunctionIndex(instruction.immediate!);
-              final functionRef = functionRefIdFor(
-                namespace: _functionRefNamespace,
-                functionIndex: functionIndex,
-              );
-              stack.add(WasmValue.i32(functionRef));
+              _pushRef(stack, _functionRefs[functionIndex]);
               pc++;
 
             case Opcodes.refIsNull:
@@ -3123,7 +2754,7 @@ final class WasmVm {
             case Opcodes.refEq:
               final rhs = _popRef(stack);
               final lhs = _popRef(stack);
-              stack.add(WasmValue.i32(lhs == rhs ? 1 : 0));
+              stack.add(WasmValue.i32(_refEquals(lhs, rhs) ? 1 : 0));
               pc++;
 
             case Opcodes.refAsNonNull:
@@ -4259,7 +3890,10 @@ final class WasmVm {
     if (exceptionRef == null) {
       throw StateError('null exception reference');
     }
-    throw WasmGuestException.fromReference(exceptionRef);
+    if (exceptionRef is! WasmGuestException) {
+      throw StateError('throw_ref to non-exception reference.');
+    }
+    throw exceptionRef;
   }
 
   int _handleLegacyCatchBoundary({
@@ -4272,12 +3906,12 @@ final class WasmVm {
     }
     final frame = labels.last;
     final activeCatchInstructionIndex = frame.activeCatchInstructionIndex;
-    if (frame.activeExceptionRef != null) {
+    if (frame.activeException != null) {
       if (activeCatchInstructionIndex == pc) {
         return pc + 1;
       }
       frame
-        ..activeExceptionRef = null
+        ..activeException = null
         ..activeCatchInstructionIndex = null;
       labels.removeLast();
       _exitLabel(frame, stack);
@@ -4294,11 +3928,11 @@ final class WasmVm {
       throw StateError('invalid rethrow label');
     }
     final target = labels[labels.length - 1 - depth];
-    final activeExceptionRef = target.activeExceptionRef;
-    if (activeExceptionRef == null) {
+    final activeException = target.activeException;
+    if (activeException == null) {
       throw StateError('invalid rethrow label');
     }
-    throw WasmGuestException.fromReference(activeExceptionRef);
+    throw activeException;
   }
 
   int? _handleThrownException(
@@ -4313,7 +3947,7 @@ final class WasmVm {
       final catches = frame.tryTableCatches;
       if (catches == null || catches.isEmpty) {
         if (frame.kind == _LabelKind.tryLegacy) {
-          if (frame.activeExceptionRef != null) {
+          if (frame.activeException != null) {
             i--;
             continue;
           }
@@ -4360,7 +3994,7 @@ final class WasmVm {
                 break;
             }
             frame
-              ..activeExceptionRef = thrown.exceptionRef
+              ..activeException = thrown
               ..activeCatchInstructionIndex = legacyMatched.handlerIndex;
             return legacyMatched.handlerIndex;
           }
@@ -4424,11 +4058,11 @@ final class WasmVm {
         case TryTableCatchKind.catchRef:
           stack
             ..addAll(exception.values)
-            ..add(WasmValue.i32(thrown.exceptionRef));
+            ..add(WasmValue.reference(thrown));
         case TryTableCatchKind.catchAll:
           break;
         case TryTableCatchKind.catchAllRef:
-          stack.add(WasmValue.i32(thrown.exceptionRef));
+          stack.add(WasmValue.reference(thrown));
         default:
           i--;
           continue;
@@ -4783,8 +4417,8 @@ final class WasmVm {
   }
 
   bool _gcRefMatchesWithDescriptor({
-    required int? value,
-    required int? descriptor,
+    required Object? value,
+    required Object? descriptor,
     required GcRefTypeImmediate targetType,
   }) {
     if (descriptor == null) {
@@ -4800,25 +4434,15 @@ final class WasmVm {
     return valueDescriptor == descriptor;
   }
 
-  int? _gcDescriptorForRef(int reference) {
-    if (reference >= 0) {
-      return null;
-    }
-    final constRef = decodeConstGcRef(reference);
-    if (constRef != null) {
-      return constRef.descriptorRef;
-    }
-    final object = _requireGcObject(reference);
-    return object.descriptorRef;
-  }
+  Object? _gcDescriptorForRef(Object reference) =>
+      reference is _GcRefObject ? reference.descriptorRef : null;
 
-  bool _gcRefMatches(int? reference, GcRefTypeImmediate refType) {
+  bool _gcRefMatches(Object? reference, GcRefTypeImmediate refType) {
     if (reference == null) {
       return refType.nullable;
     }
     final targetHeapType = refType.heapType;
-    final functionTarget = _functionRefTargets[reference];
-    if (functionTarget != null) {
+    if (reference is WasmFunctionReference) {
       if (targetHeapType < 0) {
         return _functionRefMatchesAbstract(
           targetHeapType,
@@ -4826,34 +4450,16 @@ final class WasmVm {
         );
       }
       return _functionTargetMatchesType(
-        functionTarget,
+        reference,
         targetHeapType,
         exact: refType.exact,
       );
     }
 
-    if (reference >= 0) {
+    if (reference is! _GcRefObject) {
       return _externRefMatches(targetHeapType, exact: refType.exact);
     }
-
-    final constRef = decodeConstGcRef(reference);
-    if (constRef != null) {
-      switch (constRef.kind) {
-        case constGcRefKindI31:
-          return _i31RefMatches(targetHeapType, exact: refType.exact);
-        case constGcRefKindStruct:
-        case constGcRefKindArray:
-          return _typedGcRefMatches(
-            constRef.typeIndex,
-            targetHeapType,
-            exact: refType.exact,
-          );
-        default:
-          return false;
-      }
-    }
-
-    final object = _requireGcObject(reference);
+    final object = reference;
     switch (object.kind) {
       case _GcRefKind.i31:
         return _i31RefMatches(targetHeapType, exact: refType.exact);
@@ -5310,19 +4916,9 @@ final class WasmVm {
     return buffer.toString();
   }
 
-  static int _allocateSharedGcObject(_GcRefObject object) {
-    final reference = -(_nextGcObjectId + 2);
-    _nextGcObjectId++;
-    _sharedGcObjects[reference] = object;
-    return reference;
-  }
-
-  int _allocateGcObject(_GcRefObject object) {
-    return _allocateSharedGcObject(object);
-  }
-
-  _GcRefObject _requireGcObject(int reference) {
-    return _requireSharedGcObject(reference);
+  _GcRefObject _requireGcObject(Object reference) {
+    if (reference is _GcRefObject) return reference;
+    throw StateError('Invalid GC reference.');
   }
 
   void _gcStructNew(List<WasmValue> stack, Instruction instruction) {
@@ -5342,12 +4938,7 @@ final class WasmVm {
     for (var i = type.fieldSignatures.length - 1; i >= 0; i--) {
       fields[i] = _coerceFieldValue(type.fieldSignatures[i], _pop(stack));
     }
-    _pushRef(
-      stack,
-      _allocateGcObject(
-        _GcRefObject.struct(typeIndex: typeIndex, fields: fields),
-      ),
-    );
+    _pushRef(stack, _GcRefObject.struct(typeIndex: typeIndex, fields: fields));
   }
 
   void _gcStructNewDefault(List<WasmValue> stack, Instruction instruction) {
@@ -5362,12 +4953,7 @@ final class WasmVm {
     final fields = type.fieldSignatures
         .map(WasmValue.defaultForSignature)
         .toList(growable: false);
-    _pushRef(
-      stack,
-      _allocateGcObject(
-        _GcRefObject.struct(typeIndex: typeIndex, fields: fields),
-      ),
-    );
+    _pushRef(stack, _GcRefObject.struct(typeIndex: typeIndex, fields: fields));
   }
 
   void _gcStructNewDesc(List<WasmValue> stack, Instruction instruction) {
@@ -5395,12 +4981,10 @@ final class WasmVm {
     }
     _pushRef(
       stack,
-      _allocateGcObject(
-        _GcRefObject.struct(
-          typeIndex: typeIndex,
-          descriptorRef: descriptor,
-          fields: fields,
-        ),
+      _GcRefObject.struct(
+        typeIndex: typeIndex,
+        descriptorRef: descriptor,
+        fields: fields,
       ),
     );
   }
@@ -5425,12 +5009,10 @@ final class WasmVm {
         .toList(growable: false);
     _pushRef(
       stack,
-      _allocateGcObject(
-        _GcRefObject.struct(
-          typeIndex: typeIndex,
-          descriptorRef: descriptor,
-          fields: fields,
-        ),
+      _GcRefObject.struct(
+        typeIndex: typeIndex,
+        descriptorRef: descriptor,
+        fields: fields,
       ),
     );
   }
@@ -5509,9 +5091,7 @@ final class WasmVm {
     );
     _pushRef(
       stack,
-      _allocateGcObject(
-        _GcRefObject.array(typeIndex: typeIndex, elements: elements),
-      ),
+      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
     );
   }
 
@@ -5526,9 +5106,7 @@ final class WasmVm {
     final elements = List<WasmValue>.filled(length, seed, growable: false);
     _pushRef(
       stack,
-      _allocateGcObject(
-        _GcRefObject.array(typeIndex: typeIndex, elements: elements),
-      ),
+      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
     );
   }
 
@@ -5552,9 +5130,7 @@ final class WasmVm {
     }
     _pushRef(
       stack,
-      _allocateGcObject(
-        _GcRefObject.array(typeIndex: typeIndex, elements: elements),
-      ),
+      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
     );
   }
 
@@ -5576,9 +5152,7 @@ final class WasmVm {
       if (length == 0) {
         _pushRef(
           stack,
-          _allocateGcObject(
-            _GcRefObject.array(typeIndex: typeIndex, elements: const []),
-          ),
+          _GcRefObject.array(typeIndex: typeIndex, elements: const []),
         );
         return;
       }
@@ -5593,9 +5167,7 @@ final class WasmVm {
     );
     _pushRef(
       stack,
-      _allocateGcObject(
-        _GcRefObject.array(typeIndex: typeIndex, elements: elements),
-      ),
+      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
     );
   }
 
@@ -5634,9 +5206,7 @@ final class WasmVm {
     );
     _pushRef(
       stack,
-      _allocateGcObject(
-        _GcRefObject.array(typeIndex: typeIndex, elements: elements),
-      ),
+      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
     );
   }
 
@@ -5838,7 +5408,7 @@ final class WasmVm {
     }
   }
 
-  List<int?> _sliceElementSegment({
+  List<Object?> _sliceElementSegment({
     required int elementIndex,
     required int sourceOffset,
     required int length,
@@ -5854,7 +5424,7 @@ final class WasmVm {
         length > segment.length - sourceOffset) {
       throw StateError('out of bounds table access');
     }
-    return List<int?>.from(
+    return List<Object?>.from(
       segment.sublist(sourceOffset, sourceOffset + length),
       growable: false,
     );
@@ -5884,18 +5454,19 @@ final class WasmVm {
 
   WasmValue _coerceArrayElementFromSegment({
     required int segmentRefTypeCode,
-    required int? segmentValue,
+    required Object? segmentValue,
   }) {
     if (segmentValue == null) {
       return WasmValue.i32(_nullRef);
     }
-    if (segmentRefTypeCode == 0x69 || segmentRefTypeCode == 0x6c) {
+    if (segmentValue is int &&
+        (segmentRefTypeCode == 0x69 || segmentRefTypeCode == 0x6c)) {
       if (segmentValue < 0) {
-        return WasmValue.i32(segmentValue);
+        return WasmValue.reference(segmentValue);
       }
-      return WasmValue.i32(_canonicalI31Ref(segmentValue));
+      return WasmValue.reference(allocateConstI31Ref(segmentValue));
     }
-    return WasmValue.i32(segmentValue);
+    return WasmValue.reference(segmentValue);
   }
 
   int _numericArrayElementSize(int valueTypeCode) {
@@ -5998,49 +5569,15 @@ final class WasmVm {
     stack.add(WasmValue.i32(object.elements!.length));
   }
 
-  void _gcAnyConvertExtern(List<WasmValue> stack) {
-    final externReference = _popRef(stack);
-    if (externReference == null) {
-      _pushRef(stack, null);
-      return;
-    }
-    final existing = _sharedGcObjects[externReference];
-    if (existing != null) {
-      if (existing.kind == _GcRefKind.anyExtern) {
-        _pushRef(stack, externReference);
-        return;
-      }
-      if (existing.kind == _GcRefKind.extern) {
-        _pushRef(stack, existing.externValue);
-        return;
-      }
-    }
-    _pushRef(stack, _allocateGcObject(_GcRefObject.anyExtern(externReference)));
-  }
+  void _gcAnyConvertExtern(List<WasmValue> stack) =>
+      _pushRef(stack, anyConvertExternRef(_popRef(stack)));
 
-  void _gcExternConvertAny(List<WasmValue> stack) {
-    final anyReference = _popRef(stack);
-    if (anyReference == null) {
-      _pushRef(stack, null);
-      return;
-    }
-    final existing = _sharedGcObjects[anyReference];
-    if (existing != null) {
-      if (existing.kind == _GcRefKind.anyExtern) {
-        _pushRef(stack, existing.externValue);
-        return;
-      }
-      if (existing.kind == _GcRefKind.extern) {
-        _pushRef(stack, anyReference);
-        return;
-      }
-    }
-    _pushRef(stack, _allocateGcObject(_GcRefObject.extern(anyReference)));
-  }
+  void _gcExternConvertAny(List<WasmValue> stack) =>
+      _pushRef(stack, externConvertAnyRef(_popRef(stack)));
 
   void _gcRefI31(List<WasmValue> stack) {
     final value = _popI32(stack) & 0x7fffffff;
-    _pushRef(stack, _canonicalI31Ref(value));
+    _pushRef(stack, allocateConstI31Ref(value));
   }
 
   void _gcI31Get(List<WasmValue> stack, {required bool signed}) {
@@ -6074,7 +5611,7 @@ final class WasmVm {
       case 0x7f:
       case 0x63:
       case 0x64:
-        return WasmValue.i32(input.castTo(WasmValueType.i32).asI32());
+        return input.castTo(WasmValueType.i32);
       case 0x7e:
         return WasmValue.i64(input.castTo(WasmValueType.i64).asI64());
       case 0x7d:
@@ -6147,7 +5684,7 @@ final class WasmVm {
   }
 
   bool _functionTargetMatchesType(
-    _FunctionRefTarget target,
+    WasmFunctionReference target,
     int targetTypeIndex, {
     required bool exact,
   }) {
@@ -9370,28 +8907,24 @@ final class WasmVm {
     return WasmI64.unsigned(value.raw);
   }
 
-  int? _popRef(List<WasmValue> stack) {
-    final raw = _popI32(stack);
-    return raw == _nullRef ? null : raw;
-  }
+  Object? _popRef(List<WasmValue> stack) => _pop(stack).reference;
 
-  _FunctionRefTarget _requireFunctionTarget(
-    int? reference, {
+  WasmFunctionReference _requireFunctionTarget(
+    Object? reference, {
     required String opName,
   }) {
     if (reference == null) {
       throw StateError('$opName to null function reference.');
     }
-    final target = _functionRefTargets[reference];
-    if (target == null) {
+    if (reference is! WasmFunctionReference) {
       throw StateError('$opName to non-function reference.');
     }
-    return target;
+    return reference;
   }
 
   @pragma('vm:prefer-inline')
-  void _pushRef(List<WasmValue> stack, int? value) {
-    stack.add(WasmValue.i32(value ?? _nullRef));
+  void _pushRef(List<WasmValue> stack, Object? value) {
+    stack.add(WasmValue.reference(value));
   }
 
   int _addressFromStack(List<WasmValue> stack, Instruction instruction) {

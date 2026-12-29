@@ -13,35 +13,25 @@ class Table<T extends Value<T, V>, V extends Object?>
         growable: true,
       );
 
-  Table._fromRuntime(this.descriptor, WasmTable binding, this._references)
-    : _host = binding {
-    binding.hostAccessible = true;
-  }
+  Table._fromRuntime(this.descriptor, WasmTable binding) : _host = binding;
 
   final wasm.TableDescriptor<T, V> descriptor;
   List<V?>? _values;
   WasmTable? _host;
-  ReferenceValues? _references;
-  ReferenceValues get references => _references ??= ReferenceValues();
 
   String get _signature =>
       descriptor.element == wasm.TableKind.externref ? '6f' : '70';
 
   WasmTable get host {
-    final binding = prepareBinding(references);
-    bind(binding, references);
+    final binding = prepareBinding();
+    bind(binding);
     return binding;
   }
 
-  WasmTable prepareBinding(ReferenceValues owner) {
+  WasmTable prepareBinding() {
     final existing = _host;
     if (existing != null) return existing;
     final values = _values!;
-    if (_signature == '70') {
-      for (final value in values) {
-        ReferenceValues.validateFunction(value);
-      }
-    }
     final binding = WasmTable(
       refType: descriptor.element == wasm.TableKind.externref
           ? ir.WasmRefType.externref
@@ -50,37 +40,23 @@ class Table<T extends Value<T, V>, V extends Object?>
       max: descriptor.maximum,
       refTypeSignature: _signature,
     );
-    // Connect function owners only when all imports have passed validation.
     for (var i = 0; i < values.length; i++) {
-      final value = values[i];
-      binding[i] = _signature == '70'
-          ? value == null
-                ? null
-                : ReferenceValues.functionReference(value as Function)!
-          : _encode(value, owner: owner);
+      binding[i] = _encode(values[i]);
     }
     return binding;
   }
 
-  void bind(WasmTable binding, ReferenceValues owner) {
+  void bind(WasmTable binding) {
     final existing = _host;
     if (existing != null && !identical(existing, binding)) {
       throw StateError('Table binding changed during instantiation.');
     }
-    if (_signature == '70') {
-      for (final value in _values ?? const []) {
-        owner.encode(_signature, value);
-      }
-    }
     _host = binding;
     _values = null;
-    _references ??= owner;
-    references.connect(owner);
-    binding.hostAccessible = true;
   }
 
-  int? _encode(Object? value, {ReferenceValues? owner}) {
-    final encoded = (owner ?? references).encode(_signature, value)! as int;
+  Object? _encode(Object? value) {
+    final encoded = ReferenceValues.encode(_signature, value);
     return encoded == -1 ? null : encoded;
   }
 
@@ -91,7 +67,7 @@ class Table<T extends Value<T, V>, V extends Object?>
   V? get(int index) {
     final binding = _host;
     if (binding == null) return _values![index];
-    return references.decode(_signature, binding[index] ?? -1) as V?;
+    return ReferenceValues.decode(_signature, binding[index] ?? -1) as V?;
   }
 
   @override
@@ -113,9 +89,9 @@ class Table<T extends Value<T, V>, V extends Object?>
 
     final binding = _host;
     if (binding != null) {
-      if (_signature == '70') ReferenceValues.validateFunction(value);
+      final encoded = _encode(value);
       _checkGrowth(binding.length, delta, binding.max);
-      final previous = binding.grow(delta, _encode(value));
+      final previous = binding.grow(delta, encoded);
       if (previous == -1) throw RangeError('Table maximum exceeded.');
       return previous;
     }
@@ -160,7 +136,7 @@ void checkSupportedType(ir.WasmTableType type) {
   ReferenceValues.checkSignature(type.refTypeSignature);
 }
 
-Table fromRuntime(WasmTable binding, ReferenceValues references) {
+Table fromRuntime(WasmTable binding) {
   final signature =
       binding.refTypeSignature ??
       (binding.refType == ir.WasmRefType.externref ? '6f' : '70');
@@ -172,14 +148,12 @@ Table fromRuntime(WasmTable binding, ReferenceValues references) {
         binding.max,
       ),
       binding,
-      references,
     );
   }
   if (ReferenceValues.isFunction(signature)) {
     return Table<FuncRef, Function?>._fromRuntime(
       wasm.TableDescriptor(wasm.TableKind.funcref, binding.length, binding.max),
       binding,
-      references,
     );
   }
   throw UnsupportedError('Unsupported public table element type `$signature`.');

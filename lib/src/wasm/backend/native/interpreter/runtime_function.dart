@@ -4,6 +4,7 @@ import 'imports.dart';
 import 'module.dart';
 import 'predecode.dart';
 import 'value.dart';
+import 'vm.dart' show WasmFunctionReference;
 
 sealed class RuntimeFunction {
   const RuntimeFunction({
@@ -29,6 +30,20 @@ final class DefinedRuntimeFunction extends RuntimeFunction {
 
   final List<WasmValue> localZeroValues;
   final List<Instruction> instructions;
+
+  @override
+  bool get isHost => false;
+}
+
+/// A linked guest function keeps its original VM and calling convention.
+final class ImportedRuntimeFunction extends RuntimeFunction {
+  ImportedRuntimeFunction({
+    required super.type,
+    required super.declaredTypeIndex,
+    required this.target,
+  }) : super(runtimeTypeDepth: target.function.runtimeTypeDepth);
+
+  final WasmFunctionReference target;
 
   @override
   bool get isHost => false;

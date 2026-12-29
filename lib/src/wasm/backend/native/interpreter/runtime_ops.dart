@@ -456,7 +456,7 @@ final class RuntimeMemoryOps {
 
 final class RuntimeTableOps {
   static void initFromElementSegment({
-    required List<int?>? segment,
+    required List<Object?>? segment,
     required int segmentIndex,
     required WasmTable table,
     required int sourceOffset,
@@ -515,7 +515,7 @@ final class RuntimeTableOps {
   static void fill({
     required WasmTable table,
     required int destinationOffset,
-    required int? value,
+    required Object? value,
     required int length,
   }) {
     if (destinationOffset > table.length ||
