@@ -6,6 +6,7 @@ import '../../component/model.dart';
 import '../../component/async_values.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
+import '../component/directory.dart';
 
 /// Supplies the current entries for a filesystem directory.
 typedef WASIPreview3FilesystemDirectoryEntriesProvider =
@@ -1362,10 +1363,13 @@ base class WASIPreview3FilesystemHost {
 
   _WASIPreview3FilesystemDescriptor? _descriptor(int handle) {
     try {
-      return table.get<_WASIPreview3FilesystemDescriptor>(
+      final descriptor = table.get<_WASIPreview3FilesystemDescriptor>(
         _descriptorType,
         handle,
       );
+      return isCurrentDirectory(descriptor.directory?.mutationContext)
+          ? descriptor
+          : null;
     } on StateError {
       return null;
     }

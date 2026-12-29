@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../../component/model.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
+import '../component/directory.dart';
 import 'io.dart';
 
 /// Supplies the current entries for a filesystem directory.
@@ -1172,10 +1173,13 @@ base class WASIPreview2FilesystemHost {
 
   _WASIPreview2FilesystemDescriptor? _descriptor(int handle) {
     try {
-      return table.get<_WASIPreview2FilesystemDescriptor>(
+      final descriptor = table.get<_WASIPreview2FilesystemDescriptor>(
         _descriptorType,
         handle,
       );
+      return isCurrentDirectory(descriptor.directory?.mutationContext)
+          ? descriptor
+          : null;
     } on StateError {
       return null;
     }

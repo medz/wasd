@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/directory.dart';
 import '../../native/open_file.dart';
 import '../../native/posix_file.dart';
 import '../../native/stat.dart';
@@ -24,7 +25,10 @@ final class WASIPreview2NativeFilesystemHost
   }) : super(
          preopens: <String, WASIPreview2FilesystemDirectory>{
            for (final entry in preopens.entries)
-             entry.key: _nativeDirectory(entry.value, canMutate: canMutate),
+             entry.key: _nativeDirectory(
+               preopenPath(entry.value),
+               canMutate: canMutate,
+             ),
          },
        );
 }
@@ -33,13 +37,13 @@ WASIPreview2FilesystemDirectory _nativeDirectory(
   String hostPath, {
   required bool canMutate,
 }) {
-  final directory = io.Directory(hostPath).absolute;
+  final directory = NativeDirectory(hostPath);
   return WASIPreview2FilesystemDirectory.dynamic(
     canMutate: canMutate,
     createdFileCanMutate: canMutate,
     createdFileSupportsSync: true,
     createdFileSupportsSyncData: true,
-    mutationContext: _NativeDirectoryContext(directory.path),
+    mutationContext: directory,
     metadata: () => _nativeMetadata(directory.path),
     entries: () =>
         _listNativeDirectoryEntries(directory.path, canMutate: canMutate),
@@ -662,11 +666,11 @@ WASIPreview2FilesystemMutationResult _nativeMutationFailure(String path) {
   };
 }
 
-_NativeDirectoryContext? _nativeDirectoryContext(
+NativeDirectory? _nativeDirectoryContext(
   WASIPreview2FilesystemDirectory directory,
 ) {
   final context = directory.mutationContext;
-  return context is _NativeDirectoryContext ? context : null;
+  return context is NativeDirectory ? context : null;
 }
 
 bool _nativeHardLink(String existingPath, String newPath) {
@@ -720,12 +724,6 @@ bool _isSafeNativeChildName(String name) {
       !name.contains('/') &&
       !name.contains('\\') &&
       !name.contains('\u0000');
-}
-
-final class _NativeDirectoryContext {
-  const _NativeDirectoryContext(this.path);
-
-  final String path;
 }
 
 final BigInt _maxI64 = (BigInt.one << 63) - BigInt.one;

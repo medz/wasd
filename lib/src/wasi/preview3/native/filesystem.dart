@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/directory.dart';
 import '../../native/posix_file.dart';
 import '../../native/stat.dart';
 import '../../native/windows_file.dart';
@@ -30,7 +31,7 @@ Map<String, WASIPreview3FilesystemDirectory> _nativePreopens(
   final filesystem = _NativeFilesystemState();
   final result = <String, WASIPreview3FilesystemDirectory>{};
   for (final entry in preopens.entries) {
-    final path = io.Directory(entry.value).absolute.path;
+    final path = preopenPath(entry.value);
     filesystem.addRoot(path);
     result[entry.key] = _nativeDirectory(
       path,
@@ -52,7 +53,7 @@ WASIPreview3FilesystemDirectory _nativeDirectory(
     createdFileCanMutate: canMutate,
     createdFileSupportsSync: true,
     createdFileSupportsSyncData: true,
-    mutationContext: _NativeDirectoryContext(directory, filesystem),
+    mutationContext: directory,
     metadata: () => _nativeMetadata(directory.path),
     entries: () => _listNativeDirectoryEntries(
       directory.path,
@@ -164,7 +165,7 @@ WASIPreview3FilesystemDirectoryEntry? _nativeEntryForPath(
         canMutate: canMutate,
         filesystem: filesystem,
       );
-      final state = _nativeDirectoryContext(directory)!.directory;
+      final state = _nativeDirectoryContext(directory)!;
       return WASIPreview3FilesystemDirectoryEntry.directory(
         name,
         directory: directory,
@@ -499,7 +500,7 @@ WASIPreview3FilesystemDirectoryEntry? _createNativeFileChild(
     return null;
   }
   try {
-    io.File(path).createSync();
+    io.File(path).createSync(exclusive: true);
   } on io.FileSystemException {
     return null;
   }
@@ -1121,11 +1122,11 @@ String _basename(String path) {
   return index < 0 ? normalized : normalized.substring(index + 1);
 }
 
-_NativeDirectoryContext? _nativeDirectoryContext(
+_NativeDirectoryState? _nativeDirectoryContext(
   WASIPreview3FilesystemDirectory directory,
 ) {
   final context = directory.mutationContext;
-  return context is _NativeDirectoryContext ? context : null;
+  return context is _NativeDirectoryState ? context : null;
 }
 
 bool _nativeHardLink(String existingPath, String newPath) {
@@ -1200,15 +1201,6 @@ final class _PosixTimeval extends ffi.Struct {
   external int tvUsec;
 }
 
-final class _NativeDirectoryContext {
-  const _NativeDirectoryContext(this.directory, this.filesystem);
-
-  final _NativeDirectoryState directory;
-  final _NativeFilesystemState filesystem;
-
-  String get path => directory.path;
-}
-
 final class _NativeFilesystemState {
   final List<_NativePathKeyRoot> _roots = <_NativePathKeyRoot>[];
   final Map<String, _NativeDirectoryReference> _directories =
@@ -1230,8 +1222,8 @@ final class _NativeFilesystemState {
   _NativeDirectoryState directory(String path) {
     final key = _key(path);
     final existing = _directories[key]?.directory.target;
-    if (existing != null) return existing;
-    _directories.remove(key);
+    if (existing != null && existing.isCurrent) return existing;
+    _removeDirectory(path);
     final directory = _NativeDirectoryState(path);
     _trackDirectory(path, directory);
     return directory;
@@ -1256,8 +1248,10 @@ final class _NativeFilesystemState {
     final key = _key(path);
     final directoryReference = _directories[key];
     final directory = directoryReference?.directory.target;
-    if (directory != null) return directory.prepareRemove();
-    if (directoryReference != null) _directories.remove(key);
+    if (directory != null && directory.isCurrent) {
+      return directory.prepareRemove();
+    }
+    if (directoryReference != null) _removeDirectory(path);
     final reference = _files[key];
     final file = reference?.file.target;
     if (file != null) return file.prepareUnlink();
@@ -1510,11 +1504,10 @@ String? _asciiCaseVariant(String value) {
   return null;
 }
 
-final class _NativeDirectoryState {
-  _NativeDirectoryState(this.path);
+final class _NativeDirectoryState extends NativeDirectory {
+  _NativeDirectoryState(super.path);
 
   final Object _cacheDetachToken = Object();
-  String path;
   int _liveDescriptors = 0;
 
   WASIPreview3FilesystemMutationResult openDescriptor(Set<String> flags) {

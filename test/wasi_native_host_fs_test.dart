@@ -100,6 +100,81 @@ void _writeSingleIov({
 }
 
 void main() {
+  for (final minor in [2, 3]) {
+    test(
+      'Preview$minor refuses to reuse a replaced directory descriptor',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('wasd-stale-dir-');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final grant = Directory('${temp.path}/grant')..createSync();
+        final child = Directory('${grant.path}/child')..createSync();
+        final preopens = {'/': grant.path};
+        final imports = minor == 2
+            ? WASIPreview2NativeFilesystemHost(
+                preopens: preopens,
+                canMutate: true,
+              ).imports
+            : WASIPreview3NativeFilesystemHost(
+                preopens: preopens,
+                canMutate: true,
+              ).imports;
+        final root =
+            await imports['wasi:filesystem/preopens@0.$minor.0.get-directories']!(
+                  const [],
+                )
+                as WasmComponentValueData;
+        final rootFd = root.items.single.items.first.integer!;
+        WasmComponentValueData flags(List<String> names) =>
+            WasmComponentValueData(
+              kind: WasmComponentValueDataKind.flags,
+              rawBytes: Uint8List(0),
+              labels: names,
+            );
+        Future<WasmComponentValueData> invoke(
+          String operation,
+          List<Object?> args,
+        ) async =>
+            await imports['wasi:filesystem/types@0.$minor.0.descriptor.$operation']!(
+                  args,
+                )
+                as WasmComponentValueData;
+        Future<Object> openChild() async {
+          final opened = await invoke('open-at', [
+            rootFd,
+            flags([]),
+            'child',
+            flags(['directory']),
+            flags(['read', 'mutate-directory']),
+          ]);
+          expect(opened.isOk, isTrue);
+          return opened.associatedValue!.integer!;
+        }
+
+        final stale = await openChild();
+        child.renameSync('${temp.path}/old');
+        child.createSync();
+        final denied = await invoke('create-directory-at', [
+          stale,
+          'unauthorized',
+        ]);
+        expect(denied.isOk, isFalse);
+        expect(Directory('${child.path}/unauthorized').existsSync(), isFalse);
+        final fresh = await openChild();
+        expect(
+          (await invoke('create-directory-at', [fresh, 'allowed'])).isOk,
+          isTrue,
+        );
+        expect(Directory('${child.path}/allowed').existsSync(), isTrue);
+        grant.renameSync('${temp.path}/hidden');
+        grant.createSync();
+        expect(
+          (await invoke('create-directory-at', [rootFd, 'new'])).isOk,
+          isFalse,
+        );
+      },
+    );
+  }
+
   test('native preopens read files from the host filesystem', () async {
     final temp = await Directory.systemTemp.createTemp('wasd_host_fs_');
     addTearDown(() => temp.delete(recursive: true));
