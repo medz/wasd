@@ -1,3 +1,4 @@
+import '../../store.dart';
 import '../../table.dart' as wasm;
 import '../../value.dart';
 import 'interpreter/module.dart' as ir;
@@ -12,6 +13,22 @@ class Table<T extends Value<T, V>, V extends Object?>
         value,
         growable: true,
       );
+
+  Table.inStore(WasmStore store, this.descriptor, V? value) {
+    final binding = WasmTable(
+      store: store,
+      refType: _refType,
+      min: _initialSize(descriptor),
+      max: descriptor.maximum,
+      refTypeSignature: _signature,
+    );
+    if (value != null) binding.fillRange(0, binding.length, _encode(value));
+    _host = binding;
+  }
+
+  ir.WasmRefType get _refType => descriptor.element == wasm.TableKind.externref
+      ? ir.WasmRefType.externref
+      : ir.WasmRefType.funcref;
 
   Table._fromRuntime(this.descriptor, WasmTable binding) : _host = binding;
 
@@ -33,9 +50,7 @@ class Table<T extends Value<T, V>, V extends Object?>
     if (existing != null) return existing;
     final values = _values!;
     final binding = WasmTable(
-      refType: descriptor.element == wasm.TableKind.externref
-          ? ir.WasmRefType.externref
-          : ir.WasmRefType.funcref,
+      refType: _refType,
       min: values.length,
       max: descriptor.maximum,
       refTypeSignature: _signature,

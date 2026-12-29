@@ -10,17 +10,16 @@ import 'interpreter/validator.dart' as native_validator;
 class Module implements wasm.Module {
   Module(ByteBuffer bytes, {Set<wasm.CoreFeature> features = const {}})
     : features = native_features.WasmFeatureSet(
+        simd: features.contains(wasm.CoreFeature.simd),
+        gc: features.contains(wasm.CoreFeature.gc),
+        threads: features.contains(wasm.CoreFeature.threads),
         exceptionHandling: features.contains(
           wasm.CoreFeature.exceptionHandling,
         ),
-        additionalEnabled: Set.unmodifiable(
-          features.map(
-            (feature) => switch (feature) {
-              wasm.CoreFeature.multiMemory => 'multi-memory',
-              wasm.CoreFeature.exceptionHandling => 'exception-handling',
-            },
-          ),
-        ),
+        additionalEnabled: {
+          if (features.contains(wasm.CoreFeature.multiMemory)) 'multi-memory',
+          if (features.contains(wasm.CoreFeature.multiTable)) 'multi-table',
+        },
       ) {
     try {
       decoded = native_ir.WasmModule.decode(
@@ -55,10 +54,9 @@ class Module implements wasm.Module {
 
   final Map<String, List<Uint8List>> _customSections = {};
   final native_features.WasmFeatureSet features;
-  static const supportedFeatures = <wasm.CoreFeature>{
-    wasm.CoreFeature.multiMemory,
-    wasm.CoreFeature.exceptionHandling,
-  };
+  static final supportedFeatures = Set<wasm.CoreFeature>.unmodifiable(
+    wasm.CoreFeature.values,
+  );
   late final native_ir.WasmModule decoded;
   late final List<native_predecode.PredecodedFunction> predecodedFunctions;
 }

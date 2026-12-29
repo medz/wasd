@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'backend/native/module.dart' as interpreter;
 import 'backend/native/module.dart'
     if (dart.library.js_interop) 'backend/js/module.dart'
     as backend;
@@ -175,6 +176,18 @@ enum CoreFeature {
 
   /// Exception tags and exception-handling instructions.
   exceptionHandling,
+
+  /// Multiple tables and indexed table operations.
+  multiTable,
+
+  /// Vector instructions, including relaxed SIMD.
+  simd,
+
+  /// Wasm garbage-collected objects and reference operations.
+  gc,
+
+  /// Shared memory declarations and atomic instructions.
+  threads,
 }
 
 /// Minimal module interface.
@@ -187,10 +200,16 @@ abstract interface class Module {
   factory Module(ByteBuffer bytes, {Set<CoreFeature> features}) =
       backend.Module;
 
+  /// Compiles for the pure Dart interpreter, including on JavaScript platforms.
+  ///
+  /// Use with `Instance` or a budgeted `WasmStore`. The interpreter supports
+  /// every option in [CoreFeature.values]. Defaults match the VM backend.
+  factory Module.interpreted(ByteBuffer bytes, {Set<CoreFeature> features}) =
+      interpreter.Module;
+
   /// Immutable set of explicit options supported by the selected backend.
   ///
-  /// The Dart VM supports [CoreFeature.multiMemory] and
-  /// [CoreFeature.exceptionHandling]. The JavaScript adapter
+  /// The Dart VM supports every [CoreFeature]. The JavaScript adapter
   /// currently supports no explicit options; its default compilation still
   /// follows the platform WebAssembly engine. This query does not enumerate
   /// features that a backend may accept by default.
@@ -199,13 +218,19 @@ abstract interface class Module {
 
   /// Returns all import descriptors from [module].
   static List<ModuleImportDescriptor> imports(Module module) =>
-      backend.imports(module);
+      module is interpreter.Module
+      ? interpreter.imports(module)
+      : backend.imports(module);
 
   /// Returns all export descriptors from [module].
   static List<ModuleExportDescriptor> exports(Module module) =>
-      backend.exports(module);
+      module is interpreter.Module
+      ? interpreter.exports(module)
+      : backend.exports(module);
 
   /// Returns custom section contents by [name].
   static List<ByteBuffer> customSections(Module module, String name) =>
-      backend.customSections(module, name);
+      module is interpreter.Module
+      ? interpreter.customSections(module, name)
+      : backend.customSections(module, name);
 }

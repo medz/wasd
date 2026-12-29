@@ -1,5 +1,6 @@
 import '../../component/native_runtime.dart';
 import '../../component/model.dart';
+import '../../wasm/store.dart';
 import '../component_runner.dart';
 import 'component_host.dart';
 import 'http.dart';
@@ -9,10 +10,12 @@ const _versions = ['0.3.1', '0.3.0'];
 /// Binds the standard Preview3 imports and resource identities.
 ComponentRuntime preview3Runtime({
   required WasmComponent component,
+  WasmStore? store,
   required WASIPreview3ComponentHost host,
 }) => versionedRuntime(
   component: component,
   host: host.versionedHost,
+  store: store,
   imports: host.standardImports,
   resourceType: host.canonicalResourceType,
   mode: ComponentImportMode.synchronousStart,
@@ -30,14 +33,21 @@ final class WASIPreview3CommandResult {
 /// Executes WASI Preview3 `wasi:cli/command` components on the native backend.
 final class WASIPreview3CommandRunner {
   /// Creates a command runner over [host].
-  const WASIPreview3CommandRunner(this.host);
+  const WASIPreview3CommandRunner(this.host, {this.store});
 
   /// Preview3 host used for standard WASI imports and canonical state.
   final WASIPreview3ComponentHost host;
 
+  /// Budget shared by all Core modules and executions of this runner.
+  final WasmStore? store;
+
   /// Instantiates [component] and invokes its exported async `wasi:cli/run`.
   Future<WASIPreview3CommandResult> run(WasmComponent component) async {
-    final runtime = preview3Runtime(component: component, host: host);
+    final runtime = preview3Runtime(
+      component: component,
+      host: host,
+      store: store,
+    );
     try {
       final exitCode = await runComponentCommand(runtime, _versions);
       return WASIPreview3CommandResult(exitCode: exitCode);
@@ -53,10 +63,13 @@ final class WASIPreview3CommandRunner {
 /// Executes WASI Preview3 `wasi:http/service` components on the native backend.
 final class WASIPreview3ServiceRunner {
   /// Creates an HTTP service runner over [host].
-  WASIPreview3ServiceRunner(this.host);
+  WASIPreview3ServiceRunner(this.host, {this.store});
 
   /// Preview3 host used for standard WASI imports and canonical state.
   final WASIPreview3ComponentHost host;
+
+  /// Budget shared by all Core modules and executions of this runner.
+  final WasmStore? store;
 
   WasmComponent? _component;
   ComponentRuntime? _runtime;
@@ -73,7 +86,11 @@ final class WASIPreview3ServiceRunner {
     try {
       if (!identical(_component, component)) {
         _component = component;
-        _runtime = preview3Runtime(component: component, host: host);
+        _runtime = preview3Runtime(
+          component: component,
+          host: host,
+          store: store,
+        );
         _runtimes.add(_runtime!);
       }
       final runtime = _runtime!;

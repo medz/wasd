@@ -35,7 +35,7 @@ jobs:
       - run: dart analyze tool/core_spec_runner.dart
       - run: dart analyze tool/component_spec_runner.dart
       - run: dart analyze tool/wasi_testsuite_preview1_gate.dart
-      - run: dart test test/wasm_core_features_test.dart
+      - run: dart test test/wasm_core_features_test.dart test/wasm_store_test.dart
       - run: dart test test/wasm_host_globals_test.dart
       - run: dart test test/wasm_host_tags_test.dart
       - run: dart test test/wasm_exception_bridge_test.dart
@@ -76,8 +76,8 @@ jobs:
       - run: dart pub get
       - run: dart test -p node test/wasm_test.dart test/wasm_async_host_js_test.dart
       - run: dart test -p chrome test/wasm_test.dart test/wasm_async_host_js_test.dart
-      - run: dart test -p node test/wasm_core_features_test.dart
-      - run: dart test -p chrome test/wasm_core_features_test.dart
+      - run: dart test -p node test/wasm_core_features_test.dart test/wasm_store_test.dart
+      - run: dart test -p chrome test/wasm_core_features_test.dart test/wasm_store_test.dart
       - run: dart test -p node test/wasm_host_globals_test.dart
       - run: dart test -p chrome test/wasm_host_globals_test.dart
       - run: dart test -p node test/wasm_table_test.dart

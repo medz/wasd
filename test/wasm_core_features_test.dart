@@ -12,9 +12,7 @@ void main() {
   test('supported explicit options are immutable and backend specific', () {
     expect(
       Module.supportedFeatures,
-      hasDartIoRuntime
-          ? {CoreFeature.multiMemory, CoreFeature.exceptionHandling}
-          : isEmpty,
+      hasDartIoRuntime ? CoreFeature.values.toSet() : isEmpty,
     );
     expect(
       () => Module.supportedFeatures.add(CoreFeature.multiMemory),

@@ -1,20 +1,23 @@
 // ignore_for_file: public_member_api_docs
 
+import '../../../store.dart';
 import 'module.dart';
 
 final class WasmTable {
   WasmTable({
+    this.store,
     required this.refType,
     required this.min,
     this.max,
     this.isTable64 = false,
     this.refTypeSignature,
   }) : _entries = List<Object?>.filled(
-         _validatedMin(min, max),
+         _validatedMin(min, max, store),
          null,
          growable: true,
        );
 
+  final WasmStore? store;
   final WasmRefType refType;
   final int min;
   final int? max;
@@ -39,14 +42,13 @@ final class WasmTable {
     }
 
     final oldLength = _entries.length;
-    final newLength = oldLength + delta;
-    if (newLength > 0x7fffffff) {
-      return -1;
-    }
-    if (max != null && newLength > max!) {
+    if (delta > 0x7fffffff - oldLength ||
+        (max != null && delta > max! - oldLength) ||
+        store?.reserveTable(delta) == false) {
       return -1;
     }
 
+    final newLength = oldLength + delta;
     _entries.length = newLength;
     for (var i = oldLength; i < newLength; i++) {
       _entries[i] = fill;
@@ -137,12 +139,15 @@ final class WasmTable {
     }
   }
 
-  static int _validatedMin(int min, int? max) {
+  static int _validatedMin(int min, int? max, WasmStore? store) {
     if (min < 0) {
       throw ArgumentError.value(min, 'min');
     }
     if (max != null && max < min) {
       throw ArgumentError.value(max, 'max', 'must be >= min ($min)');
+    }
+    if (store?.reserveTable(min) == false) {
+      throw WasmLimitError('Table element budget exhausted.');
     }
     return min;
   }

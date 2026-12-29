@@ -1,3 +1,5 @@
+import 'backend/native/exception.dart' as interpreter;
+import 'backend/native/tag.dart' as interpreter;
 import 'backend/native/exception.dart'
     if (dart.library.js_interop) 'backend/js/exception.dart'
     as backend;
@@ -19,7 +21,9 @@ abstract interface class Exception {
     Tag tag,
     List<Object?> payload, [
     ExceptionOptions? options,
-  ]) = backend.Exception;
+  ]) => tag is interpreter.Tag
+      ? interpreter.Exception(tag, payload, options)
+      : backend.Exception(tag, payload, options);
 
   /// Returns whether this exception matches [tag] (maps to JS `is(tag)`).
   bool isTag(Tag tag);

@@ -5,6 +5,7 @@ export 'src/wasm/global.dart';
 export 'src/wasm/instance.dart';
 export 'src/wasm/memory.dart';
 export 'src/wasm/module.dart';
+export 'src/wasm/store.dart' show WasmStore, WasmLimitError;
 export 'src/wasm/table.dart';
 export 'src/wasm/tag.dart';
 export 'src/wasm/value.dart';

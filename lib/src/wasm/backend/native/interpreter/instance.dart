@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import '../../../store.dart';
 import 'byte_reader.dart';
 import 'features.dart';
 import 'int64.dart';
@@ -25,6 +26,7 @@ final class WasmInstance {
   static int _nextTagIdentity = 0;
   WasmInstance._({
     required this.module,
+    required WasmStore? store,
     required this.memories,
     required this.tables,
     required this.functions,
@@ -54,6 +56,7 @@ final class WasmInstance {
        _functionRefs = functionRefs,
        _hasAsyncOnlyHostImports = hasAsyncOnlyHostImports,
        _vm = WasmVm(
+         store: store,
          functions: functions,
          hasAsyncOnlyHostImports: hasAsyncOnlyHostImports,
          types: module.types,
@@ -106,6 +109,7 @@ final class WasmInstance {
     WasmImports imports = const WasmImports(),
     WasmFeatureSet features = const WasmFeatureSet(),
     bool validate = true,
+    WasmStore? store,
     WasmInstantiationPhaseMeasure? profile,
     List<PredecodedFunction>? predecodedFunctions,
     void Function()? onImportsValidated,
@@ -170,6 +174,7 @@ final class WasmInstance {
               }
             }
             if (importedReference != null) {
+              store?.checkImport(importedReference.vm.store);
               functionRefs.bind(functions.length, importedReference);
               functions.add(
                 ImportedRuntimeFunction(
@@ -220,6 +225,7 @@ final class WasmInstance {
               throw StateError('Missing table import `${import.key}`.');
             }
 
+            store?.checkImport(importedTable.store);
             final expectedRefSignature = expected.refTypeSignature;
             final actualRefSignature = importedTable.refTypeSignature;
             final refTypeMatches =
@@ -269,6 +275,7 @@ final class WasmInstance {
               throw StateError('Missing memory import `${import.key}`.');
             }
 
+            store?.checkImport(importedMemory.store);
             final expected = import.memoryType;
             if (expected == null) {
               throw FormatException('Malformed memory import `${import.key}`.');
@@ -409,6 +416,7 @@ final class WasmInstance {
         );
         memories.add(
           WasmMemory(
+            store: store,
             minPages: memoryType.minPages,
             maxPages: _runtimeMaxPagesForMemoryType(memoryType),
             shared: memoryType.shared,
@@ -423,6 +431,7 @@ final class WasmInstance {
       for (final tableType in module.tables) {
         tables.add(
           WasmTable(
+            store: store,
             refType: tableType.refType,
             min: tableType.min,
             max: tableType.max,
@@ -618,6 +627,7 @@ final class WasmInstance {
     final instance = phase(
       'create_instance',
       () => WasmInstance._(
+        store: store,
         module: module,
         memories: List.unmodifiable(memories),
         tables: List.unmodifiable(tables),

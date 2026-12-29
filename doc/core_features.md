@@ -25,24 +25,53 @@ final read = instance.exports['read'] as FunctionImportExportValue;
 final result = read.ref([]);
 ```
 
-The Dart VM supports `CoreFeature.multiMemory` using the pure Dart interpreter.
-It allows multiple imported/defined/exported linear memories and indexed scalar
-loads/stores, size/grow, copy/fill/init and data segments. The existing public
-host ABI supports function, memory and [numeric global imports](host_globals.md).
-Enabling this option does not add reference global/table imports or enable
-SIMD, GC, threads, exception handling or multiple tables. Native numeric tag
-imports/exports require the separate `CoreFeature.exceptionHandling` option.
-Invalid memory indices, alignment and operand types still fail compilation.
-Out-of-bounds accesses and dropped data segments still trap during execution;
-an out-of-bounds active data segment fails instantiation. Existing runtime trap
-wrappers are preserved, rather than promising a new common error class.
+## Interpreter selection and limits
 
-The JavaScript adapter currently reports an empty explicit-options set and
-throws `CompileError` for any nonempty request before asking the platform engine
-to compile. Its default behavior continues to follow the platform WebAssembly
-engine, which may accept extensions implicitly. JS adapter checks do not prove
-pure Dart interpreter portability. `WebAssembly.compile`/`instantiate` keep
-their existing defaults; use `Module` when explicit options are needed.
+`Module.interpreted` compiles with the Dart interpreter on VM, Node and
+browser targets. `Instance`, `WebAssembly.instantiateModule` and the module
+metadata queries follow the backend that produced the module. The regular
+JavaScript `Module` constructor uses the host engine. It rejects nonempty
+explicit options and reports an empty `Module.supportedFeatures` set.
+
+The interpreter exposes the following independent switches. Each enables
+specific instructions or declarations. Host value conversions and platform
+capabilities still apply.
+
+| CoreFeature | Enables |
+| --- | --- |
+| multiMemory | Multiple memories and indexed memory operations |
+| multiTable | Multiple tables and indexed table operations |
+| exceptionHandling | Tag declarations and exception handling instructions |
+| simd | SIMD instructions |
+| gc | Struct, array and other GC instructions |
+| threads | Shared memory declarations and atomic instructions in one interpreter agent |
+
+`WasmStore` links interpreted modules and meters the entire group. Create
+imported memories, tables, globals and tags through `store.memory`,
+`store.table`, `store.global` and `store.tag`. Imported memories, tables and
+guest functions must belong to that store. Ordinary Dart callbacks are host
+imports. Modules and stores are separate, so a fresh store can run the same
+compiled module with an independent budget.
+
+- `fuel` counts dispatched Core instructions, including control flow, starts
+  and execution after an async callback. `remainingFuel` reports the balance.
+  Exhaustion throws `WasmLimitError` outside guest exception handling.
+- `maxCallDepth` limits nested calls below an entry point, defaulting to
+  1024. A tail call replaces its caller.
+- `maxMemoryBytes` and `maxTableElements` limit cumulative linear memory
+  bytes and table slots. Host and guest growth spend the same budget.
+  Initial allocations over budget throw `WasmLimitError`. Denied guest
+  growth returns -1. Previously allocated capacity stays charged, including
+  after a failed start or when a Dart object becomes unreachable.
+- `WASIComponentResourceTable(maxHandles: ...)` caps live handles across
+  allocation scopes, including borrow aliases. Dropping a handle restores
+  capacity. A `WasmComponentRuntime` or Preview2/3 runner supplied with a
+  `store` shares it with nested Core modules.
+
+These limits exclude compilation, guest GC objects, runtime overhead, host
+work and wall-clock time. A bulk operation such as `memory.copy` spends one
+instruction regardless of size. For isolation of untrusted code, bound the
+input and host capabilities separately and enforce process-level limits.
 
 ## Executable acceptance matrix
 
@@ -60,16 +89,16 @@ October target; this is feature acceptance evidence, not full October conformanc
 | Immutable host global offsets and instantiation bounds | `data0/1`; typed public host-global regressions and wrong-provider controls |
 | Invalid operand types | `memory_size3`; local official-invalid index/copy/alignment/type fixtures |
 | Default compatibility, immutable query, copied caller options | Public `wasm_core_features_test.dart` |
-| Other disabled options remain disabled | Official-valid multi-memory + SIMD/GC/multiple-table fixtures fail public compilation |
+| Other disabled options remain disabled | Multi-memory alone rejects SIMD/GC/multiple-table fixtures. Adding the corresponding feature accepts them on all interpreter targets |
 | Unsupported explicit JS request and unchanged default scalar module | Public Node and Chrome regressions |
 
 Run the public official subset after installing the pinned fixture toolchain:
 
 ```sh
 dart run tool/core_multi_memory_public_runner.dart
-dart test test/wasm_core_features_test.dart
-dart test -p node test/wasm_core_features_test.dart
-dart test -p chrome test/wasm_core_features_test.dart
+dart test test/wasm_core_features_test.dart test/wasm_store_test.dart
+dart test -p node test/wasm_core_features_test.dart test/wasm_store_test.dart
+dart test -p chrome test/wasm_core_features_test.dart test/wasm_store_test.dart
 ```
 
 The runner executes all commands in its fixed 16 files through public

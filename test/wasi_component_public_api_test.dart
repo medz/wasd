@@ -21,13 +21,16 @@ void main() {
           'AgEBBnNvdXJjZQAAAAABBGhvc3QSAAcFAUAAAHkGCgEAAAEBBGNhbGwIBgEAAAEA'
           'AQsKAQAEY2FsbAEBAA==',
         );
+        final store = WasmStore(fuel: 4);
         final runtime = WasmComponentRuntime(
+          store: store,
           component: WasmComponent.decode(bytes),
           imports: {'source': (_) async => 41},
         );
         try {
           expect(await runtime.invokeExport('call', const []), 42);
           await runtime.settle();
+          expect(store.remainingFuel, 0);
         } finally {
           await runtime.dispose();
         }

@@ -67,6 +67,23 @@ const _fullCommandImports = <String>[
 ];
 
 void main() {
+  test(
+    'a command stops before invoking imports when fuel is exhausted',
+    () async {
+      final component = WasmComponent.decode(
+        base64Decode(_nameAttributesCommandBase64),
+      );
+      final random = _CountingRandom();
+      final host = WASIPreview2ComponentHost(
+        randomHost: WASIPreview2RandomHost(secureRandom: random),
+      );
+      final runner = WASIPreview2CommandRunner(host, store: WasmStore(fuel: 0));
+      await expectLater(runner.run(component), throwsA(isA<WasmLimitError>()));
+      expect(random.wordCalls, 0);
+      expect(host.componentHost.table.activeCount, 0);
+    },
+  );
+
   test('executes attributed interface imports by their externnames', () async {
     final component = WasmComponent.decode(
       base64Decode(_nameAttributesCommandBase64),

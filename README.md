@@ -87,8 +87,8 @@ their original type context and runtime resource identity.
 The Dart VM also supports [nullable reference globals](doc/host_globals.md):
 `externref` preserves Dart value identity, and `funcref` accepts genuine guest
 functions or `null`, with shared storage across imports and instances.
-Typed, nonnullable and GC global boundaries remain unsupported. JavaScript
-adapter reference limits and store-lifetime retention are documented separately.
+Typed, nonnullable and GC global boundaries remain unsupported. The [JavaScript adapter](doc/host_globals.md)
+has its own reference conversion rules.
 
 Native public `Table` imports and exports also share the interpreter's storage:
 host and guest reads, writes and growth see the same nullable `externref` or
@@ -137,6 +137,25 @@ Future<void> main() async {
 
 Uint8List loadYourModuleBytes() => throw UnimplementedError();
 ```
+
+## Portable Dart interpreter
+
+Use `Module.interpreted` to select the same interpreter on the VM, Node.js
+and browsers. The default web backend continues to use the platform engine.
+Compiled modules can be shared across isolated execution budgets.
+
+```dart
+final module = Module.interpreted(wasmBytes.buffer);
+final store = WasmStore(fuel: 10000, maxMemoryBytes: 16 * 65536);
+final instance = store.instantiate(module);
+final add = instance.exports['add'] as FunctionImportExportValue;
+print(add.ref([20, 22])); // 42
+```
+
+[Interpreter options and limits](doc/core_features.md) include instruction
+fuel, call depth, total linear memory bytes and table elements. The same store
+can be passed to `WasmComponentRuntime` and the Preview2/3 runners. Component
+hosts can also cap live handles with `WASIComponentResourceTable(maxHandles: …)`.
 
 ## Host Function Imports
 

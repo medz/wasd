@@ -2,9 +2,24 @@ import 'dart:async';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/component/resource_table.dart';
+import 'package:wasd/wasm.dart' show WasmLimitError;
 
 void main() {
   group('WASIComponentResourceTable', () {
+    test('resource limit includes borrows and restores capacity on drop', () {
+      final table = WASIComponentResourceTable(maxHandles: 1);
+      final type = table.defineType<String>('resource');
+      final handle = table.insert(type, 'first');
+      final call = table.createBorrowCallScope();
+      expect(() => call.lowerHandle(handle), throwsA(isA<WasmLimitError>()));
+      call.close();
+      expect(() => table.insert(type, 'next'), throwsA(isA<WasmLimitError>()));
+      table.drop(type, handle);
+      final next = table.insert(type, 'next');
+      expect(table.get(type, next), 'next');
+      table.drop(type, next);
+    });
+
     test('canonical borrow parents retain self and cycle checks', () {
       final table = WASIComponentResourceTable();
       final type = table.defineType<String>('resource');

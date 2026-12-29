@@ -9,6 +9,7 @@ import '../wasm/backend/native/interpreter/memory.dart' as ir_memory;
 import '../wasm/backend/native/interpreter/module.dart' as ir_module;
 import '../wasm/backend/native/interpreter/runtime_global.dart';
 import '../wasm/backend/native/interpreter/table.dart' as ir_table;
+import '../wasm/store.dart';
 import '../wasm/backend/native/memory.dart' as native_memory;
 import 'adapter_host.dart';
 import 'adapter_plan.dart';
@@ -46,9 +47,10 @@ abstract interface class WasmComponentRuntime {
   ///
   /// [imports] binds a function name or an `interface.function` key to a
   /// synchronous or asynchronous callback. A Core start must be synchronous
-  /// and cannot invoke these callbacks.
+  /// and cannot invoke these callbacks. All nested Core modules use [store].
   factory WasmComponentRuntime({
     required WasmComponent component,
+    WasmStore? store,
     Map<String, FutureOr<Object?> Function(List<Object?>)> imports,
   }) = ComponentRuntime;
 
@@ -88,9 +90,13 @@ final class ComponentLinker {
     required this.host,
     required this.imports,
     required this.prepare,
+    this.store,
     this.resourceType,
     this.mode = ComponentImportMode.asynchronous,
   });
+
+  /// Optional budget shared across Core modules.
+  final WasmStore? store;
 
   /// Host for canonical resources and asynchronous operations.
   final WASIComponentHost host;
@@ -115,6 +121,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
   factory ComponentRuntime({
     required WasmComponent component,
     WASIComponentHost? host,
+    WasmStore? store,
     Map<String, WASIComponentWitAdapterCallback> imports = const {},
   }) {
     final environment = host ?? WASIComponentHost();
@@ -122,6 +129,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       component: component,
       linker: ComponentLinker(
         host: environment,
+        store: store,
         imports: Map.unmodifiable(imports),
         prepare: (component) =>
             environment.prepareComponent(component, validate: false),
@@ -2068,6 +2076,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
         }
         final runtime = ir_instance.WasmInstance.fromModule(
           _coreModules[moduleIndex],
+          store: _linker.store,
           imports: _coreImportsFor(
             _coreModules[moduleIndex],
             instance.arguments,

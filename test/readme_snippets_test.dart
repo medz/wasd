@@ -78,6 +78,15 @@ final _hostImportModuleBytes = Uint8List.fromList([
 final _wasiStartModuleBytes = wasiStartModuleBytes();
 
 void main() {
+  test('README portable interpreter reuses compilation across budgets', () {
+    final module = Module.interpreted(_quickStartModuleBytes.buffer);
+    final store = WasmStore(fuel: 10000, maxMemoryBytes: 16 * 65536);
+    final instance = store.instantiate(module);
+    final add = instance.exports['add'] as FunctionImportExportValue;
+    expect(add.ref([20, 22]), 42);
+    expect(store.remainingFuel, lessThan(10000));
+  });
+
   group('README snippets', () {
     test('linked public exception guide creates and inspects a payload', () {
       final tag = wasm.Tag(

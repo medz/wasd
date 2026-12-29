@@ -1,11 +1,13 @@
 import 'dart:typed_data';
 
+import '../../store.dart';
 import '../../memory.dart' as wasm;
 import 'interpreter/memory.dart' as ir;
 
 class Memory implements wasm.Memory {
-  Memory(wasm.MemoryDescriptor descriptor)
+  Memory(wasm.MemoryDescriptor descriptor, {WasmStore? store})
     : _host = ir.WasmMemory(
+        store: store,
         minPages: descriptor.initial,
         maxPages: descriptor.maximum,
         shared: descriptor.shared ?? false,

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../wasm/store.dart';
 import 'resource_trap.dart';
 
 /// Keeps one component resource allocation scope alive after its owner returns.
@@ -137,6 +138,16 @@ final class WASIComponentResourceType<T extends Object> {
 /// keeps the host objects typed, rejects stale handles, and prevents dropping a
 /// resource while it is borrowed by host code.
 final class WASIComponentResourceTable {
+  /// Limits concurrent resource handles, including borrowed aliases.
+  WASIComponentResourceTable({this.maxHandles}) {
+    if (maxHandles != null) {
+      RangeError.checkNotNegative(maxHandles!, 'maxHandles');
+    }
+  }
+
+  /// Maximum live handles in this table across all allocation scopes.
+  final int? maxHandles;
+
   static int _nextTableId = 0;
 
   final int _tableId = _nextTableId++;
@@ -212,7 +223,7 @@ final class WASIComponentResourceTable {
       );
     }
     final slotIndex = _allocateSlot();
-    final handle = _allocateHandle();
+    final handle = _nextHandle++;
     final slot = _slots[slotIndex];
     final scope = scoped ? ambientScope : null;
     slot.entry = _WASIComponentResourceEntry<T>(type, resource, scope);
@@ -357,7 +368,7 @@ final class WASIComponentResourceTable {
     source.borrowCount++;
     try {
       final slotIndex = _allocateSlot();
-      final handle = _allocateHandle();
+      final handle = _nextHandle++;
       final slot = _slots[slotIndex];
       slot.entry = source.borrowedAlias(
         _WASIComponentCanonicalBorrow(sourceHandle, source, scope),
@@ -570,18 +581,17 @@ final class WASIComponentResourceTable {
   }
 
   int _allocateSlot() {
+    if (_activeCount == maxHandles) {
+      throw WasmLimitError('Component handle budget exhausted.');
+    }
+    if (_nextHandle > _maxComponentResourceHandle) {
+      throw StateError('WASI component resource table exhausted u32 handles.');
+    }
     if (_freeSlots.isNotEmpty) {
       return _freeSlots.removeLast();
     }
     _slots.add(_WASIComponentResourceSlot());
     return _slots.length - 1;
-  }
-
-  int _allocateHandle() {
-    if (_nextHandle > _maxComponentResourceHandle) {
-      throw StateError('WASI component resource table exhausted u32 handles.');
-    }
-    return _nextHandle++;
   }
 
   _WASIComponentResourceEntry? _entryForHandle(int handle) {

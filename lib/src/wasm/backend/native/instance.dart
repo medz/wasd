@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../store.dart';
 import '../../errors.dart';
 import '../../host_control_flow.dart';
 import '../../instance.dart' as wasm;
@@ -40,6 +41,7 @@ class Instance implements wasm.Instance {
     wasm.Module module, [
     wasm.Imports imports = const {},
     ir_instance.WasmInstantiationPhaseMeasure? profile,
+    WasmStore? store,
   ]) : _module = module {
     try {
       final nativeModule = module as native_module.Module;
@@ -49,6 +51,7 @@ class Instance implements wasm.Instance {
         imports: _buildImports(module, imports),
         validate: false,
         profile: profile,
+        store: store,
         predecodedFunctions: nativeModule.predecodedFunctions,
         onImportsValidated: _bindTableImports,
       );

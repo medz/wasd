@@ -1,0 +1,185 @@
+import 'dart:convert';
+
+import 'package:test/test.dart';
+import 'package:wasd/wasm.dart' as wasm;
+
+import 'support/core_multi_memory_fixtures.dart';
+import 'support/host_tag_fixtures.dart';
+
+wasm.Module _module(String data) =>
+    wasm.Module.interpreted(base64Decode(data).buffer);
+
+wasm.WasmFunction _function(wasm.Instance instance, String name) =>
+    (instance.exports[name]! as wasm.FunctionImportExportValue).ref;
+
+void main() {
+  test('portable modules keep their interpreter and opt-in features', () async {
+    for (final (fixture, feature) in [
+      ('simd_combination', wasm.CoreFeature.simd),
+      ('gc_combination', wasm.CoreFeature.gc),
+      ('table_combination', wasm.CoreFeature.multiTable),
+    ]) {
+      final module = wasm.Module.interpreted(
+        multiMemoryFixture(fixture).buffer,
+        features: {wasm.CoreFeature.multiMemory, feature},
+      );
+      expect(wasm.Module.imports(module), isEmpty);
+      expect(wasm.Module.exports(module), isEmpty);
+      expect(wasm.Instance(module).exports, isEmpty);
+      expect(
+        (await wasm.WebAssembly.instantiateModule(module)).exports,
+        isEmpty,
+      );
+    }
+    final tagged = wasm.Module.interpreted(
+      hostTagFixture('empty').buffer,
+      features: {wasm.CoreFeature.exceptionHandling},
+    );
+    expect(wasm.Module.exports(tagged), isNotEmpty);
+  });
+
+  test('interpreter imports retain tag identity across an exception', () {
+    final module = wasm.Module.interpreted(
+      base64Decode(
+        'AGFzbQEAAAABCAJgAX8AYAAAAhUCA2VudgFnA38AA2VudgN0YWcEAAADAgEBBwgBBGZhaWwAAAoIAQYAIwAIAAsACwRuYW1lCwQBAAFl',
+      ).buffer,
+      features: {wasm.CoreFeature.exceptionHandling},
+    );
+    final store = wasm.WasmStore();
+    final tag = store.tag(
+      const wasm.TagDescriptor(parameters: [wasm.ValueKind.i32]),
+    );
+    final global = store.global(
+      const wasm.GlobalDescriptor(value: wasm.ValueKind.i32),
+      42,
+    );
+    final instance = store.instantiate(module, {
+      'env': {
+        'tag': wasm.ImportExportKind.tag(tag),
+        'g': wasm.ImportExportKind.global(global),
+      },
+    });
+    expect(
+      () => _function(instance, 'fail')([]),
+      throwsA(
+        isA<wasm.Exception>().having(
+          (error) => error.getArg(tag, 0),
+          'value',
+          42,
+        ),
+      ),
+    );
+    expect(wasm.Exception(tag, [7]).getArg(tag, 0), 7);
+  });
+
+  test('shared memory and atomic loads require the threads option', () {
+    final bytes = base64Decode(
+      'AGFzbQEAAAABBQFgAAF/AwIBAAUEAQMBAQcIAQRyZWFkAAAKCgEIAEEA/hACAAs=',
+    ).buffer;
+    expect(
+      () => wasm.Module.interpreted(bytes),
+      throwsA(isA<wasm.CompileError>()),
+    );
+    final module = wasm.Module.interpreted(
+      bytes,
+      features: {wasm.CoreFeature.threads},
+    );
+    expect(_function(wasm.Instance(module), 'read')([]), 0);
+  });
+
+  test('start and later calls share fuel, independently of compilation', () {
+    // Both the start function and run contain nop, end.
+    final module = _module(
+      'AGFzbQEAAAABBAFgAAADAwIAAAcHAQNydW4AAQgBAAoJAgMAAQsDAAELAA4EbmFtZQEHAQAEaW5pdA==',
+    );
+    final store = wasm.WasmStore(fuel: 4);
+    final run = _function(store.instantiate(module), 'run');
+    expect(store.remainingFuel, 2);
+    expect(run([]), isNull);
+    expect(store.remainingFuel, 0);
+    expect(() => run([]), throwsA(isA<wasm.WasmLimitError>()));
+    expect(
+      () => store.instantiate(module),
+      throwsA(isA<wasm.WasmLimitError>()),
+    );
+    expect(_function(wasm.WasmStore().instantiate(module), 'run')([]), isNull);
+    expect(() => wasm.WasmStore(fuel: -1), throwsRangeError);
+  });
+
+  test('a suspended host call resumes against the same budget', () async {
+    // call read, i32.const 1, i32.add, end.
+    final module = _module(
+      'AGFzbQEAAAABBQFgAAF/AgwBA2VudgRyZWFkAAADAgEABwcBA3J1bgABCgkBBwAQAEEBagsADgRuYW1lAQcBAARyZWFk',
+    );
+    final store = wasm.WasmStore(fuel: 3);
+    final run = _function(
+      store.instantiate(module, {
+        'env': {'read': wasm.ImportExportKind.function((_) async => 41)},
+      }),
+      'run',
+    );
+    await expectLater(run([]), throwsA(isA<wasm.WasmLimitError>()));
+    expect(store.remainingFuel, 0);
+  });
+
+  test('linear memory and table growth share store quotas across instances', () {
+    // grow returns the previous memory and table sizes or -1 on failure.
+    final module = _module(
+      'AGFzbQEAAAABBgFgAAJ/fwMCAQAEBAFwAAIFAwEAAQcUAwNtZW0CAAN0YWIBAARncm93AAAKDwENAEEBQADQcEEB/A8ACw==',
+    );
+    final store = wasm.WasmStore(
+      maxMemoryBytes: 3 * 65536,
+      maxTableElements: 5,
+    );
+    final a = store.instantiate(module);
+    final b = store.instantiate(module);
+    expect(_function(a, 'grow')([]), [1, 2]);
+    expect(_function(b, 'grow')([]), [-1, -1]);
+    final memory = (a.exports['mem']! as wasm.MemoryImportExportValue).ref;
+    final table = (a.exports['tab']! as wasm.TableImportExportValue).ref;
+    expect(memory.grow(1), -1);
+    expect(() => table.grow(1), throwsRangeError);
+    expect(
+      () => store.instantiate(module),
+      throwsA(isA<wasm.WasmLimitError>()),
+    );
+    expect(
+      () => wasm.WasmStore(maxTableElements: 1).instantiate(module),
+      throwsA(isA<wasm.WasmLimitError>()),
+    );
+  });
+
+  test('controlled imports are charged once and stay bound to their store', () {
+    final module = _module(
+      'AGFzbQEAAAABBgFgAAJ/fwIdAgNlbnYGbWVtb3J5AgABA2VudgV0YWJsZQFwAAEDAgEABwgBBHNpemUAAAoJAQcAPwD8EAAL',
+    );
+    final store = wasm.WasmStore(maxMemoryBytes: 65536, maxTableElements: 1);
+    final memory = store.memory(const wasm.MemoryDescriptor(initial: 1));
+    final table = store.table(
+      const wasm.TableDescriptor(wasm.TableKind.funcref, 1),
+    );
+    final wasm.Imports imports = {
+      'env': {
+        'memory': wasm.ImportExportKind.memory(memory),
+        'table': wasm.ImportExportKind.table(table),
+      },
+    };
+    expect(_function(store.instantiate(module, imports), 'size')([]), [1, 1]);
+    expect(memory.grow(1), -1);
+    expect(() => table.grow(1), throwsRangeError);
+    expect(
+      () => wasm.WasmStore(maxMemoryBytes: 65536).instantiate(module, imports),
+      throwsA(isA<wasm.LinkError>()),
+    );
+  });
+
+  test('call depth measures live guest frames', () {
+    final module = _module(
+      'AGFzbQEAAAABBgFgAX8BfwMCAQAHCAEEZG93bgAAChYBFAAgAAR/IABBAWsQAEEBagVBAAsLAA0EbmFtZQEGAQADZmli',
+    );
+    final instance = wasm.WasmStore(maxCallDepth: 2).instantiate(module);
+    final down = _function(instance, 'down');
+    expect(down([2]), 2);
+    expect(() => down([3]), throwsA(isA<wasm.WasmLimitError>()));
+  });
+}

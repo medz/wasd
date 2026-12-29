@@ -86,14 +86,11 @@ data initialization or start functions run. An unused function export with an
 unsupported reference signature does not prevent instantiation; calling that
 export is rejected before guest execution.
 
-Connected instances, globals and exported functions share a reference-store
-lifetime. The store retains distinct external values previously passed through
-it, including values copied into guest locals or tables after a global changes.
-Those values remain retained while any connected store owner is alive; they are
-not collected individually when a global is overwritten. The process-wide
-reference directories use weak entries and finalizers rather than permanent
-strong object roots. This is a store-lifetime retention boundary, not a general
-Wasm GC guarantee.
+Values in globals, tables, locals and exception payloads are ordinary Dart
+references. Overwriting a slot releases that edge. Other live references,
+including suspended calls, keep the same value available. A function
+reference retains its target instance. A compiled module or an otherwise
+unused budget does not retain previously instantiated guests.
 
 ## JavaScript adapter
 

@@ -75,10 +75,9 @@ guest function references. Ordinary Dart closures and integer carriers are not
 function references. A function reference retains its original target and its
 indirect-call type checks; an incompatible callable signature still traps.
 
-Exceptions keep their reference store alive across guest, Dart and subsequent
-guest calls. Stores connected by these transfers share a lifetime, including
-references copied into guest storage after the original payload is discarded;
-this does not provide per-value garbage collection. A call that may receive an
+Exceptions hold their payload values directly. A function reference in a
+payload keeps its target alive until the last reference to it is released.
+A call that may receive an
 asynchronous function through a host-thrown exception returns a `Future`, even
 when the throwing host callback is synchronous. Execution selects that path
 before invoking the callback and does not replay host or guest effects.

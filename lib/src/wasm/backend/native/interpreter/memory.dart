@@ -2,6 +2,7 @@
 
 import 'dart:typed_data';
 
+import '../../../store.dart';
 import 'int64.dart';
 
 const int wasmPageSize = 64 * 1024;
@@ -10,6 +11,7 @@ const int wasmAddressSpaceBytes = 4294967296; // 2^32
 
 final class WasmMemory {
   WasmMemory({
+    this.store,
     required this.minPages,
     this.maxPages,
     this.shared = false,
@@ -17,6 +19,7 @@ final class WasmMemory {
     this.pageSizeBytes = wasmPageSize,
   }) : _buffer = Uint8List(
          _validatedInitialPageCount(
+               store: store,
                minPages: minPages,
                maxPages: maxPages,
                pageSizeBytes: pageSizeBytes,
@@ -26,6 +29,7 @@ final class WasmMemory {
     _view = ByteData.sublistView(_buffer);
   }
 
+  final WasmStore? store;
   final int minPages;
   final int? maxPages;
   final bool shared;
@@ -205,13 +209,13 @@ final class WasmMemory {
       return oldPages;
     }
 
-    final newPages = oldPages + additionalPages;
     final maxLimit = maxPages ?? _maxPagesForPageSize(pageSizeBytes);
-
-    if (newPages > maxLimit) {
+    if (additionalPages > maxLimit - oldPages ||
+        store?.reserveMemory(additionalPages * pageSizeBytes) == false) {
       return -1;
     }
 
+    final newPages = oldPages + additionalPages;
     final grown = Uint8List(newPages * pageSizeBytes);
     grown.setRange(0, _buffer.length, _buffer);
     _buffer = grown;
@@ -232,6 +236,7 @@ final class WasmMemory {
   }
 
   static int _validatedInitialPageCount({
+    required WasmStore? store,
     required int minPages,
     required int? maxPages,
     required int pageSizeBytes,
@@ -266,6 +271,9 @@ final class WasmMemory {
           'must be <= $maxAllowed',
         );
       }
+    }
+    if (store?.reserveMemory(minPages * pageSizeBytes) == false) {
+      throw WasmLimitError('Linear memory budget exhausted.');
     }
     return minPages;
   }

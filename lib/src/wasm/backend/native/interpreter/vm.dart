@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:math' as math;
 
+import '../../../store.dart';
 import '../../../host_control_flow.dart';
 import 'int64.dart';
 import 'execution_error.dart';
@@ -193,7 +194,7 @@ final class WasmVm {
     required List<Uint8List?> dataSegments,
     required List<List<Object?>?> elementSegments,
     required List<int> elementSegmentRefTypeCodes,
-    this.maxCallDepth = 1024,
+    this.store,
     this.hasAsyncOnlyHostImports = false,
   }) : _functions = functions,
        _types = types,
@@ -248,7 +249,8 @@ final class WasmVm {
   final List<Uint8List?> _dataSegments;
   final List<List<Object?>?> _elementSegments;
   final List<int> _elementSegmentRefTypeCodes;
-  final int maxCallDepth;
+  final WasmStore? store;
+  int get maxCallDepth => store?.maxCallDepth ?? 1024;
   final bool hasAsyncOnlyHostImports;
   static const int _nullRef = -1;
   static const int _heapAny = -18;
@@ -407,9 +409,10 @@ final class WasmVm {
     int resumePc = 0,
   }) {
     if (depth > maxCallDepth) {
-      throw StateError('Call stack overflow (depth > $maxCallDepth).');
+      throw WasmLimitError('Call stack overflow (depth > $maxCallDepth).');
     }
 
+    final meter = store?.remainingFuel == null ? null : store;
     var currentFunctionIndex = functionIndex;
     var currentArgs = args;
     var currentArgsNormalized = argsNormalized;
@@ -512,6 +515,7 @@ final class WasmVm {
       }
 
       while (pc < instructions.length) {
+        meter?.consumeInstruction();
         final instruction = instructions[pc];
 
         try {
@@ -789,6 +793,7 @@ final class WasmVm {
                 )) {
                   throw StateError('$name signature mismatch trap');
                 }
+                store?.checkImport(target.vm.store);
                 vm = target.vm;
                 index = target.functionIndex;
                 callArgs = _popArgs(stack, expected.params);

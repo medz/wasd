@@ -6,6 +6,8 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+import '../native/module.dart' as interpreter;
+import '../native/instance.dart' as interpreter;
 import '../../instance.dart' as wasm;
 import '../../module.dart' as wasm;
 import '../../webassembly.dart' as wasm;
@@ -103,6 +105,9 @@ Future<wasm.Instance> instantiateModule(
   wasm.Module module, [
   wasm.Imports imports = const {},
 ]) async {
+  if (module is interpreter.Module) {
+    return interpreter.Instance(module, imports);
+  }
   try {
     final asynchronous = js_instance.hasAsyncHostImports(module, imports);
     final jsInstance = await _jsInstantiateModule(

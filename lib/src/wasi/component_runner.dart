@@ -3,6 +3,7 @@ import '../component/resource_table.dart';
 import '../component/wit_adapter.dart';
 import '../component/model.dart';
 import '../wasm/host_control_flow.dart';
+import '../wasm/store.dart';
 import 'component/versioned_host.dart';
 
 /// A process exit from a versioned CLI import.
@@ -20,10 +21,12 @@ ComponentRuntime versionedRuntime({
   required WASIComponentResourceType<Object>? Function(String, String)
   resourceType,
   required ComponentImportMode mode,
+  WasmStore? store,
 }) => ComponentRuntime.linked(
   component: component,
   linker: ComponentLinker(
     host: host.componentHost,
+    store: store,
     imports: imports,
     resourceType: resourceType,
     mode: mode,
