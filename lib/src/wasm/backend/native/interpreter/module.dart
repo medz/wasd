@@ -463,6 +463,7 @@ final class WasmModule {
   static WasmModule decode(
     Uint8List wasmBytes, {
     WasmFeatureSet features = const WasmFeatureSet(),
+    Map<String, List<Uint8List>>? customSections,
   }) {
     final reader = ByteReader(wasmBytes);
 
@@ -529,6 +530,9 @@ final class WasmModule {
       switch (sectionId) {
         case 0:
           final customSection = _parseCustomSection(sectionReader);
+          customSections
+              ?.putIfAbsent(customSection.name, () => <Uint8List>[])
+              .add(customSection.payload);
           if (customSection.name == _branchHintCustomSectionName) {
             branchHintCustomSections.add(customSection.payload);
           }

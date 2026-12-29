@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import '../../errors.dart';
 import '../../module.dart' as wasm;
-import 'interpreter/byte_reader.dart';
 import 'interpreter/features.dart' as native_features;
 import 'interpreter/module.dart' as native_ir;
 import 'interpreter/predecode.dart' as native_predecode;
@@ -10,8 +9,7 @@ import 'interpreter/validator.dart' as native_validator;
 
 class Module implements wasm.Module {
   Module(ByteBuffer bytes, {Set<wasm.CoreFeature> features = const {}})
-    : _bytes = bytes,
-      features = native_features.WasmFeatureSet(
+    : features = native_features.WasmFeatureSet(
         exceptionHandling: features.contains(
           wasm.CoreFeature.exceptionHandling,
         ),
@@ -24,49 +22,28 @@ class Module implements wasm.Module {
           ),
         ),
       ) {
-    final compiled = _decode(bytes, this.features);
-    decoded = compiled.module;
-    predecodedFunctions = compiled.predecodedFunctions;
-  }
-
-  final ByteBuffer _bytes;
-  final native_features.WasmFeatureSet features;
-  static const supportedFeatures = <wasm.CoreFeature>{
-    wasm.CoreFeature.multiMemory,
-    wasm.CoreFeature.exceptionHandling,
-  };
-  late final native_ir.WasmModule decoded;
-  late final List<native_predecode.PredecodedFunction> predecodedFunctions;
-
-  static ({
-    native_ir.WasmModule module,
-    List<native_predecode.PredecodedFunction> predecodedFunctions,
-  })
-  _decode(ByteBuffer bytes, native_features.WasmFeatureSet features) {
     try {
-      final module = native_ir.WasmModule.decode(
+      decoded = native_ir.WasmModule.decode(
         bytes.asUint8List(),
-        features: features,
+        features: this.features,
+        customSections: _customSections,
       );
-      if (!features.exceptionHandling &&
-          (module.tags.isNotEmpty ||
-              module.imports.any(
+      if (!this.features.exceptionHandling &&
+          (decoded.tags.isNotEmpty ||
+              decoded.imports.any(
                 (import) => import.kind == native_ir.WasmImportKind.tag,
               ))) {
         throw UnsupportedError(
           'Exception handling is not enabled for tag declarations.',
         );
       }
-      final predecodedFunctions = <native_predecode.PredecodedFunction>[];
+      final functions = <native_predecode.PredecodedFunction>[];
       native_validator.WasmValidator.validateModule(
-        module,
-        features: features,
-        predecodedFunctions: predecodedFunctions,
+        decoded,
+        features: this.features,
+        predecodedFunctions: functions,
       );
-      return (
-        module: module,
-        predecodedFunctions: List.unmodifiable(predecodedFunctions),
-      );
+      predecodedFunctions = List.unmodifiable(functions);
     } on FormatException catch (e) {
       throw CompileError(e.message, cause: e);
     } on UnsupportedError catch (e) {
@@ -75,6 +52,15 @@ class Module implements wasm.Module {
       throw CompileError(e.message ?? e.toString(), cause: e);
     }
   }
+
+  final Map<String, List<Uint8List>> _customSections = {};
+  final native_features.WasmFeatureSet features;
+  static const supportedFeatures = <wasm.CoreFeature>{
+    wasm.CoreFeature.multiMemory,
+    wasm.CoreFeature.exceptionHandling,
+  };
+  late final native_ir.WasmModule decoded;
+  late final List<native_predecode.PredecodedFunction> predecodedFunctions;
 }
 
 List<wasm.ModuleImportDescriptor> imports(wasm.Module module) => [
@@ -91,8 +77,11 @@ List<wasm.ModuleExportDescriptor> exports(wasm.Module module) => [
     wasm.ModuleExportDescriptor(kind: _toExportKind(exp.kind), name: exp.name),
 ];
 
-List<ByteBuffer> customSections(wasm.Module module, String name) =>
-    _parseCustomSections((module as Module)._bytes.asUint8List(), name);
+List<ByteBuffer> customSections(wasm.Module module, String name) => [
+  for (final payload
+      in (module as Module)._customSections[name] ?? const <Uint8List>[])
+    Uint8List.fromList(payload).buffer,
+];
 
 wasm.ImportExportKind _toImportKind(int kind) => switch (kind) {
   native_ir.WasmImportKind.function ||
@@ -112,21 +101,3 @@ wasm.ImportExportKind _toExportKind(int kind) => switch (kind) {
   native_ir.WasmExportKind.tag => wasm.ImportExportKind.tag,
   _ => throw UnsupportedError('Unsupported export kind: $kind'),
 };
-
-// ── Custom-section parser ─────────────────────────────────────────────────────
-
-/// Parses the binary and returns payloads of all custom sections named [name].
-List<ByteBuffer> _parseCustomSections(Uint8List bytes, String name) {
-  final result = <ByteBuffer>[];
-  final reader = ByteReader(bytes)..offset = 8; // skip magic + version
-  while (!reader.isEOF) {
-    final sectionId = reader.readByte();
-    final size = reader.readVarUint32();
-    final sectionEnd = reader.offset + size;
-    if (sectionId == 0 && reader.readName() == name) {
-      result.add(reader.readBytes(sectionEnd - reader.offset).buffer);
-    }
-    reader.offset = sectionEnd;
-  }
-  return result;
-}

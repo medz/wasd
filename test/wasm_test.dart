@@ -334,6 +334,7 @@ void main() {
 
     group('customSections()', () {
       late Module customModule;
+      late Uint8List input;
 
       setUp(() async {
         final sections = <(String, List<int>)>[
@@ -354,9 +355,8 @@ void main() {
           final section = [nameBytes.length, ...nameBytes, ...payload];
           bytes.addAll([0x00, section.length, ...section]);
         }
-        customModule = await WebAssembly.compile(
-          Uint8List.fromList(bytes).buffer,
-        );
+        input = Uint8List.fromList(bytes);
+        customModule = await WebAssembly.compile(input.buffer);
       });
 
       test('returns UTF-8 named payloads in section order', () {
@@ -406,8 +406,10 @@ void main() {
         expect(Module.customSections(customModule, '\uDC00'), isEmpty);
       });
 
-      test('returns an independent copy of each matching payload', () {
+      test('isolates compiled sections from input and returned buffers', () {
+        input.fillRange(0, input.length, 0);
         final first = Module.customSections(customModule, '中文/🦋');
+        expect(first, hasLength(2));
         first.first.asUint8List().fillRange(0, first.first.lengthInBytes, 0);
 
         expect(
