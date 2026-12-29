@@ -5,12 +5,11 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/preview2/native/stat_layout.dart';
+import 'package:wasd/src/wasi/native/stat.dart';
 
 void main() {
-  group('Preview2 native stat layouts', () {
+  group('Native stat layouts', () {
     test('supports only verified 64-bit POSIX ABIs', () {
       const supported = <Abi>{
         Abi.androidArm64,
@@ -25,7 +24,7 @@ void main() {
 
       for (final abi in Abi.values) {
         expect(
-          WASIPreview2NativeStatLayout.forAbi(abi),
+          NativeStatLayout.forAbi(abi),
           supported.contains(abi) ? isNotNull : isNull,
           reason: '$abi',
         );
@@ -55,9 +54,14 @@ void main() {
       }
     });
 
-    test('selects Darwin x64 64-bit-inode lstat', () {
+    test('selects the Darwin x64 64-bit-inode symbols', () {
       expect(
-        WASIPreview2NativeStatLayout.lstatSymbolForAbi(Abi.macosX64),
+        NativeStatLayout.fstatSymbolForAbi(Abi.macosX64),
+        r'fstat$INODE64',
+      );
+      expect(NativeStatLayout.fstatSymbolForAbi(Abi.linuxX64), 'fstat');
+      expect(
+        NativeStatLayout.lstatSymbolForAbi(Abi.macosX64),
         r'lstat$INODE64',
       );
       for (final abi in const <Abi>[
@@ -68,14 +72,22 @@ void main() {
         Abi.linuxArm64,
       ]) {
         expect(
-          WASIPreview2NativeStatLayout.lstatSymbolForAbi(abi),
+          NativeStatLayout.lstatSymbolForAbi(abi),
           'lstat',
           reason: '$abi',
         );
       }
     });
 
-    test('decodes metadata returned by Darwin lstat', () {
+    test('retains zero links on an unlinked file', () {
+      expect(
+        NativeStatLayout.forAbi(
+          Abi.linuxArm64,
+        )!.read(Uint8List(120))!.linkCount,
+        BigInt.zero,
+      );
+    });
+    test('decodes host file metadata', () {
       final directory = Directory.systemTemp.createTempSync('wasd-stat-');
       try {
         final accessTime = DateTime.utc(2024, 1, 2, 3, 4, 5);
@@ -88,44 +100,28 @@ void main() {
         expect(expected.size, 321);
         expect(expected.accessed.toUtc(), accessTime);
         expect(expected.modified.toUtc(), modificationTime);
-        final bytes = calloc<Uint8>(256);
-        final path = file.path.toNativeUtf8();
-        try {
-          final lstat = DynamicLibrary.process()
-              .lookupFunction<
-                Int32 Function(Pointer<Utf8>, Pointer<Void>),
-                int Function(Pointer<Utf8>, Pointer<Void>)
-              >(WASIPreview2NativeStatLayout.lstatSymbolForAbi(Abi.current()));
-          expect(lstat(path, bytes.cast<Void>()), 0);
-
-          final metadata = WASIPreview2NativeStatLayout.forAbi(
-            Abi.current(),
-          )!.read(bytes.asTypedList(256))!;
-          expect(metadata.size, BigInt.from(expected.size));
-          expect(metadata.accessTimeNanos, _dateTimeNanos(expected.accessed));
-          expect(
-            metadata.modificationTimeNanos,
-            _dateTimeNanos(expected.modified),
-          );
-          final statusChangeSubMicroseconds =
-              metadata.statusChangeTimeNanos! -
-              _dateTimeNanos(expected.changed);
-          // FileStat truncates Darwin's nanosecond ctime to milliseconds.
-          expect(
-            statusChangeSubMicroseconds,
-            allOf(
-              greaterThanOrEqualTo(BigInt.zero),
-              lessThan(BigInt.from(1000000)),
-            ),
-          );
-        } finally {
-          malloc.free(path);
-          calloc.free(bytes);
-        }
+        final metadata = nativeLstat(file.path)!;
+        expect(metadata.linkCount, BigInt.one);
+        expect(metadata.size, BigInt.from(expected.size));
+        expect(metadata.accessTimeNanos, _dateTimeNanos(expected.accessed));
+        expect(
+          metadata.modificationTimeNanos,
+          _dateTimeNanos(expected.modified),
+        );
+        final statusChangeSubMicroseconds =
+            metadata.statusChangeTimeNanos! - _dateTimeNanos(expected.changed);
+        // FileStat truncates nanosecond ctime to milliseconds.
+        expect(
+          statusChangeSubMicroseconds,
+          allOf(
+            greaterThanOrEqualTo(BigInt.zero),
+            lessThan(BigInt.from(1000000)),
+          ),
+        );
       } finally {
         directory.deleteSync(recursive: true);
       }
-    }, skip: !Platform.isMacOS);
+    }, skip: !supportsPosixDescriptorIo);
 
     test('decodes Linux and Android x64 fields', () {
       for (final abi in const <Abi>[Abi.linuxX64, Abi.androidX64]) {
@@ -178,7 +174,7 @@ void main() {
     });
 
     test('rejects truncated snapshots', () {
-      final layout = WASIPreview2NativeStatLayout.forAbi(Abi.linuxArm64)!;
+      final layout = NativeStatLayout.forAbi(Abi.linuxArm64)!;
 
       expect(layout.read(Uint8List(119)), isNull);
     });
@@ -191,9 +187,7 @@ void main() {
         ..setUint64(16, -1, Endian.little)
         ..setInt64(48, -1, Endian.little);
 
-      final metadata = WASIPreview2NativeStatLayout.forAbi(
-        Abi.linuxX64,
-      )!.read(bytes)!;
+      final metadata = NativeStatLayout.forAbi(Abi.linuxX64)!.read(bytes)!;
 
       final u64Max = (BigInt.one << 64) - BigInt.one;
       expect(metadata.objectIdentity, '$u64Max:$u64Max');
@@ -203,7 +197,7 @@ void main() {
       ByteData.sublistView(
         bytes,
       ).setInt64(48, 0x7fffffffffffffff, Endian.little);
-      final maximumSize = WASIPreview2NativeStatLayout.forAbi(
+      final maximumSize = NativeStatLayout.forAbi(
         Abi.linuxX64,
       )!.read(bytes)!.size;
       expect(maximumSize, (BigInt.one << 63) - BigInt.one);
@@ -245,7 +239,7 @@ void _expectDecoded({
   _writeTimespec(data, modificationTimeOffset, 21, 22);
   _writeTimespec(data, statusChangeTimeOffset, 31, 32);
 
-  final metadata = WASIPreview2NativeStatLayout.forAbi(abi)!.read(bytes)!;
+  final metadata = NativeStatLayout.forAbi(abi)!.read(bytes)!;
 
   expect(metadata.objectIdentity, '$device:$inode', reason: '$abi');
   expect(metadata.linkCount, BigInt.from(linkCount), reason: '$abi');

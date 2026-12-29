@@ -5,9 +5,9 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/stat.dart';
 import '../../native/windows_file.dart';
 import '../filesystem.dart';
-import 'stat_layout.dart';
 
 /// Dart VM-backed WASI 0.3 filesystem host.
 final class WASIPreview3NativeFilesystemHost
@@ -268,61 +268,22 @@ WASIPreview3FilesystemMetadata _nativeMetadata(
   }
 }
 
-WASIPreview3FilesystemMetadata? _hostLstatMetadata(String hostPath) {
-  if (io.Platform.isWindows) {
-    final info = windowsLstat(hostPath);
-    if (info == null) return null;
-    return WASIPreview3FilesystemMetadata(
-      linkCount: BigInt.from(info.linkCount),
-      objectIdentity: '${info.volume}:${info.inode}',
-      size: BigInt.from(info.size),
-      accessTimeNanos: BigInt.from(info.accessTimeNanos),
-      modificationTimeNanos: BigInt.from(info.modificationTimeNanos),
-    );
-  }
-  final abi = ffi.Abi.current();
-  final layout = WASIPreview3NativeStatLayout.forAbi(abi);
-  if (layout == null) {
-    return null;
-  }
-  final pathPointer = hostPath.toNativeUtf8();
-  final statBuffer = malloc<ffi.Uint8>(_hostStatBufferSize);
-  try {
-    final lstat = _posixLstatFunction(
-      WASIPreview3NativeStatLayout.lstatSymbolForAbi(abi),
-    );
-    if (lstat(pathPointer, statBuffer.cast<ffi.Void>()) != 0) {
-      return null;
-    }
-    return layout.read(statBuffer.asTypedList(_hostStatBufferSize));
-  } catch (_) {
-    return null;
-  } finally {
-    malloc.free(pathPointer);
-    malloc.free(statBuffer);
-  }
-}
+WASIPreview3FilesystemMetadata? _hostLstatMetadata(String path) =>
+    _metadataFromStat(nativeLstat(path));
 
-WASIPreview3FilesystemMetadata? _hostDescriptorMetadata(int descriptor) {
-  final abi = ffi.Abi.current();
-  final layout = WASIPreview3NativeStatLayout.forAbi(abi);
-  if (layout == null || descriptor < 0) {
-    return null;
-  }
-  final statBuffer = malloc<ffi.Uint8>(_hostStatBufferSize);
-  try {
-    final fstat = _posixFstatFunction(
-      WASIPreview3NativeStatLayout.fstatSymbolForAbi(abi),
-    );
-    if (fstat(descriptor, statBuffer.cast<ffi.Void>()) != 0) {
-      return null;
-    }
-    return layout.read(statBuffer.asTypedList(_hostStatBufferSize));
-  } catch (_) {
-    return null;
-  } finally {
-    malloc.free(statBuffer);
-  }
+WASIPreview3FilesystemMetadata? _hostDescriptorMetadata(int fd) =>
+    _metadataFromStat(nativeFstat(fd));
+
+WASIPreview3FilesystemMetadata? _metadataFromStat(NativeStat? stat) {
+  if (stat == null) return null;
+  return WASIPreview3FilesystemMetadata(
+    linkCount: stat.linkCount,
+    objectIdentity: stat.objectIdentity,
+    size: stat.size,
+    accessTimeNanos: stat.accessTimeNanos,
+    modificationTimeNanos: stat.modificationTimeNanos,
+    statusChangeTimeNanos: stat.statusChangeTimeNanos,
+  );
 }
 
 BigInt _dateTimeNanos(DateTime value) =>
@@ -672,7 +633,7 @@ WASIPreview3FilesystemMutationResult _writeNativeFileAt(
   if (bytes.isEmpty) {
     return const WASIPreview3FilesystemMutationResult.ok();
   }
-  if (_supportsPosixDescriptorIo) {
+  if (supportsPosixDescriptorIo) {
     return _posixWriteNativeFileAt(path, offset.toInt(), bytes);
   }
   return _dartWriteNativeFileAt(path, offset.toInt(), bytes);
@@ -698,7 +659,7 @@ WASIPreview3FilesystemMutationResult _setNativeFileSize(
       WASIPreview3FilesystemMutationError.isDirectory,
     );
   }
-  if (_supportsPosixDescriptorIo) {
+  if (supportsPosixDescriptorIo) {
     return _posixSetNativeFileSize(path, size.toInt());
   }
   return _dartSetNativeFileSize(path, size.toInt());
@@ -1227,16 +1188,6 @@ bool _posixCreateHardLink(String existingPath, String newPath) {
   }
 }
 
-ffi.DynamicLibrary _openPosixCLibrary() {
-  if (io.Platform.isLinux) {
-    return ffi.DynamicLibrary.open('libc.so.6');
-  }
-  if (io.Platform.isAndroid) {
-    return ffi.DynamicLibrary.open('libc.so');
-  }
-  return ffi.DynamicLibrary.process();
-}
-
 _PosixOpenDart? _cachedPosixOpen;
 _PosixPreadDart? _cachedPosixPread;
 _PosixPwriteDart? _cachedPosixPwrite;
@@ -1247,36 +1198,29 @@ _PosixErrnoLocationDart? _cachedPosixErrnoLocation;
 _PosixLinkDart? _cachedPosixLink;
 _PosixUtimesDart? _cachedPosixUtimes;
 _PosixFutimensDart? _cachedPosixFutimens;
-_PosixLstatDart? _cachedPosixLstat;
-_PosixFstatDart? _cachedPosixFstat;
 
-_PosixOpenDart _posixOpenFunction() => _cachedPosixOpen ??= _openPosixCLibrary()
+_PosixOpenDart _posixOpenFunction() => _cachedPosixOpen ??= posixLibC
     .lookupFunction<_PosixOpenNative, _PosixOpenDart>('open');
 
-_PosixPreadDart _posixPreadFunction() =>
-    _cachedPosixPread ??= _openPosixCLibrary()
-        .lookupFunction<_PosixPreadNative, _PosixPreadDart>('pread');
+_PosixPreadDart _posixPreadFunction() => _cachedPosixPread ??= posixLibC
+    .lookupFunction<_PosixPreadNative, _PosixPreadDart>('pread');
 
-_PosixPwriteDart _posixPwriteFunction() =>
-    _cachedPosixPwrite ??= _openPosixCLibrary()
-        .lookupFunction<_PosixPwriteNative, _PosixPwriteDart>('pwrite');
+_PosixPwriteDart _posixPwriteFunction() => _cachedPosixPwrite ??= posixLibC
+    .lookupFunction<_PosixPwriteNative, _PosixPwriteDart>('pwrite');
 
-_PosixFtruncateDart _posixFtruncateFunction() =>
-    _cachedPosixFtruncate ??= _openPosixCLibrary()
-        .lookupFunction<_PosixFtruncateNative, _PosixFtruncateDart>(
-          'ftruncate',
-        );
+_PosixFtruncateDart _posixFtruncateFunction() => _cachedPosixFtruncate ??=
+    posixLibC.lookupFunction<_PosixFtruncateNative, _PosixFtruncateDart>(
+      'ftruncate',
+    );
 
-_PosixFsyncDart _posixFsyncFunction() =>
-    _cachedPosixFsync ??= _openPosixCLibrary()
-        .lookupFunction<_PosixFsyncNative, _PosixFsyncDart>('fsync');
+_PosixFsyncDart _posixFsyncFunction() => _cachedPosixFsync ??= posixLibC
+    .lookupFunction<_PosixFsyncNative, _PosixFsyncDart>('fsync');
 
-_PosixCloseDart _posixCloseFunction() =>
-    _cachedPosixClose ??= _openPosixCLibrary()
-        .lookupFunction<_PosixCloseNative, _PosixCloseDart>('close');
+_PosixCloseDart _posixCloseFunction() => _cachedPosixClose ??= posixLibC
+    .lookupFunction<_PosixCloseNative, _PosixCloseDart>('close');
 
 _PosixErrnoLocationDart _posixErrnoLocationFunction() =>
-    _cachedPosixErrnoLocation ??= _openPosixCLibrary()
+    _cachedPosixErrnoLocation ??= posixLibC
         .lookupFunction<_PosixErrnoLocationNative, _PosixErrnoLocationDart>(
           io.Platform.isMacOS || io.Platform.isIOS
               ? '__error'
@@ -1285,24 +1229,15 @@ _PosixErrnoLocationDart _posixErrnoLocationFunction() =>
               : '__errno_location',
         );
 
-_PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= _openPosixCLibrary()
+_PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= posixLibC
     .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
 
-_PosixUtimesDart _posixUtimesFunction() =>
-    _cachedPosixUtimes ??= _openPosixCLibrary()
-        .lookupFunction<_PosixUtimesNative, _PosixUtimesDart>('utimes');
+_PosixUtimesDart _posixUtimesFunction() => _cachedPosixUtimes ??= posixLibC
+    .lookupFunction<_PosixUtimesNative, _PosixUtimesDart>('utimes');
 
 _PosixFutimensDart _posixFutimensFunction() =>
-    _cachedPosixFutimens ??= _openPosixCLibrary()
+    _cachedPosixFutimens ??= posixLibC
         .lookupFunction<_PosixFutimensNative, _PosixFutimensDart>('futimens');
-
-_PosixLstatDart _posixLstatFunction(String symbol) =>
-    _cachedPosixLstat ??= _openPosixCLibrary()
-        .lookupFunction<_PosixLstatNative, _PosixLstatDart>(symbol);
-
-_PosixFstatDart _posixFstatFunction(String symbol) =>
-    _cachedPosixFstat ??= _openPosixCLibrary()
-        .lookupFunction<_PosixFstatNative, _PosixFstatDart>(symbol);
 
 typedef _PosixOpenNative =
     ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Int32, ffi.Uint32);
@@ -1351,21 +1286,9 @@ typedef _PosixFutimensNative =
     ffi.Int32 Function(ffi.Int32, ffi.Pointer<_PosixTimespec>);
 typedef _PosixFutimensDart = int Function(int, ffi.Pointer<_PosixTimespec>);
 
-typedef _PosixLstatNative =
-    ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<ffi.Void>);
-typedef _PosixLstatDart =
-    int Function(ffi.Pointer<Utf8>, ffi.Pointer<ffi.Void>);
-
-typedef _PosixFstatNative =
-    ffi.Int32 Function(ffi.Int32, ffi.Pointer<ffi.Void>);
-typedef _PosixFstatDart = int Function(int, ffi.Pointer<ffi.Void>);
-
 const int _posixOpenReadOnly = 0;
 const int _posixOpenWriteOnly = 1;
 const int _posixInterruptedError = 4;
-final bool _supportsPosixDescriptorIo =
-    !io.Platform.isWindows &&
-    WASIPreview3NativeStatLayout.forAbi(ffi.Abi.current()) != null;
 final int _posixOpenCloseOnExec = io.Platform.isLinux || io.Platform.isAndroid
     ? 0x00080000
     : io.Platform.isMacOS || io.Platform.isIOS
@@ -1380,7 +1303,6 @@ final int _posixUtimeOmit = io.Platform.isLinux || io.Platform.isAndroid
     ? (1 << 30) - 2
     : -2;
 final BigInt _maxI64 = (BigInt.one << 63) - BigInt.one;
-const int _hostStatBufferSize = 256;
 
 int? _posixErrnoCode() {
   try {
@@ -1875,14 +1797,14 @@ final class _NativeFileState {
   int _writers = 0;
 
   bool matchesPath(String path) {
-    if (!_supportsPosixDescriptorIo) return true;
+    if (!supportsPosixDescriptorIo) return true;
     final knownIdentity = _knownMetadata.objectIdentity;
     final currentIdentity = _hostLstatMetadata(path)?.objectIdentity;
     return knownIdentity == null || knownIdentity == currentIdentity;
   }
 
   WASIPreview3FilesystemMutationResult openDescriptor(Set<String> flags) {
-    if (!_supportsPosixDescriptorIo) {
+    if (!supportsPosixDescriptorIo) {
       _liveDescriptors++;
       return const WASIPreview3FilesystemMutationResult.ok();
     }
@@ -1997,7 +1919,7 @@ final class _NativeFileState {
   void closeDescriptor(Set<String> flags) {
     if (_liveDescriptors == 0) return;
     _liveDescriptors--;
-    if (!_supportsPosixDescriptorIo) return;
+    if (!supportsPosixDescriptorIo) return;
     if (!flags.contains('read') &&
         !flags.contains('write') &&
         _metadataDescriptors > 0 &&
@@ -2013,7 +1935,7 @@ final class _NativeFileState {
   }
 
   WASIPreview3FilesystemMutationResult prepareUnlink() {
-    if (!_supportsPosixDescriptorIo && _liveDescriptors != 0) {
+    if (!supportsPosixDescriptorIo && _liveDescriptors != 0) {
       return const WASIPreview3FilesystemMutationResult.error(
         WASIPreview3FilesystemMutationError.unsupported,
       );
@@ -2030,7 +1952,7 @@ final class _NativeFileState {
   }
 
   BigInt currentSize() {
-    if (_supportsPosixDescriptorIo) {
+    if (supportsPosixDescriptorIo) {
       final metadata = _openDescriptorMetadata();
       if (metadata != null) {
         _refreshKnownMetadata(metadata);
@@ -2045,7 +1967,7 @@ final class _NativeFileState {
   }
 
   WASIPreview3FilesystemMetadata metadata() {
-    if (_supportsPosixDescriptorIo) {
+    if (supportsPosixDescriptorIo) {
       final metadata = _openDescriptorMetadata();
       if (metadata != null) {
         _refreshKnownMetadata(metadata);

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/stat.dart';
 import '../../native/windows_file.dart';
 import '../../wasi.dart' as wasi_iface;
 import '../common/constants.dart' as wasi_common;
@@ -1235,24 +1236,17 @@ bool _posixCreateHardLink(String existingPath, String newPath) {
 _PosixLinkDart? _cachedPosixLink;
 _PosixLinkatDart? _cachedPosixLinkat;
 _PosixUtimensatDart? _cachedPosixUtimensat;
-_PosixLstatDart? _cachedPosixLstat;
 
-_PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= _openPosixCLibrary()
+_PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= posixLibC
     .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
 
-_PosixLinkatDart _posixLinkatFunction() =>
-    _cachedPosixLinkat ??= _openPosixCLibrary()
-        .lookupFunction<_PosixLinkatNative, _PosixLinkatDart>('linkat');
+_PosixLinkatDart _posixLinkatFunction() => _cachedPosixLinkat ??= posixLibC
+    .lookupFunction<_PosixLinkatNative, _PosixLinkatDart>('linkat');
 
-_PosixUtimensatDart _posixUtimensatFunction() =>
-    _cachedPosixUtimensat ??= _openPosixCLibrary()
-        .lookupFunction<_PosixUtimensatNative, _PosixUtimensatDart>(
-          'utimensat',
-        );
-
-_PosixLstatDart _posixLstatFunction() =>
-    _cachedPosixLstat ??= _openPosixCLibrary()
-        .lookupFunction<_PosixLstatNative, _PosixLstatDart>('lstat');
+_PosixUtimensatDart _posixUtimensatFunction() => _cachedPosixUtimensat ??=
+    posixLibC.lookupFunction<_PosixUtimensatNative, _PosixUtimensatDart>(
+      'utimensat',
+    );
 
 typedef _PosixClockNative =
     ffi.Int32 Function(ffi.Int32, ffi.Pointer<_NativeTimespec>);
@@ -1274,11 +1268,11 @@ int? _nativeCpuClockNanos(int clockId, {required bool resolution}) {
   final _PosixClockDart read;
   try {
     read = resolution
-        ? _cachedClockGetres ??= _openPosixCLibrary()
+        ? _cachedClockGetres ??= posixLibC
               .lookupFunction<_PosixClockNative, _PosixClockDart>(
                 'clock_getres',
               )
-        : _cachedClockGettime ??= _openPosixCLibrary()
+        : _cachedClockGettime ??= posixLibC
               .lookupFunction<_PosixClockNative, _PosixClockDart>(
                 'clock_gettime',
               );
@@ -1296,20 +1290,6 @@ int? _nativeCpuClockNanos(int clockId, {required bool resolution}) {
   } finally {
     calloc.free(output);
   }
-}
-
-ffi.DynamicLibrary _openPosixCLibrary() {
-  if (io.Platform.isLinux) {
-    try {
-      return ffi.DynamicLibrary.open('libc.so.6');
-    } catch (_) {
-      return ffi.DynamicLibrary.process();
-    }
-  }
-  if (io.Platform.isAndroid) {
-    return ffi.DynamicLibrary.open('libc.so');
-  }
-  return ffi.DynamicLibrary.process();
 }
 
 typedef _PosixLinkNative =
@@ -1336,11 +1316,6 @@ typedef _PosixUtimensatNative =
     );
 typedef _PosixUtimensatDart =
     int Function(int, ffi.Pointer<Utf8>, ffi.Pointer<_NativeTimespec>, int);
-
-typedef _PosixLstatNative =
-    ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<ffi.Void>);
-typedef _PosixLstatDart =
-    int Function(ffi.Pointer<Utf8>, ffi.Pointer<ffi.Void>);
 
 final class _NativeTimespec extends ffi.Struct {
   @ffi.Int64()
@@ -1372,7 +1347,7 @@ wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostStat(io.FileStat stat) {
 }
 
 wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostPath(String hostPath) {
-  final info = _hostLstatInfo(hostPath);
+  final info = nativeLstat(hostPath);
   if (info == null) {
     return _metadataFromHostStat(io.File(hostPath).statSync());
   }
@@ -1380,16 +1355,16 @@ wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostPath(String hostPath) {
 }
 
 wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostLstat(String hostPath) {
-  final info = _hostLstatInfo(hostPath);
+  final info = nativeLstat(hostPath);
   return info == null
       ? wasi_vfs.Preview1VirtualNodeMetadata()
       : _metadataFromHostStatInfo(info);
 }
 
 wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostStatInfo(
-  _HostLstatInfo info,
+  NativeStat info,
 ) {
-  final metadata = wasi_vfs.Preview1VirtualNodeMetadata(inode: info.inode);
+  final metadata = wasi_vfs.Preview1VirtualNodeMetadata(inode: info.inodeBits);
   _copyHostStatInfoToMetadata(metadata, info);
   return metadata;
 }
@@ -1399,11 +1374,11 @@ void _copyHostPathStatToMetadata(
   String hostPath, {
   bool requireSameInode = false,
 }) {
-  final info = _hostLstatInfo(hostPath);
+  final info = nativeLstat(hostPath);
   if (info == null) {
     return;
   }
-  if (requireSameInode && info.inode != metadata.inode) {
+  if (requireSameInode && info.inodeBits != metadata.inode) {
     return;
   }
   _copyHostStatInfoToMetadata(metadata, info);
@@ -1411,76 +1386,22 @@ void _copyHostPathStatToMetadata(
 
 void _copyHostStatInfoToMetadata(
   wasi_vfs.Preview1VirtualNodeMetadata metadata,
-  _HostLstatInfo info,
+  NativeStat info,
 ) {
-  if (info.linkCount > 0) {
-    metadata.linkCount = info.linkCount;
+  if (info.linkCount > BigInt.zero) {
+    metadata.linkCount = info.linkCount.toInt();
   }
-  if (info.accessTimeNanos > 0) {
-    metadata.accessTimeNanos = BigInt.from(info.accessTimeNanos);
+  if (info.accessTimeNanos > BigInt.zero) {
+    metadata.accessTimeNanos = info.accessTimeNanos;
   }
-  if (info.modificationTimeNanos > 0) {
-    metadata.modificationTimeNanos = BigInt.from(info.modificationTimeNanos);
+  if (info.modificationTimeNanos > BigInt.zero) {
+    metadata.modificationTimeNanos = info.modificationTimeNanos;
   }
 }
 
 int _hostPathInode(String hostPath) =>
-    _hostLstatInfo(hostPath)?.inode ??
+    nativeLstat(hostPath)?.inodeBits ??
     wasi_vfs.Preview1VirtualNodeMetadata().inode;
-
-_HostLstatInfo? _hostLstatInfo(String hostPath) {
-  if (io.Platform.isWindows) {
-    final info = windowsLstat(hostPath);
-    if (info == null) return null;
-    return (
-      inode: info.inode,
-      linkCount: info.linkCount,
-      accessTimeNanos: info.accessTimeNanos,
-      modificationTimeNanos: info.modificationTimeNanos,
-    );
-  }
-  final pathPointer = hostPath.toNativeUtf8();
-  final statBuffer = malloc<ffi.Uint8>(_hostStatBufferSize);
-  try {
-    if (_posixLstatFunction()(pathPointer, statBuffer.cast<ffi.Void>()) != 0) {
-      return null;
-    }
-    return (
-      inode: _readHostStatInode(statBuffer),
-      linkCount: _readHostStatLinkCount(statBuffer),
-      accessTimeNanos: _readHostStatTimespecNanos(
-        statBuffer,
-        _hostStatAccessTimeOffset,
-      ),
-      modificationTimeNanos: _readHostStatTimespecNanos(
-        statBuffer,
-        _hostStatModificationTimeOffset,
-      ),
-    );
-  } catch (_) {
-    return null;
-  } finally {
-    malloc.free(pathPointer);
-    malloc.free(statBuffer);
-  }
-}
-
-int _readHostStatInode(ffi.Pointer<ffi.Uint8> statBuffer) {
-  return (statBuffer + _hostStatInodeOffset).cast<ffi.Uint64>().value;
-}
-
-int _readHostStatLinkCount(ffi.Pointer<ffi.Uint8> statBuffer) {
-  if (io.Platform.isMacOS || io.Platform.isIOS) {
-    return (statBuffer + _hostStatLinkCountOffset).cast<ffi.Uint16>().value;
-  }
-  return (statBuffer + _hostStatLinkCountOffset).cast<ffi.Uint64>().value;
-}
-
-int _readHostStatTimespecNanos(ffi.Pointer<ffi.Uint8> statBuffer, int offset) {
-  final seconds = (statBuffer + offset).cast<ffi.Int64>().value;
-  final nanos = (statBuffer + offset + 8).cast<ffi.Int64>().value;
-  return seconds * _nanosPerSecond + nanos;
-}
 
 int get _posixAtFdcwd => io.Platform.isMacOS || io.Platform.isIOS ? -2 : -100;
 
@@ -1490,24 +1411,7 @@ int get _posixAtSymlinkNoFollow =>
 int get _posixUtimeOmit =>
     io.Platform.isMacOS || io.Platform.isIOS ? -2 : 1073741822;
 
-int get _hostStatAccessTimeOffset =>
-    io.Platform.isMacOS || io.Platform.isIOS ? 32 : 72;
-
-int get _hostStatModificationTimeOffset =>
-    io.Platform.isMacOS || io.Platform.isIOS ? 48 : 88;
-
-const int _hostStatInodeOffset = 8;
-int get _hostStatLinkCountOffset =>
-    io.Platform.isMacOS || io.Platform.isIOS ? 6 : 16;
 const int _nanosPerSecond = 1000000000;
-const int _hostStatBufferSize = 256;
-
-typedef _HostLstatInfo = ({
-  int inode,
-  int linkCount,
-  int accessTimeNanos,
-  int modificationTimeNanos,
-});
 
 final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
   HostOpenFile(

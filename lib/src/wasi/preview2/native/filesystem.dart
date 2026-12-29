@@ -5,9 +5,9 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/stat.dart';
 import '../../native/windows_file.dart';
 import '../filesystem.dart';
-import 'stat_layout.dart';
 
 /// Dart VM-backed WASI 0.2 filesystem host.
 final class WASIPreview2NativeFilesystemHost
@@ -194,39 +194,19 @@ WASIPreview2FilesystemMetadata _nativeMetadata(
   }
 }
 
-WASIPreview2FilesystemMetadata? _hostLstatMetadata(String hostPath) {
-  if (io.Platform.isWindows) {
-    final info = windowsLstat(hostPath);
-    if (info == null) return null;
-    return WASIPreview2FilesystemMetadata(
-      linkCount: BigInt.from(info.linkCount),
-      objectIdentity: '${info.volume}:${info.inode}',
-      size: BigInt.from(info.size),
-      accessTimeNanos: BigInt.from(info.accessTimeNanos),
-      modificationTimeNanos: BigInt.from(info.modificationTimeNanos),
-    );
-  }
-  final abi = ffi.Abi.current();
-  final layout = WASIPreview2NativeStatLayout.forAbi(abi);
-  if (layout == null) {
-    return null;
-  }
-  final pathPointer = hostPath.toNativeUtf8();
-  final statBuffer = malloc<ffi.Uint8>(_hostStatBufferSize);
-  try {
-    final lstat = _posixLstatFunction(
-      WASIPreview2NativeStatLayout.lstatSymbolForAbi(abi),
-    );
-    if (lstat(pathPointer, statBuffer.cast<ffi.Void>()) != 0) {
-      return null;
-    }
-    return layout.read(statBuffer.asTypedList(_hostStatBufferSize));
-  } catch (_) {
-    return null;
-  } finally {
-    malloc.free(pathPointer);
-    malloc.free(statBuffer);
-  }
+WASIPreview2FilesystemMetadata? _hostLstatMetadata(String path) =>
+    _metadataFromStat(nativeLstat(path));
+
+WASIPreview2FilesystemMetadata? _metadataFromStat(NativeStat? stat) {
+  if (stat == null) return null;
+  return WASIPreview2FilesystemMetadata(
+    linkCount: stat.linkCount == BigInt.zero ? null : stat.linkCount,
+    objectIdentity: stat.objectIdentity,
+    size: stat.size,
+    accessTimeNanos: stat.accessTimeNanos,
+    modificationTimeNanos: stat.modificationTimeNanos,
+    statusChangeTimeNanos: stat.statusChangeTimeNanos,
+  );
 }
 
 BigInt _dateTimeNanos(DateTime value) =>
@@ -863,51 +843,32 @@ bool _posixCreateHardLink(String existingPath, String newPath) {
   }
 }
 
-ffi.DynamicLibrary _openPosixCLibrary() {
-  if (io.Platform.isLinux) {
-    return ffi.DynamicLibrary.open('libc.so.6');
-  }
-  if (io.Platform.isAndroid) {
-    return ffi.DynamicLibrary.open('libc.so');
-  }
-  return ffi.DynamicLibrary.process();
-}
-
 _PosixOpenDart? _cachedPosixOpen;
 _PosixPwriteDart? _cachedPosixPwrite;
 _PosixFtruncateDart? _cachedPosixFtruncate;
 _PosixCloseDart? _cachedPosixClose;
 _PosixLinkDart? _cachedPosixLink;
 _PosixUtimesDart? _cachedPosixUtimes;
-_PosixLstatDart? _cachedPosixLstat;
 
-_PosixOpenDart _posixOpenFunction() => _cachedPosixOpen ??= _openPosixCLibrary()
+_PosixOpenDart _posixOpenFunction() => _cachedPosixOpen ??= posixLibC
     .lookupFunction<_PosixOpenNative, _PosixOpenDart>('open');
 
-_PosixPwriteDart _posixPwriteFunction() =>
-    _cachedPosixPwrite ??= _openPosixCLibrary()
-        .lookupFunction<_PosixPwriteNative, _PosixPwriteDart>('pwrite');
+_PosixPwriteDart _posixPwriteFunction() => _cachedPosixPwrite ??= posixLibC
+    .lookupFunction<_PosixPwriteNative, _PosixPwriteDart>('pwrite');
 
-_PosixFtruncateDart _posixFtruncateFunction() =>
-    _cachedPosixFtruncate ??= _openPosixCLibrary()
-        .lookupFunction<_PosixFtruncateNative, _PosixFtruncateDart>(
-          'ftruncate',
-        );
+_PosixFtruncateDart _posixFtruncateFunction() => _cachedPosixFtruncate ??=
+    posixLibC.lookupFunction<_PosixFtruncateNative, _PosixFtruncateDart>(
+      'ftruncate',
+    );
 
-_PosixCloseDart _posixCloseFunction() =>
-    _cachedPosixClose ??= _openPosixCLibrary()
-        .lookupFunction<_PosixCloseNative, _PosixCloseDart>('close');
+_PosixCloseDart _posixCloseFunction() => _cachedPosixClose ??= posixLibC
+    .lookupFunction<_PosixCloseNative, _PosixCloseDart>('close');
 
-_PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= _openPosixCLibrary()
+_PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= posixLibC
     .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
 
-_PosixUtimesDart _posixUtimesFunction() =>
-    _cachedPosixUtimes ??= _openPosixCLibrary()
-        .lookupFunction<_PosixUtimesNative, _PosixUtimesDart>('utimes');
-
-_PosixLstatDart _posixLstatFunction(String symbol) =>
-    _cachedPosixLstat ??= _openPosixCLibrary()
-        .lookupFunction<_PosixLstatNative, _PosixLstatDart>(symbol);
+_PosixUtimesDart _posixUtimesFunction() => _cachedPosixUtimes ??= posixLibC
+    .lookupFunction<_PosixUtimesNative, _PosixUtimesDart>('utimes');
 
 typedef _PosixOpenNative =
     ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Int32, ffi.Uint32);
@@ -937,13 +898,7 @@ typedef _PosixUtimesNative =
 typedef _PosixUtimesDart =
     int Function(ffi.Pointer<Utf8>, ffi.Pointer<_PosixTimeval>);
 
-typedef _PosixLstatNative =
-    ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<ffi.Void>);
-typedef _PosixLstatDart =
-    int Function(ffi.Pointer<Utf8>, ffi.Pointer<ffi.Void>);
-
 const int _posixOpenWriteOnly = 1;
-const int _hostStatBufferSize = 256;
 
 final class _PosixTimeval extends ffi.Struct {
   @ffi.IntPtr()
