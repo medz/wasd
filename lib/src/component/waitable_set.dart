@@ -299,7 +299,8 @@ final class WASIComponentWaitable {
   /// Moves this waitable into [set], or removes it from any set when null.
   void join(WASIComponentWaitableSet? set) {
     if (_hasSyncWaiter) {
-      throw StateError(
+      throw ComponentTrap(
+        'waitable cannot be used synchronously while added to a waitable set',
         'WASI component waitable $name has a synchronous waiter.',
       );
     }
@@ -342,6 +343,8 @@ final class WASIComponentWaitableSet {
   final LinkedHashSet<WASIComponentWaitable> _waitables =
       LinkedHashSet<WASIComponentWaitable>.identity();
   final Queue<Completer<void>> _waiters = Queue<Completer<void>>();
+
+  final _callbacks = <WASIComponentGuestCall>{};
 
   /// Debug label used in diagnostics.
   String get name => _name;
@@ -411,7 +414,7 @@ final class WASIComponentWaitableSet {
         'WASI component waitable set $name still contains waitables.',
       );
     }
-    if (_waiters.isNotEmpty) {
+    if (_waiters.isNotEmpty || _callbacks.isNotEmpty) {
       throw ComponentTrap(
         'cannot drop waitable set with waiters',
         'WASI component waitable set $name has active waiters.',
@@ -446,6 +449,9 @@ final class WASIComponentWaitableSet {
   }
 
   void _completePendingWaiters() {
+    for (final callback in _callbacks) {
+      callback.notify();
+    }
     if (_waiters.isNotEmpty && hasPendingEvent) {
       _waiters.removeFirst().complete();
     }
@@ -973,4 +979,30 @@ extension WASIComponentCanonicalWaitableCopyState on WASIComponentWaitable {
   /// Whether cancellation must take precedence when a pending event is delivered.
   bool get isCopyCancellationRequested =>
       _copyState == _WASIComponentWaitableCopyState.cancellingCopy;
+}
+
+/// Runtime delivery always polls in the resumed guest's turn.
+extension ComponentCallbackWait on WASIComponentWaitableHost {
+  /// Parks a callback until its exclusive lock and an event are available.
+  Future<WASIComponentWaitableEvent> callbackEvent(
+    WASIComponentGuestCall call,
+    int? handle,
+    bool Function() cancelled,
+  ) async {
+    final set = handle == null ? null : table.get(_waitableSetType, handle);
+    if (!deliverTaskCancellation()) {
+      set?._callbacks.add(call);
+      try {
+        await call.parkCallback(
+          () => cancelled() || set == null || set.hasPendingEvent,
+        );
+      } finally {
+        set?._callbacks.remove(call);
+      }
+      if (!deliverTaskCancellation()) {
+        return set?.poll() ?? WASIComponentWaitableEvent.none;
+      }
+    }
+    return WASIComponentWaitableEvent.taskCancelled;
+  }
 }

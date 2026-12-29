@@ -173,14 +173,12 @@ it is not the execution engine.
 dart run tool/component_spec_runner.dart --output-json=build/component-values.json
 ```
 
-Core CI retains the original offline fixtures and runs the expanded
-`--verified-only` profile on both Dart SDKs. The separate full inventory in
-`tool/component_spec.lock.json` pins all 74 complete files and 1,747 commands
+Core CI runs both the original offline fixtures and all 74 complete upstream
+files on both Dart SDKs. `tool/component_spec.lock.json` pins 1,747 commands
 at the same revision, including the four files listed in upstream `test/nyi.txt`.
-Each file has a Git blob ID, a SHA-256 and per-command counts. Both profiles
-use fresh conversion and require every selected file to pass. Omit
-`--verified-only` for the full run, which exits unsuccessfully while gaps
-remain. Inspect `files[].commands` for the line, phase, status and diagnostic.
+Each file has a Git blob ID, a SHA-256 and per-command counts. Both runs use
+fresh conversion and require every selected file to pass.
+Inspect `files[].commands` for the line, phase, status and diagnostic.
 A failed prerequisite blocks dependent commands and never counts as a pass.
 The five quoted-text assertions in the inventory test WAT syntax through the
 pinned converter. Their records report `engine: wasm-tools` and `phase: parse_text`.
@@ -191,7 +189,6 @@ Binary decoding, validation, linking and execution run in WASD.
 git init build/component-model
 git -C build/component-model fetch --depth=1 https://github.com/WebAssembly/component-model.git 0220da84209397d9067c19cac83dae969aa85a7b
 git -C build/component-model checkout FETCH_HEAD -- test
-dart run tool/component_spec_runner.dart --source-root=build/component-model --verified-only --output-json=build/component-verified.json
 dart run tool/component_spec_runner.dart --source-root=build/component-model --output-json=build/component-complete.json
 ```
 
@@ -247,7 +244,7 @@ Only async lowers use the four-parameter limit. `task.return` can omit a memory
 when the result needs none, including when the lift used it for parameters.
 An explicit memory must match the lifted memory instance.
 
-For the current file and command counts use the `component-verified.json`
+For the current file and command counts use the `component-complete.json`
 report. The full inventory also records failures, unsupported commands and
 dependencies blocked by earlier failures. These counts describe the pinned
 files only.

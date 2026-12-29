@@ -49,6 +49,7 @@ final class WASIComponentSubtask {
   WASIComponentSubtaskState _state;
   void Function(WASIComponentSubtask subtask)? _onCancel;
   bool _cancellationRequested = false;
+  Future<void> Function()? _resumeCancellation;
   bool _resolveDelivered = false;
   void Function()? _onResolveDelivered;
   bool _hasResult = false;
@@ -342,6 +343,17 @@ final class WASIComponentSubtaskHost {
     if (event != null) {
       return event;
     }
+    final resume = value._resumeCancellation;
+    if (resume != null) {
+      await value.waitable.withSyncWaiter(resume);
+      if (value.resolved) {
+        return _expectSubtaskEvent(
+          value,
+          subtask,
+          value.waitable.takePendingEvent(),
+        );
+      }
+    }
     if (isAsync) {
       return wasiComponentSubtaskBlocked;
     }
@@ -372,8 +384,10 @@ final class WASIComponentSubtaskHost {
         'WASI component subtask ${subtask.name} was already asked to cancel.',
       );
     }
-    if (subtask.waitable.inWaitableSet && !isAsync) {
-      throw StateError(
+    if (subtask.waitable.inWaitableSet &&
+        (!isAsync || subtask._resumeCancellation != null)) {
+      throw ComponentTrap(
+        'waitable cannot be used synchronously while added to a waitable set',
         'WASI component subtask ${subtask.name} is in a waitable set.',
       );
     }
@@ -539,6 +553,11 @@ int _expectHandle(int canonicalIndex, Object? value) {
 
 /// Runtime loan lifetime tied to final state delivery, including cancellation.
 extension WASIComponentCanonicalSubtaskDelivery on WASIComponentSubtask {
+  /// Routes cancellation to this task's parked callback alone.
+  void bindCancellation(Future<void> Function() resume) {
+    _resumeCancellation = resume;
+  }
+
   /// Retains the call scope until the final subtask event reaches wasm.
   void retainCanonicalBorrows(void Function() release) {
     final previous = _onResolveDelivered;

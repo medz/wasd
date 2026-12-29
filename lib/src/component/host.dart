@@ -338,6 +338,23 @@ final class WASIComponentHostBinding {
 /// Installs an internal boundary before the plan creates its adapter operations.
 extension WASIComponentCanonicalHostPlanBindings
     on WASIComponentHostBindingPlan {
+  /// Completes the host plan with the instance's cooperative scheduler.
+  WASIComponentHostBindingPlan withScheduler(
+    Object? Function(int, List<Object?>) invoke,
+  ) {
+    final plan = canonicalPlan.withScheduler(invoke);
+    if (identical(plan, canonicalPlan)) return this;
+    return WASIComponentHostBindingPlan._(
+      host: _host,
+      canonicalPlan: plan,
+      resourceBindings: resourceBindings,
+      resourceUses: resourceUses,
+      adapterPlans: adapterPlans,
+      asyncValueBindings: asyncValueBindings,
+      bindingErrors: bindingErrors,
+    );
+  }
+
   /// Uses the existing local registry as the host backing of this instance.
   void bindCanonicalHandles(
     WASIComponentAsyncEndpointBindings Function(

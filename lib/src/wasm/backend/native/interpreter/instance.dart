@@ -117,6 +117,50 @@ final class WasmInstance {
     WasmInstantiationPhaseMeasure? profile,
     void Function()? onImportsValidated,
   }) {
+    final instance = WasmInstance._allocate(
+      compiled,
+      imports: imports,
+      store: store,
+      profile: profile,
+      onImportsValidated: onImportsValidated,
+    );
+    if (profile == null) {
+      instance._runStartFunction();
+    } else {
+      profile('run_start_function', instance._runStartFunction);
+    }
+    return instance;
+  }
+
+  /// A component start may enter another guest through a lowered import. The
+  /// component scheduler enforces the no-blocking rule across those calls.
+  static Future<WasmInstance> fromComponent(
+    ValidatedModule compiled, {
+    required WasmImports imports,
+    required WasmStore? store,
+    required Future<void> Function(Future<void> Function()) runStart,
+  }) async {
+    final instance = WasmInstance._allocate(
+      compiled,
+      imports: imports,
+      store: store,
+    );
+    final start = compiled.module.startFunctionIndex;
+    if (start != null) {
+      await runStart(() async {
+        await instance._vm.invokeFunctionAsync(start, const [], force: true);
+      });
+    }
+    return instance;
+  }
+
+  factory WasmInstance._allocate(
+    ValidatedModule compiled, {
+    required WasmImports imports,
+    required WasmStore? store,
+    WasmInstantiationPhaseMeasure? profile,
+    void Function()? onImportsValidated,
+  }) {
     final module = compiled.module;
     final features = compiled.features;
     T phase<T>(String name, T Function() action) {
@@ -639,7 +683,6 @@ final class WasmInstance {
 
     phase('initialize_active_elements', instance._initializeActiveElements);
     phase('initialize_active_data', instance._initializeActiveDataSegments);
-    phase('run_start_function', instance._runStartFunction);
 
     return instance;
   }

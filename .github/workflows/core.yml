@@ -80,8 +80,8 @@ jobs:
           persist-credentials: false
       - run: >-
           dart run tool/component_spec_runner.dart
-          --source-root=build/component-model --verified-only
-          --output-json=build/component-verified.json
+          --source-root=build/component-model
+          --output-json=build/component-complete.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -89,7 +89,7 @@ jobs:
           path: |
             build/core.*
             build/component-values.json
-            build/component-verified.json
+            build/component-complete.json
             build/core-multi-memory-public.json
             build/import-key-runner.*
             build/import-key-player.json

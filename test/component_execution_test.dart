@@ -20,6 +20,77 @@ import 'package:wasd/wasm.dart' hide Exception;
 
 void main() {
   test(
+    'indirect worker keeps its own context and receives the full i64 argument',
+    () async {
+      const source = r'''
+(component
+  (core module $storage (table (export "t") 1 funcref))
+  (core instance $table (instantiate $storage))
+  (core type $sig (func (param i64)))
+  (alias core export $table "t" (core table $t))
+  (canon thread.new-indirect $sig (core table $t) (core func $new))
+  (canon thread.yield-then-resume (core func $switch))
+  (canon context.get i32 0 (core func $get))
+  (canon context.set i32 0 (core func $set))
+  (core module $m
+    (import "" "new" (func $new (param i32 i64) (result i32)))
+    (import "" "switch" (func $switch (param i32) (result i32)))
+    (import "" "get" (func $get (result i32)))
+    (import "" "set" (func $set (param i32)))
+    (import "" "t" (table 1 funcref))
+    (global $value (mut i64) (i64.const 0))
+    (func $worker (param i64)
+      (if (call $get) (then unreachable))
+      (call $set (i32.const 8))
+      (global.set $value (local.get 0)))
+    (elem (i32.const 0) func $worker)
+    (func (export "run") (result i64)
+      (call $set (i32.const 7))
+      (drop (call $switch (call $new (i32.const 0) (i64.const 0x100000003))))
+      (i64.add (global.get $value) (i64.extend_i32_u (call $get)))))
+  (core instance $i (instantiate $m (with "" (instance
+    (export "new" (func $new))
+    (export "switch" (func $switch))
+    (export "get" (func $get))
+    (export "set" (func $set))
+    (export "t" (table $t))))))
+  (func (export "run") (result u64) (canon lift (core func $i "run"))))
+''';
+      final component = await _encodeComponent(source, validate: true);
+      final runtime = WasmComponentRuntime(component: component);
+      addTearDown(runtime.dispose);
+      expect(await runtime.invokeExport('run', []), 0x10000000a);
+      await runtime.settle();
+      final wrongEntry = await _encodeComponent(
+        source
+            .replaceFirst('(param i64)', '(param i32)')
+            .replaceFirst('(param i32 i64)', '(param i32 i32)')
+            .replaceFirst(r'$worker (param i64)', r'$worker (param externref)')
+            .replaceFirst(r'(global.set $value (local.get 0))', 'unreachable')
+            .replaceFirst('i64.const 0x100000003', 'i32.const 0'),
+        validate: true,
+      );
+      final wrong = WasmComponentRuntime(component: wrongEntry);
+      final mismatch = throwsA(
+        isA<WasmExecutionErrorContext>().having(
+          (trap) => trap.cause.toString(),
+          'cause',
+          contains('wrong function type'),
+        ),
+      );
+      await expectLater(wrong.invokeExport('run', []), mismatch);
+      await expectLater(wrong.dispose(), mismatch);
+      final invalid = await _encodeComponent(
+        source.replaceFirst('(param i64)', '(param f32)'),
+      );
+      expect(
+        invalid.validate().map((error) => error.message),
+        contains(contains('thread.new-indirect')),
+      );
+    },
+  );
+
+  test(
     'ascriptions cannot change a function signature or invent a resource',
     () async {
       final component = await _encodeComponent(r'''
@@ -202,20 +273,11 @@ void main() {
           final runtime = ComponentRuntime(component: component, host: host);
           expect(await runtime.invokeExport('begin', [owner]), 33);
           _expectHostOwnerLent(host, 7);
-          expect(
-            await runtime.invokeExport('cancel', []),
-            wasiComponentSubtaskBlocked,
-          );
           if (dropBorrow) {
+            expect(await runtime.invokeExport('cancel', []), 4);
             await runtime.settle();
-            _expectHostOwnerLent(host, 7);
-            expect(
-              drops,
-              0,
-              reason: 'lender survives resolution before final event delivery',
-            );
-            expect(await runtime.invokeExport('poll', []), 1);
-            expect(await runtime.invokeExport('event-state', []), 4);
+            expect(drops, 0);
+            expect(await runtime.invokeExport('poll', []), 0);
             expect(
               () => host.table.canonicalRequireReleasable(owner),
               returnsNormally,
@@ -227,7 +289,7 @@ void main() {
           } else {
             Object? first;
             try {
-              await runtime.settle();
+              await runtime.invokeExport('cancel', []);
             } catch (error) {
               first = error;
             }
@@ -4803,6 +4865,37 @@ void main() {
     expect(calls, 1);
   });
 
+  test('core start can call an async lift that returns immediately', () async {
+    final component = await _encodeComponent(r'''
+      (component
+        (component $callee
+          (canon task.return (core func $return))
+          (core module $code
+            (import "" "return" (func $return))
+            (func (export "run") (result i32) call $return i32.const 0)
+            (func (export "callback") (param i32 i32 i32) (result i32)
+              unreachable))
+          (core instance $i (instantiate $code
+            (with "" (instance (export "return" (func $return))))))
+          (func (export "run") async
+            (canon lift (core func $i "run") async (callback (core func $i "callback")))))
+        (component $caller
+          (import "run" (func $run async))
+          (canon lower (func $run) (core func $call))
+          (core module $code
+            (import "" "run" (func $run))
+            (func $start call $run)
+            (start $start))
+          (core instance (instantiate $code
+            (with "" (instance (export "run" (func $call)))))))
+        (instance $exports (instantiate $callee))
+        (instance (instantiate $caller (with "run" (func $exports "run")))))
+    ''', validate: true);
+    final runtime = WasmComponentRuntime(component: component);
+    await runtime.initialize();
+    await runtime.dispose();
+  });
+
   test('generic core start rejects callbacks before launching them', () async {
     final component = _coreStart();
     expect(component.validate(), isEmpty);
@@ -5834,7 +5927,10 @@ const _canonicalBorrowCancellation = r'''
       local.get 0 global.set $owner
       global.get $owner i32.const 64 call $hold local.tee $packed i32.const 4 i32.shr_u global.set $sub
       call $setnew global.set $set global.get $sub global.get $set call $join local.get $packed)
-    (func (export "cancel") (result i32) global.get $sub call $cancel)
+    (func (export "cancel") (result i32)
+      global.get $sub i32.const 0 call $join
+      global.get $sub call $cancel
+      global.get $sub global.get $set call $join)
     (func (export "drop-owner") global.get $owner call $drop)
     (func (export "poll") (result i32) global.get $set i32.const 32 call $poll)
     (func (export "event-state") (result i32) i32.const 36 i32.load)
@@ -6074,7 +6170,10 @@ String _canonicalErrorContextCancellation(bool fails, bool nested) =>
         i32.const 0 i32.const 4 call \$new global.set \$source
         global.get \$source i32.const 64 call \$read local.tee \$packed i32.const 4 i32.shr_u global.set \$sub
         call \$setnew global.set \$set global.get \$sub global.get \$set call \$join local.get \$packed)
-      (func (export "cancel") (result i32) global.get \$sub call \$cancel)
+      (func (export "cancel") (result i32)
+      global.get \$sub i32.const 0 call \$join
+      global.get \$sub call \$cancel
+      global.get \$sub global.get \$set call \$join)
       (func (export "poll") (result i32) global.get \$set i32.const 32 call \$poll)
       (func (export "event-state") (result i32) i32.const 36 i32.load)
       (func (export "drop-source") global.get \$source call \$drop)
@@ -6288,7 +6387,10 @@ String _callbackCancellation({required bool dropBorrow}) =>
    local.get 0 global.set \$owner
    local.get 0 i32.const 64 call \$run local.tee \$packed i32.const 4 i32.shr_u global.set \$sub
    call \$newset global.set \$set global.get \$sub global.get \$set call \$join local.get \$packed)
-  (func (export "cancel") (result i32) global.get \$sub call \$cancel)
+  (func (export "cancel") (result i32)
+      global.get \$sub i32.const 0 call \$join
+      global.get \$sub call \$cancel
+      global.get \$sub global.get \$set call \$join)
   (func (export "poll") (result i32) global.get \$set i32.const 32 call \$poll)
   (func (export "state") (result i32) i32.const 36 i32.load)
   (func (export "finish") global.get \$sub i32.const 0 call \$join global.get \$sub call \$subdrop global.get \$set call \$dropset global.get \$owner call \$drop))

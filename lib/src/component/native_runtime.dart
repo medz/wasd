@@ -9,6 +9,8 @@ import '../wasm/backend/native/interpreter/instance.dart' as ir_instance;
 import '../wasm/backend/native/interpreter/memory.dart' as ir_memory;
 import '../wasm/backend/native/interpreter/module.dart' as ir_module;
 import '../wasm/backend/native/interpreter/runtime_global.dart';
+import '../wasm/backend/native/interpreter/vm.dart' show WasmFunctionReference;
+import '../wasm/backend/native/interpreter/value.dart' show WasmValue;
 import '../wasm/backend/native/interpreter/table.dart' as ir_table;
 import '../wasm/store.dart';
 import '../wasm/backend/native/memory.dart' as native_memory;
@@ -26,6 +28,8 @@ import 'waitable_set.dart';
 import 'wit_adapter.dart';
 import 'resource_table.dart';
 import 'resource_trap.dart';
+
+final _coreStartKey = Object();
 
 /// A Component Model link or execution error.
 base class WasmComponentExecutionException implements Exception {
@@ -171,6 +175,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
   WASIComponentHost get host => _linker.host;
 
   final _liftDefinitionKey = Object();
+  final _threadGroupKey = Object();
 
   final List<ValidatedModule> _coreModules = <ValidatedModule>[];
   final List<_CoreFunction> _coreFunctions = <_CoreFunction>[];
@@ -440,7 +445,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
         );
       }
     }
-    final plan = _linker.prepare(component);
+    final plan = _linker.prepare(component).withScheduler(_scheduleThread);
     if (plan.canBindWithAdapters) return plan;
     throw WasmComponentExecutionException(
       _formatErrors('wasd-component-runtime bind preflight failed', [
@@ -532,7 +537,9 @@ final class ComponentRuntime implements WasmComponentRuntime {
           _coreModules.add(component.compiledCoreModule(event.index));
         case WasmComponentDefinitionKind.coreInstance:
           _coreInstances.add(
-            _instantiateCoreInstance(component.coreInstances[event.index]),
+            await _instantiateCoreInstance(
+              component.coreInstances[event.index],
+            ),
           );
         case WasmComponentDefinitionKind.typeCount:
           _includeTypeDefinitionsTo(event.index);
@@ -1075,18 +1082,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
                 ? (_) => throw const WasmComponentExecutionException(
                     'Canonical async lower cannot execute during synchronous initialization.',
                   )
-                : (args) {
-                    _store.check();
-                    _requireMayLeave(canonicalIndex);
-                    return _coreHostResult(
-                      _synchronousAdapterProgram.invokeLoweredCore(
-                        canonicalIndex,
-                        args,
-                        memory: _canonicalMemory(definition),
-                        realloc: _canonicalRealloc(definition),
-                      ),
-                    );
-                  },
+                : (args) => _invokeLowerSync(canonicalIndex, definition, args),
           ),
         );
       case WasmComponentCanonicalKind.lift:
@@ -1194,6 +1190,13 @@ final class ComponentRuntime implements WasmComponentRuntime {
       case WasmComponentCanonicalKind.waitableSetPoll:
       case WasmComponentCanonicalKind.waitableSetDrop:
       case WasmComponentCanonicalKind.waitableJoin:
+      case WasmComponentCanonicalKind.threadNewIndirect:
+      case WasmComponentCanonicalKind.threadResumeLater:
+      case WasmComponentCanonicalKind.threadSuspend:
+      case WasmComponentCanonicalKind.threadSuspendThenResume:
+      case WasmComponentCanonicalKind.threadYieldThenResume:
+      case WasmComponentCanonicalKind.threadSuspendThenPromote:
+      case WasmComponentCanonicalKind.threadYieldThenPromote:
       case WasmComponentCanonicalKind.threadIndex:
       case WasmComponentCanonicalKind.threadAvailableParallelism:
         final canonicalMemory = _canonicalMemory(definition);
@@ -1267,17 +1270,15 @@ final class ComponentRuntime implements WasmComponentRuntime {
         _coreFunctions.add(
           _CoreFunction(
             name: 'canonical[$canonicalIndex].${definition.kind.name}',
-            invoke: (args) => invoke(args, immediate: isAsync),
+            invoke: (args) => invoke(
+              args,
+              immediate:
+                  isAsync &&
+                  definition.kind != WasmComponentCanonicalKind.subtaskCancel,
+            ),
             invokeSync: (args) => invoke(args, immediate: true),
           ),
         );
-      case WasmComponentCanonicalKind.threadNewIndirect:
-      case WasmComponentCanonicalKind.threadResumeLater:
-      case WasmComponentCanonicalKind.threadSuspend:
-      case WasmComponentCanonicalKind.threadSuspendThenResume:
-      case WasmComponentCanonicalKind.threadYieldThenResume:
-      case WasmComponentCanonicalKind.threadSuspendThenPromote:
-      case WasmComponentCanonicalKind.threadYieldThenPromote:
       case WasmComponentCanonicalKind.threadSpawnRef:
       case WasmComponentCanonicalKind.threadSpawnIndirect:
         throw WasmComponentExecutionException(
@@ -1285,6 +1286,66 @@ final class ComponentRuntime implements WasmComponentRuntime {
           '${definition.kind.name}.',
         );
     }
+  }
+
+  Object? _scheduleThread(int index, List<Object?> args) {
+    final definition = component.canonicalDefinitions[index];
+    final current = WASIComponentGuestCall.current!;
+    final kind = definition.kind;
+    if (kind == WasmComponentCanonicalKind.threadNewIndirect) {
+      final table = _coreTables[definition.tableIndex!];
+      final offset = args[0];
+      final function = table[offset is BigInt ? offset.toInt() : offset as int];
+      final argument = component.threadArgumentCode(definition.typeIndex!);
+      if (function is! WasmFunctionReference ||
+          function.function.type.results.isNotEmpty ||
+          function.function.type.paramTypeSignatures.length != 1 ||
+          function.function.type.paramTypeSignatures.single !=
+              argument.toRadixString(16)) {
+        throw ComponentTrap(
+          'indirect thread entry has the wrong function type',
+        );
+      }
+      final value = argument == 0x7e
+          ? WasmValue.i64(args[1]!)
+          : WasmValue.i32(args[1] as int);
+      final lease = host.table.retainCanonicalScope();
+      final group = Zone.current[_threadGroupKey] as _ThreadGroup;
+      group.live++;
+      late final int worker;
+      final call = _store.start(
+        instance: this,
+        suspended: true,
+        body: (_) => _handles.runWorker(worker, () async {
+          await function.vm.invokeFunctionAsync(function.functionIndex, [
+            value,
+          ], force: true);
+        }),
+        onExit: () {
+          _handles.threads.remove(worker);
+          lease?.release();
+          group.exit();
+        },
+      );
+      worker = _handles.threads.add(call);
+      return worker;
+    }
+    final target = args.isEmpty
+        ? null
+        : _handles.threads.get(args.single as int);
+    if (kind == WasmComponentCanonicalKind.threadResumeLater) {
+      target!.resumeLater();
+      return null;
+    }
+    final yielding =
+        kind == WasmComponentCanonicalKind.threadYieldThenResume ||
+        kind == WasmComponentCanonicalKind.threadYieldThenPromote;
+    final promote =
+        kind == WasmComponentCanonicalKind.threadSuspendThenPromote ||
+        kind == WasmComponentCanonicalKind.threadYieldThenPromote;
+    return current
+        .switchThread(yielding: yielding, target: target, promote: promote)
+        .then((_) => 0);
   }
 
   List<Object?> _canonicalHostArgs(
@@ -1712,20 +1773,29 @@ final class ComponentRuntime implements WasmComponentRuntime {
             subtask: subtask,
           )
         : null;
+    final group = _ThreadGroup(() {
+      if (task != null) host.waitableHost.releaseTask(task);
+      if (!_store.stopped && isAsync && !task!.state.isResolved) {
+        throw WasmComponentExecutionException(
+          'Canonical async lift $canonicalIndex exited before task.return.',
+        );
+      }
+    });
     final lease = host.table.retainCanonicalScope();
     late WASIComponentGuestCall call;
     call = _store.start(
       instance: this,
       // A stackful async lift can yield without locking sibling entries.
       exclusive: isAsyncTask && (!isAsync || callbackIndex != null),
+      synchronous: !isAsyncTask,
       backpressure: isAsyncTask ? host.asyncHost.backpressure : null,
       cancelBeforeStart: () {
         task!.deliverCancellation();
         task.cancel();
       },
       onExit: () {
-        if (task != null) host.waitableHost.releaseTask(task);
         lease?.release();
+        group.exit();
       },
       body: (execution) {
         task?.bindCanonicalExecution(
@@ -1798,32 +1868,27 @@ final class ComponentRuntime implements WasmComponentRuntime {
                     : _asyncCallbackResult(initial, canonicalIndex);
                 while ((packed & 0xf) != 0) {
                   final code = packed & 0xf;
-                  execution.releaseExclusive();
-                  final Future<WASIComponentWaitableEvent> pending;
-                  switch (code) {
-                    case 1:
-                      pending = host.threadHost
-                          .threadYield(cancellable: true)
-                          .then(
-                            (status) => status == 0
-                                ? WASIComponentWaitableEvent.none
-                                : WASIComponentWaitableEvent.taskCancelled,
-                          );
-                    case 2:
-                      pending = host.waitableHost.waitableSetWait(
-                        _handles.host(
-                          packed >>> 4,
-                          kind: WASIComponentCanonicalHandleKind.waitableSet,
-                        ),
-                        cancellable: true,
-                      );
-                    default:
-                      throw ComponentTrap(
-                        'unsupported callback code',
-                        'Canonical async lift $canonicalIndex returned unsupported callback code $code.',
-                      );
+                  if (code != 1 && code != 2) {
+                    throw ComponentTrap(
+                      'unsupported callback code',
+                      'Canonical async lift $canonicalIndex returned unsupported callback code $code.',
+                    );
                   }
-                  final event = _handles.event(await execution.wait(pending));
+                  final event = _handles.event(
+                    await host.waitableHost.callbackEvent(
+                      execution,
+                      code == 1
+                          ? null
+                          : _handles.host(
+                              packed >>> 4,
+                              kind:
+                                  WASIComponentCanonicalHandleKind.waitableSet,
+                            ),
+                      () =>
+                          task.cancellationState ==
+                          WASIComponentTaskCancellationState.pending,
+                    ),
+                  );
                   packed = _asyncCallbackResult(
                     await _coreFunctions[callbackIndex!].invoke([
                       event.code.value,
@@ -1833,15 +1898,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
                     canonicalIndex,
                   );
                 }
-                if (!task.state.isResolved) {
-                  throw WasmComponentExecutionException(
-                    'Canonical async lift $canonicalIndex exited before task.return.',
-                  );
-                }
               });
             }, internalCall: onResolve != null ? true : null),
           ),
           zoneValues: {
+            _threadGroupKey: group,
             _liftDefinitionKey: (
               canonicalIndex: canonicalIndex,
               definition: definition,
@@ -1852,7 +1913,25 @@ final class ComponentRuntime implements WasmComponentRuntime {
       },
     );
     subtask?.addCancellationListener((_) => call.cancelBeforeStart());
+    subtask?.bindCancellation(call.resumeCancellation);
     return call;
+  }
+
+  Object? _invokeLowerSync(
+    int canonicalIndex,
+    WasmComponentCanonicalDefinition definition,
+    List<Object?> args,
+  ) {
+    _store.check();
+    _requireMayLeave(canonicalIndex);
+    return _coreHostResult(
+      _synchronousAdapterProgram.invokeLoweredCore(
+        canonicalIndex,
+        args,
+        memory: _canonicalMemory(definition),
+        realloc: _canonicalRealloc(definition),
+      ),
+    );
   }
 
   Future<Object?> _invokeLower(
@@ -1860,9 +1939,14 @@ final class ComponentRuntime implements WasmComponentRuntime {
     WasmComponentCanonicalDefinition definition,
     List<Object?> coreArgs,
   ) async {
+    final function = _componentFunctions[definition.functionIndex!];
+    if (function.isHost &&
+        Zone.current[_coreStartKey] == true &&
+        !_canonicalFunctionIsAsync(definition)) {
+      return _invokeLowerSync(canonicalIndex, definition, coreArgs);
+    }
     _store.check();
     _requireMayLeave(canonicalIndex);
-    final function = _componentFunctions[definition.functionIndex!];
     final start = function.start;
     final isAsync = _canonicalFunctionIsAsync(definition);
     if (start == null) {
@@ -1935,6 +2019,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
     late WASIComponentGuestCall call;
     call = _store.start(
       instance: callback,
+      guest: false,
       // Synchronous host failures first acquire their Core execution context.
       lockOnFailure: subtask != null,
       cancelBeforeStart: () {
@@ -1999,6 +2084,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       }),
     );
     subtask?.addCancellationListener((_) => call.cancelBeforeStart());
+    subtask?.bindCancellation(call.resumeCancellation);
     return call;
   }
 
@@ -2105,7 +2191,26 @@ final class ComponentRuntime implements WasmComponentRuntime {
         (option) => option.kind == WasmComponentCanonicalOptionKind.async,
       );
 
-  _CoreInstance _instantiateCoreInstance(WasmComponentCoreInstance instance) {
+  Future<void> _runCoreStart(Future<void> Function() start) async {
+    final group = _ThreadGroup(() {});
+    final call = _store.start(
+      instance: this,
+      synchronous: true,
+      onExit: group.exit,
+      body: (execution) => runZoned(
+        () => _handles.withThread(() async {
+          await start();
+          execution.resolve(null);
+        }),
+        zoneValues: {_threadGroupKey: group, _coreStartKey: true},
+      ),
+    );
+    await call.result();
+  }
+
+  Future<_CoreInstance> _instantiateCoreInstance(
+    WasmComponentCoreInstance instance,
+  ) async {
     switch (instance.kind) {
       case WasmComponentCoreInstanceKind.instantiate:
         final moduleIndex = instance.moduleIndex;
@@ -2117,8 +2222,9 @@ final class ComponentRuntime implements WasmComponentRuntime {
           );
         }
         final compiled = _coreModules[moduleIndex];
-        final runtime = ir_instance.WasmInstance.fromValidated(
+        final runtime = await ir_instance.WasmInstance.fromComponent(
           compiled,
+          runStart: _runCoreStart,
           store: _linker.store,
           imports: _coreImportsFor(compiled.module, instance.arguments),
         );
@@ -2440,6 +2546,16 @@ final class ComponentRuntime implements WasmComponentRuntime {
       memory,
       () => native_memory.Memory.fromRuntime(memory),
     );
+  }
+}
+
+// A callback may return EXIT before one of its explicit threads resolves the task.
+final class _ThreadGroup {
+  _ThreadGroup(this.onExit);
+  final void Function() onExit;
+  int live = 1;
+  void exit() {
+    if (--live == 0) onExit();
   }
 }
 

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'backpressure.dart';
+import 'canonical_trap.dart';
 import '../wasm/host_control_flow.dart';
 import '../wasm/backend/native/interpreter/execution_error.dart';
 
@@ -67,15 +68,19 @@ final class WASIComponentGuestStore {
   bool _disposed = false;
   bool _aborted = false;
   bool _closedInvocation = false;
+  bool _script = false;
+  bool _draining = false;
   bool _checkingProgress = false;
-  int _yields = 0;
+  bool _tickScheduled = false;
 
   /// Drives a closed guest script without external host inputs. A returned
   /// continuation can depend on the next command until the caller settles it.
   Future<T> runClosed<T>(Future<T> Function() run) async {
+    _script = true;
     _closedInvocation = true;
     try {
       final result = run();
+      _postTick();
       _checkProgress();
       return await result;
     } finally {
@@ -86,10 +91,9 @@ final class WASIComponentGuestStore {
   bool get _stranded =>
       _closedInvocation &&
       !stopped &&
-      _live.isNotEmpty &&
+      _live.any(_active) &&
       _running.isEmpty &&
-      _yields == 0 &&
-      !_ready.any(_eligible);
+      !_ready.any((call) => _eligible(call) && _active(call));
 
   void _checkProgress() {
     if (_checkingProgress || !_stranded) return;
@@ -140,7 +144,10 @@ final class WASIComponentGuestStore {
     required Future<void> Function(WASIComponentGuestCall call) body,
     WASIComponentBackpressure? backpressure,
     bool exclusive = false,
+    bool synchronous = false,
+    bool suspended = false,
     bool lockOnFailure = true,
+    bool guest = true,
     void Function()? cancelBeforeStart,
     void Function()? onExit,
   }) {
@@ -151,10 +158,13 @@ final class WASIComponentGuestStore {
       instance,
       exclusive,
       lockOnFailure,
+      guest,
       backpressure,
       cancelBeforeStart,
       onExit,
-    );
+    ).._suspended = suspended;
+    if (synchronous) call._syncRoot = call;
+    call._worker = suspended;
     _live.add(call);
     // _execute catches every failure; the store/settle owner observes it.
     unawaited(_execute(call, body));
@@ -195,6 +205,12 @@ final class WASIComponentGuestStore {
   }
 
   Future<void>? _enter(WASIComponentGuestCall call) {
+    if (call._suspended) {
+      call._blocked = true;
+      call._turn = null;
+      call._permit = Completer<void>();
+      return call._permit!.future;
+    }
     final parent = WASIComponentGuestCall.current;
     if ((_running.isEmpty ||
             parent != null && identical(_running.last, parent)) &&
@@ -216,7 +232,8 @@ final class WASIComponentGuestStore {
 
   bool _eligible(WASIComponentGuestCall call) =>
       call._cancelledBeforeStart ||
-      ((!call._exclusive ||
+      ((call._readyWhen?.call() ?? true) &&
+          (!call._exclusive ||
               _exclusive[call._instance] == null ||
               identical(_exclusive[call._instance], call)) &&
           (call._entered || !(call._backpressure?.isActive ?? false)));
@@ -225,7 +242,10 @@ final class WASIComponentGuestStore {
     if (call._exclusive && !call._cancelledBeforeStart) {
       _exclusive[call._instance] = call;
     }
+    call._readyWhen = null;
+    call._suspended = false;
     call._blocked = false;
+    call._externalWait = !call._guest;
     call._entered = true;
     _running.add(call);
   }
@@ -236,21 +256,77 @@ final class WASIComponentGuestStore {
     }
     _running.removeLast();
     call._blocked = true;
+  }
+
+  void _resume(WASIComponentGuestCall call, {WASIComponentGuestCall? from}) {
+    _ready.remove(call);
+    if (from != null && from != call) {
+      call._turn = from._turn;
+      call._syncRoot = from._syncRoot;
+      from._turn = null;
+      from._syncRoot = null;
+    }
+    _activate(call);
+    final permit = call._permit!;
+    call._permit = null;
+    permit.complete();
+  }
+
+  // A direct switch transfers the return path as well as the execution turn.
+  // A blocking synchronous call can only run ready threads in its own instance.
+  void _dispatch(
+    WASIComponentGuestCall call, [
+    WASIComponentGuestCall? target,
+  ]) {
+    if (stopped) {
+      call._handoff();
+      return;
+    }
+    if (target != null) {
+      _resume(target, from: call);
+      return;
+    }
+    final root = call._syncRoot;
+    if (root != null && !root._result.isCompleted) {
+      for (final next in _ready) {
+        if (!identical(next._instance, root._instance) || !_eligible(next)) {
+          continue;
+        }
+        _resume(next, from: call);
+        return;
+      }
+      fail(
+        ComponentTrap('cannot block a synchronous task before returning'),
+        StackTrace.current,
+        owner: root._owner,
+      );
+      call._handoff();
+      return;
+    }
+    call._syncRoot = null;
     call._handoff();
+    _postTick();
   }
 
   void _tick() {
-    if (_running.isNotEmpty || stopped) return;
-    for (final call in _ready.toList(growable: false)) {
-      if (!_eligible(call)) continue;
-      _ready.remove(call);
-      _activate(call);
-      final permit = call._permit!;
-      call._permit = null;
-      permit.complete();
+    if (_running.isNotEmpty || stopped || (_script && !_closedInvocation)) {
+      return;
+    }
+    for (final call in _ready) {
+      if (!_eligible(call) || !_active(call)) continue;
+      _resume(call);
       return;
     }
     _checkProgress();
+  }
+
+  void _postTick() {
+    if (_tickScheduled) return;
+    _tickScheduled = true;
+    Timer.run(() {
+      _tickScheduled = false;
+      _tick();
+    });
   }
 
   void _releaseExclusive(WASIComponentGuestCall call) {
@@ -269,9 +345,8 @@ final class WASIComponentGuestStore {
     _ready.remove(call);
     _releaseExclusive(call);
     _live.remove(call);
-    call._handoff();
     call._done.complete();
-    _tick();
+    _dispatch(call);
   }
 
   void fail(Object error, StackTrace stack, {Object? owner}) {
@@ -286,6 +361,7 @@ final class WASIComponentGuestStore {
     for (final call in _live.toList(growable: false)) {
       call._resolve(_Outcome.failed(failure));
       call._handoff();
+      if (!call._initialHandoff.isCompleted) call._initialHandoff.complete();
       final permit = call._permit;
       call._permit = null;
       if (permit != null && !permit.isCompleted) permit.complete();
@@ -321,11 +397,31 @@ final class WASIComponentGuestStore {
     return deliver;
   }
 
-  Future<void> settle() => _settle(includeControlFlow: true);
+  // A closed script does not independently pump the host event loop between
+  // commands. Drain unfinished calls, but do not create extra host turns for
+  // detached workers or callbacks left parked by a completed task.
+  bool _active(WASIComponentGuestCall call) =>
+      stopped ||
+      !(_draining &&
+          _script &&
+          ((call._worker && call._blocked) ||
+              (call._callback && call.resolved)));
+
+  Future<void> settle() async {
+    _draining = true;
+    try {
+      _tick();
+      await _settle(includeControlFlow: true);
+    } finally {
+      _draining = false;
+    }
+  }
 
   Future<void> _settle({required bool includeControlFlow}) async {
-    while (_live.isNotEmpty) {
-      await Future.wait(_live.map((call) => call._done.future));
+    while (true) {
+      final active = _live.where(_active);
+      if (active.isEmpty) break;
+      await Future.any(active.map((call) => call._done.future));
     }
     if (stopped) {
       await Future.wait(_aborting);
@@ -366,15 +462,19 @@ final class WASIComponentGuestCall {
     this._instance,
     this._exclusive,
     this._lockOnFailure,
+    this._guest,
     this._backpressure,
     this._cancelBeforeStart,
     this._onExit,
-  ) : _owner = Zone.current[_ownerKey];
+  ) : _owner = Zone.current[_ownerKey] {
+    _turn = _initialHandoff;
+  }
   final Object? _owner;
   final WASIComponentGuestStore store;
   final Object _instance;
   final bool _exclusive;
   final bool _lockOnFailure;
+  final bool _guest;
   final WASIComponentBackpressure? _backpressure;
   final void Function()? _cancelBeforeStart;
   final void Function()? _onExit;
@@ -382,6 +482,16 @@ final class WASIComponentGuestCall {
   final _initialHandoff = Completer<void>();
   final _done = Completer<void>();
   Completer<void>? _permit;
+  Completer<void>? _turn;
+  WASIComponentGuestCall? _syncRoot;
+  bool _suspended = false;
+  bool _worker = false;
+  bool _callback = false;
+  bool Function()? _readyWhen;
+  bool get suspended => _suspended;
+  bool get ready => store._ready.contains(this) && store._eligible(this);
+  bool get resolved => _result.isCompleted;
+  bool _externalWait = false;
   bool _entered = false;
   bool _blocked = false;
   bool _cancelledBeforeStart = false;
@@ -398,7 +508,9 @@ final class WASIComponentGuestCall {
   }
 
   void _handoff() {
-    if (!_initialHandoff.isCompleted) _initialHandoff.complete();
+    final turn = _turn;
+    _turn = null;
+    if (turn != null && !turn.isCompleted) turn.complete();
   }
 
   void cancelBeforeStart() {
@@ -417,13 +529,17 @@ final class WASIComponentGuestCall {
     await initialHandoff;
     final caller = current;
     final outcome = caller != null && !_result.isCompleted
-        ? await caller.wait(_result.future)
+        ? await caller.wait(_result.future, canonical: !_externalWait)
         : await _result.future;
     store.check();
     return outcome.result;
   }
 
-  Future<T> wait<T>(Future<T> pending, {bool abortable = true}) async {
+  Future<T> wait<T>(
+    Future<T> pending, {
+    bool abortable = true,
+    bool canonical = false,
+  }) async {
     if (_blocked) return await pending;
     store.check();
     store._leave(this);
@@ -432,7 +548,13 @@ final class WASIComponentGuestCall {
       onError: (Object error, StackTrace stack) =>
           _Outcome<T>.failed(_Failure(error, stack)),
     );
-    store._tick();
+    if (canonical) {
+      store._dispatch(this);
+    } else {
+      _externalWait = true;
+      _handoff();
+      store._tick();
+    }
     final outcome = abortable
         ? await Future.any<_Outcome<T>>([
             value,
@@ -449,19 +571,73 @@ final class WASIComponentGuestCall {
     return outcome.result;
   }
 
-  /// Releases a turn, retaining the yield as a source of future progress.
-  static Future<void> yieldTurn() async {
-    final call = current;
-    if (call == null) return Future<void>.delayed(Duration.zero);
-    call.store._yields++;
+  /// Only a parked implicit callback can be resumed by subtask.cancel.
+  Future<void> resumeCancellation() async {
+    if (!_callback || !ready) return;
+    final handoff = _turn = Completer<void>();
+    store._resume(this);
+    await handoff.future;
+    store.check();
+  }
+
+  Future<void> parkCallback(bool Function() readyWhen) async {
+    releaseExclusive();
+    _callback = true;
     try {
-      await call.wait(Future<void>.delayed(Duration.zero));
+      await switchThread(yielding: true, readyWhen: readyWhen);
     } finally {
-      call.store._yields--;
+      _callback = false;
     }
   }
 
-  /// Ordinary implementation Futures never call this hook.
-  static Future<T> suspend<T>(Future<T> pending) =>
-      current?.wait(pending) ?? pending;
+  void notify() => store._postTick();
+
+  void resumeLater() {
+    if (!_suspended) {
+      throw ComponentTrap('cannot resume thread which is not suspended');
+    }
+    _suspended = false;
+    store._ready.addLast(this);
+  }
+
+  Future<void> switchThread({
+    bool yielding = false,
+    bool promote = false,
+    WASIComponentGuestCall? target,
+    bool Function()? readyWhen,
+  }) async {
+    store.check();
+    if (target != null) {
+      if (identical(this, target) || (!promote && !target.suspended)) {
+        throw ComponentTrap('cannot resume thread which is not suspended');
+      }
+      if (promote && !target.ready) target = null;
+    }
+    store._leave(this);
+    final permit = _permit = Completer<void>();
+    _suspended = !yielding;
+    _readyWhen = readyWhen;
+    if (yielding) store._ready.addLast(this);
+    if (target == null && _syncRoot == null && yielding) {
+      _handoff();
+      store._postTick();
+    } else {
+      store._dispatch(this, target);
+    }
+    await permit.future;
+    store.check();
+  }
+
+  static Future<void> yieldTurn() =>
+      current?.switchThread(yielding: true) ??
+      Future<void>.delayed(Duration.zero);
+
+  /// Only a guest instruction parks the execution turn. A host can keep a
+  /// stream listener alive after its import has already returned.
+  static Future<T> suspend<T>(Future<T> pending) {
+    final call = current;
+    return call != null && call._guest
+        ? call.wait(pending, canonical: true)
+        : pending;
+  }
 }

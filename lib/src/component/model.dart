@@ -886,6 +886,7 @@ final class _WasmComponentValueIndexEntry {
 
 final class _WasmComponentMaterializedIndexSpaces {
   const _WasmComponentMaterializedIndexSpaces({
+    required this.coreTypes,
     required this.typeDefinitions,
     required this.typeScope,
     required this.functionTypes,
@@ -902,6 +903,7 @@ final class _WasmComponentMaterializedIndexSpaces {
     required this.importedInstances,
   });
 
+  final List<WasmComponentCoreType> coreTypes;
   final List<WasmComponentTypeDefinition> typeDefinitions;
   final WasmComponentTypeScope typeScope;
   final List<WasmComponentFunctionType?> functionTypes;
@@ -1599,6 +1601,7 @@ final class WasmComponent {
     }
 
     return _WasmComponentMaterializedIndexSpaces(
+      coreTypes: List.unmodifiable(coreTypeScope.types),
       typeDefinitions: List<WasmComponentTypeDefinition>.unmodifiable(
         visibleTypeDefinitions,
       ),
@@ -7598,6 +7601,24 @@ final class _WasmComponentValidationContext {
       case WasmComponentCanonicalKind.streamNew:
       case WasmComponentCanonicalKind.futureNew:
         return (params: [], results: [0x7e]);
+      case WasmComponentCanonicalKind.threadNewIndirect:
+        final worker = _entryAt(core.types.types, definition.typeIndex);
+        final table = core.item(
+          WasmComponentCoreSortKind.table,
+          definition.tableIndex,
+        );
+        if (worker == null ||
+            worker.parameterTypeCodes.length != 1 ||
+            table?.limits == null) {
+          return null;
+        }
+        return (
+          params: [
+            table!.limits!.memory64 ? 0x7e : 0x7f,
+            worker.parameterTypeCodes.single,
+          ],
+          results: [0x7f],
+        );
       case WasmComponentCanonicalKind.taskReturn:
         final resultType = definition.result?.valueType;
         final params = resultType == null
@@ -7777,6 +7798,19 @@ final class _WasmComponentValidationContext {
             message: type == null
                 ? 'Unknown Wasm component core function type index: ${definition.typeIndex}.'
                 : 'Wasm component core type index ${definition.typeIndex} does not refer to a function type.',
+          ),
+        );
+      }
+      if (definition.kind == WasmComponentCanonicalKind.threadNewIndirect &&
+          type != null &&
+          (type.parameterTypeCodes.length != 1 ||
+              !const [0x7f, 0x7e].contains(type.parameterTypeCodes.first) ||
+              type.resultTypeCodes.isNotEmpty)) {
+        errors.add(
+          WasmComponentValidationError(
+            path: '$path.type',
+            message:
+                'Wasm component thread.new-indirect requires a function taking one i32 or i64 and returning no results.',
           ),
         );
       }
@@ -10649,4 +10683,11 @@ WasmComponentExternDescriptor _readTypeExternDescriptor(ByteReader reader) {
     default:
       _invalidLead(bound, 'type bound');
   }
+}
+
+/// Core type references resolved against the lexical component scope.
+extension ComponentCoreTypes on WasmComponent {
+  /// Looks up a validated worker signature, including outer aliases.
+  int threadArgumentCode(int index) =>
+      _indexSpaces.coreTypes[index].parameterTypeCodes.single;
 }

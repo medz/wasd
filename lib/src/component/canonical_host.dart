@@ -150,6 +150,7 @@ final class WASIComponentCanonicalHost {
 
   WASIComponentCanonicalProgram _bindSupportedCanonicalDefinitions(
     List<WasmComponentCanonicalDefinition> definitions, {
+    Map<int, WASIComponentCanonicalOperation> runtimeOperations = const {},
     List<WasmComponentTypeDefinition> typeDefinitions = const [],
     WasmComponentTypeScope? typeScope,
     WASIComponentResourceBindingSet<Object>? resourceBindingSet,
@@ -164,15 +165,16 @@ final class WASIComponentCanonicalHost {
       canonicalIndex++
     ) {
       operations.add(
-        _bindSupportedCanonicalDefinition(
-          definitions[canonicalIndex],
-          canonicalIndex: canonicalIndex,
-          typeDefinitions: typeDefinitions,
-          typeScope: typeScope,
-          resourceBindingSet: resourceBindingSet,
-          asyncValueBindingSet: asyncValueBindingSet,
-          adapterOperations: adapterOperations,
-        ),
+        runtimeOperations[canonicalIndex] ??
+            _bindSupportedCanonicalDefinition(
+              definitions[canonicalIndex],
+              canonicalIndex: canonicalIndex,
+              typeDefinitions: typeDefinitions,
+              typeScope: typeScope,
+              resourceBindingSet: resourceBindingSet,
+              asyncValueBindingSet: asyncValueBindingSet,
+              adapterOperations: adapterOperations,
+            ),
       );
     }
     return WASIComponentCanonicalProgram(
@@ -525,9 +527,12 @@ final class WASIComponentCanonicalBindingPlan {
     required this.typeDefinitions,
     required this.typeScope,
     required this.validationErrors,
+    Map<int, WASIComponentCanonicalOperation> runtimeOperations = const {},
     required this.unsupportedDefinitions,
-  }) : _host = host;
+  }) : _host = host,
+       _runtimeOperations = runtimeOperations;
 
+  final Map<int, WASIComponentCanonicalOperation> _runtimeOperations;
   final WASIComponentCanonicalHost _host;
 
   /// Canonical definitions captured when the plan was prepared.
@@ -584,11 +589,54 @@ final class WASIComponentCanonicalBindingPlan {
         };
     return _host._bindSupportedCanonicalDefinitions(
       canonicalDefinitions,
+      runtimeOperations: _runtimeOperations,
       typeDefinitions: typeDefinitions,
       typeScope: typeScope,
       resourceBindingSet: resourceBindingSet,
       asyncValueBindingSet: asyncValueBindingSet,
       adapterOperations: Map.unmodifiable(adaptersByCanonicalIndex),
+    );
+  }
+}
+
+/// Attaches instance-local operations without changing standalone host capabilities.
+extension ComponentRuntimeOperations on WASIComponentCanonicalBindingPlan {
+  /// Binds cooperative instructions to the executing instance and its Core tables.
+  WASIComponentCanonicalBindingPlan withScheduler(
+    Object? Function(int index, List<Object?> args) invoke,
+  ) {
+    final ops = <int, WASIComponentCanonicalOperation>{};
+    for (final item in unsupportedDefinitions) {
+      final kind = item.definition.kind;
+      switch (kind) {
+        case WasmComponentCanonicalKind.threadNewIndirect ||
+            WasmComponentCanonicalKind.threadResumeLater ||
+            WasmComponentCanonicalKind.threadSuspend ||
+            WasmComponentCanonicalKind.threadSuspendThenResume ||
+            WasmComponentCanonicalKind.threadYieldThenResume ||
+            WasmComponentCanonicalKind.threadSuspendThenPromote ||
+            WasmComponentCanonicalKind.threadYieldThenPromote:
+          final index = item.canonicalIndex;
+          ops[index] = WASIComponentCanonicalOperation._(
+            kind: kind,
+            invoke: (args) => invoke(index, args),
+          );
+        default:
+          break;
+      }
+    }
+    if (ops.isEmpty) return this;
+    return WASIComponentCanonicalBindingPlan._(
+      host: _host,
+      canonicalDefinitions: canonicalDefinitions,
+      typeDefinitions: typeDefinitions,
+      typeScope: typeScope,
+      validationErrors: validationErrors,
+      runtimeOperations: ops,
+      unsupportedDefinitions: [
+        for (final item in unsupportedDefinitions)
+          if (!ops.containsKey(item.canonicalIndex)) item,
+      ],
     );
   }
 }

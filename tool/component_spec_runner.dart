@@ -20,68 +20,6 @@ const _defaultManifest = 'test/fixtures/component_spec/manifest.json';
 const _revision = '0220da84209397d9067c19cac83dae969aa85a7b';
 const _counts = ['instantiations', 'definitions', 'returns', 'traps'];
 const _repository = 'https://github.com/WebAssembly/component-model';
-// Each selected script must pass in full. The complete run also executes
-// pending files and reports every mismatch, unsupported command and dependency.
-const _verifiedPaths = {
-  'test/async/async-calls-sync.wast',
-  'test/async/builtin-trap-poisons-instance.wast',
-  'test/async/cancel-and-exclusive-lock.wast',
-  'test/async/cancel-not-delivered.wast',
-  'test/async/cancel-stream.wast',
-  'test/async/closed-stream.wast',
-  'test/async/cross-abi-calls.wast',
-  'test/async/cross-task-future.wast',
-  'test/async/deadlock.wast',
-  'test/async/drop-cross-task-borrow.wast',
-  'test/async/drop-stream.wast',
-  'test/async/drop-subtask.wast',
-  'test/async/drop-waitable-set.wast',
-  'test/async/empty-wait.wast',
-  'test/async/forward.wast',
-  'test/async/future-completion-order.wast',
-  'test/async/futures-must-write.wast',
-  'test/async/idle-drop.wast',
-  'test/async/partial-stream-copies.wast',
-  'test/async/passing-resources.wast',
-  'test/async/same-component-stream-future.wast',
-  'test/async/sync-barges-in.wast',
-  'test/async/sync-streams.wast',
-  'test/async/trap-if-done.wast',
-  'test/async/trap-if-transfer-in-waitable-set.wast',
-  'test/async/validate-no-async-abi-for-sync-type.wast',
-  'test/async/validate-no-stream-char.wast',
-  'test/async/validate-task-return.wast',
-  'test/async/wait-during-callback.wast',
-  'test/async/zero-length.wast',
-  'test/linking/link-time-virtualization.wast',
-  'test/linking/shared-everything-dynamic-linking.wast',
-  'test/linking/tags.wast',
-  'test/linking/unit.wast',
-  'test/resources/borrows.wast',
-  'test/resources/handle-table.wast',
-  'test/resources/multiple-resources.wast',
-  'test/validation/abi.wast',
-  'test/validation/annotated-names.wast',
-  'test/validation/attributes.wast',
-  'test/validation/core-modules.wast',
-  'test/validation/defined-types.wast',
-  'test/validation/extern-names.wast',
-  'test/validation/external-visibility.wast',
-  'test/validation/indicies.wast',
-  'test/validation/instantiation.wast',
-  'test/validation/kebab.wast',
-  'test/validation/max-value-size.wast',
-  'test/validation/outer-alias.wast',
-  'test/validation/resources.wast',
-  'test/values/alignment.wast',
-  'test/values/concat.wast',
-  'test/values/numerics.wast',
-  'test/values/post-return.wast',
-  'test/values/realloc.wast',
-  'test/values/strings.wast',
-  'test/values/transcode.wast',
-  'test/values/variants.wast',
-};
 
 final _frozenSources = _readComponentLock();
 
@@ -115,8 +53,8 @@ Map<String, dynamic> _anchor(String path, Map<String, dynamic> entry) {
 }
 
 /// Complete source files pinned to the Component Model revision.
-List<Map<String, dynamic>> componentSpecInputs({bool verifiedOnly = false}) => [
-  for (final path in verifiedOnly ? _verifiedPaths : _frozenSources.keys)
+List<Map<String, dynamic>> componentSpecInputs() => [
+  for (final path in _frozenSources.keys)
     {..._frozenSources[path]!, 'source': path},
 ];
 
@@ -211,12 +149,20 @@ const _deadlock = 'deadlock detected: event loop cannot make further progress';
 bool _expectsDeadlock(Object? expected) =>
     expected == _deadlock || expected == 'wasm trap: $_deadlock';
 
-/// Requires an execution wrapper and a Core instruction-origin trap cause.
-bool matchesComponentInitializationTrap(Object error, String expected) =>
-    (expected == 'unreachable' ||
-        expected == 'wasm trap: wasm `unreachable` instruction executed') &&
-    error is WasmExecutionErrorContext &&
-    _componentTrapCause(error) is WasmUnreachableTrap;
+const _blockedStart = 'cannot block a synchronous task before returning';
+
+/// Core traps must originate from an instruction. The scheduler can also
+/// trap directly when a component start tries to block.
+bool matchesComponentInitializationTrap(Object error, String expected) {
+  final cause = _componentTrapCause(error);
+  if (expected == _blockedStart) {
+    return cause is ComponentTrap && cause.condition == expected;
+  }
+  return (expected == 'unreachable' ||
+          expected == 'wasm trap: wasm `unreachable` instruction executed') &&
+      error is WasmExecutionErrorContext &&
+      cause is WasmUnreachableTrap;
+}
 
 Never _unsupported(Map<String, Object?> record, String kind, String message) {
   record['status'] = 'unsupported';
@@ -557,7 +503,8 @@ Future<Map<String, Object?>> executeComponentSpecScript(
               initializationError!,
               expected,
             )) {
-              if (expected != 'unreachable' &&
+              if (expected != _blockedStart &&
+                  expected != 'unreachable' &&
                   expected !=
                       'wasm trap: wasm `unreachable` instruction executed') {
                 _unsupported(
@@ -885,7 +832,6 @@ Future<Map<String, Object?>> runComponentSpecManifest(
   String converter = '.toolchains/bin/wasm-tools',
   bool usePreparedInputs = false,
   Directory? sourceRoot,
-  bool verifiedOnly = false,
 }) async {
   final reports = <Map<String, Object?>>[];
   final result = <String, Object?>{
@@ -898,8 +844,7 @@ Future<Map<String, Object?>> runComponentSpecManifest(
   };
   Directory? temporary;
   try {
-    if ((sourceRoot != null && usePreparedInputs) ||
-        (sourceRoot == null && verifiedOnly)) {
+    if (sourceRoot != null && usePreparedInputs) {
       throw ArgumentError('Select one Component input profile.');
     }
     final inventory = sourceRoot == null
@@ -908,13 +853,9 @@ Future<Map<String, Object?>> runComponentSpecManifest(
             'kind': 'wasd-component-execution-inputs',
             'revision': _revision,
             'repository': _repository,
-            'files': componentSpecInputs(verifiedOnly: verifiedOnly),
+            'files': componentSpecInputs(),
           };
-    result['profile'] = sourceRoot == null
-        ? 'manifest'
-        : verifiedOnly
-        ? 'verified'
-        : 'complete';
+    result['profile'] = sourceRoot == null ? 'manifest' : 'complete';
     final files = inventory['files'];
     if (inventory['kind'] != 'wasd-component-execution-inputs' ||
         inventory['revision'] != _revision ||
@@ -1104,7 +1045,7 @@ Future<void> main(List<String> args) async {
   if (args.contains('--help') || args.contains('-h')) {
     stdout.writeln(
       'Usage: dart run tool/component_spec_runner.dart '
-      '[--manifest=path | --source-root=path [--verified-only]] '
+      '[--manifest=path | --source-root=path] '
       '[--json-from-wast=path] [--output-json=path]',
     );
     return;
@@ -1115,13 +1056,9 @@ Future<void> main(List<String> args) async {
     '--json-from-wast=',
     '--output-json=',
   ];
-  final verified = args.contains('--verified-only');
   final upstream = args.any((arg) => arg.startsWith('--source-root='));
-  if ((verified && !upstream) ||
-      (upstream && args.any((arg) => arg.startsWith('--manifest='))) ||
-      args.any(
-        (arg) => arg != '--verified-only' && !options.any(arg.startsWith),
-      )) {
+  if ((upstream && args.any((arg) => arg.startsWith('--manifest='))) ||
+      args.any((arg) => !options.any(arg.startsWith))) {
     stderr.writeln('Unknown Component runner argument.');
     exitCode = 1;
     return;
@@ -1135,7 +1072,6 @@ Future<void> main(List<String> args) async {
   final report = await runComponentSpecManifest(
     File(option('--manifest', _defaultManifest)),
     sourceRoot: upstream ? Directory(option('--source-root', '')) : null,
-    verifiedOnly: verified,
     converter: option('--json-from-wast', '.toolchains/bin/wasm-tools'),
   );
   final file = File(

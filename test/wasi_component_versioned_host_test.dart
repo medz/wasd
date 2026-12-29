@@ -35,6 +35,37 @@ import 'support/component_fixtures.dart';
 
 void main() {
   test(
+    'host stream listeners do not reacquire a finished execution turn',
+    () async {
+      final store = WASIComponentGuestStore();
+      addTearDown(store.dispose);
+      final readable = WASIComponentWaitable('stdout');
+      late Future<WASIComponentWaitableEvent> read;
+      final host = store.start(
+        instance: Object(),
+        guest: false,
+        body: (call) async {
+          read = readable.waitForPendingEvent();
+          call.resolve(null);
+        },
+      );
+      await host.bodyDone;
+      readable.setPendingEvent(() => WASIComponentWaitableEvent.none);
+      await read;
+      var entered = false;
+      final next = store.start(
+        instance: Object(),
+        body: (call) async {
+          entered = true;
+          call.resolve(null);
+        },
+      );
+      expect(entered, isTrue);
+      await next.bodyDone;
+    },
+  );
+
+  test(
     'Component continuation cancelled entry preserves live exclusive owner',
     () async {
       final store = WASIComponentGuestStore();

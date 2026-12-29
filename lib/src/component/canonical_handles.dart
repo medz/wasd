@@ -11,6 +11,7 @@ import 'adapter_plan.dart';
 import 'async_host.dart';
 import 'async_values.dart';
 import 'context.dart';
+import 'execution.dart';
 import 'error_context.dart';
 import 'resource_table.dart';
 import 'resource_trap.dart';
@@ -120,7 +121,9 @@ final class WASIComponentCanonicalHandles
   final _callKey = Object();
   final _liftKey = Object();
   final _lowerKey = Object();
-  final threads = WASIComponentCanonicalIndexTable<WASIComponentContext>();
+  final threads = WASIComponentCanonicalIndexTable<WASIComponentGuestCall>();
+  final _localThreads =
+      WASIComponentCanonicalIndexTable<WASIComponentContext>();
   final _threadKey = Object();
 
   void requireCapacity(int count) => _handles.requireCapacity(count);
@@ -131,12 +134,19 @@ final class WASIComponentCanonicalHandles
 
   T withThread<T>(T Function() callback) {
     final context = WASIComponentContext();
-    final index = threads.add(context);
+    final execution = WASIComponentGuestCall.current;
+    final index = execution == null
+        ? _localThreads.add(context)
+        : threads.add(execution);
     var closed = false;
     void close() {
       if (closed) return;
       closed = true;
-      threads.remove(index);
+      if (execution == null) {
+        _localThreads.remove(index);
+      } else {
+        threads.remove(index);
+      }
     }
 
     try {
@@ -152,6 +162,11 @@ final class WASIComponentCanonicalHandles
       rethrow;
     }
   }
+
+  Future<void> runWorker(int index, Future<void> Function() body) => runZoned(
+    () => contextHost.runWithCanonicalContext(WASIComponentContext(), body),
+    zoneValues: {_threadKey: index},
+  );
 
   @override
   T withHandleLifting<T>(T Function() callback) {

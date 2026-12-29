@@ -488,19 +488,17 @@ compiled AOT runtime per Linux/macOS job and runs host unit regressions on the
 JIT VM. Other native platforms still report `not-supported` for explicit TCP
 bind.
 
-The frozen Component Model async gate currently records three distinct kinds
-of evidence:
+The [Component Model execution suite](doc/standards.md) runs 74 complete
+WAST files at revision `0220da84209397d9067c19cac83dae969aa85a7b`.
+All 1,747 commands pass. WASD handles 1,742 binary commands, including
+validation, linking, cooperative threads, cancellation and cross-ABI calls.
+The other five assertions check malformed text with `wasm-tools`.
+The separate offline regression set retains 12 files and 352 commands.
 
-- WASD strict decoding: `37/37` component files decoded.
-- `wasm-tools` `1.254.0` validation: `31/31` async WAST files validated.
-- Wasmtime `48.0.0 (e8ac8c27f)` reference execution: `31/31` async WAST
-  files passed.
-
-The `wasm-tools` and Wasmtime results validate the frozen upstream inputs and
-reference behavior. They do not execute those WAST assertions through WASD;
-WASD's result in this gate is the strict decoder result above.
-This frozen draft uses the recorded validator version: newer Core converters
-reject its removed `cancellable` option and cannot replace that legacy check.
+An older async draft has its own compatibility check. WASD decodes `37/37`
+binary fixtures. `wasm-tools` 1.254.0 validates `31/31` async scripts and
+Wasmtime `48.0.0 (e8ac8c27f)` executes `31/31` reference scripts. This draft
+uses the removed `cancellable` option, so the check keeps its original validator.
 
 ## Compatibility Snapshot
 

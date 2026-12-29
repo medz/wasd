@@ -46,9 +46,8 @@ void main() {
     final original = jsonDecode(
       File('test/fixtures/component_spec/manifest.json').readAsStringSync(),
     );
-    final required = runner.componentSpecInputs(verifiedOnly: true);
     expect(
-      required.map((e) => e['path']),
+      inputs.map((e) => e['path']),
       containsAll([for (final e in original['files']) e['path']]),
     );
   });
