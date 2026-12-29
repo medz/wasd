@@ -1,14 +1,28 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/features.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/vm.dart';
+import 'package:wasd/src/wasm/backend/native/interpreter/value.dart';
 
 void main() {
+  for (final (name, expected) in [('null', 1), ('vector', 0)]) {
+    test('initializes $name locals with their declared type', () {
+      // ref.is_null and v128.any_true each read an unassigned local.
+      final instance = WasmInstance.fromBytes(
+        base64Decode(
+          'AGFzbQEAAAABBQFgAAF/AwMCAAAHEQIEbnVsbAAABnZlY3RvcgABChICBwEBbyAA0QsIAQF7IAD9Uws=',
+        ),
+        features: const WasmFeatureSet(simd: true),
+      );
+      expect(instance.invoke(name), expected);
+    });
+  }
+
   for (final forceAsync in [false, true]) {
     group(
       forceAsync ? 'forced async GC v128 defaults' : 'GC v128 defaults',
@@ -42,11 +56,11 @@ void main() {
                 name.endsWith('array') || name == 'default-after-write'
                 ? <Object?>[1]
                 : <Object?>[];
-            final value = await invoke(name, arguments) as int;
-            expect(WasmVm.v128BytesForValue(value), List.filled(16, 0));
+            final value = await invoke(name, arguments) as WasmV128;
+            expect(value.bytes, List.filled(16, 0));
             if (name == 'default-after-write') {
-              final written = await invoke(name, [0]) as int;
-              expect(WasmVm.v128BytesForValue(written), [
+              final written = await invoke(name, [0]) as WasmV128;
+              expect(written.bytes, [
                 1,
                 0,
                 0,

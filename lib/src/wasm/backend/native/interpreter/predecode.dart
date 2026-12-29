@@ -132,12 +132,12 @@ final class GcBrOnCastImmediate {
 
 final class PredecodedFunction {
   const PredecodedFunction({
-    required this.localTypes,
+    required this.localZeroValues,
     required this.instructions,
     required this.instructionOffsets,
   });
 
-  final List<WasmValueType> localTypes;
+  final List<WasmValue> localZeroValues;
   final List<Instruction> instructions;
   final List<int> instructionOffsets;
 }
@@ -167,10 +167,13 @@ abstract final class WasmPredecoder {
     WasmFeatureSet features = const WasmFeatureSet(),
     List<bool> memory64ByIndex = const <bool>[],
   }) {
-    final localTypes = <WasmValueType>[];
+    final localZeroValues = <WasmValue>[];
     for (final local in body.locals) {
+      final value = local.typeSignature == null
+          ? WasmValue.zeroForType(local.type)
+          : WasmValue.defaultForSignature(local.typeSignature!);
       for (var i = 0; i < local.count; i++) {
-        localTypes.add(local.type);
+        localZeroValues.add(value);
       }
     }
 
@@ -533,7 +536,7 @@ abstract final class WasmPredecoder {
 
           recordInstructionOffsets();
           return PredecodedFunction(
-            localTypes: List.unmodifiable(localTypes),
+            localZeroValues: List.unmodifiable(localZeroValues),
             instructions: List.unmodifiable(instructions),
             instructionOffsets: List.unmodifiable(instructionOffsets),
           );

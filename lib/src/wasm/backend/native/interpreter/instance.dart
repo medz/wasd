@@ -524,7 +524,7 @@ final class WasmInstance {
             type: module.types[typeIndex],
             declaredTypeIndex: typeIndex,
             runtimeTypeDepth: _functionTypeDepth(module, typeIndex),
-            localTypes: predecoded.localTypes,
+            localZeroValues: predecoded.localZeroValues,
             instructions: predecoded.instructions,
           ),
         );
@@ -1329,37 +1329,6 @@ final class WasmInstance {
     double popF32() => pop().castTo(WasmValueType.f32).asF32();
     double popF64() => pop().castTo(WasmValueType.f64).asF64();
 
-    WasmValue defaultValueForFieldSignature(String fieldSignature) {
-      if (fieldSignature.length < 2 || fieldSignature.length.isOdd) {
-        return WasmValue.i32(0);
-      }
-      final typeCode = int.parse(fieldSignature.substring(0, 2), radix: 16);
-      return switch (typeCode) {
-        0x7e => WasmValue.i64(0),
-        0x7d => WasmValue.f32(0),
-        0x7c => WasmValue.f64(0),
-        0x7b => WasmValue.i32(WasmVm.internV128Bytes(Uint8List(16))),
-        0x63 ||
-        0x64 ||
-        0x70 ||
-        0x6f ||
-        0x6e ||
-        0x6d ||
-        0x6c ||
-        0x6b ||
-        0x6a ||
-        0x69 ||
-        0x68 ||
-        0x67 ||
-        0x66 ||
-        0x65 ||
-        0x71 ||
-        0x72 ||
-        0x73 => WasmValue.i32(-1),
-        _ => WasmValue.i32(0),
-      };
-    }
-
     while (!reader.isEOF) {
       final opcode = reader.readByte();
       switch (opcode) {
@@ -1412,9 +1381,7 @@ final class WasmInstance {
           final pseudoOpcode = 0xfd00 | subOpcode;
           switch (pseudoOpcode) {
             case Opcodes.v128Const:
-              stack.add(
-                WasmValue.i32(WasmVm.internV128Bytes(reader.readBytes(16))),
-              );
+              stack.add(WasmValue.vector(WasmV128.owned(reader.readBytes(16))));
             default:
               throw UnsupportedError(
                 'Unsupported const expr opcode: 0x${pseudoOpcode.toRadixString(16)}',
@@ -1475,7 +1442,7 @@ final class WasmInstance {
                     throw const FormatException('Const expr type mismatch.');
                   }
                   final fields = type.fieldSignatures
-                      .map(defaultValueForFieldSignature)
+                      .map(WasmValue.defaultForSignature)
                       .toList(growable: false);
                   stack.add(
                     WasmValue.i32(
@@ -1525,7 +1492,7 @@ final class WasmInstance {
                     throw StateError('null descriptor reference');
                   }
                   final fields = type.fieldSignatures
-                      .map(defaultValueForFieldSignature)
+                      .map(WasmValue.defaultForSignature)
                       .toList(growable: false);
                   stack.add(
                     WasmValue.i32(
@@ -1566,7 +1533,7 @@ final class WasmInstance {
                   if (length < 0) {
                     throw RangeError('Array length out of bounds: $length');
                   }
-                  final defaultValue = defaultValueForFieldSignature(
+                  final defaultValue = WasmValue.defaultForSignature(
                     type.fieldSignatures.single,
                   );
                   final elements = List<WasmValue>.filled(

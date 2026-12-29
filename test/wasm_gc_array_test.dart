@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/features.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/vm.dart';
+import 'package:wasd/src/wasm/backend/native/interpreter/value.dart';
 
 void main() {
   late WasmInstance instance;
@@ -18,7 +18,7 @@ void main() {
   });
 
   List<int> vector(String export, List<Object?> arguments) =>
-      WasmVm.v128BytesForValue(instance.invoke(export, arguments) as int)!;
+      (instance.invoke(export, arguments) as WasmV128).bytes;
 
   final memoryTrap = throwsA(
     predicate<Object>(
@@ -64,8 +64,9 @@ void main() {
   });
 
   test('forced async execution initializes the same v128 bytes', () async {
-    final value = await instance.invokeAsyncForced('new', [1, 2, 1]) as int;
-    expect(WasmVm.v128BytesForValue(value), List.generate(16, (i) => i + 16));
+    final value =
+        await instance.invokeAsyncForced('new', [1, 2, 1]) as WasmV128;
+    expect(value.bytes, List.generate(16, (i) => i + 16));
     await instance.invokeAsyncForced('init', [1, 1, 2]);
     expect(vector('get', [0]), List.filled(16, 0));
     expect(vector('get', [1]), List.generate(16, (i) => i));

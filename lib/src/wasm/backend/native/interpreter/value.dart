@@ -17,6 +17,17 @@ final class WasmF64Bits {
   final Object bits;
 }
 
+/// Vector lanes travel with the value, including across imports and globals.
+final class WasmV128 {
+  WasmV128(Uint8List source) : this.owned(Uint8List.fromList(source));
+
+  WasmV128.owned(Uint8List source) : bytes = source.asUnmodifiableView() {
+    if (bytes.length != 16) throw ArgumentError.value(bytes.length, 'length');
+  }
+
+  final Uint8List bytes;
+}
+
 final class WasmValue {
   const WasmValue._(this.type, this.raw);
 
@@ -34,6 +45,23 @@ final class WasmValue {
   static const WasmValue oneI32 = WasmValue._(WasmValueType.i32, 1);
   static const WasmValue zeroF32 = WasmValue._(WasmValueType.f32, 0);
   static final WasmValue zeroF64 = WasmValue._(WasmValueType.f64, BigInt.zero);
+
+  static final zeroV128 = WasmValue.vector(WasmV128.owned(Uint8List(16)));
+  static final nullReference = WasmValue.i32(-1);
+
+  // The validator distinguishes signatures which share an IR stack type.
+  static WasmValue defaultForSignature(String signature) {
+    return switch (signature.substring(0, 2)) {
+      '7f' || '78' || '77' => zeroI32,
+      '7e' => WasmValue.i64(0),
+      '7d' => zeroF32,
+      '7c' => zeroF64,
+      '7b' => zeroV128,
+      _ => nullReference,
+    };
+  }
+
+  const WasmValue.vector(WasmV128 vector) : this._(WasmValueType.i32, vector);
 
   factory WasmValue.i32(int value) {
     final normalized = value.toSigned(32);
@@ -79,6 +107,7 @@ final class WasmValue {
   factory WasmValue.fromExternal(WasmValueType type, Object? value) {
     switch (type) {
       case WasmValueType.i32:
+        if (value is WasmV128) return WasmValue.vector(value);
         if (value is! int) {
           throw StateError('Expected i32 value (int), got `$value`.');
         }
@@ -149,7 +178,7 @@ final class WasmValue {
   Object toExternal() {
     switch (type) {
       case WasmValueType.i32:
-        return raw as int;
+        return raw;
       case WasmValueType.i64:
         final value = WasmI64.signed(raw);
         return WasmI64.fitsInInt(value) ? value.toInt() : value;

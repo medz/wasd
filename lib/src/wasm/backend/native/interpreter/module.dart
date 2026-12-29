@@ -2110,7 +2110,7 @@ final class WasmModule {
               if (length < 0) {
                 throw RangeError('Array length out of bounds: $length');
               }
-              final defaultValue = _defaultConstFieldValue(
+              final defaultValue = WasmValue.defaultForSignature(
                 type.fieldSignatures.single,
               );
               final elements = List<WasmValue>.filled(
@@ -2205,45 +2205,6 @@ final class WasmModule {
         return WasmValue.f64(input.castTo(WasmValueType.f64).asF64());
       default:
         return input;
-    }
-  }
-
-  static WasmValue _defaultConstFieldValue(String fieldSignature) {
-    final bytes = _fieldSignatureBytes(fieldSignature);
-    final typeCode = bytes.first;
-    switch (typeCode) {
-      case 0x7f:
-      case 0x78:
-      case 0x77:
-        return WasmValue.i32(0);
-      case 0x63:
-      case 0x64:
-      case 0x70:
-      case 0x6f:
-      case 0x6e:
-      case 0x6d:
-      case 0x6c:
-      case 0x6b:
-      case 0x6a:
-      case 0x69:
-      case 0x68:
-      case 0x67:
-      case 0x66:
-      case 0x65:
-      case 0x71:
-      case 0x72:
-      case 0x73:
-        return WasmValue.i32(-1);
-      case 0x7e:
-        return WasmValue.i64(0);
-      case 0x7d:
-        return WasmValue.f32(0);
-      case 0x7c:
-        return WasmValue.f64(0);
-      case 0x7b:
-        return WasmValue.i32(WasmVm.internV128Bytes(Uint8List(16)));
-      default:
-        return WasmValue.i32(0);
     }
   }
 

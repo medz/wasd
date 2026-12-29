@@ -180,3 +180,11 @@ void _writeUnsignedLittleEndian(
     out[offset + i] = byte.toInt();
   }
 }
+
+bool equalBytes(Uint8List a, Uint8List b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}

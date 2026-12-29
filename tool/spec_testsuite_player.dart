@@ -22,7 +22,7 @@ typedef WasmRefType = _native.WasmRefType;
 typedef WasmValueType = _native.WasmValueType;
 typedef WasmF32Bits = _native.WasmF32Bits;
 typedef WasmF64Bits = _native.WasmF64Bits;
-typedef WasmVm = _native.WasmVm;
+typedef WasmV128 = _native.WasmV128;
 typedef RuntimeGlobal = _native.RuntimeGlobal;
 
 @JS('globalThis.wasdSpecReadText')
@@ -127,7 +127,7 @@ final class _ExpectedValue {
       expectsNullRef = false,
       v128Raw = null,
       alternatives = null;
-  _ExpectedValue.v128(int this.value, {this.v128Raw})
+  _ExpectedValue.v128(WasmV128 this.value, {this.v128Raw})
     : type = 'v128',
       isNaN = false,
       floatBits = null,
@@ -796,7 +796,7 @@ final class _ScriptExecutionState {
         final valueString = value as String;
         return WasmF64Bits(_parseFloatBits(valueString, 64));
       case 'v128':
-        return _parseV128Token(raw);
+        return _parseV128(raw);
       case 'externref':
       case 'funcref':
       case 'structref':
@@ -890,7 +890,7 @@ final class _ScriptExecutionState {
         }
         return _ExpectedValue.f64(_parseFloatBits(valueString, 64));
       case 'v128':
-        return _ExpectedValue.v128(_parseV128Token(raw), v128Raw: raw);
+        return _ExpectedValue.v128(_parseV128(raw), v128Raw: raw);
       case 'funcref':
       case 'externref':
       case 'structref':
@@ -982,10 +982,10 @@ final class _ScriptExecutionState {
         return _sameI64Bits(_f64Bits(actual), expected.floatBits!);
       case 'v128':
         final expectedValue = expected.value;
-        if (actual is! int || expectedValue is! int) {
+        if (actual is! WasmV128 || expectedValue is! WasmV128) {
           return false;
         }
-        if (actual.toSigned(32) == expectedValue.toSigned(32)) {
+        if (spec_v128.equalBytes(actual.bytes, expectedValue.bytes)) {
           return true;
         }
         final raw = expected.v128Raw;
@@ -999,8 +999,8 @@ final class _ScriptExecutionState {
   }
 
   static bool _matchV128NaNPattern(
-    int actualToken,
-    int expectedToken,
+    WasmV128 actual,
+    WasmV128 expected,
     Map<String, Object?> raw,
   ) {
     final laneType = raw['lane_type'];
@@ -1008,13 +1008,8 @@ final class _ScriptExecutionState {
     if (laneType is! String || lanesRaw is! List) {
       return false;
     }
-    final bytes = WasmVm.v128BytesForValue(actualToken);
-    final expectedBytes = WasmVm.v128BytesForValue(expectedToken);
-    if (bytes == null || expectedBytes == null) {
-      return false;
-    }
-    final data = ByteData.sublistView(bytes);
-    final expectedData = ByteData.sublistView(expectedBytes);
+    final data = ByteData.sublistView(actual.bytes);
+    final expectedData = ByteData.sublistView(expected.bytes);
     switch (laneType) {
       case 'f32':
         if (lanesRaw.length != 4) {
@@ -1149,10 +1144,10 @@ final class _ScriptExecutionState {
     return (low | (high << 32)) & _u64Mask;
   }
 
-  int _parseV128Token(Map<String, Object?> raw) {
+  WasmV128 _parseV128(Map<String, Object?> raw) {
     try {
       final bytes = spec_v128.parseV128LiteralBytes(raw);
-      return WasmVm.internV128Bytes(bytes);
+      return WasmV128.owned(bytes);
     } on FormatException {
       throw _SpecRunnerFailure('invalid-v128-value', '$raw');
     }

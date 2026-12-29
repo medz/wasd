@@ -23,17 +23,12 @@ final class DefinedRuntimeFunction extends RuntimeFunction {
     required super.type,
     required super.declaredTypeIndex,
     required super.runtimeTypeDepth,
-    required this.localTypes,
+    required this.localZeroValues,
     required this.instructions,
   });
 
-  final List<WasmValueType> localTypes;
+  final List<WasmValue> localZeroValues;
   final List<Instruction> instructions;
-  late final List<WasmValue> localZeroValues = List<WasmValue>.generate(
-    localTypes.length,
-    (index) => WasmValue.zeroForType(localTypes[index]),
-    growable: false,
-  );
 
   @override
   bool get isHost => false;

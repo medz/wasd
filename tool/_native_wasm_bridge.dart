@@ -18,7 +18,6 @@ import 'package:wasd/src/wasm/backend/native/interpreter/table.dart'
     as _native_table;
 import 'package:wasd/src/wasm/backend/native/interpreter/value.dart'
     as _native_value;
-import 'package:wasd/src/wasm/backend/native/interpreter/vm.dart' as _native_vm;
 
 typedef WasmFeatureSet = _native_features.WasmFeatureSet;
 typedef WasmFeatureProfile = _native_features.WasmFeatureProfile;
@@ -36,8 +35,8 @@ typedef WasmImportKind = _native_module.WasmImportKind;
 typedef WasmGlobalType = _native_module.WasmGlobalType;
 typedef WasmRefType = _native_module.WasmRefType;
 typedef WasmValueType = _native_module.WasmValueType;
+typedef WasmV128 = _native_value.WasmV128;
 typedef WasmF32Bits = _native_value.WasmF32Bits;
 typedef WasmF64Bits = _native_value.WasmF64Bits;
-typedef WasmVm = _native_vm.WasmVm;
 typedef RuntimeGlobal = _native_runtime_global.RuntimeGlobal;
 typedef Opcodes = _native_opcode.Opcodes;

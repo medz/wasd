@@ -282,9 +282,6 @@ final class WasmVm {
   static int _nextConstGcRefId = 0;
   static int _nextFunctionRefNamespace = 1;
   static int _nextFunctionRefId = 0x40000000;
-  static int _nextV128Value = 0x10000000;
-  static final Map<String, int> _v128ValueByBytes = <String, int>{};
-  static final Map<int, Uint8List> _v128BytesByValue = <int, Uint8List>{};
   static final Map<int, ({int kind, int typeIndex, int? descriptorRef})>
   _constGcRefs = <int, ({int kind, int typeIndex, int? descriptorRef})>{};
   static final Map<String, int> _functionRefIdsByKey = <String, int>{};
@@ -710,40 +707,6 @@ final class WasmVm {
   }
 
   int _checkTagIndex(int index) => _checkIndex(index, _tagTypes.length, 'tag');
-
-  static int internV128Bytes(Uint8List bytes) {
-    if (bytes.lengthInBytes != 16) {
-      throw ArgumentError.value(bytes.lengthInBytes, 'bytes.lengthInBytes');
-    }
-    final key = _v128BytesKey(bytes);
-    final existing = _v128ValueByBytes[key];
-    if (existing != null) {
-      return existing;
-    }
-    if (_nextV128Value > 0x7fffffff) {
-      throw StateError('v128 value id space exhausted.');
-    }
-    final value = _nextV128Value++;
-    _v128ValueByBytes[key] = value;
-    _v128BytesByValue[value] = Uint8List.fromList(bytes);
-    return value;
-  }
-
-  static Uint8List? v128BytesForValue(int value) {
-    final bytes = _v128BytesByValue[value];
-    if (bytes == null) {
-      return null;
-    }
-    return Uint8List.fromList(bytes);
-  }
-
-  static String _v128BytesKey(Uint8List bytes) {
-    return bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
-  }
-
-  int _internV128(Uint8List bytes) {
-    return internV128Bytes(bytes);
-  }
 
   List<WasmValue> invokeFunction(int functionIndex, List<WasmValue> args) {
     return _execute(
@@ -2150,14 +2113,14 @@ final class WasmVm {
                 throw StateError('Malformed v128.const immediate.');
               }
               stack.add(
-                instruction.runtimeCachedValue ??= WasmValue.i32(
-                  _internV128(laneBytes),
+                instruction.runtimeCachedValue ??= WasmValue.vector(
+                  WasmV128(laneBytes),
                 ),
               );
               pc++;
 
             case Opcodes.v128Load:
-              stack.add(WasmValue.i32(_loadV128(stack, instruction)));
+              stack.add(_loadV128(stack, instruction));
               pc++;
 
             case Opcodes.v128Load8x8S:
@@ -5397,7 +5360,7 @@ final class WasmVm {
       throw StateError('type with descriptor requires descriptor allocation');
     }
     final fields = type.fieldSignatures
-        .map(_defaultValueForFieldSignature)
+        .map(WasmValue.defaultForSignature)
         .toList(growable: false);
     _pushRef(
       stack,
@@ -5458,7 +5421,7 @@ final class WasmVm {
       throw StateError('null descriptor reference');
     }
     final fields = type.fieldSignatures
-        .map(_defaultValueForFieldSignature)
+        .map(WasmValue.defaultForSignature)
         .toList(growable: false);
     _pushRef(
       stack,
@@ -5559,7 +5522,7 @@ final class WasmVm {
       throw StateError('array.new_default requires an array type.');
     }
     final length = _popLength(stack);
-    final seed = _defaultValueForFieldSignature(type.fieldSignatures.single);
+    final seed = WasmValue.defaultForSignature(type.fieldSignatures.single);
     final elements = List<WasmValue>.filled(length, seed, growable: false);
     _pushRef(
       stack,
@@ -5963,8 +5926,8 @@ final class WasmVm {
         ),
       ),
       0x7c => WasmValue.f64(view.getFloat64(byteOffset, Endian.little)),
-      0x7b => WasmValue.i32(
-        _internV128(Uint8List.sublistView(view, byteOffset, byteOffset + 16)),
+      0x7b => WasmValue.vector(
+        WasmV128(Uint8List.sublistView(view, byteOffset, byteOffset + 16)),
       ),
       _ => throw StateError('array type is not numeric or vector'),
     };
@@ -6141,45 +6104,6 @@ final class WasmVm {
     return value;
   }
 
-  WasmValue _defaultValueForFieldSignature(String fieldSignature) {
-    final bytes = _fieldSignatureBytes(fieldSignature);
-    final typeCode = bytes[0];
-    switch (typeCode) {
-      case 0x7f:
-      case 0x78:
-      case 0x77:
-        return WasmValue.i32(0);
-      case 0x63:
-      case 0x64:
-      case 0x70:
-      case 0x6f:
-      case 0x6e:
-      case 0x6d:
-      case 0x6c:
-      case 0x6b:
-      case 0x6a:
-      case 0x69:
-      case 0x68:
-      case 0x67:
-      case 0x66:
-      case 0x65:
-      case 0x71:
-      case 0x72:
-      case 0x73:
-        return WasmValue.i32(_nullRef);
-      case 0x7e:
-        return WasmValue.i64(0);
-      case 0x7d:
-        return WasmValue.f32(0);
-      case 0x7c:
-        return WasmValue.f64(0);
-      case 0x7b:
-        return WasmValue.i32(_internV128(Uint8List(16)));
-      default:
-        return WasmValue.i32(0);
-    }
-  }
-
   List<int> _fieldSignatureBytes(String fieldSignature) {
     if (fieldSignature.length < 4 || fieldSignature.length.isOdd) {
       throw StateError('Invalid field signature: $fieldSignature');
@@ -6273,14 +6197,14 @@ final class WasmVm {
     return maxDepth + 1;
   }
 
-  int _loadV128(List<WasmValue> stack, Instruction instruction) {
+  WasmValue _loadV128(List<WasmValue> stack, Instruction instruction) {
     final memArg = instruction.memArg;
     if (memArg == null) {
       throw StateError('Missing memarg for opcode 0x${instruction.opcode}.');
     }
     final memory = _memoryForMemArg(instruction);
     final address = _addressFromStack(stack, instruction);
-    return _internV128(memory.viewBytes(address, 16));
+    return WasmValue.vector(WasmV128(memory.viewBytes(address, 16)));
   }
 
   void _storeV128(List<WasmValue> stack, Instruction instruction) {
@@ -9338,7 +9262,7 @@ final class WasmVm {
   }
 
   void _pushV128Bytes(List<WasmValue> stack, Uint8List bytes) {
-    stack.add(WasmValue.i32(_internV128(bytes)));
+    stack.add(WasmValue.vector(WasmV128.owned(bytes)));
   }
 
   int _requireSimdLane(
@@ -9354,12 +9278,11 @@ final class WasmVm {
   }
 
   Uint8List _popV128Bytes(List<WasmValue> stack, {required String opName}) {
-    final token = _popI32(stack);
-    final bytes = _v128BytesByValue[token];
-    if (bytes == null) {
+    final vector = _pop(stack).raw;
+    if (vector is! WasmV128) {
       throw StateError('$opName expects v128 operand.');
     }
-    return bytes;
+    return vector.bytes;
   }
 
   BigInt _readLaneU64(ByteData data, int offset) {
