@@ -45,7 +45,10 @@ const _verifiedPaths = {
   'test/resources/handle-table.wast',
   'test/resources/multiple-resources.wast',
   'test/validation/abi.wast',
+  'test/validation/attributes.wast',
+  'test/validation/extern-names.wast',
   'test/validation/indicies.wast',
+  'test/validation/kebab.wast',
   'test/values/alignment.wast',
   'test/values/concat.wast',
   'test/values/numerics.wast',
@@ -231,6 +234,7 @@ WasmComponentFunctionTypeContext _exportType(
 Future<Map<String, Object?>> executeComponentSpecScript(
   Map<String, dynamic> script, {
   required Directory directory,
+  String? textConverter,
 }) async {
   final records = <Map<String, Object?>>[];
   final host = WASIComponentHost();
@@ -310,7 +314,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             final component = _decodeComponent(bytes, record);
             if (type == 'module_definition') {
               record['phase'] = 'validate';
-              final errors = component.validate();
+              final errors = component.validate(allowNestedNames: false);
               if (errors.isNotEmpty) {
                 throw FormatException(
                   'Component definition validation failed: ${errors.join(', ')}',
@@ -401,18 +405,33 @@ Future<Map<String, Object?>> executeComponentSpecScript(
                 !(type == 'assert_malformed' && encoding == 'text')) {
               throw const FormatException('Expected a binary Component input.');
             }
-            final bytes = _inputFile(
-              directory,
-              raw['filename'],
-            ).readAsBytesSync();
-            record['binary_sha256'] = sha256.convert(bytes).toString();
+            final input = _inputFile(directory, raw['filename']);
+            final bytes = input.readAsBytesSync();
             if (encoding == 'text') {
-              _unsupported(
-                record,
-                'unsupported_text',
-                'Component text decoding is not implemented.',
-              );
+              record['text_sha256'] = sha256.convert(bytes).toString();
+              if (textConverter == null) {
+                _unsupported(
+                  record,
+                  'unsupported_text',
+                  'No verified text converter.',
+                );
+              }
+              record['phase'] = 'parse_text';
+              record['engine'] = 'wasm-tools';
+              final result = await Process.run(textConverter, [
+                'parse',
+                input.absolute.path,
+              ], stdoutEncoding: null);
+              final diagnostic = _textDiagnostic(result);
+              record['diagnostic'] = diagnostic;
+              if (diagnostic == null || diagnostic != expected) {
+                throw StateError(
+                  'Expected text diagnostic `$expected`, got ${result.stderr}.',
+                );
+              }
+              break;
             }
+            record['binary_sha256'] = sha256.convert(bytes).toString();
             WasmComponent? component;
             Object? decodeError;
             try {
@@ -449,7 +468,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             }
             record['phase'] = 'validate';
             final decoded = component!;
-            final errors = decoded.validate();
+            final errors = decoded.validate(allowNestedNames: false);
             record['validation_errors'] = [
               for (final error in errors)
                 {'path': error.path, 'message': error.message},
@@ -743,6 +762,9 @@ Map<String, int> _totals(List<Map<String, Object?>> records) {
   final result = <String, int>{
     'commands_seen': records.length,
     'commands_passed': passed,
+    'text_assertions_passed': records
+        .where((r) => r['passed'] == true && r['phase'] == 'parse_text')
+        .length,
     'commands_failed': records
         .where((record) => record['status'] == 'failed')
         .length,
@@ -946,7 +968,11 @@ Future<Map<String, Object?>> runComponentSpecManifest(
             .convert(prepared.readAsBytesSync())
             .toString();
         report.addAll(
-          await executeComponentSpecScript(script, directory: prepared.parent),
+          await executeComponentSpecScript(
+            script,
+            directory: prepared.parent,
+            textConverter: usePreparedInputs ? null : converter,
+          ),
         );
         if (sourceRoot != null) {
           final counts = <String, int>{};
@@ -1061,6 +1087,7 @@ Future<void> main(List<String> args) async {
     'Component ${report['profile']}: ${report['status']}; '
     '${totals['files_passed']}/${totals['files_total']} files; '
     '${totals['commands_passed']}/${totals['commands_seen']} commands; '
+    "${totals['text_assertions_passed']} external text assertions; "
     '${totals['commands_failed']} failed; ${totals['commands_unsupported']} unsupported; '
     '${totals['commands_not_executed']} blocked; ${totals['commands_skipped']} skipped.',
   );

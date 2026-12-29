@@ -12,6 +12,8 @@ import '../wasm/features.dart';
 import '../wasm/limits.dart';
 import '../wasm/module.dart' show Module;
 
+part 'names.dart';
+
 final class WasmComponentSection {
   const WasmComponentSection({
     required this.id,
@@ -1625,18 +1627,17 @@ final class WasmComponent {
     );
   }
 
-  List<WasmComponentValidationError> validate() =>
-      _validate(outerAliasScopes: _outerAliasScopes);
-
-  List<WasmComponentValidationError> _validate({
-    List<_WasmComponentOuterAliasScope> outerAliasScopes =
-        const <_WasmComponentOuterAliasScope>[],
-  }) {
+  /// Checks the entire component, including embedded modules and components.
+  ///
+  /// Set [allowNestedNames] to false for the base Component Model grammar,
+  /// which permits one namespace and one interface projection.
+  List<WasmComponentValidationError> validate({bool allowNestedNames = true}) {
     final errors = <WasmComponentValidationError>[];
     final context = _WasmComponentValidationContext(
       typeDefinitions: typeDefinitions,
       coreTypes: coreTypes,
-      outerAliasScopes: outerAliasScopes,
+      outerAliasScopes: _outerAliasScopes,
+      allowNestedNames: allowNestedNames,
       errors: errors,
     );
     context.validateDefinitionEvents(
@@ -2779,8 +2780,10 @@ final class _WasmComponentValidationContext {
     required this.coreTypes,
     required this.outerAliasScopes,
     required this.errors,
+    this.allowNestedNames = true,
   });
 
+  final bool allowNestedNames;
   final List<WasmComponentTypeDefinition> typeDefinitions;
   final List<WasmComponentCoreType> coreTypes;
   final List<_WasmComponentOuterAliasScope> outerAliasScopes;
@@ -2812,7 +2815,12 @@ final class _WasmComponentValidationContext {
 
     final function = type.function;
     if (type.kind == WasmComponentTypeKind.function && function != null) {
-      validateComponentFunctionParameterNames(function.params, '$path.params');
+      _validateLabels(
+        function.params.map((p) => p.label),
+        '$path.params',
+        'function parameter',
+        errors,
+      );
       for (var i = 0; i < function.params.length; i++) {
         validateComponentValueType(
           function.params[i].type,
@@ -3076,51 +3084,6 @@ final class _WasmComponentValidationContext {
     }
   }
 
-  void validateComponentFunctionParameterNames(
-    List<WasmComponentLabeledValueType> params,
-    String path,
-  ) {
-    if (params.length <= 1) {
-      if (params.length == 1 && params.single.label.isEmpty) {
-        errors.add(
-          WasmComponentValidationError(
-            path: '$path[0].name',
-            message: 'Wasm component function parameter name cannot be empty.',
-          ),
-        );
-      }
-      return;
-    }
-
-    final seenNames = <String, String>{};
-    for (var i = 0; i < params.length; i++) {
-      final name = params[i].label;
-      if (name.isEmpty) {
-        errors.add(
-          WasmComponentValidationError(
-            path: '$path[$i].name',
-            message: 'Wasm component function parameter name cannot be empty.',
-          ),
-        );
-        continue;
-      }
-
-      final foldedName = name.toLowerCase();
-      final previousName = seenNames[foldedName];
-      if (previousName != null) {
-        errors.add(
-          WasmComponentValidationError(
-            path: '$path[$i].name',
-            message:
-                'Wasm component function parameter name $name conflicts with previous parameter name $previousName.',
-          ),
-        );
-        continue;
-      }
-      seenNames[foldedName] = name;
-    }
-  }
-
   void validateDefinedValueType(
     WasmComponentDefinedValueType type,
     String path, {
@@ -3133,7 +3096,7 @@ final class _WasmComponentValidationContext {
           '$path.fields',
           'Wasm component record type must have at least one field.',
         );
-        _validateUniqueLabels(
+        _validateLabels(
           type.fields.map((field) => field.label),
           '$path.fields',
           'record field',
@@ -3152,7 +3115,7 @@ final class _WasmComponentValidationContext {
           '$path.cases',
           'Wasm component variant type must have at least one case.',
         );
-        _validateUniqueLabels(
+        _validateLabels(
           type.cases.map((case_) => case_.label),
           '$path.cases',
           'variant case',
@@ -3236,14 +3199,14 @@ final class _WasmComponentValidationContext {
           'Wasm component flags type must have at least one entry.',
         );
         validateFlagsEntryCount(type.labels.length, '$path.flags');
-        _validateUniqueLabels(type.labels, '$path.flags', 'flags', errors);
+        _validateLabels(type.labels, '$path.flags', 'flag', errors);
       case WasmComponentDefinedValueTypeKind.enumeration:
         validateNonEmptyDefinedValueType(
           type.labels.length,
           '$path.enum',
           'Wasm component enum type must have at least one variant.',
         );
-        _validateUniqueLabels(type.labels, '$path.enum', 'enum', errors);
+        _validateLabels(type.labels, '$path.enum', 'enum tag', errors);
       case WasmComponentDefinedValueTypeKind.option:
         validateComponentValueType(
           type.elementType,
@@ -5760,7 +5723,9 @@ final class _WasmComponentValidationContext {
           final child = components[event.index]._withOuterAliasScopes(
             childOuterAliasScopes,
           );
-          for (final error in child.validate()) {
+          for (final error in child.validate(
+            allowNestedNames: allowNestedNames,
+          )) {
             errors.add(
               WasmComponentValidationError(
                 path: 'component[${event.index}].${error.path}',
@@ -6202,10 +6167,20 @@ final class _WasmComponentValidationContext {
     bool isInstance,
     String path,
   ) {
+    final problem = _externNameError(name, nested: allowNestedNames);
+    if (problem != null) {
+      errors.add(
+        WasmComponentValidationError(
+          path: path,
+          message: 'Wasm component $problem.',
+        ),
+      );
+    }
     if (versionSuffix != null) {
       final version = name.lastIndexOf('@');
       if (version < 0 ||
-          !_isComponentInterfaceName(name) ||
+          !name.contains(':') ||
+          problem != null ||
           !_componentCanonicalVersion.hasMatch(name.substring(version + 1)) ||
           !_componentSemanticVersion.hasMatch(
             '${name.substring(version + 1)}$versionSuffix',
@@ -6226,12 +6201,14 @@ final class _WasmComponentValidationContext {
       errors.add(
         WasmComponentValidationError(
           path: path,
-          message:
-              'Wasm component implements attribute requires an instance with a plain name.',
+          message: !isInstance
+              ? 'Wasm component only instances can have an `implements` attribute.'
+              : 'Wasm component name `$name` is not valid with `implements`.',
         ),
       );
     }
-    if (!_isComponentInterfaceName(implementsInterface)) {
+    if (_interfaceNameError(implementsInterface, nested: allowNestedNames) !=
+        null) {
       errors.add(
         WasmComponentValidationError(
           path: path,
@@ -8130,25 +8107,6 @@ final class _WasmComponentValidationContext {
   }
 }
 
-void _validateUniqueLabels(
-  Iterable<String> labels,
-  String path,
-  String kind,
-  List<WasmComponentValidationError> errors,
-) {
-  final seen = <String>{};
-  for (final label in labels) {
-    if (!seen.add(label)) {
-      errors.add(
-        WasmComponentValidationError(
-          path: path,
-          message: 'Duplicate Wasm component $kind label: "$label".',
-        ),
-      );
-    }
-  }
-}
-
 void _validateUniqueNames(
   Iterable<String> names,
   String path,
@@ -8207,153 +8165,6 @@ bool componentCanonicalValueTypesMatch(
   outerAliasScopes: const [],
   errors: [],
 ).componentValueTypesMatch(expected, actual, expectedScope, actualScope);
-
-final class _WasmComponentExternNameSet {
-  final _byFoldedStrippedName =
-      <String, List<_WasmComponentExternNameSignature>>{};
-  final _plainLabels = <String, _WasmComponentExternNameSignature>{};
-  final _dottedRepeatedLabels = <String, _WasmComponentExternNameSignature>{};
-
-  _WasmComponentExternNameSignature? add(
-    _WasmComponentExternNameSignature name,
-  ) {
-    final sameFolded = _byFoldedStrippedName[name.foldedStrippedName];
-    if (sameFolded != null) {
-      for (final previous in sameFolded) {
-        if (!_isConstructorPair(previous, name)) {
-          return previous;
-        }
-      }
-    }
-
-    final dottedRepeatedLabel = name.dottedRepeatedLabelKey;
-    if (dottedRepeatedLabel != null) {
-      final previousPlain = _plainLabels[dottedRepeatedLabel];
-      if (previousPlain != null) {
-        return previousPlain;
-      }
-    }
-
-    final plainLabel = name.plainLabelKey;
-    if (plainLabel != null) {
-      final previousDotted = _dottedRepeatedLabels[plainLabel];
-      if (previousDotted != null) {
-        return previousDotted;
-      }
-    }
-
-    _byFoldedStrippedName
-        .putIfAbsent(name.foldedStrippedName, () {
-          return <_WasmComponentExternNameSignature>[];
-        })
-        .add(name);
-    if (plainLabel != null) {
-      _plainLabels.putIfAbsent(plainLabel, () => name);
-    }
-    if (dottedRepeatedLabel != null) {
-      _dottedRepeatedLabels.putIfAbsent(dottedRepeatedLabel, () => name);
-    }
-    return null;
-  }
-
-  bool _isConstructorPair(
-    _WasmComponentExternNameSignature a,
-    _WasmComponentExternNameSignature b,
-  ) {
-    return _isPlainAndConstructorPair(a, b) || _isPlainAndConstructorPair(b, a);
-  }
-
-  bool _isPlainAndConstructorPair(
-    _WasmComponentExternNameSignature plain,
-    _WasmComponentExternNameSignature constructor,
-  ) {
-    return plain.annotation == null &&
-        constructor.annotation == 'constructor' &&
-        plain.rawName == constructor.strippedName;
-  }
-}
-
-final class _WasmComponentExternNameSignature {
-  _WasmComponentExternNameSignature(this.rawName, this.versionSuffix)
-    : displayName = _componentExternName(rawName, versionSuffix) {
-    final bracketEnd = rawName.startsWith('[') ? rawName.indexOf(']') : -1;
-    if (bracketEnd > 0) {
-      annotation = rawName.substring(1, bracketEnd);
-      strippedName = rawName.substring(bracketEnd + 1);
-    } else {
-      annotation = null;
-      strippedName = rawName;
-    }
-    foldedStrippedName = _foldComponentExternName(strippedName);
-  }
-
-  final String rawName;
-  final String? versionSuffix;
-  final String displayName;
-  late final String? annotation;
-  late final String strippedName;
-  late final String foldedStrippedName;
-
-  String? get plainLabelKey {
-    if (annotation != null || rawName.isEmpty || rawName.contains('.')) {
-      return null;
-    }
-    return _foldComponentExternName(rawName);
-  }
-
-  String? get dottedRepeatedLabelKey {
-    if (annotation == null) {
-      return null;
-    }
-    final separator = strippedName.indexOf('.');
-    if (separator <= 0 || separator != strippedName.lastIndexOf('.')) {
-      return null;
-    }
-    final first = strippedName.substring(0, separator);
-    final second = strippedName.substring(separator + 1);
-    if (first.isEmpty || second.isEmpty) {
-      return null;
-    }
-    final foldedFirst = _foldComponentExternName(first);
-    if (foldedFirst != _foldComponentExternName(second)) {
-      return null;
-    }
-    return foldedFirst;
-  }
-}
-
-String _foldComponentExternName(String name) {
-  return name.toLowerCase();
-}
-
-final _componentPlainLabel = RegExp(
-  r'^(?:[a-z][a-z0-9]*|[A-Z][A-Z0-9]*)(?:-(?:[a-z0-9]+|[A-Z0-9]+))*$',
-);
-final _componentPackageWord = RegExp(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$');
-final _componentCanonicalVersion = RegExp(
-  r'^(?:[1-9][0-9]*|0\.[1-9][0-9]*|0\.0\.[1-9][0-9]*|0\.0\.0)$',
-);
-final _componentSemanticVersion = RegExp(
-  r'^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
-  r'(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
-  r'(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?'
-  r'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
-);
-
-bool _isComponentInterfaceName(String name) {
-  final version = name.indexOf('@');
-  if (version >= 0 &&
-      !_componentSemanticVersion.hasMatch(name.substring(version + 1)) &&
-      !_componentCanonicalVersion.hasMatch(name.substring(version + 1))) {
-    return false;
-  }
-  final path = (version < 0 ? name : name.substring(0, version)).split('/');
-  if (path.length < 2 || !path.skip(1).every(_componentPlainLabel.hasMatch)) {
-    return false;
-  }
-  final package = path[0].split(':');
-  return package.length >= 2 && package.every(_componentPackageWord.hasMatch);
-}
 
 List<WasmComponentImport> _decodeImports(Uint8List payload) {
   final reader = ByteReader(payload);

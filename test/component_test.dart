@@ -457,12 +457,11 @@ void main() {
           'ns:sub:pkg/iface/child@1.2.3',
           'ns:sub:pkg/iface/child@0.2',
         ]) {
-          expect(
-            WasmComponent.decode(
-              _nameAttributeComponent(boundary, 'primary', [(0, interface)]),
-            ).validate(),
-            isEmpty,
+          final component = WasmComponent.decode(
+            _nameAttributeComponent(boundary, 'primary', [(0, interface)]),
           );
+          expect(component.validate(), isEmpty);
+          expect(component.validate(allowNestedNames: false), isNotEmpty);
         }
         for (final interface in [
           'ns::pkg/iface/child',
@@ -1218,6 +1217,21 @@ void main() {
       expect(import.versionSuffix, '.0');
       expect(import.descriptor.kind, WasmComponentExternKind.function);
       expect(import.descriptor.typeIndex, 0);
+    });
+
+    test('compares normalized extern names within one scope', () {
+      final bytes = _minimalFunctionComponentWithImports([
+        _componentFunctionImport('foo-BAR'),
+        _componentFunctionImport('FOOB-ar'),
+        _componentFunctionImport('a:b/c@1.0.0'),
+        _componentFunctionImport('a:b/c@2.0.0'),
+      ]);
+      expect(
+        WasmComponent.decode(bytes).validate().single.message,
+        contains(
+          'import name FOOB-ar conflicts with previous import name foo-BAR',
+        ),
+      );
     });
 
     test('reports duplicate component import names', () {

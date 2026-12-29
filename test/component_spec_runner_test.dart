@@ -544,6 +544,30 @@ void main() {
       });
     }
 
+    test('counts only matching converter errors as malformed text', () async {
+      final report = await runner.executeComponentSpecScript(
+        {
+          'commands': [
+            for (final diagnostic in [
+              'invalid string escape',
+              'unexpected token',
+            ])
+              {
+                ..._negative('assert_malformed', 'quote.wat', diagnostic),
+                'module_type': 'text',
+              },
+          ],
+        },
+        directory: directory,
+        textConverter: '.toolchains/bin/wasm-tools',
+      );
+      final records = report['commands'] as List;
+      expect(records.first['phase'], 'parse_text');
+      expect(records.first['passed'], true);
+      expect(records.last['status'], 'failed');
+      expect((report['totals'] as Map)['text_assertions_passed'], 1);
+    });
+
     test(
       'unsupported binary features and text remain explicit non-passes',
       () async {
@@ -2119,7 +2143,9 @@ Future<Directory> _negativeFixtures() async {
       '${directory.path}/${entry.key}',
     ).writeAsBytes(base64Decode(entry.value));
   }
-  await File('${directory.path}/quote.wat').writeAsString('(component "\\q")');
+  await File(
+    '${directory.path}/quote.wat',
+  ).writeAsString(r'(component (import "a" (external-id "\q") (func)))');
   return directory;
 }
 

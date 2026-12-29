@@ -87,7 +87,12 @@ and `external-id` name attributes. Imports, exports, type exports and inline
 exports preserve this metadata while linking and uniqueness use the external
 name. Modern binary name tags `0x00` and `0x01` both carry a plain name;
 `0x02` carries a name and attribute vector. The earlier suffix-first heuristic
-has been replaced by these frozen rules.
+has been replaced by these frozen rules. The validator checks kebab case,
+case-insensitive labels and conflicts after removing hyphens and method
+annotations. Constructors retain their own namespace. Nested namespaces and
+projections are accepted by default for compatibility. Use
+`component.validate(allowNestedNames: false)` for the base grammar used in
+the upstream test runner.
 
 WIT parsing retains applicable `externalId` metadata and separates named
 interface labels from their targets. Two imports of the same interface bind
@@ -174,6 +179,10 @@ use fresh conversion and require every selected file to pass. Omit
 `--verified-only` for the full run, which exits unsuccessfully while gaps
 remain. Inspect `files[].commands` for the line, phase, status and diagnostic.
 A failed prerequisite blocks dependent commands and never counts as a pass.
+The five quoted-text assertions in the inventory test WAT syntax through the
+pinned converter. Their records report `engine: wasm-tools` and `phase: parse_text`.
+The `text_assertions_passed` subtotal identifies them within `commands_passed`.
+Binary decoding, validation, linking and execution run in WASD.
 
 ```sh
 git init build/component-model

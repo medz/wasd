@@ -1,5 +1,21 @@
 part of '../component_spec_runner.dart';
 
+// Quoted text assertions exercise the same pinned WAT parser as json-from-wast.
+// A process failure or an unrecognized parser error is never an assertion match.
+String? _textDiagnostic(ProcessResult result) {
+  if (result.exitCode != 1) return null;
+  final firstLine = result.stderr.toString().split('\n').first;
+  if (firstLine.startsWith('error: invalid string escape '))
+    return 'invalid string escape';
+  if (firstLine.startsWith('error: unexpected token,'))
+    return 'unexpected token';
+  if (firstLine.startsWith('error: outer item `') &&
+      firstLine.endsWith('` is not a module, type, or component')) {
+    return firstLine.substring('error: '.length);
+  }
+  return null;
+}
+
 String? _malformedDiagnostic(Object error) {
   if (error is! FormatException) return null;
   final message = error.message;
@@ -22,10 +38,69 @@ bool? _matchesInvalidDiagnostic(
   String expected,
 ) {
   if (expected.isNotEmpty &&
-      errors.any((error) => error.message == 'Wasm component $expected.')) {
+      errors.any(
+        (error) =>
+            error.message == 'Wasm component $expected.' ||
+            error.message == 'Duplicate Wasm component $expected.',
+      )) {
     return true;
   }
+  final conflict = RegExp(
+    r'^(import|export|function parameter) name `([^`]*)` conflicts with previous (parameter )?name `([^`]*)`$',
+  ).firstMatch(expected);
+  if (conflict != null) {
+    final kind = conflict[1]!;
+    final previousKind = kind == 'function parameter' ? 'parameter' : kind;
+    // Some WAST assertions use the folded case of a conflicting name.
+    final message =
+        'Wasm component $kind name ${conflict[2]} conflicts with previous $previousKind name ${conflict[4]}.';
+    return errors.any((e) => e.message.toLowerCase() == message.toLowerCase());
+  }
+  final type = RegExp(
+    r'^(core )?type index ([0-9]+) is not (an? (defined|module|function|instance|resource) type)$',
+  ).firstMatch(expected);
+  if (type != null) {
+    final prefix = type[1] ?? '';
+    final kind = type[4] == 'defined' ? 'value' : type[4];
+    final target = type[3]!
+        .replaceFirst('defined', 'value')
+        .replaceFirst('module', 'core module');
+    final message =
+        'Wasm component $prefix$kind type index ${type[2]} does not refer to $target.';
+    return errors.any((e) => e.message == message);
+  }
+  if (expected == 'is not a valid extern name') {
+    return errors.any(
+      (e) =>
+          e.path.endsWith('.name') &&
+          RegExp(
+            r'^Wasm component `[^`]*` is not in kebab case\.$',
+          ).hasMatch(e.message),
+    );
+  }
+  final missing = RegExp(
+    r'^missing import named `([^`]+)`$',
+  ).firstMatch(expected);
+  if (missing != null) {
+    return errors.any(
+      (e) =>
+          e.message ==
+          'Missing Wasm component instantiation argument for import "${missing[1]}".',
+    );
+  }
   final pattern = switch (expected) {
+    'is not in kebab case' ||
+    'not in kebab case' => r'Wasm component `[^`]*` is not in kebab case',
+    'conflicts with previous name' =>
+      r'Wasm component (import|export) name (.+) conflicts with previous \1 name .+',
+    'must be an interface' =>
+      r'Wasm component implements attribute must name a valid interface: "[^"]+"',
+    'module index out of bounds' =>
+      r'Unknown Wasm component core module index: [0-9]+',
+    'instance index out of bounds' =>
+      r'Unknown Wasm component instance index: [0-9]+',
+    'type index out of bounds' =>
+      r'Unknown Wasm component ((value|function|instance|component) )?type index: [0-9]+',
     'canonical option `memory` is required' =>
       r'Wasm component canon (lift( result lowering)?|lower( parameter lowering)?) requires a memory option',
     'canonical option `realloc` is required' =>
@@ -44,6 +119,14 @@ bool? _matchesInvalidDiagnostic(
     return errors.any((e) => regex.hasMatch(e.message));
   }
   final diagnostic = switch (expected) {
+    'only instances' || 'only instances can have an `implements`' =>
+      'Wasm component only instances can have an `implements` attribute.',
+    'not a valid name' =>
+      'Wasm component implements attribute must name a valid interface: "".',
+    'flags must have at least one entry' =>
+      'Wasm component flags type must have at least one entry.',
+    'cannot have more than 32 flags' =>
+      'Wasm component flags type cannot have more than 32 flags.',
     'canonical option `realloc` requires `memory` to also be specified' =>
       'Wasm component canonical definition with a realloc option requires a memory option.',
     'canonical option `post-return` cannot be specified for lowerings' =>
@@ -71,7 +154,7 @@ bool? _matchesInvalidDiagnostic(
   if (diagnostic != null) {
     return errors.any((error) => error.message == diagnostic);
   }
-  if (expected != '' && expected != 'type index out of bounds') return null;
+  if (expected.isNotEmpty) return null;
   return errors.any(
     (error) =>
         error.path.startsWith('type[') &&
