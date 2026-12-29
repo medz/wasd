@@ -45,11 +45,73 @@ bool? _matchesInvalidDiagnostic(
       )) {
     return true;
   }
+  // Nested link failures retain each cause, down to the first differing
+  // field. Match complete causes, not arbitrary substrings or guest names.
+  for (final error in errors) {
+    if (error.path.endsWith('.type') &&
+        error.message.startsWith('Wasm component instantiation argument "')) {
+      final separator = error.message.indexOf('": ');
+      final reason = error.message.substring(
+        separator + 3,
+        error.message.length - 1,
+      );
+      final causes = reason.split(': ');
+      if (causes.contains(expected)) return true;
+      // The upstream result-presence diagnostic describes the supplied
+      // function's expectation when the imported type has no result.
+      if (expected == 'expected a result, found none' &&
+          causes.last == 'expected no result, found a result')
+        return true;
+    }
+  }
+  final missingExport = RegExp(
+    r'^(?:instance ([0-9]+) has )?no export named `([^`]*)`$',
+  ).firstMatch(expected);
+  if (missingExport != null) {
+    return errors.any(
+      (e) =>
+          e.message.startsWith('Unknown Wasm component instance export: ') &&
+          e.message.endsWith('$expected.'),
+    );
+  }
+  final duplicate = RegExp(
+    r'^(duplicate module instantiation argument named|instantiation argument) `([^`]+)`(?: conflicts with previous argument `([^`]+)`)?$',
+  ).firstMatch(expected);
+  if (duplicate != null) {
+    final name = duplicate[2];
+    final core = duplicate[1] != 'instantiation argument';
+    if (!core && duplicate[3] != name) return false;
+    final kind = core ? 'core instantiation' : 'instantiation';
+    return errors.any(
+      (e) =>
+          e.message == 'Duplicate Wasm component $kind argument name: "$name".',
+    );
+  }
+  final wrongSort = RegExp(
+    r'^expected (component|instance|func), found (component|instance|func)$',
+  ).firstMatch(expected);
+  if (wrongSort != null) {
+    String sort(String? name) => name == 'func' ? 'function' : name!;
+    return errors.any(
+      (e) =>
+          e.path.endsWith('.sort') &&
+          e.message.endsWith(
+            'has sort ${sort(wrongSort[2])} but import expects ${sort(wrongSort[1])}.',
+          ),
+    );
+  }
   final conflict = RegExp(
     r'^(import|export|function parameter) name `([^`]*)` conflicts with previous (parameter )?name `([^`]*)`$',
   ).firstMatch(expected);
   if (conflict != null) {
     final kind = conflict[1]!;
+    if (kind == 'export' &&
+        errors.any(
+          (e) =>
+              e.message ==
+              'Duplicate Wasm component inline export name "${conflict[2]}" conflicts with "${conflict[4]}".',
+        ))
+      return true;
     final previousKind = kind == 'function parameter' ? 'parameter' : kind;
     // Some WAST assertions use the folded case of a conflicting name.
     final message =
@@ -131,6 +193,16 @@ bool? _matchesInvalidDiagnostic(
     );
   }
   final pattern = switch (expected) {
+    'unknown module' => r'Unknown Wasm component core module index: [0-9]+',
+    'unknown component' => r'Unknown Wasm component component index: [0-9]+',
+    'is not a module' =>
+      r'Wasm component instance export "[^"]*" does not refer to a core module export',
+    'not a resource type' =>
+      r'Wasm component resource type index [0-9]+ does not refer to a resource type',
+    'not a local resource' =>
+      r'Wasm component canonical resource(New|Rep) requires a locally-defined resource type',
+    'function index out of bounds' =>
+      r'Unknown Wasm component (core )?function index: [0-9]+',
     'expected: (func)' =>
       r'Wasm component expected: \(func\), found: \(func .+\)',
     'type mismatch' =>
@@ -144,7 +216,7 @@ bool? _matchesInvalidDiagnostic(
     'invalid outer alias count' =>
       r'Unknown Wasm component outer alias scope: [0-9]+',
     'index out of bounds' =>
-      r'Unknown Wasm component outer alias (type|core type|core module|component) index: [0-9]+',
+      r'Unknown Wasm component (outer alias )?(core )?(type|module|component|function|instance|table|global|memory) index: [0-9]+',
     'is not in kebab case' ||
     'not in kebab case' => r'Wasm component `[^`]*` is not in kebab case',
     'conflicts with previous name' =>
@@ -156,7 +228,7 @@ bool? _matchesInvalidDiagnostic(
     'instance index out of bounds' =>
       r'Unknown Wasm component instance index: [0-9]+',
     'type index out of bounds' =>
-      r'Unknown Wasm component ((value|function|instance|component|core function|core module) )?type index: [0-9]+',
+      r'Unknown Wasm component ((value|function|instance|component|resource|core function|core module) )?type index: [0-9]+',
     'canonical option `memory` is required' =>
       r'Wasm component canon (lift( result lowering)?|lower( parameter lowering)?) requires a memory option',
     'canonical option `realloc` is required' =>
@@ -175,6 +247,12 @@ bool? _matchesInvalidDiagnostic(
     return errors.any((e) => regex.hasMatch(e.message));
   }
   final diagnostic = switch (expected) {
+    'function result cannot contain a `borrow` type' =>
+      'Wasm component function result type cannot contain borrow.',
+    'resources can only be defined within a concrete component' =>
+      'Wasm component component and instance types cannot define resource types.',
+    'wrong signature for a destructor' =>
+      'Wasm component resource destructor must have core type [i32] -> [].',
     'exceeds maximum byte size' =>
       'Wasm component value type exceeds maximum byte size.',
     'only instances' || 'only instances can have an `implements`' =>

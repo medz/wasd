@@ -3706,13 +3706,21 @@ void main() {
       );
     }
 
-    for (final (expected, supplied) in [
-      ('(tuple u32 u32)', '(tuple string string)'),
-      ('(record (field "x" u32))', '(record (field "y" u32))'),
-      ('(variant (case "x" u32))', '(variant (case "x"))'),
-      ('(list u32)', '(list string)'),
-      ('(option u32)', '(option string)'),
-      ('(flags "a")', '(flags "b")'),
+    for (final (expected, supplied, reason) in [
+      (
+        '(tuple u32 u32)',
+        '(tuple string string)',
+        'type mismatch in tuple field 0',
+      ),
+      (
+        '(record (field "x" u32))',
+        '(record (field "y" u32))',
+        'expected field name',
+      ),
+      ('(variant (case "x" u32))', '(variant (case "x"))', 'expected case'),
+      ('(list u32)', '(list string)', 'expected primitive'),
+      ('(option u32)', '(option string)', 'expected primitive'),
+      ('(flags "a")', '(flags "b")', 'mismatch in flags elements'),
     ]) {
       test(
         'rejects mismatched equality argument $expected / $supplied',
@@ -3725,7 +3733,7 @@ void main() {
     (import "value-type" (type (eq \$expected))))
   (instance (instantiate \$child (with "value-type" (type \$actual)))))
 ''');
-          expect(component.validate(), isNotEmpty);
+          expect(component.validate().single.message, contains(reason));
           await expectLater(
             ComponentRuntime(
               component: component,
