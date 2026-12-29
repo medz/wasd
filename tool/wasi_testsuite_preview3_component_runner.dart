@@ -103,13 +103,17 @@ Future<void> main(List<String> args) async {
               io.exitCode = result.exitCode;
             case 'wasi:http/service':
               final runner = WASIPreview3ServiceRunner(host);
-              final server = await startPreview3HttpServiceServer(
-                (request) => runner.handle(component, request),
-              );
-              io.stderr.writeln('http://127.0.0.1:${server.port}');
-              await io.stderr.flush();
-              await servePreview3HttpUntilInterrupted(server);
-              io.exitCode = 0;
+              try {
+                final server = await startPreview3HttpServiceServer(
+                  (request) => runner.handle(component, request),
+                );
+                io.stderr.writeln('http://127.0.0.1:${server.port}');
+                await io.stderr.flush();
+                await servePreview3HttpUntilInterrupted(server);
+                io.exitCode = 0;
+              } finally {
+                await runner.dispose();
+              }
           }
         } finally {
           host.close(force: true);

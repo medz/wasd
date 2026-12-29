@@ -450,14 +450,15 @@ void main() {
         expect(fixture.existsSync(), isTrue, reason: fixture.path);
         final component = WasmComponent.decode(await fixture.readAsBytes());
         final host = WASIPreview3ComponentHost.native();
+        addTearDown(host.close);
+        final runner = WASIPreview3ServiceRunner(host);
+        addTearDown(runner.dispose);
         final baselineResources = host.componentHost.table.activeCount;
         final request = WASIPreview3HttpRequest.noTrailers(
           headers: WASIPreview3HttpFields(),
         )..pathWithQuery = '/';
 
-        final result = await WASIPreview3ServiceRunner(
-          host,
-        ).handle(component, request);
+        final result = await runner.handle(component, request);
 
         expect(result.isOk, isTrue);
         expect(result.errorCode, isNull);
@@ -468,9 +469,11 @@ void main() {
           'text/plain'.codeUnits,
         );
         expect(await _readBody(response), 'hey\n'.codeUnits);
+        expect((await response.readTrailers()).isOk, isTrue);
         await response.completeTransmission(
           const WASIPreview3HttpResult<void>.ok(null),
         );
+        await runner.settle();
         expect(host.componentHost.table.activeCount, baselineResources);
       },
       skip: testsuiteRoot == null
