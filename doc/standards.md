@@ -219,7 +219,8 @@ the POSIX TCP bind/listen backend.
 
 `lib/wasm.dart`, `lib/wasi.dart` and `lib/wasd.dart` define the supported
 entrypoints. [The API snapshot](../tool/public_api.lock) covers exported
-declarations and conditional native variants. Run the check before publishing.
+declarations and conditional native variants. The checker rejects internal
+types in public fields, arguments and results, including during snapshot updates.
 For an intentional API change, run `dart run tool/public_api.dart --update`,
 review the snapshot diff, and document migration steps in the changelog.
 

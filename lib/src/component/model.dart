@@ -1146,6 +1146,9 @@ final class WasmComponent {
   final List<WasmComponent> components;
   final List<_CoreDefinition> _coreDefinitions;
 
+  /// Number of embedded Core definitions, including unvalidated modules.
+  int get coreModuleCount => _coreDefinitions.length;
+
   /// Returns the validated, reusable Core module at [index] in definition order.
   /// Throws [CompileError] for an invalid Core definition. Calling this method
   /// does not run any start functions or instantiate the enclosing component.
@@ -1159,11 +1162,6 @@ final class WasmComponent {
     }
   }
 
-  /// Decoded interpreter metadata for inspection before validation.
-  /// Use [coreModuleAt] to obtain a public [Module] for execution.
-  late final List<WasmModule> coreModules = List.unmodifiable(
-    _coreDefinitions.map((entry) => entry.module),
-  );
   final List<WasmComponentCoreType> coreTypes;
   final List<WasmComponentCoreInstance> coreInstances;
   final List<WasmComponentInstance> instances;

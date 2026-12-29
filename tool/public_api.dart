@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/dart/element/type.dart';
 
 /// Checks all three package entrypoints, including native-only signatures.
 Future<void> main(List<String> args) async {
@@ -33,18 +34,27 @@ Future<void> main(List<String> args) async {
         (exports[element] ??= []).add(name);
       }
     }
+    final declared = exports.keys.toSet();
+    final variants = <Element, Element>{};
+    // Resolve both sides before inspecting references between adapters.
+    for (final element in exports.keys) {
+      final uri = element.library!.uri.toString();
+      if (uri.endsWith('_stub.dart')) {
+        final native = await symbols(uri.replaceFirst('_stub.dart', '.dart'));
+        variants[element] = native[element.displayName]!;
+      }
+    }
+    declared.addAll(variants.values);
     final entries = <String>[];
     for (final MapEntry(key: element, value: libraries) in exports.entries) {
       final name = element.displayName;
       final prefix = '$name [${libraries.join(', ')}]';
-      entries.add('$prefix\n${_signature(element)}');
-      // Analysis selects the default branch of conditional exports.
-      final uri = element.library!.uri.toString();
-      if (uri.endsWith('_stub.dart')) {
-        final native = await symbols(uri.replaceFirst('_stub.dart', '.dart'));
-        entries.add('$prefix (dart:io)\n${_signature(native[name]!)}');
+      entries.add('$prefix\n${_signature(element, declared)}');
+      if (variants[element] case final native?) {
+        entries.add('$prefix (dart:io)\n${_signature(native, declared)}');
       }
     }
+    if (exitCode != 0) return;
     final snapshot = '${(entries..sort()).join('\n\n')}\n';
     final file = File('tool/public_api.lock');
     if (args.isNotEmpty) {
@@ -78,7 +88,8 @@ Future<void> main(List<String> args) async {
   }
 }
 
-String _signature(Element element) {
+String _signature(Element element, Set<Element> declared) {
+  _checkTypes(element, declared);
   final members = <String>[];
   for (final child in element.children) {
     if (child.isPrivate ||
@@ -100,6 +111,7 @@ String _signature(Element element) {
             child.isOriginEnumValues)) {
       continue;
     }
+    _checkTypes(child, declared);
     members.add('  ${_declaration(child)}');
   }
   return [
@@ -108,6 +120,53 @@ String _signature(Element element) {
       '  values: ${element.constants.map((c) => element.typeParameters.isEmpty ? c.displayName : c.displayString(preferTypeAlias: true)).join(', ')}',
     ...(members..sort()),
   ].join('\n');
+}
+
+// A consumer must be able to name the types of arguments, results and
+// fields without reaching into src/. Check before allowing a snapshot update.
+void _checkTypes(Element member, Set<Element> declared) {
+  void check(DartType? type) {
+    if (type == null) return;
+    final alias = type.alias;
+    if (alias != null && declared.contains(alias.element)) {
+      alias.typeArguments.forEach(check);
+      return;
+    }
+    if (type is InterfaceType &&
+        type.element.library.uri.toString().startsWith('package:wasd/') &&
+        !declared.contains(type.element)) {
+      stderr.writeln(
+        '${member.enclosingElement?.displayName}.${member.displayName} '
+        'exposes internal type ${type.element.displayName}',
+      );
+      exitCode = 1;
+    }
+    if (type is ParameterizedType) type.typeArguments.forEach(check);
+    if (type is FunctionType) {
+      check(type.returnType);
+      for (final p in type.formalParameters) {
+        check(p.type);
+      }
+      for (final p in type.typeParameters) {
+        check(p.bound);
+      }
+    }
+    if (type is RecordType) {
+      for (final field in [...type.positionalFields, ...type.namedFields]) {
+        check(field.type);
+      }
+    }
+  }
+
+  if (member is VariableElement) check(member.type);
+  if (member is ExecutableElement) check(member.type);
+  if (member is TypeAliasElement) check(member.aliasedType);
+  if (member is ExtensionElement) check(member.extendedType);
+  if (member is TypeParameterizedElement) {
+    for (final p in member.typeParameters) {
+      check(p.bound);
+    }
+  }
 }
 
 String _declaration(Element element) {

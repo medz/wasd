@@ -216,8 +216,9 @@ final wasi = WASI(stdoutSink: stdout.add, stderrSink: stderr.add);
 
 ## Component Model
 
-For an embedded Core definition, `component.coreModuleAt(index)` returns a
-reusable `Module`. Inspect it with `Module.imports`, `Module.exports` and
+Use `component.coreModuleCount` to count embedded Core definitions without
+validating their code. `component.coreModuleAt(index)` returns a reusable
+`Module` in definition order. Inspect it with `Module.imports`, `Module.exports` and
 `Module.customSections`, or instantiate it with `Instance` or `WasmStore`.
 Reading a definition validates its code without running any start function.
 

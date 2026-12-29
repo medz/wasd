@@ -1354,6 +1354,7 @@ void main() {
       final bytes = _coreModuleComponentBytes();
       bytes[bytes.length - 7] = 1;
       final component = WasmComponent.decode(bytes);
+      expect(component.coreModuleCount, 1);
       final errors = component.validate();
       expect(errors, hasLength(1));
       expect(() => component.coreModuleAt(0), throwsA(isA<CompileError>()));
@@ -1379,8 +1380,7 @@ void main() {
     test('decodes embedded core modules', () {
       final component = WasmComponent.decode(_coreModuleComponentBytes());
 
-      expect(component.coreModules, hasLength(1));
-      final module = component.coreModules.single;
+      final module = component.compiledCoreModule(0).module;
       expect(module.types, hasLength(1));
       expect(module.exports.single.name, 'run');
       expect(module.functionTypeIndices, [0]);

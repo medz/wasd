@@ -914,42 +914,26 @@ final class WASIComponentMemoryString
 WASIComponentReadableFuture [wasd, wasi]
 final class WASIComponentReadableFuture<T>
   Future<T> readWhenReady()
-  Future<T> readWhenReadyForCopy({bool asynchronous = true, bool deferCompletion = false})
   T read()
-  T readForCopy()
   bool get isCancelled
   bool get isDropped
   bool get isReady
   void cancel()
-  void cancelPendingCopy()
-  void cancelRequestedCopy()
   void dispose()
   void drop()
-  void finishDeferredCopy({required bool cancelled})
-  void requestCopyCancellation()
-  void requireCopyIdle()
-  void requireDroppable()
 
 WASIComponentReadableStream [wasd, wasi]
 final class WASIComponentReadableStream<T>
   Future<List<T>> readWhenAvailable(int maxElements)
-  Future<List<T>> readWhenAvailableForCopy(int maxElements, {bool asynchronous = true, bool deferCompletion = false})
   Future<int> forwardTo(WASIComponentWritableStream<T> writable, int maxElements, {int chunkSize = 1})
   List<T> read(int maxElements)
-  List<T> readForCopy(int maxElements)
   bool get hasQueuedValues
   bool get isCancelled
   bool get isDropped
   bool get isEndOfStream
   void cancel()
-  void cancelPendingCopy()
-  void cancelRequestedCopy()
   void dispose()
   void drop()
-  void finishDeferredCopy({required bool dropped})
-  void requestCopyCancellation()
-  void requireCopyIdle()
-  void requireDroppable()
 
 WASIComponentResourceBinding [wasd, wasi]
 final class WASIComponentResourceBinding
@@ -1636,9 +1620,7 @@ enum WASIComponentWitWorldItemDirection
 
 WASIComponentWritableFuture [wasd, wasi]
 final class WASIComponentWritableFuture<T>
-  Future<void> completeSourceWhenReadForCopy(WASIComponentAsyncCopySource<Object?> source, {bool asynchronous = true, bool deferCompletion = false})
   Future<void> completeWhenRead(T value)
-  Future<void> completeWhenReadForCopy(T value, {bool asynchronous = true, bool deferCompletion = false})
   bool get canComplete
   bool get hasPendingReader
   bool get hasPendingWriteDelivery
@@ -1646,40 +1628,21 @@ final class WASIComponentWritableFuture<T>
   bool get isCompleted
   bool get isDropped
   void cancel()
-  void cancelPendingCopy()
-  void cancelRequestedCopy()
-  void cancelWriteDelivery()
   void complete(T value)
-  void completeForCopy(T value)
-  void completeSourceForCopy(WASIComponentAsyncCopySource<Object?> source)
   void dispose()
   void drop()
-  void finishDeferredCopy({required bool cancelled})
-  void requestCopyCancellation()
-  void requireCopyIdle()
-  void requireDroppable()
 
 WASIComponentWritableStream [wasd, wasi]
 final class WASIComponentWritableStream<T>
-  Future<int> writeSourceWhenAvailableForCopy(WASIComponentAsyncCopySource<Object?> source, {bool asynchronous = true, bool deferCompletion = false})
   Future<int> writeWhenAvailable(Iterable<T> values)
-  Future<int> writeWhenAvailableForCopy(Iterable<T> values, {bool asynchronous = true, bool deferCompletion = false})
   bool canWriteImmediately(int elementCount)
   bool get isCancelled
   bool get isClosed
   bool get isDropped
-  int writeAllForCopy(Iterable<T> values)
-  int writeSourceForCopy(WASIComponentAsyncCopySource<Object?> source)
   void cancel()
-  void cancelPendingCopy()
-  void cancelRequestedCopy()
   void close()
   void dispose()
   void drop()
-  void finishDeferredCopy({required bool dropped})
-  void requestCopyCancellation()
-  void requireCopyIdle()
-  void requireDroppable()
   void write(T value)
   void writeAll(Iterable<T> values)
 
@@ -2826,7 +2789,7 @@ final class WasmComponent
   final List<WasmComponentStart> starts
   final List<WasmComponentTypeDefinition> typeDefinitions
   final List<WasmComponentValueDefinition> valueDefinitions
-  late final List<WasmModule> coreModules
+  int get coreModuleCount
   static WasmComponent decode(Uint8List bytes, {WasmFeatureSet features = const WasmFeatureSet(componentModel: true), bool allowLegacyAsync = true})
   static bool hasComponentPreamble(List<int> bytes)
 

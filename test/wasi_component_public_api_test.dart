@@ -22,9 +22,13 @@ void main() {
           'AQsKAQAEY2FsbAEBAA==',
         );
         final store = WasmStore(fuel: 4);
+        final component = WasmComponent.decode(bytes);
+        expect(component.coreModuleCount, 1);
+        final Module module = component.coreModuleAt(0);
+        expect(Module.exports(module).single.name, 'call');
         final runtime = WasmComponentRuntime(
           store: store,
-          component: WasmComponent.decode(bytes),
+          component: component,
           imports: {'source': (_) async => 41},
         );
         try {

@@ -211,11 +211,6 @@ final class WASIComponentReadableStream<T> {
     return _state.readQueued(maxElements);
   }
 
-  /// Reads values as one canonical stream copy.
-  List<T> readForCopy(int maxElements) {
-    return _state.readQueuedForCopy(maxElements);
-  }
-
   /// Returns a Dart future that completes when values or stream closure arrive.
   ///
   /// Completion primitive used by WASI 0.3 async scheduling. The synchronous
@@ -223,6 +218,49 @@ final class WASIComponentReadableStream<T> {
   /// operations.
   Future<List<T>> readWhenAvailable(int maxElements) {
     return _state.readWhenAvailable(maxElements);
+  }
+
+  /// Forwards up to [maxElements] values into [writable].
+  ///
+  /// Already queued values are moved directly between stream queues. Pending
+  /// source reads and bounded destination writes reuse the existing async
+  /// wait primitives so forwarding follows the same cancellation, drop, and
+  /// backpressure behavior as canonical read/write operations. [chunkSize]
+  /// bounds fallback buffering when the source has no queued values yet.
+  Future<int> forwardTo(
+    WASIComponentWritableStream<T> writable,
+    int maxElements, {
+    int chunkSize = 1,
+  }) {
+    return _state.forwardTo(writable._state, maxElements, chunkSize: chunkSize);
+  }
+
+  /// Cancels future reads, discards queued values, and consumes this endpoint.
+  void cancel() {
+    _state.input?.drop();
+    _state.cancelReadableFromHost();
+  }
+
+  /// Drops this endpoint.
+  void drop() {
+    _state.input?.drop();
+    _state.dropReadable();
+  }
+
+  /// Force-releases this host-owned endpoint during resource teardown.
+  ///
+  /// Canonical guest operations must use [drop] so copy-state checks still run.
+  void dispose() {
+    _state.input?.drop();
+    _state.disposeReadable();
+  }
+}
+
+/// Internal canonical read-buffer access for stream copies.
+extension WASIComponentReadableStreamCopy<T> on WASIComponentReadableStream<T> {
+  /// Reads values as one canonical stream copy.
+  List<T> readForCopy(int maxElements) {
+    return _state.readQueuedForCopy(maxElements);
   }
 
   /// Waits for one canonical stream copy.
@@ -268,44 +306,6 @@ final class WASIComponentReadableStream<T> {
     _state.requireReadCopyIdle();
   }
 
-  /// Forwards up to [maxElements] values into [writable].
-  ///
-  /// Already queued values are moved directly between stream queues. Pending
-  /// source reads and bounded destination writes reuse the existing async
-  /// wait primitives so forwarding follows the same cancellation, drop, and
-  /// backpressure behavior as canonical read/write operations. [chunkSize]
-  /// bounds fallback buffering when the source has no queued values yet.
-  Future<int> forwardTo(
-    WASIComponentWritableStream<T> writable,
-    int maxElements, {
-    int chunkSize = 1,
-  }) {
-    return _state.forwardTo(writable._state, maxElements, chunkSize: chunkSize);
-  }
-
-  /// Cancels future reads, discards queued values, and consumes this endpoint.
-  void cancel() {
-    _state.input?.drop();
-    _state.cancelReadableFromHost();
-  }
-
-  /// Drops this endpoint.
-  void drop() {
-    _state.input?.drop();
-    _state.dropReadable();
-  }
-
-  /// Force-releases this host-owned endpoint during resource teardown.
-  ///
-  /// Canonical guest operations must use [drop] so copy-state checks still run.
-  void dispose() {
-    _state.input?.drop();
-    _state.disposeReadable();
-  }
-}
-
-/// Internal canonical read-buffer access for stream copies.
-extension WASIComponentReadableStreamCopy<T> on WASIComponentReadableStream<T> {
   /// Number of elements accepted before the pending event is delivered.
   int get copyProgress => _state._readCopyProgress;
 
@@ -360,6 +360,40 @@ final class WASIComponentWritableStream<T> {
     _state.writeAll(values);
   }
 
+  /// Writes values once the stream has capacity.
+  ///
+  /// For bounded streams this may wait until reads free capacity and then
+  /// complete with the number of values written. For unbounded streams it
+  /// completes after writing every value.
+  Future<int> writeWhenAvailable(Iterable<T> values) {
+    return _state.writeWhenAvailable(values);
+  }
+
+  /// Gracefully closes and consumes this host-owned producer endpoint.
+  void close() {
+    _state.closeWritableFromHost();
+  }
+
+  /// Cancels future writes and consumes this host-owned producer endpoint.
+  void cancel() {
+    _state.cancelWritableFromHost();
+  }
+
+  /// Drops this endpoint.
+  void drop() {
+    _state.dropWritable();
+  }
+
+  /// Force-releases this host-owned endpoint during resource teardown.
+  ///
+  /// Canonical guest operations must use [drop] so copy-state checks still run.
+  void dispose() {
+    _state.disposeWritable();
+  }
+}
+
+/// Internal canonical write-buffer access for stream copies.
+extension WASIComponentWritableStreamCopy<T> on WASIComponentWritableStream<T> {
   /// Writes values as one canonical stream copy.
   int writeAllForCopy(Iterable<T> values) {
     return _state.writeAllForCopy(values);
@@ -381,15 +415,6 @@ final class WASIComponentWritableStream<T> {
       asynchronous: asynchronous,
       deferCompletion: deferCompletion,
     );
-  }
-
-  /// Writes values once the stream has capacity.
-  ///
-  /// For bounded streams this may wait until reads free capacity and then
-  /// complete with the number of values written. For unbounded streams it
-  /// completes after writing every value.
-  Future<int> writeWhenAvailable(Iterable<T> values) {
-    return _state.writeWhenAvailable(values);
   }
 
   /// Waits for one canonical stream write copy.
@@ -435,31 +460,6 @@ final class WASIComponentWritableStream<T> {
     _state.requireWriteCopyIdle();
   }
 
-  /// Gracefully closes and consumes this host-owned producer endpoint.
-  void close() {
-    _state.closeWritableFromHost();
-  }
-
-  /// Cancels future writes and consumes this host-owned producer endpoint.
-  void cancel() {
-    _state.cancelWritableFromHost();
-  }
-
-  /// Drops this endpoint.
-  void drop() {
-    _state.dropWritable();
-  }
-
-  /// Force-releases this host-owned endpoint during resource teardown.
-  ///
-  /// Canonical guest operations must use [drop] so copy-state checks still run.
-  void dispose() {
-    _state.disposeWritable();
-  }
-}
-
-/// Internal canonical write-buffer access for stream copies.
-extension WASIComponentWritableStreamCopy<T> on WASIComponentWritableStream<T> {
   /// Number of elements accepted before the pending event is delivered.
   int get copyProgress => _state._writeCopyProgress;
 
@@ -527,11 +527,6 @@ final class WASIComponentReadableFuture<T> {
     return input == null ? _state.readForCopy() : input.readNow(1).single;
   }
 
-  /// Reads the value for a canonical future copy operation.
-  T readForCopy() {
-    return _state.readForCopy();
-  }
-
   /// Returns a Dart future that completes when this component future is ready.
   ///
   /// Completion primitive used by WASI 0.3 async scheduling. The synchronous
@@ -542,6 +537,34 @@ final class WASIComponentReadableFuture<T> {
     return input == null
         ? _state.readWhenReadyForCopy()
         : input.readLater(1).then((values) => values.single);
+  }
+
+  /// Cancels the future and consumes this host-owned readable endpoint.
+  void cancel() {
+    _state.input?.drop();
+    _state.cancelReadableFromHost();
+  }
+
+  /// Drops this endpoint.
+  void drop() {
+    _state.input?.drop();
+    _state.dropReadable();
+  }
+
+  /// Force-releases this host-owned endpoint during resource teardown.
+  ///
+  /// Canonical guest operations must use [drop] so copy-state checks still run.
+  void dispose() {
+    _state.input?.drop();
+    _state.disposeReadable();
+  }
+}
+
+/// Internal canonical read-buffer ownership for future copies.
+extension WASIComponentReadableFutureCopy<T> on WASIComponentReadableFuture<T> {
+  /// Reads the value for a canonical future copy operation.
+  T readForCopy() {
+    return _state.readForCopy();
   }
 
   /// Returns a Dart future copy result when this component future is ready.
@@ -585,29 +608,6 @@ final class WASIComponentReadableFuture<T> {
     _state.requireReadCopyIdle();
   }
 
-  /// Cancels the future and consumes this host-owned readable endpoint.
-  void cancel() {
-    _state.input?.drop();
-    _state.cancelReadableFromHost();
-  }
-
-  /// Drops this endpoint.
-  void drop() {
-    _state.input?.drop();
-    _state.dropReadable();
-  }
-
-  /// Force-releases this host-owned endpoint during resource teardown.
-  ///
-  /// Canonical guest operations must use [drop] so copy-state checks still run.
-  void dispose() {
-    _state.input?.drop();
-    _state.disposeReadable();
-  }
-}
-
-/// Internal canonical read-buffer ownership for future copies.
-extension WASIComponentReadableFutureCopy<T> on WASIComponentReadableFuture<T> {
   /// Reads a ready value into a buffer owned by [owner].
   T readForCanonicalCopy({Object? owner}) => _state.readForCopy(owner: owner);
 
@@ -648,13 +648,36 @@ final class WASIComponentWritableFuture<T> {
   bool get isDropped => _state.writeDropped;
 
   /// Completes the future and consumes this host-owned producer endpoint.
-  ///
-  /// Canonical guest writes use [completeForCopy] and retain the endpoint until
-  /// the matching canonical drop operation.
   void complete(T value) {
     _state.completeFromHost(value);
   }
 
+  /// Completes the future, consumes this host-owned producer endpoint, and
+  /// waits until a reader observes the value.
+  Future<void> completeWhenRead(T value) {
+    return _state.completeWhenReadFromHost(value);
+  }
+
+  /// Cancels the future and consumes this host-owned producer endpoint.
+  void cancel() {
+    _state.cancelWritableFromHost();
+  }
+
+  /// Drops this endpoint.
+  void drop() {
+    _state.dropWritable();
+  }
+
+  /// Force-releases this host-owned endpoint during resource teardown.
+  ///
+  /// Canonical guest operations must use [drop] so copy-state checks still run.
+  void dispose() {
+    _state.disposeWritable();
+  }
+}
+
+/// Canonical future writes retain ownership until the guest drops the endpoint.
+extension WASIComponentWritableFutureCopy<T> on WASIComponentWritableFuture<T> {
   /// Completes the future for a canonical future copy operation.
   void completeForCopy(T value) {
     _state.completeForCopy(value);
@@ -676,12 +699,6 @@ final class WASIComponentWritableFuture<T> {
       asynchronous: asynchronous,
       deferCompletion: deferCompletion,
     );
-  }
-
-  /// Completes the future, consumes this host-owned producer endpoint, and
-  /// waits until a reader observes the value.
-  Future<void> completeWhenRead(T value) {
-    return _state.completeWhenReadFromHost(value);
   }
 
   /// Completes a canonical future copy after a reader observes the value.
@@ -717,26 +734,9 @@ final class WASIComponentWritableFuture<T> {
     _state.finishWriteCopy(cancelled: cancelled);
   }
 
-  /// Cancels the future and consumes this host-owned producer endpoint.
-  void cancel() {
-    _state.cancelWritableFromHost();
-  }
-
   /// Cancels an active write delivery copy.
   void cancelWriteDelivery() {
     _state.cancelWriteDelivery();
-  }
-
-  /// Drops this endpoint.
-  void drop() {
-    _state.dropWritable();
-  }
-
-  /// Force-releases this host-owned endpoint during resource teardown.
-  ///
-  /// Canonical guest operations must use [drop] so copy-state checks still run.
-  void dispose() {
-    _state.disposeWritable();
   }
 
   /// Validates that this writable future end may be dropped.

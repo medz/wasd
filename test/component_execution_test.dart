@@ -6,6 +6,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/src/component/async_values.dart'
+    show WASIComponentWritableFutureCopy;
 import 'package:wasd/src/component/native_runtime.dart';
 import 'package:wasd/src/wasi/preview2/component_runner.dart'
     show preview2Runtime;

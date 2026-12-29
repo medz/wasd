@@ -2,6 +2,14 @@
 
 ### Migration
 
+- Replace `component.coreModules.length` with `component.coreModuleCount`
+  and `component.coreModules[i]` with `component.coreModuleAt(i)`. This returns
+  a validated `Module`. Use `Module.imports`, `Module.exports` and
+  `Module.customSections` for metadata. Raw interpreter objects stay private.
+- Component streams and futures now expose host operations only. Use
+  `readWhenAvailable` and `writeWhenAvailable` for streams, `readWhenReady`
+  and `complete` for futures, and `cancel` to cancel an endpoint. The runtime
+  owns Canonical ABI buffer copies, cancellation requests and event delivery.
 - Native component hosts now start with system networking disabled. Pass
   `network: const {WASINetworkAccess.http}` for outgoing HTTP or
   `network: const {WASINetworkAccess.sockets}` for DNS, TCP and UDP.
