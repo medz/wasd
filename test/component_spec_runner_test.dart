@@ -479,7 +479,7 @@ void main() {
       'nested-core-header.wasm',
     ]) {
       test(
-        'ambiguous $filename diagnostic cannot satisfy assertions',
+        'distinguishes Core headers and unknown versions in $filename',
         () async {
           final report = await run([
             for (final expected in [
@@ -489,14 +489,10 @@ void main() {
             ])
               _negative('assert_malformed', filename, expected),
           ]);
+          final core = filename == 'nested-core-header.wasm';
           final records = report['commands'] as List;
-          for (final record in records) {
-            expect(record['passed'], false);
-            expect(record['status'], 'unsupported');
-            expect(record['failure_kind'], 'unsupported_diagnostic');
-            expect(record['phase'], 'decode');
-          }
-          expect((report['totals'] as Map)['commands_passed'], 0);
+          expect(records.map((r) => r['passed']), [!core, core, true]);
+          expect(records.map((r) => r['phase']), everyElement('decode'));
         },
       );
     }

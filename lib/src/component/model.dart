@@ -1671,9 +1671,12 @@ final class WasmComponent {
         bytes[7] == 0x00;
   }
 
+  /// Set [allowLegacyAsync] to false to reject the earlier draft's async
+  /// resource destructor and nonzero cancellable immediates.
   static WasmComponent decode(
     Uint8List bytes, {
     WasmFeatureSet features = const WasmFeatureSet(componentModel: true),
+    bool allowLegacyAsync = true,
   }) {
     if (!features.componentModel) {
       throw UnsupportedError(
@@ -1690,14 +1693,18 @@ final class WasmComponent {
       throw const FormatException('Invalid Wasm component magic number.');
     }
 
-    final version = reader.readBytes(2);
-    if (version[0] != 0x0d || version[1] != 0x00) {
-      throw const FormatException('Unsupported Wasm component version.');
+    final version = reader.readBytes(4);
+    if (version[0] == 1 &&
+        version[1] == 0 &&
+        version[2] == 0 &&
+        version[3] == 0) {
+      throw const FormatException('Expected a version header for a component.');
     }
-
-    final layer = reader.readBytes(2);
-    if (layer[0] != 0x01 || layer[1] != 0x00) {
-      throw const FormatException('Unsupported Wasm component layer.');
+    if (version[0] != 0x0d ||
+        version[1] != 0 ||
+        version[2] != 1 ||
+        version[3] != 0) {
+      throw const FormatException('Unknown component binary version.');
     }
 
     final sections = <WasmComponentSection>[];
@@ -1760,7 +1767,13 @@ final class WasmComponent {
             );
           }
         case _componentSectionId:
-          components.add(WasmComponent.decode(payload, features: features));
+          components.add(
+            WasmComponent.decode(
+              payload,
+              features: features,
+              allowLegacyAsync: allowLegacyAsync,
+            ),
+          );
           definitionEvents.add(
             _WasmComponentDefinitionEvent.component(components.length - 1),
           );
@@ -1781,7 +1794,10 @@ final class WasmComponent {
             );
           }
         case _typeSectionId:
-          final decodedTypeDefinitions = _decodeTypeDefinitions(payload);
+          final decodedTypeDefinitions = _decodeTypeDefinitions(
+            payload,
+            allowLegacyAsync,
+          );
           for (final typeDefinition in decodedTypeDefinitions) {
             typeDefinitions.add(typeDefinition);
             if (_componentTypeDefinitionNeedsFunctionIndexValidation(
@@ -1800,6 +1816,7 @@ final class WasmComponent {
         case _canonicalSectionId:
           final decodedCanonicalDefinitions = _decodeCanonicalDefinitions(
             payload,
+            allowLegacyAsync,
           );
           for (final canonicalDefinition in decodedCanonicalDefinitions) {
             canonicalDefinitions.add(canonicalDefinition);
@@ -8332,9 +8349,7 @@ WasmComponentCoreInstance _readCoreInstance(ByteReader reader) {
         exports: List.unmodifiable(exports),
       );
     default:
-      throw FormatException(
-        'Unsupported Wasm component core instance expression: 0x${kind.toRadixString(16)}.',
-      );
+      _invalidLead(kind, 'core instance');
   }
 }
 
@@ -8344,9 +8359,7 @@ WasmComponentCoreInstantiationArgument _readCoreInstantiationArgument(
   final name = reader.readName();
   final sort = reader.readByte();
   if (sort != 0x12) {
-    throw FormatException(
-      'Unsupported Wasm component core instantiation argument sort: 0x${sort.toRadixString(16)}.',
-    );
+    _invalidLead(sort, 'instantiation arg kind');
   }
   return WasmComponentCoreInstantiationArgument(
     name: name,
@@ -9043,18 +9056,24 @@ WasmComponentValueData _componentIntegerValue(
   );
 }
 
-List<WasmComponentTypeDefinition> _decodeTypeDefinitions(Uint8List payload) {
+List<WasmComponentTypeDefinition> _decodeTypeDefinitions(
+  Uint8List payload,
+  bool legacy,
+) {
   final reader = ByteReader(payload);
   final count = reader.readVarUint32();
   final types = <WasmComponentTypeDefinition>[];
   for (var i = 0; i < count; i++) {
-    types.add(_readComponentTypeDefinition(reader));
+    types.add(_readComponentTypeDefinition(reader, legacy));
   }
   reader.expectEof();
   return types;
 }
 
-WasmComponentTypeDefinition _readComponentTypeDefinition(ByteReader reader) {
+WasmComponentTypeDefinition _readComponentTypeDefinition(
+  ByteReader reader,
+  bool legacy,
+) {
   final lead = reader.readByte();
   switch (lead) {
     case 0x40:
@@ -9070,15 +9089,15 @@ WasmComponentTypeDefinition _readComponentTypeDefinition(ByteReader reader) {
     case 0x41:
       return WasmComponentTypeDefinition(
         kind: WasmComponentTypeKind.component,
-        component: _readComponentType(reader),
+        component: _readComponentType(reader, legacy),
       );
     case 0x42:
       return WasmComponentTypeDefinition(
         kind: WasmComponentTypeKind.instance,
-        instance: _readInstanceType(reader),
+        instance: _readInstanceType(reader, legacy),
       );
     case 0x3f:
-    case 0x3e:
+    case 0x3e when legacy:
       return WasmComponentTypeDefinition(
         kind: WasmComponentTypeKind.resource,
         resource: _readResourceType(reader, lead),
@@ -9188,9 +9207,7 @@ WasmComponentDefinedValueType _readDefinedValueTypeWithLead(
         elementType: _readOptionalComponentValueType(reader),
       );
     default:
-      throw FormatException(
-        'Unsupported Wasm component defined value type: 0x${lead.toRadixString(16)}.',
-      );
+      _invalidLead(lead, 'component defined type');
   }
 }
 
@@ -9206,9 +9223,7 @@ WasmComponentVariantCase _readVariantCase(ByteReader reader) {
   final type = _readOptionalComponentValueType(reader);
   final reserved = reader.readByte();
   if (reserved != 0x00) {
-    throw FormatException(
-      'Unsupported Wasm component variant case reserved byte: 0x${reserved.toRadixString(16)}.',
-    );
+    _invalidLead(reserved, 'zero byte required');
   }
   return WasmComponentVariantCase(label: label, type: type);
 }
@@ -9307,41 +9322,40 @@ WasmComponentValueType? _readComponentFunctionResult(ByteReader reader) {
     case 0x01:
       final empty = reader.readByte();
       if (empty != 0x00) {
-        throw FormatException(
-          'Unsupported Wasm component function result payload: 0x${empty.toRadixString(16)}.',
-        );
+        _invalidLead(empty, 'number of results');
       }
       return null;
     default:
-      throw FormatException(
-        'Unsupported Wasm component function result tag: 0x${tag.toRadixString(16)}.',
-      );
+      _invalidLead(tag, 'component function results');
   }
 }
 
-WasmComponentComponentType _readComponentType(ByteReader reader) {
+WasmComponentComponentType _readComponentType(ByteReader reader, bool legacy) {
   final declarationCount = reader.readVarUint32();
   final declarations = <WasmComponentTypeDeclaration>[];
   for (var i = 0; i < declarationCount; i++) {
-    declarations.add(_readComponentTypeDeclaration(reader));
+    declarations.add(_readComponentTypeDeclaration(reader, legacy));
   }
   return WasmComponentComponentType(
     declarations: List.unmodifiable(declarations),
   );
 }
 
-WasmComponentInstanceType _readInstanceType(ByteReader reader) {
+WasmComponentInstanceType _readInstanceType(ByteReader reader, bool legacy) {
   final declarationCount = reader.readVarUint32();
   final declarations = <WasmComponentTypeDeclaration>[];
   for (var i = 0; i < declarationCount; i++) {
-    declarations.add(_readInstanceTypeDeclaration(reader));
+    declarations.add(_readInstanceTypeDeclaration(reader, legacy));
   }
   return WasmComponentInstanceType(
     declarations: List.unmodifiable(declarations),
   );
 }
 
-WasmComponentTypeDeclaration _readComponentTypeDeclaration(ByteReader reader) {
+WasmComponentTypeDeclaration _readComponentTypeDeclaration(
+  ByteReader reader,
+  bool legacy,
+) {
   final kind = reader.readByte();
   if (kind == 0x03) {
     return WasmComponentTypeDeclaration(
@@ -9360,15 +9374,23 @@ WasmComponentTypeDeclaration _readComponentTypeDeclaration(ByteReader reader) {
       ),
     );
   }
-  return _readInstanceTypeDeclarationWithLead(reader, kind);
+  return _readInstanceTypeDeclarationWithLead(reader, legacy, kind);
 }
 
-WasmComponentTypeDeclaration _readInstanceTypeDeclaration(ByteReader reader) {
-  return _readInstanceTypeDeclarationWithLead(reader, reader.readByte());
+WasmComponentTypeDeclaration _readInstanceTypeDeclaration(
+  ByteReader reader,
+  bool legacy,
+) {
+  return _readInstanceTypeDeclarationWithLead(
+    reader,
+    legacy,
+    reader.readByte(),
+  );
 }
 
 WasmComponentTypeDeclaration _readInstanceTypeDeclarationWithLead(
   ByteReader reader,
+  bool legacy,
   int kind,
 ) {
   switch (kind) {
@@ -9380,7 +9402,7 @@ WasmComponentTypeDeclaration _readInstanceTypeDeclarationWithLead(
     case 0x01:
       return WasmComponentTypeDeclaration(
         kind: WasmComponentTypeDeclarationKind.type,
-        type: _readComponentTypeDefinition(reader),
+        type: _readComponentTypeDefinition(reader, legacy),
       );
     case 0x02:
       return WasmComponentTypeDeclaration(
@@ -9393,9 +9415,7 @@ WasmComponentTypeDeclaration _readInstanceTypeDeclarationWithLead(
         export: _readComponentTypeExport(reader),
       );
     default:
-      throw FormatException(
-        'Unsupported Wasm component type declaration: 0x${kind.toRadixString(16)}.',
-      );
+      _invalidLead(kind, 'component or instance type declaration');
   }
 }
 
@@ -9460,7 +9480,7 @@ WasmComponentCoreTypeDeclaration _readCoreModuleTypeDeclaration(
     case 0x01:
       return WasmComponentCoreTypeDeclaration(
         kind: WasmComponentCoreTypeDeclarationKind.type,
-        coreType: _readComponentCoreType(reader),
+        coreType: _readCoreRecursiveType(reader, reader.readByte()),
       );
     case 0x02:
       return WasmComponentCoreTypeDeclaration(
@@ -9475,17 +9495,17 @@ WasmComponentCoreTypeDeclaration _readCoreModuleTypeDeclaration(
         descriptor: _readCoreExternDescriptor(reader),
       );
     default:
-      throw FormatException(
-        'Unsupported Wasm component core module type declaration: 0x${kind.toRadixString(16)}.',
-      );
+      _invalidLead(kind, 'type definition');
   }
 }
 
 WasmComponentAlias _readCoreTypeAlias(ByteReader reader) {
+  final sort = reader.readByte();
+  if (sort != 0x10) _invalidLead(sort, 'outer alias kind');
   return WasmComponentAlias(
-    sort: WasmComponentSort(
+    sort: const WasmComponentSort(
       kind: WasmComponentSortKind.core,
-      coreKind: _readCoreSortKind(reader),
+      coreKind: WasmComponentCoreSortKind.type,
     ),
     target: _readCoreOuterAliasTarget(reader),
   );
@@ -9494,9 +9514,7 @@ WasmComponentAlias _readCoreTypeAlias(ByteReader reader) {
 WasmComponentAliasTarget _readCoreOuterAliasTarget(ByteReader reader) {
   final kind = reader.readByte();
   if (kind != 0x01) {
-    throw FormatException(
-      'Unsupported Wasm component core alias target: 0x${kind.toRadixString(16)}.',
-    );
+    _invalidLead(kind, 'outer alias target');
   }
   return WasmComponentAliasTarget.outer(
     componentDepth: reader.readVarUint32(),
@@ -9573,9 +9591,7 @@ WasmComponentCoreType _readCoreCompositeType(ByteReader reader, int form) {
       _readCoreFieldType(reader);
       return const WasmComponentCoreType(kind: WasmComponentCoreTypeKind.array);
     default:
-      throw FormatException(
-        'Unsupported Wasm component core composite type: 0x${form.toRadixString(16)}.',
-      );
+      _invalidLead(form, 'core composite type');
   }
 }
 
@@ -9776,22 +9792,26 @@ void _readSignedLebContinuation(ByteReader reader, int firstByte) {
 
 List<WasmComponentCanonicalDefinition> _decodeCanonicalDefinitions(
   Uint8List payload,
+  bool legacy,
 ) {
   final reader = ByteReader(payload);
   final count = reader.readVarUint32();
   final definitions = <WasmComponentCanonicalDefinition>[];
   for (var i = 0; i < count; i++) {
-    definitions.add(_readCanonicalDefinition(reader));
+    definitions.add(_readCanonicalDefinition(reader, legacy));
   }
   reader.expectEof();
   return definitions;
 }
 
-WasmComponentCanonicalDefinition _readCanonicalDefinition(ByteReader reader) {
+WasmComponentCanonicalDefinition _readCanonicalDefinition(
+  ByteReader reader,
+  bool legacy,
+) {
   final opcode = reader.readByte();
   switch (opcode) {
     case 0x00:
-      _expectCanonicalFunctionSort(reader);
+      _expectCanonicalFunctionSort(reader, 'lift');
       final coreFunctionIndex = reader.readVarUint32();
       final options = _readCanonicalOptions(reader);
       return WasmComponentCanonicalDefinition(
@@ -9802,7 +9822,7 @@ WasmComponentCanonicalDefinition _readCanonicalDefinition(ByteReader reader) {
         isAsync: _canonicalOptionsUseAsync(options),
       );
     case 0x01:
-      _expectCanonicalFunctionSort(reader);
+      _expectCanonicalFunctionSort(reader, 'lower');
       final functionIndex = reader.readVarUint32();
       final options = _readCanonicalOptions(reader);
       return WasmComponentCanonicalDefinition(
@@ -9857,6 +9877,7 @@ WasmComponentCanonicalDefinition _readCanonicalDefinition(ByteReader reader) {
     case 0x0c:
       return _readCancellableCanonical(
         reader,
+        legacy,
         WasmComponentCanonicalKind.threadYield,
       );
     case 0x06:
@@ -9959,11 +9980,13 @@ WasmComponentCanonicalDefinition _readCanonicalDefinition(ByteReader reader) {
     case 0x20:
       return _readCancellableMemoryCanonical(
         reader,
+        legacy,
         WasmComponentCanonicalKind.waitableSetWait,
       );
     case 0x21:
       return _readCancellableMemoryCanonical(
         reader,
+        legacy,
         WasmComponentCanonicalKind.waitableSetPoll,
       );
     case 0x22:
@@ -9991,26 +10014,31 @@ WasmComponentCanonicalDefinition _readCanonicalDefinition(ByteReader reader) {
     case 0x29:
       return _readCancellableCanonical(
         reader,
+        legacy,
         WasmComponentCanonicalKind.threadSuspend,
       );
     case 0x2a:
       return _readCancellableCanonical(
         reader,
+        legacy,
         WasmComponentCanonicalKind.threadSuspendThenResume,
       );
     case 0x2b:
       return _readCancellableCanonical(
         reader,
+        legacy,
         WasmComponentCanonicalKind.threadYieldThenResume,
       );
     case 0x2c:
       return _readCancellableCanonical(
         reader,
+        legacy,
         WasmComponentCanonicalKind.threadSuspendThenPromote,
       );
     case 0x2d:
       return _readCancellableCanonical(
         reader,
+        legacy,
         WasmComponentCanonicalKind.threadYieldThenPromote,
       );
     case 0x40:
@@ -10104,33 +10132,44 @@ WasmComponentCanonicalDefinition _readAsyncCanonical(
   );
 }
 
+bool _readCancellation(ByteReader reader, bool legacy) {
+  if (legacy) return _readCanonicalFlag(reader, 'cancel');
+  final reserved = reader.readByte();
+  if (reserved != 0) _invalidLead(reserved, 'zero byte');
+  return false;
+}
+
+Never _invalidLead(int byte, String context) => throw FormatException(
+  'Invalid leading byte (0x${byte.toRadixString(16)}) for $context.',
+);
+
 WasmComponentCanonicalDefinition _readCancellableCanonical(
   ByteReader reader,
+  bool legacy,
   WasmComponentCanonicalKind kind,
 ) {
   return WasmComponentCanonicalDefinition(
     kind: kind,
-    isCancellable: _readCanonicalFlag(reader, 'cancel'),
+    isCancellable: _readCancellation(reader, legacy),
   );
 }
 
 WasmComponentCanonicalDefinition _readCancellableMemoryCanonical(
   ByteReader reader,
+  bool legacy,
   WasmComponentCanonicalKind kind,
 ) {
   return WasmComponentCanonicalDefinition(
     kind: kind,
-    isCancellable: _readCanonicalFlag(reader, 'cancel'),
+    isCancellable: _readCancellation(reader, legacy),
     memoryIndex: reader.readVarUint32(),
   );
 }
 
-void _expectCanonicalFunctionSort(ByteReader reader) {
+void _expectCanonicalFunctionSort(ByteReader reader, String kind) {
   final sort = reader.readByte();
   if (sort != 0x00) {
-    throw FormatException(
-      'Unsupported Wasm component canonical function sort: 0x${sort.toRadixString(16)}.',
-    );
+    _invalidLead(sort, 'canonical function $kind');
   }
 }
 
@@ -10183,9 +10222,7 @@ WasmComponentCanonicalOption _readCanonicalOption(ByteReader reader) {
         index: reader.readVarUint32(),
       );
     default:
-      throw FormatException(
-        'Unsupported Wasm component canonical option: 0x${kind.toRadixString(16)}.',
-      );
+      _invalidLead(kind, 'canonical option');
   }
 }
 
@@ -10257,10 +10294,17 @@ bool _readCanonicalFlag(ByteReader reader, String context) {
 }
 
 WasmComponentAlias _readAlias(ByteReader reader) {
-  return WasmComponentAlias(
-    sort: _readSort(reader),
-    target: _readAliasTarget(reader),
-  );
+  final sort = _readSort(reader, alias: true);
+  final code = reader.bytes[reader.offset - 1];
+  final target = _readAliasTarget(reader);
+  if (target.kind == WasmComponentAliasTargetKind.outer &&
+      sort.kind != WasmComponentSortKind.component &&
+      sort.kind != WasmComponentSortKind.componentType &&
+      sort.coreKind != WasmComponentCoreSortKind.module &&
+      sort.coreKind != WasmComponentCoreSortKind.type) {
+    _invalidLead(code, 'component outer alias kind');
+  }
+  return WasmComponentAlias(sort: sort, target: target);
 }
 
 WasmComponentAliasTarget _readAliasTarget(ByteReader reader) {
@@ -10282,9 +10326,7 @@ WasmComponentAliasTarget _readAliasTarget(ByteReader reader) {
         index: reader.readVarUint32(),
       );
     default:
-      throw FormatException(
-        'Unsupported Wasm component alias target: 0x${kind.toRadixString(16)}.',
-      );
+      _invalidLead(kind, 'alias');
   }
 }
 
@@ -10312,9 +10354,7 @@ WasmComponentInstance _readInstance(ByteReader reader) {
         exports: List.unmodifiable(exports),
       );
     default:
-      throw FormatException(
-        'Unsupported Wasm component instance expression: 0x${kind.toRadixString(16)}.',
-      );
+      _invalidLead(kind, 'instance');
   }
 }
 
@@ -10411,13 +10451,13 @@ WasmComponentCoreSortIndex _readCoreSortIndex(ByteReader reader) {
   );
 }
 
-WasmComponentSort _readSort(ByteReader reader) {
+WasmComponentSort _readSort(ByteReader reader, {bool alias = false}) {
   final sort = reader.readByte();
   switch (sort) {
     case 0x00:
       return WasmComponentSort(
         kind: WasmComponentSortKind.core,
-        coreKind: _readCoreSortKind(reader),
+        coreKind: _readCoreSortKind(reader, alias: alias),
       );
     case 0x01:
       return const WasmComponentSort(kind: WasmComponentSortKind.function);
@@ -10430,13 +10470,17 @@ WasmComponentSort _readSort(ByteReader reader) {
     case 0x05:
       return const WasmComponentSort(kind: WasmComponentSortKind.instance);
     default:
-      throw FormatException(
-        'Unsupported Wasm component sort: 0x${sort.toRadixString(16)}.',
+      _invalidLead(
+        sort,
+        alias ? 'component outer alias kind' : 'component external kind',
       );
   }
 }
 
-WasmComponentCoreSortKind _readCoreSortKind(ByteReader reader) {
+WasmComponentCoreSortKind _readCoreSortKind(
+  ByteReader reader, {
+  bool alias = false,
+}) {
   final sort = reader.readByte();
   switch (sort) {
     case 0x00:
@@ -10456,8 +10500,9 @@ WasmComponentCoreSortKind _readCoreSortKind(ByteReader reader) {
     case 0x12:
       return WasmComponentCoreSortKind.instance;
     default:
-      throw FormatException(
-        'Unsupported Wasm component core sort: 0x${sort.toRadixString(16)}.',
+      _invalidLead(
+        sort,
+        alias ? 'component outer alias kind' : 'component external kind',
       );
   }
 }
@@ -10472,9 +10517,7 @@ WasmComponentExternDescriptor? _readOptionalExternDescriptor(
     case 0x01:
       return _readExternDescriptor(reader);
     default:
-      throw FormatException(
-        'Unsupported Wasm component optional extern descriptor tag: 0x${present.toRadixString(16)}.',
-      );
+      _invalidLead(present, 'optional component export type');
   }
 }
 
@@ -10484,8 +10527,9 @@ WasmComponentExternDescriptor _readExternDescriptor(ByteReader reader) {
     case 0x00:
       final coreKind = _readCoreSortKind(reader);
       if (coreKind != WasmComponentCoreSortKind.module) {
-        throw FormatException(
-          'Unsupported Wasm component core extern descriptor kind: $coreKind.',
+        _invalidLead(
+          reader.bytes[reader.offset - 1],
+          'component external kind',
         );
       }
       return WasmComponentExternDescriptor(
@@ -10513,9 +10557,7 @@ WasmComponentExternDescriptor _readExternDescriptor(ByteReader reader) {
         typeIndex: reader.readVarUint32(),
       );
     default:
-      throw FormatException(
-        'Unsupported Wasm component extern descriptor: 0x${kind.toRadixString(16)}.',
-      );
+      _invalidLead(kind, 'component external kind');
   }
 }
 
@@ -10587,8 +10629,6 @@ WasmComponentExternDescriptor _readTypeExternDescriptor(ByteReader reader) {
         boundKind: WasmComponentExternBoundKind.subtypeResource,
       );
     default:
-      throw FormatException(
-        'Unsupported Wasm component type bound: 0x${bound.toRadixString(16)}.',
-      );
+      _invalidLead(bound, 'type bound');
   }
 }

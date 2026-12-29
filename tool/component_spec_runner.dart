@@ -195,10 +195,14 @@ Never _unsupported(Map<String, Object?> record, String kind, String message) {
   throw UnsupportedError(message);
 }
 
-WasmComponent _decodeComponent(Uint8List bytes, Map<String, Object?> record) {
+WasmComponent _decodeComponent(
+  Uint8List bytes,
+  Map<String, Object?> record,
+  bool legacy,
+) {
   record['phase'] = 'decode';
   try {
-    return WasmComponent.decode(bytes);
+    return WasmComponent.decode(bytes, allowLegacyAsync: legacy);
   } on FormatException catch (error) {
     // These two opcodes are defined in the fixed target, but not decoded yet.
     // Other invalid enum bytes also say "Unsupported" and are not features.
@@ -244,6 +248,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
   Map<String, dynamic> script, {
   required Directory directory,
   String? textConverter,
+  bool legacy = false,
 }) async {
   final records = <Map<String, Object?>>[];
   final host = WASIComponentHost();
@@ -320,7 +325,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             final file = _inputFile(directory, raw['filename']);
             final bytes = file.readAsBytesSync();
             record['binary_sha256'] = sha256.convert(bytes).toString();
-            final component = _decodeComponent(bytes, record);
+            final component = _decodeComponent(bytes, record, legacy);
             if (type == 'module_definition') {
               record['phase'] = 'validate';
               final errors = component.validate(allowNestedNames: false);
@@ -444,7 +449,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             WasmComponent? component;
             Object? decodeError;
             try {
-              component = _decodeComponent(bytes, record);
+              component = _decodeComponent(bytes, record, legacy);
             } catch (error) {
               decodeError = error;
             }
@@ -980,6 +985,7 @@ Future<Map<String, Object?>> runComponentSpecManifest(
           await executeComponentSpecScript(
             script,
             directory: prepared.parent,
+            legacy: sourceRoot == null,
             textConverter: usePreparedInputs ? null : converter,
           ),
         );

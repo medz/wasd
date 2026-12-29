@@ -1464,15 +1464,12 @@ void main() {
       );
     });
 
-    test('rejects core module type declarations defining module types', () {
-      final errors = WasmComponent.decode(
-        _coreModuleTypeNestedModuleTypeComponentBytes(),
-      ).validate();
-
-      expect(errors, hasLength(1));
+    test('module type declarations require a complete Core recursive type', () {
       expect(
-        errors.single.message,
-        contains('cannot define core module types'),
+        () => WasmComponent.decode(
+          _coreModuleTypeNestedModuleTypeComponentBytes(),
+        ),
+        throwsFormatException,
       );
     });
 
@@ -1933,15 +1930,11 @@ void main() {
       );
     });
 
-    test('rejects unsupported type declaration alias sorts', () {
-      final errors = WasmComponent.decode(
-        _typeDeclarationFunctionAliasComponentBytes(),
-      ).validate();
-
-      expect(errors, hasLength(1));
+    test('rejects function outer aliases while decoding', () {
       expect(
-        errors.single.message,
-        contains('Unsupported Wasm component type declaration alias sort'),
+        () =>
+            WasmComponent.decode(_typeDeclarationFunctionAliasComponentBytes()),
+        throwsFormatException,
       );
     });
 

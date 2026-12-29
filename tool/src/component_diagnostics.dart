@@ -22,13 +22,42 @@ String? _malformedDiagnostic(Object error) {
   if (message.startsWith('Unexpected EOF while reading ')) {
     return 'unexpected end-of-file';
   }
+  if (message.startsWith('Invalid leading byte (0x')) {
+    if (message.endsWith(' for core composite type.'))
+      return 'invalid leading byte';
+    return 'i${message.substring(1, message.length - 1)}';
+  }
+  if (message.startsWith('Invalid UTF-8')) return 'malformed UTF-8 encoding';
+  if (message.startsWith('Unsupported Wasm component section id: ')) {
+    return 'malformed section id';
+  }
+  final lead = RegExp(
+    r'^Unsupported Wasm component (.+): (0x[0-9a-f]+)\.$',
+  ).firstMatch(message);
+  if (lead != null) {
+    final kind = switch (lead[1]) {
+      'import name tag' ||
+      'export name tag' ||
+      'type import name tag' ||
+      'type export name tag' => 'component name',
+      'name attribute' => 'name option',
+      'canonical definition' => 'canonical function',
+      _ => null,
+    };
+    if (kind != null) return 'invalid leading byte (${lead[2]}) for $kind';
+  }
   return switch (message) {
     'Invalid varuint32 encoding: integer too large.' => 'integer too large',
     'Invalid varuint32 encoding: integer representation too long.' =>
       'integer representation too long',
     'Invalid Wasm component magic number.' => 'magic header not detected',
-    // Version/layer errors do not distinguish a nested Core header from an
-    // unknown Component version, which require different spec diagnostics.
+    'Unknown component binary version.' => 'unknown binary version',
+    'Expected a version header for a component.' =>
+      'expected a version header for a component',
+    'Unsupported Wasm version.' => 'expected a version header for a module',
+    'Unexpected content after last section.' => 'section out of order',
+    'Duplicate Wasm component name attribute: 0x0.' =>
+      "duplicate 'implements' option in name",
     _ => null,
   };
 }
@@ -297,7 +326,7 @@ bool? _matchesInvalidDiagnostic(
       'Wasm component async option requires an async function type.',
     '`task.return` result cannot contain a `borrow` type' =>
       'Wasm component task.return result type cannot contain borrow.',
-    '`stream<char>` is not valid' =>
+    '`stream<char>` is not valid' || 'is not valid at this time' =>
       'Wasm component stream element type cannot be char.',
     _ => null,
   };

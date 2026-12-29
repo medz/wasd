@@ -90,9 +90,12 @@ name. Modern binary name tags `0x00` and `0x01` both carry a plain name;
 has been replaced by these frozen rules. The validator checks kebab case,
 case-insensitive labels and conflicts after removing hyphens and method
 annotations. Constructors retain their own namespace. Nested namespaces and
-projections are accepted by default for compatibility. Use
-`component.validate(allowNestedNames: false)` for the base grammar used in
-the upstream test runner.
+projections are accepted by default for compatibility. The current upstream
+runner uses `WasmComponent.decode(bytes, allowLegacyAsync: false)` and
+`component.validate(allowNestedNames: false)`. This rejects the previous
+draft's asynchronous resource tag and nonzero cancellation flags, including
+inside nested components. The historical manifest still decodes the earlier
+draft. Both paths distinguish malformed encodings from invalid definitions.
 
 WIT parsing retains applicable `externalId` metadata and separates named
 interface labels from their targets. Two imports of the same interface bind
@@ -204,8 +207,11 @@ while each concrete instantiation receives fresh nominal resource types.
 Resources reexported through nested instances retain their original identity
 and destructor. Resource aliases crossing a real Component boundary are
 invalid, including abstract imported resources; `alias outer 0` and supported
-interface type scopes retain their identity. Core module subtyping, additional
-validation cases and general async execution still need complete acceptance.
+interface type scopes retain their identity. Constructors and methods resolve
+resources in their own import or export namespace. A type export introduces a
+new externally visible index. An ascribed instance exposes only its declared
+members to callers and subsequent instantiations. General async execution
+still needs complete acceptance.
 The resource gates verify borrow lifetimes, reserved/invalid/dropped handles,
 per-instance handle isolation and wrong resource types. Only typed canonical
 faults with matching categories and guest indexes satisfy resource trap
