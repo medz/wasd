@@ -4,13 +4,10 @@ library;
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
-import 'dart:typed_data';
 
 import '../../global.dart' as wasm;
 import '../../instance.dart' as wasm;
-import '../../memory.dart' as wasm;
 import '../../module.dart' as wasm;
-import '../../table.dart' as wasm;
 import '../../value.dart';
 import 'errors.dart' as js_errors;
 import 'exception.dart' as js_exception;
@@ -80,10 +77,16 @@ wasm.Exports _createExports(
         _ExportGlobal(raw as js_global.JSGlobal),
       ),
       wasm.ImportExportKind.memory => wasm.ImportExportKind.memory(
-        _ExportMemory(raw as js_memory.JSMemory),
+        js_memory.Memory.fromHost(
+          raw as js_memory.JSMemory,
+          (module as js_module.Module).memory64(name),
+        ),
       ),
       wasm.ImportExportKind.table => wasm.ImportExportKind.table(
-        _ExportTable(raw as js_table.JSTable),
+        js_table.Table<ExternRef, Object?>.fromHost(
+          raw as js_table.JSTable,
+          ValueKind.externref,
+        ),
       ),
       wasm.ImportExportKind.tag => wasm.ImportExportKind.tag(
         js_tag.Tag.fromHost(
@@ -151,8 +154,7 @@ JSAny? _encodeImport(wasm.ImportValue value, bool asynchronous) =>
         ref is _ExportGlobal ? ref._host : (ref as js_global.Global).host,
       wasm.MemoryImportExportValue(:final ref) =>
         (ref as js_memory.Memory).host,
-      wasm.TableImportExportValue(:final ref) =>
-        ref is _ExportTable ? ref._host : (ref as js_table.Table).host,
+      wasm.TableImportExportValue(:final ref) => (ref as js_table.Table).host,
       wasm.TagImportExportValue(:final ref) => (ref as js_tag.Tag).host,
     };
 
@@ -339,40 +341,6 @@ class _ExportGlobal implements wasm.Global<ExternRef, Object?> {
   @override
   set value(Object? value) {
     _host.value = value.jsify();
-  }
-}
-
-class _ExportMemory implements wasm.Memory {
-  _ExportMemory(this._host);
-
-  final js_memory.JSMemory _host;
-
-  @override
-  ByteBuffer get buffer => _host.buffer.toDart;
-
-  @override
-  int grow(int delta) => _host.grow(delta);
-}
-
-class _ExportTable implements wasm.Table<ExternRef, Object?> {
-  _ExportTable(this._host);
-
-  final js_table.JSTable _host;
-
-  @override
-  int get length => _host.length;
-
-  @override
-  Object? get(int index) => js_table.decodeReference(_host.get(index));
-
-  @override
-  void set(int index, Object? value) =>
-      _host.set(index, codec.encodeExternRef(value));
-
-  @override
-  int grow(int delta, [Object? value]) {
-    if (value == null) return _host.grow(delta);
-    return _host.grow(delta, codec.encodeExternRef(value));
   }
 }
 

@@ -137,7 +137,7 @@ class Instance implements wasm.Instance {
       if (import.kind == ir_module.WasmImportKind.global) {
         ReferenceValues.checkSignature(import.globalType!.valueTypeSignature);
       } else if (import.kind == ir_module.WasmImportKind.table) {
-        native_table.checkSupportedType(import.tableType!);
+        ReferenceValues.checkSignature(import.tableType!.refTypeSignature);
       }
     }
     for (final export in decoded.exports) {
@@ -146,7 +146,9 @@ class Instance implements wasm.Instance {
           globalTypes[export.index].valueTypeSignature,
         );
       } else if (export.kind == ir_module.WasmExportKind.table) {
-        native_table.checkSupportedType(tableTypes[export.index]);
+        ReferenceValues.checkSignature(
+          tableTypes[export.index].refTypeSignature,
+        );
       }
     }
     final tagTypes = [

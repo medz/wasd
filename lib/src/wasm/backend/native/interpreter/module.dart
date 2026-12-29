@@ -378,10 +378,12 @@ final class WasmModule {
   final int importedTagCount;
   final List<Uint8List> branchHintCustomSections;
 
-  static Map<String, List<String>> decodeExportedTagTypes(Uint8List bytes) {
+  static ({Map<String, List<String>> tags, Set<String> memory64})
+  decodeExportMetadata(Uint8List bytes) {
     final reader = ByteReader(bytes)..offset = 8;
     final types = <WasmFunctionType>[];
     final imports = <WasmImport>[];
+    final memories = <WasmMemoryType>[];
     final tags = <WasmTagType>[];
     final exports = <WasmExport>[];
     while (!reader.isEOF) {
@@ -392,6 +394,8 @@ final class WasmModule {
           _parseTypeSection(section, types);
         case 2:
           _parseImportSection(section, imports);
+        case 5:
+          _parseMemorySection(section, memories);
         case 7:
           _parseExportSection(section, exports);
         case 13:
@@ -403,14 +407,27 @@ final class WasmModule {
         if (import.kind == WasmImportKind.tag) import.tagType!,
       ...tags,
     ];
-    return {
-      for (final export in exports)
-        if (export.kind == WasmExportKind.tag)
-          export.name: types[allTags[export.index].typeIndex]
-              .paramTypeSignatures
-              .map(canonicalTagSignature)
-              .toList(growable: false),
-    };
+    final allMemories = [
+      for (final import in imports)
+        if (import.kind == WasmImportKind.memory) import.memoryType!,
+      ...memories,
+    ];
+    return (
+      memory64: {
+        for (final export in exports)
+          if (export.kind == WasmExportKind.memory &&
+              allMemories[export.index].isMemory64)
+            export.name,
+      },
+      tags: {
+        for (final export in exports)
+          if (export.kind == WasmExportKind.tag)
+            export.name: types[allTags[export.index].typeIndex]
+                .paramTypeSignatures
+                .map(canonicalTagSignature)
+                .toList(growable: false),
+      },
+    );
   }
 
   static String canonicalTagSignature(String value) {

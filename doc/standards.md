@@ -61,39 +61,20 @@ public API, its feature selection, or other runtimes. The historical Component
 Model async gate retains its recorded `wasm-tools` `1.254.0` validator; the
 newer Core converter rejects the frozen draft's removed `cancellable` option.
 
-Public VM host globals in `0.6.2` cover numeric kinds and abstract nullable
-`externref` / `funcref`, including equivalent explicit nullable encodings.
-They preserve shared storage, external-value identity and genuine guest function
-targets across instances while retaining indirect-call signature checks. Typed,
-nonnullable, GC and vector global boundaries fail explicitly before guest
-initialization. Connected store owners retain historical external values for
-their shared lifetime; this does not establish per-value garbage collection.
-The JS adapter retains its numeric and primitive-`externref` limits; public JS
-`funcref` remains unsupported. These public regressions are separate from the
-internal Core gate and do not complete general reference embedding or cross-platform
-interpreter acceptance. See [host globals](host_globals.md).
+The interpreter shares live globals, tables, memories and tags across imports
+and exports. Scalar and `v128` globals and exception payloads use value
+semantics. Nullable `externref` and `funcref` preserve object identity and
+guest target signatures, including asynchronous callbacks. Tables retain
+these references only while their slots are reachable. Failed links leave
+unbound tables untouched. See [host globals](host_globals.md) and
+[host tags](host_tags.md) for the conversion and reference limits.
 
-Native public tables in `0.6.2` share the actual interpreter backing for basic
-nullable `externref` / `funcref` imports and exports. Host and guest mutation,
-growth and reexports preserve reference identity and limits. Genuine guest
-functions retain indirect-call type checks and asynchronous dependencies after
-table mutation or copying. Standalone tables can hold ordinary Dart functions;
-successful binding requires backend-owned functions. Failed link validation
-does not commit an unbound table. Typed, nonnullable, GC and table64 public
-bindings are explicitly unsupported. Existing public module feature gates,
-including the multi-table restriction, remain unchanged. JS tables preserve
-their host backing on reimport and support primitive externref conversion;
-object and function values remain outside that conversion contract.
-
-Native public tags in `0.6.2` support numeric and abstract nullable `externref`
-and `funcref` payloads, including equivalent explicit nullable encodings. Nominal
-tag identity, reference ownership and the original exception carrier survive
-host/guest propagation, including asynchronous function payloads introduced by
-synchronous host callbacks. Exact payload signatures are checked for every tag
-import. Typed/nonnullable, GC, exception-reference and `v128` public tag bindings
-remain explicit limits; internal Core execution does not imply public payload
-conversion. JS primitive externref, funcref/vector codec and Dart2wasm limits are
-qualified separately in [host tags](host_tags.md).
+`MemoryDescriptor.i64` and `TableDescriptor.i64` select i64 indices for host
+definitions. Both the interpreter and JS host support reimporting wide exports
+on engines implementing memory64. Both keep index width and maximum distinct
+from store budgets. The interpreter caps actual linear storage at 4 GiB per
+memory. JS tables support primitive externrefs and reject unsupported values
+at conversion time. The JS adapter does not transfer `v128` payloads.
 
 The `0.6.0` Component `map` type and synchronous Canonical ABI adapter slice
 uses source `0220da84209397d9067c19cac83dae969aa85a7b`. Its binary validation,

@@ -412,7 +412,7 @@ final class WasmInstance {
           WasmMemory(
             store: store,
             minPages: memoryType.minPages,
-            maxPages: _runtimeMaxPagesForMemoryType(memoryType),
+            maxPages: memoryType.maxPages,
             shared: memoryType.shared,
             isMemory64: memoryType.isMemory64,
             pageSizeBytes: 1 << memoryType.pageSizeLog2,
@@ -1763,19 +1763,6 @@ final class WasmInstance {
       return BigInt.zero;
     }
     return BigInt.one << (addressBits - memoryType.pageSizeLog2);
-  }
-
-  static int? _runtimeMaxPagesForMemoryType(WasmMemoryType memoryType) {
-    final declaredMax = memoryType.maxPages;
-    if (declaredMax == null) {
-      return null;
-    }
-    final pageSizeBytes = 1 << memoryType.pageSizeLog2;
-    final maxPagesSupported = wasmAddressSpaceBytes ~/ pageSizeBytes;
-    if (declaredMax <= maxPagesSupported) {
-      return declaredMax;
-    }
-    return memoryType.isMemory64 ? maxPagesSupported : declaredMax;
   }
 
   static int _constExprMemoryOffset(

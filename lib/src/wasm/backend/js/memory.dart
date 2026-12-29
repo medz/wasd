@@ -6,10 +6,18 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import '../../memory.dart' as wasm;
+import 'value_codec.dart' as codec;
 
 class Memory implements wasm.Memory {
   Memory(wasm.MemoryDescriptor descriptor)
-    : host = JSMemory(_toHostMemoryDescriptor(descriptor));
+    : this.fromHost(
+        JSMemory(_toHostMemoryDescriptor(descriptor)),
+        descriptor.is64,
+      );
+
+  Memory.fromHost(this.host, this._is64);
+
+  final bool _is64;
 
   final JSMemory host;
 
@@ -17,34 +25,29 @@ class Memory implements wasm.Memory {
   ByteBuffer get buffer => host.buffer.toDart;
 
   @override
-  int grow(int delta) => host.grow(delta);
-}
-
-extension type MemoryDescriptor._(JSObject _) implements JSObject {
-  external factory MemoryDescriptor({
-    required int initial,
-    int? maximum,
-    bool? shared,
-  });
+  int grow(int delta) =>
+      codec.addressCount(host.grow(codec.address(delta, _is64)));
 }
 
 @JS('WebAssembly.Memory')
 extension type JSMemory._(JSObject _) implements JSObject {
-  external factory JSMemory(MemoryDescriptor descriptor);
+  external factory JSMemory(JSObject descriptor);
 
-  external int grow(int delta);
+  external JSAny grow(JSAny delta);
   external JSArrayBuffer get buffer;
 }
 
-MemoryDescriptor _toHostMemoryDescriptor(wasm.MemoryDescriptor descriptor) {
-  final object = JSObject()..['initial'] = descriptor.initial.toJS;
+JSObject _toHostMemoryDescriptor(wasm.MemoryDescriptor descriptor) {
+  final object = JSObject()
+    ..['initial'] = codec.address(descriptor.initial, descriptor.is64);
+  if (descriptor.is64) object['address'] = 'i64'.toJS;
   final maximum = descriptor.maximum;
   if (maximum != null) {
-    object['maximum'] = maximum.toJS;
+    object['maximum'] = codec.address(maximum, descriptor.is64);
   }
   final shared = descriptor.shared;
   if (shared != null) {
     object['shared'] = shared.toJS;
   }
-  return MemoryDescriptor._(object);
+  return object;
 }

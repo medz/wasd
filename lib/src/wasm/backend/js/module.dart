@@ -11,21 +11,23 @@ import '../../value.dart';
 import '../native/interpreter/module.dart' as ir;
 import 'branch_hint_validator.dart' as branch_hints;
 import 'errors.dart' as js_errors;
-import 'tag_metadata.dart';
+import 'export_metadata.dart';
 
 class Module implements wasm.Module {
   Module(ByteBuffer bytes, {Set<wasm.CoreFeature> features = const {}})
-    : _tagMetadata = snapshotTagMetadata(bytes),
+    : _exportMetadata = snapshotExportMetadata(bytes),
       host = _compile(bytes, features);
 
-  Module.fromHost(this.host, this._tagMetadata);
+  Module.fromHost(this.host, this._exportMetadata);
 
   final JSImportModule host;
-  Uint8List? _tagMetadata;
-  late final _tagTypes = _readTagTypes();
+  Uint8List? _exportMetadata;
+  late final _types = _readExportTypes();
+
+  bool memory64(String name) => _types.memory64.contains(name);
 
   wasm.TagDescriptor exportedTagType(String name) {
-    final type = _tagTypes[name];
+    final type = _types.tags[name];
     if (type == null) {
       throw UnsupportedError(
         'The exported tag payload signature is unavailable.',
@@ -50,11 +52,11 @@ class Module implements wasm.Module {
     );
   }
 
-  Map<String, List<String>> _readTagTypes() {
-    final bytes = _tagMetadata;
-    if (bytes == null) return const {};
-    final result = ir.WasmModule.decodeExportedTagTypes(bytes);
-    _tagMetadata = null;
+  ({Map<String, List<String>> tags, Set<String> memory64}) _readExportTypes() {
+    final bytes = _exportMetadata;
+    if (bytes == null) return const (tags: {}, memory64: {});
+    final result = ir.WasmModule.decodeExportMetadata(bytes);
+    _exportMetadata = null;
     return result;
   }
 
@@ -79,8 +81,8 @@ class Module implements wasm.Module {
   }
 }
 
-Uint8List? snapshotTagMetadata(ByteBuffer bytes) =>
-    (TagMetadataCollector(copy: false)..add(bytes.asUint8List())).finish();
+Uint8List? snapshotExportMetadata(ByteBuffer bytes) =>
+    (ExportMetadataCollector(copy: false)..add(bytes.asUint8List())).finish();
 
 List<wasm.ModuleImportDescriptor> imports(wasm.Module module) =>
     JSImportModule.imports((module as Module).host).toDart

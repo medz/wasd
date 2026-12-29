@@ -8,6 +8,7 @@ class Memory implements wasm.Memory {
   Memory(wasm.MemoryDescriptor descriptor, {WasmStore? store})
     : _host = ir.WasmMemory(
         store: store,
+        isMemory64: descriptor.is64,
         minPages: descriptor.initial,
         maxPages: descriptor.maximum,
         shared: descriptor.shared ?? false,

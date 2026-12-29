@@ -21,6 +21,7 @@ final class WasmMemory {
          _validatedInitialPageCount(
                store: store,
                minPages: minPages,
+               isMemory64: isMemory64,
                maxPages: maxPages,
                pageSizeBytes: pageSizeBytes,
              ) *
@@ -209,8 +210,9 @@ final class WasmMemory {
       return oldPages;
     }
 
-    final maxLimit = maxPages ?? _maxPagesForPageSize(pageSizeBytes);
-    if (additionalPages > maxLimit - oldPages ||
+    final declared = maxPages;
+    if (additionalPages > _maxPagesForPageSize(pageSizeBytes) - oldPages ||
+        (declared != null && additionalPages > declared - oldPages) ||
         store?.reserveMemory(additionalPages * pageSizeBytes) == false) {
       return -1;
     }
@@ -238,6 +240,7 @@ final class WasmMemory {
   static int _validatedInitialPageCount({
     required WasmStore? store,
     required int minPages,
+    required bool isMemory64,
     required int? maxPages,
     required int pageSizeBytes,
   }) {
@@ -264,11 +267,14 @@ final class WasmMemory {
           'must be >= minPages ($minPages)',
         );
       }
-      if (maxPages > maxAllowed) {
+      if (maxPages > maxAllowed &&
+          (!isMemory64 ||
+              BigInt.from(maxPages) * BigInt.from(pageSizeBytes) >
+                  (BigInt.one << 64))) {
         throw ArgumentError.value(
           maxPages,
           'maxPages',
-          'must be <= $maxAllowed',
+          'exceeds address space',
         );
       }
     }

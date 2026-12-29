@@ -17,6 +17,7 @@ class Table<T extends Value<T, V>, V extends Object?>
   Table.inStore(WasmStore store, this.descriptor, V? value) {
     final binding = WasmTable(
       store: store,
+      isTable64: descriptor.is64,
       refType: _refType,
       min: _initialSize(descriptor),
       max: descriptor.maximum,
@@ -50,6 +51,7 @@ class Table<T extends Value<T, V>, V extends Object?>
     if (existing != null) return existing;
     final values = _values!;
     final binding = WasmTable(
+      isTable64: descriptor.is64,
       refType: _refType,
       min: values.length,
       max: descriptor.maximum,
@@ -144,32 +146,23 @@ int _initialSize(wasm.TableDescriptor descriptor) {
   return descriptor.initial;
 }
 
-void checkSupportedType(ir.WasmTableType type) {
-  if (type.isTable64) {
-    throw UnsupportedError('Native public table64 bindings are unsupported.');
-  }
-  ReferenceValues.checkSignature(type.refTypeSignature);
-}
-
 Table fromRuntime(WasmTable binding) {
   final signature =
       binding.refTypeSignature ??
       (binding.refType == ir.WasmRefType.externref ? '6f' : '70');
+  Table<T, V> wrap<T extends Value<T, V>, V extends Object?>(
+    wasm.TableKind<T, V> kind,
+  ) => Table<T, V>._fromRuntime(
+    binding.isTable64
+        ? wasm.TableDescriptor<T, V>.i64(kind, binding.length, binding.max)
+        : wasm.TableDescriptor<T, V>(kind, binding.length, binding.max),
+    binding,
+  );
   if (ReferenceValues.isExtern(signature)) {
-    return Table<ExternRef, Object?>._fromRuntime(
-      wasm.TableDescriptor(
-        wasm.TableKind.externref,
-        binding.length,
-        binding.max,
-      ),
-      binding,
-    );
+    return wrap<ExternRef, Object?>(wasm.TableKind.externref);
   }
   if (ReferenceValues.isFunction(signature)) {
-    return Table<FuncRef, Function?>._fromRuntime(
-      wasm.TableDescriptor(wasm.TableKind.funcref, binding.length, binding.max),
-      binding,
-    );
+    return wrap<FuncRef, Function?>(wasm.TableKind.funcref);
   }
   throw UnsupportedError('Unsupported public table element type `$signature`.');
 }

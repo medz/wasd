@@ -7,7 +7,15 @@ import 'backend/native/memory.dart'
 /// Describes limits and behavior of a WebAssembly linear memory.
 class MemoryDescriptor {
   /// Creates a memory descriptor.
-  const MemoryDescriptor({required this.initial, this.maximum, this.shared});
+  const MemoryDescriptor({required this.initial, this.maximum, this.shared})
+    : is64 = false;
+
+  /// Creates memory addressed by guest i64 offsets. Sizes remain page counts.
+  const MemoryDescriptor.i64({required this.initial, this.maximum, this.shared})
+    : is64 = true;
+
+  /// Whether guest addresses are i64 instead of i32.
+  final bool is64;
 
   /// Initial memory size in WebAssembly pages (64 KiB per page).
   final int initial;

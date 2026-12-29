@@ -2,9 +2,9 @@ import 'dart:typed_data';
 
 import '../native/interpreter/byte_reader.dart';
 
-/// Keeps only the binary sections needed to recover exported tag signatures.
-final class TagMetadataCollector {
-  TagMetadataCollector({bool copy = true}) : _copy = copy;
+/// Keeps only the binary sections needed to recover tag signatures and memory widths.
+final class ExportMetadataCollector {
+  ExportMetadataCollector({bool copy = true}) : _copy = copy;
 
   final bool _copy;
   final _sections = <int, BytesBuilder>{};
@@ -59,6 +59,7 @@ final class TagMetadataCollector {
         final sectionId = _sectionId!;
         if (sectionId == 1 ||
             sectionId == 2 ||
+            sectionId == 5 ||
             sectionId == 7 ||
             sectionId == 13) {
           _sections[sectionId] = BytesBuilder(copy: _copy);
@@ -73,10 +74,14 @@ final class TagMetadataCollector {
   Uint8List? finish() {
     if (_invalid || _headerRemaining != 0 || _sectionId != null) return null;
     final exports = _sections[7]?.takeBytes();
-    if (exports == null || !_hasTagExport(exports)) return null;
+    if (exports == null) return null;
+    final (tags, memories) = _exportKinds(exports);
+    if (!tags && !memories) return null;
     final result = BytesBuilder(copy: false)
       ..add(const [0, 97, 115, 109, 1, 0, 0, 0]);
     for (final entry in _sections.entries) {
+      if (!tags && (entry.key == 1 || entry.key == 13)) continue;
+      if (!memories && entry.key == 5) continue;
       result
         ..add(_headers[entry.key]!)
         ..add(entry.key == 7 ? exports : entry.value.takeBytes());
@@ -84,7 +89,9 @@ final class TagMetadataCollector {
     return result.takeBytes();
   }
 
-  static bool _hasTagExport(Uint8List bytes) {
+  static (bool, bool) _exportKinds(Uint8List bytes) {
+    var tags = false;
+    var memories = false;
     try {
       final reader = ByteReader(bytes);
       final count = reader.readVarUint32();
@@ -92,11 +99,12 @@ final class TagMetadataCollector {
         reader.readBytesView(reader.readVarUint32());
         final kind = reader.readByte();
         reader.readVarUint32();
-        if (kind == 4) return true;
+        if (kind == 4) tags = true;
+        if (kind == 2) memories = true;
       }
     } on FormatException catch (_) {
       // Compilation reports malformed binaries through the platform compiler.
     }
-    return false;
+    return (tags, memories);
   }
 }

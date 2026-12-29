@@ -98,6 +98,90 @@ void main() {
     },
   );
 
+  test(
+    'interpreter uses i64 limits and preserves 64-bit bindings on reimport',
+    () {
+      // Imports (memory i64 1 3) and (table i64 1 3 externref), then grows both.
+      final module = _module(
+        'AGFzbQEAAAABCgJgAAJ+fmAAAW8CEgIBaAFtAgUBAwFoAXQBbwUBAwMDAgABBxcEAW0CAAF0AQAEZ3JvdwAABHJlYWQAAQoYAg8AQgFAAEIAJQBCAfwPAAsGAEIBJQAL',
+      );
+      final store = wasm.WasmStore(maxMemoryBytes: 131072, maxTableElements: 2);
+      final value = Object();
+      final memory = store.memory(
+        const wasm.MemoryDescriptor.i64(initial: 1, maximum: 3),
+      );
+      final table = store.table(
+        const wasm.TableDescriptor<wasm.ExternRef, Object?>.i64(
+          wasm.TableKind.externref,
+          1,
+          3,
+        ),
+        value,
+      );
+      wasm.Instance link(wasm.Memory m, wasm.Table t) =>
+          store.instantiate(module, {
+            'h': {
+              'm': wasm.ImportExportKind.memory(m),
+              't': wasm.ImportExportKind.table(t),
+            },
+          });
+      final instance = link(memory, table);
+      expect(_function(instance, 'grow')([]), [1, 1]);
+      expect(table.get(1), same(value));
+      expect(memory.buffer.lengthInBytes, 131072);
+      final second = link(
+        (instance.exports['m']! as wasm.MemoryImportExportValue).ref,
+        (instance.exports['t']! as wasm.TableImportExportValue).ref,
+      );
+      expect(_function(second, 'grow')([]), [-1, -1]);
+      expect(_function(second, 'read')([]), same(value));
+      final narrow = wasm.WasmStore();
+      expect(
+        () => link(
+          narrow.memory(const wasm.MemoryDescriptor(initial: 1, maximum: 3)),
+          table,
+        ),
+        throwsA(isA<wasm.LinkError>()),
+      );
+      expect(
+        () => link(
+          memory,
+          narrow.table<wasm.ExternRef, Object?>(
+            const wasm.TableDescriptor<wasm.ExternRef, Object?>(
+              wasm.TableKind.externref,
+              1,
+              3,
+            ),
+          ),
+        ),
+        throwsA(isA<wasm.LinkError>()),
+      );
+    },
+  );
+
+  test(
+    'memory64 import matching uses the declaration, not the allocator cap',
+    () {
+      final provider = _module('AGFzbQEAAAAFBgEFAYGABAcFAQFtAgA='); // max 65537
+      final consumer = _module('AGFzbQEAAAACCwEBaAFtAgUBgIAE'); // max 65536
+      final memory =
+          (wasm.Instance(provider).exports['m']!
+                  as wasm.MemoryImportExportValue)
+              .ref;
+      expect(
+        () => wasm.Instance(consumer, {
+          'h': {'m': wasm.ImportExportKind.memory(memory)},
+        }),
+        throwsA(isA<wasm.LinkError>()),
+      );
+      final large = wasm.WasmStore().memory(
+        const wasm.MemoryDescriptor.i64(initial: 1, maximum: 65537),
+      );
+      expect(large.grow(65536), -1);
+      expect(large.buffer.lengthInBytes, 65536);
+    },
+  );
+
   test('interpreter imports retain tag identity across an exception', () {
     final module = wasm.Module.interpreted(
       base64Decode(

@@ -97,9 +97,14 @@ host and guest reads, writes and growth see the same nullable `externref` or
 `funcref` entries. Function tables accept genuine guest functions when bound,
 preserve cross-instance identity and retain indirect-call signature checks.
 Calls that can reach asynchronous table functions return a `Future`.
-Typed, nonnullable, GC and table64 public bindings remain unsupported; existing
-module feature gates are unchanged. JS tables retain primitive-only externref
-conversion and the explicit Dart function-reference limitation.
+Typed, nonnullable and GC table bindings remain unsupported. JS tables retain
+primitive-only externref conversion and the Dart function-reference limitation.
+
+Use `MemoryDescriptor.i64` and `TableDescriptor.i64` to supply imports with
+64-bit guest addresses. Host methods still take Dart `int` counts and indices.
+The JS adapter converts them to `BigInt` on engines with memory64 support.
+The interpreter retains the declared maximum for linking and limits actual
+linear memory growth to 4 GiB or the store budget, whichever is smaller.
 
 Native [exception tags](doc/host_tags.md) also support nullable `externref` and
 `funcref` payloads, preserving tag identity and values across host and guest

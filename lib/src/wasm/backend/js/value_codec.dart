@@ -72,6 +72,13 @@ JSAny? encodeExternRef(Object? value) {
   );
 }
 
+JSAny address(int value, bool is64) =>
+    is64 ? jsBigInt(value.toString().toJS) : value.toJS;
+
+int addressCount(JSAny value) => value.typeofEquals('bigint')
+    ? int.parse(jsString(value).toDart)
+    : (value as JSNumber).toDartInt;
+
 @JS('BigInt')
 external JSAny jsBigInt(JSString value);
 

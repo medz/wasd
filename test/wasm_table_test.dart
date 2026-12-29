@@ -497,12 +497,29 @@ void _publicTableTests() {
       },
     );
 
+    test('VM table64 exports have live storage and preserve their maximum', () {
+      final instance = Instance(
+        Module(hostTableFixture('table64_export').buffer),
+        {
+          'host': {
+            'memory': ImportExportKind.memory(
+              Memory(const MemoryDescriptor(initial: 1)),
+            ),
+            'started': ImportExportKind.function((_) => null),
+          },
+        },
+      );
+      final table = (instance.exports['values']! as TableImportExportValue).ref;
+      expect(table.grow(3), 1);
+      expect(table.length, 4);
+      expect(() => table.grow(1), throwsRangeError);
+    });
+
     test('VM unsupported public table types reject before data and start', () {
       for (final fixture in [
         'typed_export',
         'nonnullable_export',
         'gc_export',
-        'table64_export',
       ]) {
         final module = Module(hostTableFixture(fixture).buffer);
         final memory = Memory(const MemoryDescriptor(initial: 1));

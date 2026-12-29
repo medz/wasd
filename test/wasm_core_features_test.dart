@@ -10,6 +10,65 @@ import 'support/runtime_environment.dart';
 import 'support/wasm_fixtures.dart';
 
 void main() {
+  test(
+    '64-bit memory and table exports preserve their address type on reimport',
+    () async {
+      final bytes = base64Decode(
+        'AGFzbQEAAAAEBQFvBQEEBQQBBQEEBwkCAW0CAAF0AQA=',
+      );
+      final consumer = base64Decode(
+        'AGFzbQEAAAACEgIBaAFtAgUBBAFoAXQBbwUBBAcJAgF0AQABbQIA',
+      );
+      if (!hasDartIoRuntime && !WebAssembly.validate(bytes.buffer)) {
+        markTestSkipped(
+          'The host WebAssembly engine does not support memory64.',
+        );
+        return;
+      }
+      final module = Module(consumer.buffer);
+      void roundtrip(Memory memory, Table table) {
+        final exports = Instance(module, {
+          'h': {
+            'm': ImportExportKind.memory(memory),
+            't': ImportExportKind.table(table),
+          },
+        }).exports;
+        final m = (exports['m']! as MemoryImportExportValue).ref;
+        final t = (exports['t']! as TableImportExportValue).ref;
+        expect(m.grow(1), 1);
+        expect(memory.buffer.lengthInBytes, 131072);
+        expect(t.grow(1, 'next'), 1);
+        expect(table.length, 2);
+        expect(table.get(1), 'next');
+        table.set(1, 'changed');
+        expect(t.get(1), 'changed');
+      }
+
+      roundtrip(
+        Memory(const MemoryDescriptor.i64(initial: 1, maximum: 4)),
+        Table<ExternRef, Object?>(
+          const TableDescriptor<ExternRef, Object?>.i64(
+            TableKind.externref,
+            1,
+            4,
+          ),
+        ),
+      );
+      for (final source in [
+        Module(bytes.buffer),
+        await WebAssembly.compileStreaming(
+          Stream.fromIterable([bytes.sublist(0, 17), bytes.sublist(17)]),
+        ),
+      ]) {
+        final exports = Instance(source).exports;
+        roundtrip(
+          (exports['m']! as MemoryImportExportValue).ref,
+          (exports['t']! as TableImportExportValue).ref,
+        );
+      }
+    },
+  );
+
   test('supported explicit options are immutable and backend specific', () {
     expect(
       Module.supportedFeatures,

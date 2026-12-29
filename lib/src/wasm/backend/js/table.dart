@@ -10,36 +10,44 @@ import 'value_codec.dart' as codec;
 
 class Table<T extends Value<T, V>, V extends Object?>
     implements wasm.Table<T, V> {
-  Table(this.descriptor, [V? value])
-    : host = createHost(
+  Table(wasm.TableDescriptor<T, V> descriptor, [V? value])
+    : _kind = descriptor.element.value,
+      _is64 = descriptor.is64,
+      host = createHost(
         descriptor,
         value == null ? null : codec.encodeRef(descriptor.element.value, value),
       );
 
-  final wasm.TableDescriptor<T, V> descriptor;
+  Table.fromHost(this.host, this._kind)
+    : _is64 = host.length.typeofEquals('bigint');
+
+  final ValueKind<T, V> _kind;
+  final bool _is64;
   final JSTable host;
 
   @override
-  int get length => host.length;
+  int get length => codec.addressCount(host.length);
 
   @override
-  V? get(int index) => decodeReference(host.get(index)) as V?;
+  V? get(int index) =>
+      decodeReference(host.get(codec.address(index, _is64))) as V?;
 
   @override
   void set(int index, V? value) {
-    if (value == null) {
-      host.set(index, null);
-      return;
-    }
-    host.set(index, codec.encodeRef(descriptor.element.value, value));
+    host.set(
+      codec.address(index, _is64),
+      value == null ? null : codec.encodeRef(_kind, value),
+    );
   }
 
   @override
   int grow(int delta, [V? value]) {
-    if (value == null) {
-      return host.grow(delta);
-    }
-    return host.grow(delta, codec.encodeRef(descriptor.element.value, value));
+    final count = codec.address(delta, _is64);
+    return codec.addressCount(
+      value == null
+          ? host.grow(count)
+          : host.grow(count, codec.encodeRef(_kind, value)),
+    );
   }
 }
 
@@ -70,34 +78,26 @@ JSTable createHost<T extends Value<T, V>, V extends Object?>(
   return JSTable(tableDescriptor, value);
 }
 
-extension type JSTableDescriptor._(JSObject _) implements JSObject {
-  external factory JSTableDescriptor({
-    required JSString element,
-    required int initial,
-    int? maximum,
-  });
-}
-
 @JS('WebAssembly.Table')
 extension type JSTable._(JSObject _) implements JSObject {
-  external factory JSTable(JSTableDescriptor descriptor, [JSAny? value]);
+  external factory JSTable(JSObject descriptor, [JSAny? value]);
 
-  external int get length;
-  external JSAny? get(int index);
-  external void set(int index, JSAny? value);
-  external int grow(int delta, [JSAny? value]);
+  external JSAny get length;
+  external JSAny? get(JSAny index);
+  external void set(JSAny index, JSAny? value);
+  external JSAny grow(JSAny delta, [JSAny? value]);
 }
 
-JSTableDescriptor _toHostTableDescriptor<
-  T extends Value<T, V>,
-  V extends Object?
->(wasm.TableDescriptor<T, V> descriptor) {
+JSObject _toHostTableDescriptor<T extends Value<T, V>, V extends Object?>(
+  wasm.TableDescriptor<T, V> descriptor,
+) {
   final object = JSObject()
     ..['element'] = (descriptor.element.alias ?? descriptor.element.name).toJS
-    ..['initial'] = descriptor.initial.toJS;
+    ..['initial'] = codec.address(descriptor.initial, descriptor.is64);
+  if (descriptor.is64) object['address'] = 'i64'.toJS;
   final maximum = descriptor.maximum;
   if (maximum != null) {
-    object['maximum'] = maximum.toJS;
+    object['maximum'] = codec.address(maximum, descriptor.is64);
   }
-  return JSTableDescriptor._(object);
+  return object;
 }

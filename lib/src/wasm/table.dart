@@ -24,7 +24,15 @@ enum TableKind<T extends Value<T, V>, V extends Object?> {
 /// Describes the limits and element kind of a WebAssembly table.
 class TableDescriptor<T extends Value<T, V>, V extends Object?> {
   /// Creates a table descriptor.
-  const TableDescriptor(this.element, this.initial, [this.maximum]);
+  const TableDescriptor(this.element, this.initial, [this.maximum])
+    : is64 = false;
+
+  /// Creates a table addressed by guest i64 indices.
+  const TableDescriptor.i64(this.element, this.initial, [this.maximum])
+    : is64 = true;
+
+  /// Whether guest indices are i64 instead of i32.
+  final bool is64;
 
   /// Element kind of the table.
   final TableKind<T, V> element;
