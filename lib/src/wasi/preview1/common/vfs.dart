@@ -1381,20 +1381,23 @@ BigInt currentTimestampNanos() =>
     BigInt.from(DateTime.now().microsecondsSinceEpoch) * BigInt.from(1000);
 
 final class Preview1VirtualNodeMetadata {
-  factory Preview1VirtualNodeMetadata({int? inode}) {
+  factory Preview1VirtualNodeMetadata({int? inode, int? device}) {
     return Preview1VirtualNodeMetadata._(
       inode ?? _nextInode++,
+      device,
       currentTimestampNanos(),
     );
   }
 
-  Preview1VirtualNodeMetadata._(this.inode, BigInt timestampNanos)
+  Preview1VirtualNodeMetadata._(this.inode, this._device, BigInt timestampNanos)
     : accessTimeNanos = timestampNanos,
       modificationTimeNanos = timestampNanos;
 
   static int _nextInode = 1;
 
-  final int device = 1;
+  final int? _device;
+  int get device => _device ?? 1;
+  (int, int)? get hostIdentity => _device == null ? null : (device, inode);
   final int inode;
   int linkCount = 1;
   BigInt accessTimeNanos;

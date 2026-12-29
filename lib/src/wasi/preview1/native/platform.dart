@@ -22,6 +22,14 @@ final class Host extends Preview1Host {
   final _secureRandom = math.Random.secure();
 
   @override
+  (int, int)? identity(String path) {
+    final stat = nativeLstat(path);
+    return stat == null
+        ? null
+        : (stat.device.toSigned(64).toInt(), stat.inodeBits);
+  }
+
+  @override
   String? canonicalPath(String path) {
     try {
       return io.Directory(path).resolveSymbolicLinksSync();
@@ -1217,7 +1225,10 @@ wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostLstat(String hostPath) {
 wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostStatInfo(
   NativeStat info,
 ) {
-  final metadata = wasi_vfs.Preview1VirtualNodeMetadata(inode: info.inodeBits);
+  final metadata = wasi_vfs.Preview1VirtualNodeMetadata(
+    inode: info.inodeBits,
+    device: info.device.toSigned(64).toInt(),
+  );
   _copyHostStatInfoToMetadata(metadata, info);
   return metadata;
 }

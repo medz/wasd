@@ -1954,5 +1954,49 @@ void main() {
     expect(bytes.sublist(direntsPtr, direntsPtr + 32), everyElement(0xcc));
 
     expect(fdClose.ref([dirFd]), 0);
+
+    bytes.setAll(pathPtr, path);
+    expect(
+      pathOpen.ref([
+        3,
+        0,
+        pathPtr,
+        path.length,
+        _oflagDirectory,
+        _rightFdReaddir | _rightPathOpen,
+        _rightFdRead,
+        0,
+        openedFdPtr,
+      ]),
+      0,
+    );
+    final stale = data.getUint32(openedFdPtr, Endian.little);
+    assets.renameSync('${temp.path}/saved');
+    assets.createSync();
+    File('${assets.path}/private').writeAsStringSync('new');
+    expect(fdReaddir.ref([stale, direntsPtr, 256, 0, bufusedPtr]), 0);
+    final names = _readDirents(
+      bytes,
+      data,
+      direntsPtr,
+      data.getUint32(bufusedPtr, Endian.little),
+    ).map((entry) => entry.name);
+    expect(names, isNot(contains('private')));
+    bytes.setAll(childNamePtr, 'private'.codeUnits);
+    expect(
+      pathOpen.ref([
+        stale,
+        0,
+        childNamePtr,
+        7,
+        0,
+        _rightFdRead,
+        0,
+        0,
+        openedFdPtr,
+      ]),
+      _errnoNoent,
+    );
+    expect(fdClose.ref([stale]), 0);
   });
 }

@@ -21,6 +21,12 @@ final class Host extends Preview1Host {
   late final _fs = _requireNodeBuiltin('node:fs')!;
 
   @override
+  (int, int)? identity(String path) {
+    final stat = _nodeLstat(_fs, path);
+    return stat == null ? null : _nodeIdentity(stat);
+  }
+
+  @override
   String? canonicalPath(String path) => _nodeRealpathSync(_fs, path);
 
   @override
@@ -1621,10 +1627,17 @@ void _nodeCloseSync(JSObject fs, int fd) {
   }
 }
 
+(int, int)? _nodeIdentity(JSObject stat) {
+  final device = _nodeStatInt(stat, 'dev');
+  final inode = _nodeStatInt(stat, 'ino');
+  return device == null || inode == null || inode <= 0 ? null : (device, inode);
+}
+
 wasi_vfs.Preview1VirtualNodeMetadata _metadataFromNodeStat(JSObject? stat) {
-  final inode = stat == null ? null : _nodeStatInt(stat, 'ino');
+  final identity = stat == null ? null : _nodeIdentity(stat);
   final metadata = wasi_vfs.Preview1VirtualNodeMetadata(
-    inode: inode == null || inode <= 0 ? null : inode,
+    device: identity?.$1,
+    inode: identity?.$2,
   );
   if (stat == null) {
     return metadata;

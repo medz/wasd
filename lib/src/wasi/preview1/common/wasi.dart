@@ -1782,7 +1782,7 @@ final class WASI implements wasi_iface.WASI {
     }
     final host = _host.resolveGuestPath(
       resolvedPath,
-      opened: _vfs.openDirectoryHostPathForFd(dirFd),
+      fd: dirFd,
       base: baseDirectory,
     );
     if (platform.traceSyscalls) {
@@ -1947,7 +1947,7 @@ final class WASI implements wasi_iface.WASI {
     final opened = _vfs.openDirectoryHostPathForFd(fd);
     final resolved = _host.resolveGuestPath(
       directoryPath,
-      opened: opened,
+      fd: fd,
       base: directoryPath,
     );
     if (resolved.errno != wasi_common.errnoSuccess) {

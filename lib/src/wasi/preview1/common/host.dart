@@ -6,7 +6,14 @@ typedef HostResolution = ({int errno, HostPath? path});
 
 /// Filesystem state shared by all Preview1 adapters.
 abstract base class Preview1Host {
-  Preview1Host(this.vfs, this.preopens);
+  Preview1Host(this.vfs, this.preopens) {
+    for (final path in preopens.values.nonNulls) {
+      _roots[path] = identity(path);
+    }
+  }
+
+  final _roots = <String, (int, int)?>{};
+  (int, int)? identity(String path);
 
   final wasi_vfs.Preview1VirtualFileSystem vfs;
   final Map<String, String?> preopens;
@@ -18,8 +25,9 @@ abstract base class Preview1Host {
   HostResolution resolveGuestPath(
     String guestPath, {
     required String base,
-    required String? opened,
+    required int fd,
   }) {
+    final opened = vfs.openDirectoryHostPathForFd(fd);
     const virtual = (errno: wasi_common.errnoSuccess, path: null);
     const denied = (errno: wasi_common.errnoNotcapable, path: null);
     if (preopens.isEmpty) return virtual;
@@ -43,6 +51,15 @@ abstract base class Preview1Host {
     if (matchedGuestRoot == null) return virtual;
     final hostRoot = opened ?? preopens[matchedGuestRoot];
     if (hostRoot == null) return virtual;
+
+    // A name reused between syscalls must not redirect an existing grant.
+    final expected = opened == null
+        ? _roots[hostRoot]
+        : vfs.metadataForFd(fd)?.hostIdentity;
+    if (vfs.isDetachedOpenDirectoryFd(fd) ||
+        expected != null && identity(hostRoot) != expected) {
+      return (errno: wasi_common.errnoNoent, path: null);
+    }
 
     // The leaf may itself be the object of a no-follow operation. Resolve
     // its parent, then use that checked directory for the actual host call.
