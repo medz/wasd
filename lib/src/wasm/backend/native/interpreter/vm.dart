@@ -1,5 +1,6 @@
 // ignore_for_file: public_member_api_docs
 
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:math' as math;
 
@@ -158,13 +159,25 @@ final class WasmGuestException implements Exception {
   }
 }
 
-typedef WasmAsyncFunctionRefInvoker =
-    Future<List<WasmValue>> Function(
-      int functionIndex,
-      List<WasmValue> args,
-      int depth,
-      bool force,
-    );
+enum _CallMode { sync, async, forceAsync }
+
+// Created only when a host call suspends. The operand stack does not contain
+// the call's arguments anymore, and pc still points at the calling instruction.
+final class _SuspendedFrame {
+  _SuspendedFrame(
+    this.functionIndex,
+    this.locals,
+    this.stack,
+    this.labels,
+    this.pc,
+  );
+
+  final int functionIndex;
+  final List<WasmValue> locals;
+  final List<WasmValue> stack;
+  final List<_LabelFrame> labels;
+  final int pc;
+}
 
 final class WasmVm {
   WasmVm({
@@ -248,7 +261,6 @@ final class WasmVm {
   final List<List<int?>?> _elementSegments;
   final List<int> _elementSegmentRefTypeCodes;
   final int maxCallDepth;
-  WasmAsyncFunctionRefInvoker? _asyncFunctionRefInvoker;
   bool _hasAsyncFunctionReferenceDependency = false;
   Set<WasmVm>? _functionReferenceDependencies;
 
@@ -456,13 +468,6 @@ final class WasmVm {
     return allocated;
   }
 
-  void registerAsyncFunctionRefInvoker(WasmAsyncFunctionRefInvoker invoker) {
-    if (_asyncFunctionRefInvoker != null) {
-      throw StateError('Async function reference invoker is already bound.');
-    }
-    _asyncFunctionRefInvoker = invoker;
-  }
-
   bool functionRefMatchesType(int reference, int typeIndex) {
     final target = _functionRefTargets[reference];
     return target != null &&
@@ -479,15 +484,12 @@ final class WasmVm {
     if (target == null) {
       throw StateError('Function reference does not target a function.');
     }
-    final invoker = target.vm._asyncFunctionRefInvoker;
-    if (invoker != null) {
-      return invoker(target.functionIndex, args, depth, force);
-    }
     return target.vm._execute(
       target.functionIndex,
       args,
       depth: depth,
       argsNormalized: true,
+      mode: force ? _CallMode.forceAsync : _CallMode.async,
     );
   }
 
@@ -744,14 +746,78 @@ final class WasmVm {
   }
 
   List<WasmValue> invokeFunction(int functionIndex, List<WasmValue> args) {
-    return _execute(functionIndex, args, depth: 0, argsNormalized: false);
+    return _execute(
+          functionIndex,
+          args,
+          depth: 0,
+          argsNormalized: false,
+          mode: _CallMode.sync,
+        )
+        as List<WasmValue>;
   }
 
-  List<WasmValue> _execute(
+  Future<List<WasmValue>> invokeFunctionAsync(
+    int functionIndex,
+    List<WasmValue> args, {
+    bool force = false,
+  }) async => _execute(
+    functionIndex,
+    args,
+    depth: 0,
+    argsNormalized: false,
+    mode: force ? _CallMode.forceAsync : _CallMode.async,
+  );
+
+  Future<List<WasmValue>> _resumeAfterCall(
+    Future<List<WasmValue>> pending,
+    _SuspendedFrame frame,
+    int depth,
+    _CallMode mode,
+  ) async {
+    int next;
+    try {
+      frame.stack.addAll(await pending);
+      next = frame.pc + 1;
+    } on WasmGuestException catch (thrown) {
+      final handler = _handleThrownException(
+        thrown,
+        labels: frame.labels,
+        stack: frame.stack,
+      );
+      if (handler == null) rethrow;
+      next = handler;
+    } catch (error, stackTrace) {
+      if (error is WasmHostControlFlowException) rethrow;
+      final body = _functions[frame.functionIndex] as DefinedRuntimeFunction;
+      Error.throwWithStackTrace(
+        _ExecutionTrapContext(
+          functionIndex: frame.functionIndex,
+          programCounter: frame.pc,
+          opcode: body.instructions[frame.pc].opcode,
+          cause: error,
+        ),
+        stackTrace,
+      );
+    }
+    return _execute(
+      frame.functionIndex,
+      const [],
+      depth: depth,
+      argsNormalized: true,
+      mode: mode,
+      resume: frame,
+      resumePc: next,
+    );
+  }
+
+  FutureOr<List<WasmValue>> _execute(
     int functionIndex,
     List<WasmValue> args, {
     required int depth,
     required bool argsNormalized,
+    required _CallMode mode,
+    _SuspendedFrame? resume,
+    int resumePc = 0,
   }) {
     if (depth > maxCallDepth) {
       throw StateError('Call stack overflow (depth > $maxCallDepth).');
@@ -766,60 +832,87 @@ final class WasmVm {
       _checkFunctionIndex(currentFunctionIndex);
       final function = _functions[currentFunctionIndex];
 
-      if (currentArgs.length != function.type.params.length) {
-        throw ArgumentError(
-          'Function index $currentFunctionIndex expects '
-          '${function.type.params.length} args, got ${currentArgs.length}.',
-        );
-      }
+      final List<WasmValue> locals;
+      final List<WasmValue> stack;
+      final List<_LabelFrame> labels;
+      final List<Instruction> instructions;
+      int pc;
+      if (resume != null) {
+        instructions = (function as DefinedRuntimeFunction).instructions;
+        locals = resume.locals;
+        stack = resume.stack;
+        labels = resume.labels;
+        pc = resumePc;
+        resume = null;
+      } else {
+        if (currentArgs.length != function.type.params.length) {
+          throw ArgumentError(
+            'Function index $currentFunctionIndex expects '
+            '${function.type.params.length} args, got ${currentArgs.length}.',
+          );
+        }
 
-      final normalizedArgs = currentArgsNormalized
-          ? currentArgs
-          : _normalizeValues(currentArgs, function.type.params);
+        final normalizedArgs = currentArgsNormalized
+            ? currentArgs
+            : _normalizeValues(currentArgs, function.type.params);
 
-      if (function is HostRuntimeFunction) {
-        final externalArgs = normalizedArgs
-            .map((value) => value.toExternal())
-            .toList(growable: false);
-        final hostResult = function.callback(externalArgs);
-        return WasmValue.decodeResults(function.type.results, hostResult);
-      }
+        if (function is HostRuntimeFunction) {
+          final externalArgs = normalizedArgs
+              .map((value) => value.toExternal())
+              .toList(growable: false);
+          final callback = function.asyncCallback;
+          if (callback != null &&
+              mode != _CallMode.sync &&
+              (!function.supportsSync || mode == _CallMode.forceAsync)) {
+            final result = callback(externalArgs);
+            if (result is Future<Object?>) {
+              return result.then(
+                (value) =>
+                    WasmValue.decodeResults(function.type.results, value),
+              );
+            }
+            return WasmValue.decodeResults(function.type.results, result);
+          }
+          final hostResult = function.callback(externalArgs);
+          return WasmValue.decodeResults(function.type.results, hostResult);
+        }
 
-      final defined = function as DefinedRuntimeFunction;
-      final localZeroValues = defined.localZeroValues;
-      final locals = List<WasmValue>.filled(
-        normalizedArgs.length + localZeroValues.length,
-        WasmValue.i32(0),
-        growable: false,
-      );
-      for (var i = 0; i < normalizedArgs.length; i++) {
-        locals[i] = normalizedArgs[i];
-      }
-      if (localZeroValues.isNotEmpty) {
-        locals.setRange(
-          normalizedArgs.length,
+        final defined = function as DefinedRuntimeFunction;
+        final localZeroValues = defined.localZeroValues;
+        locals = List<WasmValue>.filled(
           normalizedArgs.length + localZeroValues.length,
-          localZeroValues,
+          WasmValue.i32(0),
+          growable: false,
         );
-      }
+        for (var i = 0; i < normalizedArgs.length; i++) {
+          locals[i] = normalizedArgs[i];
+        }
+        if (localZeroValues.isNotEmpty) {
+          locals.setRange(
+            normalizedArgs.length,
+            normalizedArgs.length + localZeroValues.length,
+            localZeroValues,
+          );
+        }
 
-      final stack = <WasmValue>[];
-      final labels = <_LabelFrame>[];
-      final instructions = defined.instructions;
-      if (instructions.isEmpty) {
-        throw StateError('Function body has no instructions.');
+        stack = <WasmValue>[];
+        labels = <_LabelFrame>[];
+        instructions = defined.instructions;
+        if (instructions.isEmpty) {
+          throw StateError('Function body has no instructions.');
+        }
+        labels.add(
+          _LabelFrame(
+            kind: _LabelKind.block,
+            stackHeight: 0,
+            branchTypes: function.type.results,
+            endTypes: function.type.results,
+            endIndex: instructions.length - 1,
+            loopStartIndex: -1,
+          ),
+        );
+        pc = 0;
       }
-      labels.add(
-        _LabelFrame(
-          kind: _LabelKind.block,
-          stackHeight: 0,
-          branchTypes: function.type.results,
-          endTypes: function.type.results,
-          endIndex: instructions.length - 1,
-          loopStartIndex: -1,
-        ),
-      );
-      var pc = 0;
 
       while (pc < instructions.length) {
         final instruction = instructions[pc];
@@ -1041,186 +1134,109 @@ final class WasmVm {
               _rethrowLegacy(labels, instruction.immediate!);
 
             case Opcodes.call:
-              final targetIndex = instruction.immediate!;
-              final target = _functions[targetIndex];
-              final callArgs = _popDirectCallArgs(stack, target.type.params);
-              final callResults = _execute(
-                targetIndex,
-                callArgs,
-                depth: depth + 1,
-                argsNormalized: true,
-              );
-              stack.addAll(callResults);
-              pc++;
-
             case Opcodes.callRef:
-              final typeIndex = _checkTypeIndex(instruction.immediate!);
-              final expectedType = _types[typeIndex];
-              if (!expectedType.isFunctionType) {
-                throw StateError(
-                  'call_ref expected non-function type $typeIndex.',
-                );
-              }
-              final functionReference = _popRef(stack);
-              final target = _requireFunctionTarget(
-                functionReference,
-                opName: 'call_ref',
-              );
-              if (!_functionTargetMatchesType(
-                target,
-                typeIndex,
-                exact: false,
-              )) {
-                throw StateError('call_ref signature mismatch trap');
-              }
-              final callArgs = _popArgs(stack, expectedType.params);
-              final callResults = target.vm._execute(
-                target.functionIndex,
-                callArgs,
-                depth: depth + 1,
-                argsNormalized: true,
-              );
-              stack.addAll(callResults);
-              pc++;
-
-            case Opcodes.returnCall:
-              final targetIndex = instruction.immediate!;
-              final target = _functions[targetIndex];
-              final callArgs = _popDirectCallArgs(stack, target.type.params);
-              currentFunctionIndex = targetIndex;
-              currentArgs = callArgs;
-              currentArgsNormalized = true;
-              continue executionLoop;
-
-            case Opcodes.returnCallRef:
-              final typeIndex = _checkTypeIndex(instruction.immediate!);
-              final expectedType = _types[typeIndex];
-              if (!expectedType.isFunctionType) {
-                throw StateError(
-                  'call_ref expected non-function type $typeIndex.',
-                );
-              }
-              final functionReference = _popRef(stack);
-              final target = _requireFunctionTarget(
-                functionReference,
-                opName: 'call_ref',
-              );
-              if (!_functionTargetMatchesType(
-                target,
-                typeIndex,
-                exact: false,
-              )) {
-                throw StateError('call_ref signature mismatch trap');
-              }
-              final callArgs = _popArgs(stack, expectedType.params);
-              if (identical(target.vm, this)) {
-                currentFunctionIndex = target.functionIndex;
-                currentArgs = callArgs;
-                currentArgsNormalized = true;
-                continue executionLoop;
-              }
-              return target.vm._execute(
-                target.functionIndex,
-                callArgs,
-                depth: depth,
-                argsNormalized: true,
-              );
-
             case Opcodes.callIndirect:
-              final typeIndex = _checkTypeIndex(instruction.immediate!);
-              final tableIndex = _checkTableIndex(
-                instruction.secondaryImmediate!,
-              );
-              final tableElementIndex = _popTableOperand(
-                stack,
-                tableIndex: tableIndex,
-                label: 'call_indirect table index',
-              );
-              final targetFunctionRef = _tables[tableIndex][tableElementIndex];
-              if (targetFunctionRef == null) {
-                throw StateError('call_indirect to null table element.');
-              }
-
-              final target = _functionRefTargets[targetFunctionRef];
-              if (target == null) {
-                throw StateError(
-                  'call_indirect to non-function table element.',
-                );
-              }
-              final expectedType = _types[typeIndex];
-              if (!expectedType.isFunctionType) {
-                throw StateError(
-                  'call_indirect expected non-function type $typeIndex.',
-                );
-              }
-
-              if (!_functionTargetMatchesType(
-                target,
-                typeIndex,
-                exact: false,
-              )) {
-                throw StateError('call_indirect signature mismatch trap');
-              }
-
-              final callArgs = _popArgs(stack, expectedType.params);
-              final callResults = target.vm._execute(
-                target.functionIndex,
-                callArgs,
-                depth: depth + 1,
-                argsNormalized: true,
-              );
-              stack.addAll(callResults);
-              pc++;
-
+            case Opcodes.returnCall:
+            case Opcodes.returnCallRef:
             case Opcodes.returnCallIndirect:
-              final typeIndex = _checkTypeIndex(instruction.immediate!);
-              final tableIndex = _checkTableIndex(
-                instruction.secondaryImmediate!,
-              );
-              final tableElementIndex = _popTableOperand(
-                stack,
-                tableIndex: tableIndex,
-                label: 'return_call_indirect table index',
-              );
-              final targetFunctionRef = _tables[tableIndex][tableElementIndex];
-              if (targetFunctionRef == null) {
-                throw StateError('call_indirect to null table element.');
-              }
-
-              final target = _functionRefTargets[targetFunctionRef];
-              if (target == null) {
-                throw StateError(
-                  'call_indirect to non-function table element.',
+              final opcode = instruction.opcode;
+              final WasmVm vm;
+              final int index;
+              final List<WasmValue> callArgs;
+              if (opcode == Opcodes.call || opcode == Opcodes.returnCall) {
+                vm = this;
+                index = instruction.immediate!;
+                callArgs = _popDirectCallArgs(
+                  stack,
+                  _functions[index].type.params,
                 );
+              } else {
+                final typeIndex = _checkTypeIndex(instruction.immediate!);
+                final expected = _types[typeIndex];
+                final indirect =
+                    opcode == Opcodes.callIndirect ||
+                    opcode == Opcodes.returnCallIndirect;
+                final name = indirect ? 'call_indirect' : 'call_ref';
+                if (!expected.isFunctionType) {
+                  throw StateError(
+                    '$name expected non-function type $typeIndex.',
+                  );
+                }
+                final _FunctionRefTarget target;
+                if (indirect) {
+                  final tableIndex = _checkTableIndex(
+                    instruction.secondaryImmediate!,
+                  );
+                  final element = _popTableOperand(
+                    stack,
+                    tableIndex: tableIndex,
+                    label: 'call_indirect table index',
+                  );
+                  final reference = _tables[tableIndex][element];
+                  if (reference == null) {
+                    throw StateError('call_indirect to null table element.');
+                  }
+                  target =
+                      _functionRefTargets[reference] ??
+                      (throw StateError(
+                        'call_indirect to non-function table element.',
+                      ));
+                } else {
+                  target = _requireFunctionTarget(_popRef(stack), opName: name);
+                }
+                if (!_functionTargetMatchesType(
+                  target,
+                  typeIndex,
+                  exact: false,
+                )) {
+                  throw StateError('$name signature mismatch trap');
+                }
+                vm = target.vm;
+                index = target.functionIndex;
+                callArgs = _popArgs(stack, expected.params);
               }
-              final expectedType = _types[typeIndex];
-              if (!expectedType.isFunctionType) {
-                throw StateError(
-                  'call_indirect expected non-function type $typeIndex.',
-                );
-              }
-
-              if (!_functionTargetMatchesType(
-                target,
-                typeIndex,
-                exact: false,
-              )) {
-                throw StateError('call_indirect signature mismatch trap');
-              }
-
-              final callArgs = _popArgs(stack, expectedType.params);
-              if (identical(target.vm, this)) {
-                currentFunctionIndex = target.functionIndex;
+              if (opcode == Opcodes.returnCall ||
+                  opcode == Opcodes.returnCallRef ||
+                  opcode == Opcodes.returnCallIndirect) {
+                if (!identical(vm, this)) {
+                  // The caller's handlers no longer cover a tail callee.
+                  labels.clear();
+                  return vm._execute(
+                    index,
+                    callArgs,
+                    depth: depth,
+                    argsNormalized: true,
+                    mode: mode,
+                  );
+                }
+                currentFunctionIndex = index;
                 currentArgs = callArgs;
                 currentArgsNormalized = true;
                 continue executionLoop;
               }
-              return target.vm._execute(
-                target.functionIndex,
+              final results = vm._execute(
+                index,
                 callArgs,
-                depth: depth,
+                depth: depth + 1,
                 argsNormalized: true,
+                mode: mode,
               );
+              if (results is Future<List<WasmValue>>) {
+                return _resumeAfterCall(
+                  results,
+                  _SuspendedFrame(
+                    currentFunctionIndex,
+                    locals,
+                    stack,
+                    labels,
+                    pc,
+                  ),
+                  depth,
+                  mode,
+                );
+              }
+              stack.addAll(results);
+              pc++;
 
             case Opcodes.drop:
               _pop(stack);

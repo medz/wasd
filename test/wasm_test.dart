@@ -997,32 +997,18 @@ void main() {
   });
 
   group('Interpreter function references', () {
-    test('binds one async invoker and invokes matching references', () async {
-      final target = _hostFunctionVm((_) => 0);
+    test('dispatches a reference to its asynchronous host binding', () async {
       var invocationCount = 0;
-      target.vm.registerAsyncFunctionRefInvoker((
-        functionIndex,
-        args,
-        depth,
-        force,
-      ) async {
-        invocationCount++;
-        expect(functionIndex, 0);
-        expect(args.single.asI32(), 41);
-        expect(depth, 3);
-        expect(force, isTrue);
-        return <native_value.WasmValue>[native_value.WasmValue.i32(42)];
-      });
+      final target = _hostFunctionVm(
+        (_) => 0,
+        asyncCallback: (args) async {
+          invocationCount++;
+          return (args.single as int) + 1;
+        },
+      );
 
       expect(target.vm.functionRefMatchesType(target.reference, 0), isTrue);
       expect(target.vm.functionRefMatchesType(-1, 0), isFalse);
-      expect(
-        () => target.vm.registerAsyncFunctionRefInvoker(
-          (_, _, _, _) async => const <native_value.WasmValue>[],
-        ),
-        throwsStateError,
-      );
-
       final result = await target.vm.invokeFunctionRefAsync(
         target.reference,
         <native_value.WasmValue>[native_value.WasmValue.i32(41)],
@@ -1053,7 +1039,7 @@ void main() {
       expect(
         () => executionFailure = target.vm.invokeFunctionRefAsync(
           target.reference,
-          const <native_value.WasmValue>[],
+          [native_value.WasmValue.i32(0)],
           depth: 0,
           force: false,
         ),
@@ -1105,11 +1091,12 @@ final class _TestHostControlFlowException
     implements WasmHostControlFlowException {}
 
 ({native_vm.WasmVm vm, int reference}) _hostFunctionVm(
-  Object? Function(List<Object?> args) callback,
-) {
+  Object? Function(List<Object?> args) callback, {
+  Future<Object?> Function(List<Object?> args)? asyncCallback,
+}) {
   const type = native_module.WasmFunctionType(
-    params: <native_module.WasmValueType>[],
-    results: <native_module.WasmValueType>[],
+    params: <native_module.WasmValueType>[native_module.WasmValueType.i32],
+    results: <native_module.WasmValueType>[native_module.WasmValueType.i32],
     kind: native_module.WasmCompositeTypeKind.function,
   );
   final namespace = native_vm.WasmVm.allocateFunctionRefNamespace();
@@ -1120,6 +1107,7 @@ final class _TestHostControlFlowException
         declaredTypeIndex: 0,
         runtimeTypeDepth: 0,
         callback: callback,
+        asyncCallback: asyncCallback,
       ),
     ],
     types: const <native_module.WasmFunctionType>[type],
