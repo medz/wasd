@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/context.dart';
-import 'package:wasd/src/wasi/component/task.dart';
-import 'package:wasd/src/wasi/component/thread.dart';
-import 'package:wasd/src/wasi/component/waitable_set.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/context.dart';
+import 'package:wasd/src/component/task.dart';
+import 'package:wasd/src/component/thread.dart';
+import 'package:wasd/src/component/waitable_set.dart';
+import 'package:wasd/src/component/model.dart';
 
 void main() {
   group('WASIComponentThreadHost', () {

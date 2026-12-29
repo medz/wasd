@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
-import '../../component/async_values.dart';
+import '../../../component/async_values.dart';
 import '../sockets.dart';
 import 'socket_options.dart';
 

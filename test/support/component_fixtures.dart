@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/model.dart';
 
 /// Returns a component with one primitive canonical lift and one canonical
 /// lower over an `() -> u32` component function type.

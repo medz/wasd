@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import '../../wasm/backend/native/interpreter/component.dart';
+import 'model.dart';
 
 import 'adapter_host.dart';
 import 'adapter_plan.dart';
@@ -838,7 +838,8 @@ final class _PayloadHandleBindings
     if (expected == null ||
         !identical(owner.table.canonicalTypeOf(backing), expected)) {
       throw StateError(
-        'Canonical async owner has a different runtime resource type.',
+        'Canonical async owner has a different runtime resource type, '
+        'expected ${expected?.name ?? 'resource $index'}.',
       );
     }
     return expected;

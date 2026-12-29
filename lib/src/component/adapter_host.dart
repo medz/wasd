@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../../wasm/memory.dart' as wasm;
+import 'model.dart';
+import '../wasm/memory.dart' as wasm;
 import 'adapter_plan.dart';
 import 'async_host.dart';
 import 'async_values.dart';

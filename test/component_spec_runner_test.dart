@@ -4,10 +4,10 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/resource_trap.dart';
-import 'package:wasd/src/wasi/component/unicode_scalar.dart';
-import 'package:wasd/src/wasi/component/value_memory.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/resource_trap.dart';
+import 'package:wasd/src/component/unicode_scalar.dart';
+import 'package:wasd/src/component/value_memory.dart';
+import 'package:wasd/src/component/model.dart';
 import 'package:wasd/wasm.dart' show Memory, MemoryDescriptor;
 import 'package:wasd/src/wasm/backend/native/interpreter/execution_error.dart';
 

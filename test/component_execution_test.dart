@@ -6,10 +6,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/preview2/component_runner.dart';
-import 'package:wasd/src/wasi/component/unicode_scalar.dart';
-import 'package:wasd/src/wasi/component/resource_table.dart';
-import 'package:wasd/src/wasi/component/resource_trap.dart';
+import 'package:wasd/src/component/native_runtime.dart';
+import 'package:wasd/src/wasi/preview2/component_runner.dart'
+    show preview2Runtime;
+import 'package:wasd/src/wasi/preview3/component_runner.dart'
+    show preview3Runtime;
+import 'package:wasd/src/component/unicode_scalar.dart';
+import 'package:wasd/src/component/resource_table.dart';
+import 'package:wasd/src/component/resource_trap.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/execution_error.dart';
 import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart' hide Exception;
@@ -24,12 +28,12 @@ void main() {
     (export "stream" (func (type $function)))))
   (import "demo" (instance $demo (type $api)))
   (alias export $demo "stream" (func $stream))
-  (export "run" (func $stream)))
+  (export "run" (func $stream))
+  (export "api" (instance $demo)))
 ''', validate: true);
       var calls = 0;
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = WasmComponentRuntime(
         component: component,
-        host: WASIComponentHost(),
         imports: {
           callbackKey: (_) {
             calls++;
@@ -39,7 +43,12 @@ void main() {
       );
       try {
         expect(await runtime.invokeExport('run', []), 42);
-        expect(calls, 1);
+        expect(await runtime.invokeExport('stream', [], interface: 'api'), 42);
+        await expectLater(
+          runtime.invokeExport('missing', [], interface: 'api'),
+          throwsA(isA<WasmComponentExecutionException>()),
+        );
+        expect(calls, 2);
       } finally {
         await runtime.dispose();
       }
@@ -66,10 +75,7 @@ void main() {
           final component = await _encodeComponent(source, validate: true);
           final host = WASIComponentHost();
           await host.table.runScoped(() async {
-            final runtime = WASIComponentNativeRuntime.component(
-              component: component,
-              host: host,
-            );
+            final runtime = ComponentRuntime(component: component, host: host);
             try {
               final a = await runtime.invokeExport('a-new', []);
               final b = await runtime.invokeExport('b-new', []);
@@ -119,10 +125,7 @@ void main() {
             .defineResourceType<int>(0, 'r', onDrop: (_) => drops++);
         await host.table.runScoped(() async {
           final owner = host.table.insert(resource, 7);
-          final runtime = WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          );
+          final runtime = ComponentRuntime(component: component, host: host);
           expect(await runtime.invokeExport('begin', [owner]), 33);
           _expectHostOwnerLent(host, 7);
           expect(
@@ -263,7 +266,7 @@ void main() {
       final component = await _encodeComponent(source, validate: true);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: component,
           host: host,
           imports: {'entered': (_) => null},
@@ -302,7 +305,7 @@ void main() {
         var liveAtReturn = false;
         await host.table.runScoped(() async {
           final owner = host.table.insert(resource, 7);
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: component,
             host: host,
             imports: {
@@ -379,7 +382,7 @@ void main() {
    ${mismatch == 'sync' ? '' : 'async (callback (core func \$m "callback"))'}
    ${mismatch == 'memory' ? '(memory (core memory \$a "mem"))' : ''})))
 ''', validate: true);
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: component,
           host: WASIComponentHost(),
         );
@@ -427,10 +430,7 @@ void main() {
             final owner = host.table.insert(resource, 7);
             final lender = host.table.createBorrowCallScope();
             final source = borrowedSource ? lender.lowerHandle(owner) : owner;
-            final runtime = WASIComponentNativeRuntime.component(
-              component: component,
-              host: host,
-            );
+            final runtime = ComponentRuntime(component: component, host: host);
             if (dropBeforeReturn) {
               expect(await runtime.invokeExport('run', [source]), 42);
               await runtime.dispose();
@@ -475,7 +475,7 @@ void main() {
     final host = WASIComponentHost();
     final entered = Completer<void>();
     final hold = Completer<Object?>();
-    final runtime = WASIComponentNativeRuntime.component(
+    final runtime = ComponentRuntime(
       component: component,
       host: host,
       imports: {
@@ -511,10 +511,7 @@ void main() {
             (canon lift (core func $m "probe"))))
     ''', validate: true);
       final host = WASIComponentHost();
-      final failed = WASIComponentNativeRuntime.component(
-        component: component,
-        host: host,
-      );
+      final failed = ComponentRuntime(component: component, host: host);
       Object? original;
       try {
         await failed.invokeExport('probe', [1]);
@@ -526,10 +523,7 @@ void main() {
         failed.invokeExport('probe', [0]),
         throwsA(same(original)),
       );
-      final independent = WASIComponentNativeRuntime.component(
-        component: component,
-        host: host,
-      );
+      final independent = ComponentRuntime(component: component, host: host);
       expect(await independent.invokeExport('probe', [0]), 42);
       await independent.dispose();
       await expectLater(failed.settle(), throwsA(same(original)));
@@ -603,7 +597,7 @@ void main() {
                   ]
                 : [first, second];
             await host.table.runScoped(() async {
-              final runtime = WASIComponentNativeRuntime.component(
+              final runtime = ComponentRuntime(
                 component: component,
                 host: host,
               );
@@ -703,10 +697,7 @@ void main() {
           final kept = errors.create('kept');
           final stale = errors.create('stale');
           errors.drop(stale);
-          final runtime = WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          );
+          final runtime = ComponentRuntime(component: component, host: host);
           List<Object?> args(int handle) => [
             nested
                 ? WasmComponentValueData(
@@ -763,7 +754,7 @@ void main() {
  (core instance $m (instantiate $m))
  (func (export "id") (param "value" u32) (result u32) (canon lift (core func $m "id"))))
 ''');
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: component,
         host: WASIComponentHost(),
       );
@@ -790,10 +781,7 @@ void main() {
         );
         final host = WASIComponentHost();
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          );
+          final runtime = ComponentRuntime(component: component, host: host);
           final value = await runtime
               .invokeExport('run', [])
               .timeout(const Duration(seconds: 1));
@@ -834,7 +822,7 @@ void main() {
         await runZonedGuarded(
           () async {
             await host.table.runScoped(() async {
-              final runtime = WASIComponentNativeRuntime.component(
+              final runtime = ComponentRuntime(
                 component: component,
                 host: host,
               );
@@ -881,10 +869,7 @@ void main() {
       final component = await _encodeComponent(_returnedContinuation());
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.invokeExport('run', []);
         await runtime.dispose().timeout(const Duration(seconds: 1));
       });
@@ -912,7 +897,7 @@ void main() {
           await host.table.runScoped(() async {
             final pressure = host.canonicalHost.asyncHost.backpressure;
             if (mode == 'before-start') pressure.increment();
-            final runtime = WASIComponentNativeRuntime.component(
+            final runtime = ComponentRuntime(
               component: component,
               host: host,
               imports: {
@@ -1004,10 +989,7 @@ void main() {
           expect(component.validate(), isEmpty);
           final host = WASIComponentHost();
           await host.table.runScoped(() async {
-            final runtime = WASIComponentNativeRuntime.component(
-              component: component,
-              host: host,
-            );
+            final runtime = ComponentRuntime(component: component, host: host);
             await expectLater(
               runtime.invokeExport('make', [duplicate ? 1 : 0]),
               throwsA(anything),
@@ -1026,10 +1008,7 @@ void main() {
           expect(host.table.activeCount, 0);
           // Successful transfer is a separate store; it still exercises every owner.
           await host.table.runScoped(() async {
-            final runtime = WASIComponentNativeRuntime.component(
-              component: component,
-              host: host,
-            );
+            final runtime = ComponentRuntime(component: component, host: host);
             final owners = await runtime.invokeExport('make', [2]);
             expect(await runtime.invokeExport('runs', []), 1);
             expect(host.table.activeCount, shape.width);
@@ -1118,7 +1097,7 @@ void main() {
         ),
     ];
     await host.table.runScoped(() async {
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: component,
         host: host,
         imports: {
@@ -1240,7 +1219,7 @@ void main() {
             ),
         ];
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: component,
             host: host,
             imports: {
@@ -1307,7 +1286,7 @@ void main() {
           final host = WASIComponentHost();
           var entries = 0;
           await host.table.runScoped(() async {
-            final runtime = WASIComponentNativeRuntime.component(
+            final runtime = ComponentRuntime(
               component: component,
               host: host,
               imports: {
@@ -1351,10 +1330,7 @@ void main() {
         final host = WASIComponentHost();
         Object? observed;
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          );
+          final runtime = ComponentRuntime(component: component, host: host);
           try {
             if (duringStart) {
               await runtime.initialize();
@@ -1390,7 +1366,7 @@ void main() {
       final host = WASIComponentHost();
       Object? observed;
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: component,
           host: host,
           imports: {'notify': (_) => throw StateError('unreachable trap')},
@@ -1466,10 +1442,7 @@ void main() {
         expect(component.validate(), isEmpty);
         final host = WASIComponentHost();
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          );
+          final runtime = ComponentRuntime(component: component, host: host);
           final endpoint = await runtime.invokeExport('start', []);
           try {
             if (owned) {
@@ -1556,10 +1529,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         for (var call = 0; call < 4; call++) {
           for (final function in ['run', 'run-param']) {
             await runtime.invokeExport(function, []);
@@ -1583,7 +1553,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: component,
           host: host,
           imports: {'hold': (args) => 0},
@@ -1607,8 +1577,8 @@ void main() {
       var loan = 0;
       var liveAtHostReturn = false;
       await host.table.runScoped(() async {
-        late WASIComponentNativeRuntime runtime;
-        runtime = WASIComponentNativeRuntime.component(
+        late ComponentRuntime runtime;
+        runtime = ComponentRuntime(
           component: component,
           host: host,
           imports: {
@@ -1705,14 +1675,8 @@ void main() {
       await host.table.runScoped(() async {
         final noise = host.table.defineType<Object>('host noise');
         host.table.insert(noise, Object());
-        final first = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
-        final second = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final first = ComponentRuntime(component: component, host: host);
+        final second = ComponentRuntime(component: component, host: host);
         final reference = await first.invokeExport('make', []) as int;
         expect(await second.invokeExport('receive', [reference]), 1);
         host.canonicalHost.errorContextHost.drop(reference);
@@ -1744,7 +1708,7 @@ void main() {
                   'provider.r',
                   onDrop: (rep) => sum += rep,
                 );
-            final runtime = WASIComponentNativeRuntime.component(
+            final runtime = ComponentRuntime(
               component: component,
               host: host,
               imports: {
@@ -1770,7 +1734,7 @@ void main() {
             await expectLater(runtime.dispose(), throwsA(anything));
             host.table.drop(resource, owner);
             expect(sum, 11);
-            final valid = WASIComponentNativeRuntime.component(
+            final valid = ComponentRuntime(
               component: component,
               host: host,
               imports: {
@@ -1811,14 +1775,8 @@ void main() {
             expect(component.validate(), isEmpty);
             final host = WASIComponentHost();
             await host.table.runScoped(() async {
-              final first = WASIComponentNativeRuntime.component(
-                component: component,
-                host: host,
-              );
-              final second = WASIComponentNativeRuntime.component(
-                component: component,
-                host: host,
-              );
+              final first = ComponentRuntime(component: component, host: host);
+              final second = ComponentRuntime(component: component, host: host);
               final owners = await first.invokeExport('make', []);
               await expectLater(
                 second.invokeExport('take', [owners]),
@@ -1890,11 +1848,8 @@ void main() {
           expect(component.validate(), isNotEmpty);
           final host = WASIComponentHost();
           await expectLater(
-            WASIComponentNativeRuntime.component(
-              component: component,
-              host: host,
-            ).initialize(),
-            throwsA(isA<WASIPreview2ComponentExecutionException>()),
+            ComponentRuntime(component: component, host: host).initialize(),
+            throwsA(isA<WasmComponentExecutionException>()),
           );
           expect(host.table.activeCount, 0);
         },
@@ -1923,10 +1878,7 @@ void main() {
           onDrop: (_) => fakeDrops++,
         );
         final fakeHandle = table.insert(fake, Object());
-        final runtime = WASIComponentNativeRuntime.preview2(
-          component: component,
-          host: host,
-        );
+        final runtime = preview2Runtime(component: component, host: host);
         await expectLater(
           runtime.invokeExport('drop', [fakeHandle]),
           throwsStateError,
@@ -1959,9 +1911,9 @@ void main() {
           final host = WASIComponentHost();
           final hold = Completer<void>();
           final entered = Completer<void>();
-          late WASIComponentNativeRuntime runtime;
+          late ComponentRuntime runtime;
           await host.table.runScoped(() async {
-            runtime = WASIComponentNativeRuntime.component(
+            runtime = ComponentRuntime(
               component: component,
               host: host,
               imports: {
@@ -2042,7 +1994,7 @@ void main() {
           await host.table.runScoped(() async {
             final noiseType = host.table.defineType<Object>('host noise');
             host.table.insert(noiseType, Object());
-            final runtime = WASIComponentNativeRuntime.component(
+            final runtime = ComponentRuntime(
               component: component,
               host: host,
               imports: {
@@ -2127,10 +2079,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         try {
           expect(await runtime.invokeExport('open', []), 1);
           expect(
@@ -2182,10 +2131,7 @@ void main() {
           await host.table.runScoped(() async {
             final noiseType = host.table.defineType<Object>('host noise');
             host.table.insert(noiseType, Object());
-            final runtime = WASIComponentNativeRuntime.component(
-              component: component,
-              host: host,
-            );
+            final runtime = ComponentRuntime(component: component, host: host);
             await runtime.initialize();
             for (final call in scenario.$3) {
               if (call.$3 == 'trap') {
@@ -2235,10 +2181,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.initialize();
         expect(await runtime.invokeExport('make-1', []), 1);
         expect(await runtime.invokeExport('make-1', []), 2);
@@ -2296,10 +2239,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.initialize();
         expect(await runtime.invokeExport('run', []), 42);
       });
@@ -2364,10 +2304,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.initialize();
         expect(await runtime.invokeExport('run', []), 43);
       });
@@ -2403,10 +2340,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.initialize();
         await expectLater(
           runtime.invokeExport('return-R1-as-R2', []),
@@ -2451,10 +2385,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.initialize();
         await expectLater(
           runtime.invokeExport('drop-R1-as-R2', []),
@@ -2491,10 +2422,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.initialize();
         expect(await runtime.invokeExport('reuse', []), 2);
       });
@@ -2528,10 +2456,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.initialize();
         expect(await runtime.invokeExport('received', []), 1);
       });
@@ -2565,10 +2490,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.initialize();
         expect(await runtime.invokeExport('received', []), 1);
       });
@@ -2610,10 +2532,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await runtime.initialize();
         expect(await runtime.invokeExport('run', []), 100);
       });
@@ -2700,7 +2619,7 @@ void main() {
         final release = Completer<void>();
         final observed = <int>[];
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: component,
             host: host,
             imports: {
@@ -2773,10 +2692,7 @@ void main() {
         final dropped = <int>[];
         final resource = host.canonicalHost.resourceHost
             .defineResourceType<int>(0, 'host-resource', onDrop: dropped.add);
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await host.table.runScoped(() async {
           final owner = host.table.insert(resource, 7);
           host.table.insert(resource, 11);
@@ -2826,15 +2742,17 @@ void main() {
     (canon lift (core func \$m "run") ${preview3 ? r'async (callback (core func $m "callback"))' : ''})))
 ''', validate: true);
         final host = WASIComponentHost();
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
         Object? original;
         try {
-          await (preview3
-              ? runtime.runPreview3Command()
-              : runtime.runCommand());
+          if (preview3) {
+            await WASIPreview3CommandRunner(
+              WASIPreview3ComponentHost(componentHost: host),
+            ).run(component);
+          } else {
+            await WASIPreview2CommandRunner(
+              WASIPreview2ComponentHost(componentHost: host),
+            ).run(component);
+          }
         } catch (error) {
           original = error;
         }
@@ -2853,12 +2771,9 @@ void main() {
         expect(component.validate(), isEmpty);
         final host = WASIComponentHost();
         await expectLater(
-          WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          ).initialize(),
+          ComponentRuntime(component: component, host: host).initialize(),
           throwsA(
-            isA<WASIPreview2ComponentExecutionException>().having(
+            isA<WasmComponentExecutionException>().having(
               (error) => error.message,
               'message',
               contains('Asynchronous resource destructors are not executable'),
@@ -2885,7 +2800,7 @@ void main() {
           await runZonedGuarded(() async {
             try {
               await host.table.runScoped(() async {
-                final runtime = WASIComponentNativeRuntime.component(
+                final runtime = ComponentRuntime(
                   component: component,
                   host: host,
                   imports: {
@@ -2929,7 +2844,7 @@ void main() {
               );
               expect(component.validate(), isEmpty);
               final host = WASIComponentHost();
-              final runtime = WASIComponentNativeRuntime.component(
+              final runtime = ComponentRuntime(
                 component: component,
                 host: host,
               );
@@ -3003,10 +2918,7 @@ void main() {
 ''');
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         final owned = await runtime.invokeExport('new', [13]) as int;
         await runtime.invokeExport('drop-borrow', [owned]);
         expect(await runtime.invokeExport('count', []), 0);
@@ -3022,10 +2934,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       await host.table.runScoped(() async {
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         final first = await runtime.invokeExport('new', [7]);
         final second = await runtime.invokeExport('new', [11]);
         await runtime.invokeExport('drop', [first]);
@@ -3046,10 +2955,7 @@ void main() {
     test('scope cleanup invokes the defining instance destructor', () async {
       final component = await _encodeComponent(_resourceDestructorSource());
       final host = WASIComponentHost();
-      final runtime = WASIComponentNativeRuntime.component(
-        component: component,
-        host: host,
-      );
+      final runtime = ComponentRuntime(component: component, host: host);
       await host.table.runScoped(() async {
         await runtime.invokeExport('new', [13]);
         expect(await runtime.invokeExport('count', []), 0);
@@ -3076,10 +2982,7 @@ void main() {
         expect(component.validate(), isEmpty);
         final host = WASIComponentHost();
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          );
+          final runtime = ComponentRuntime(component: component, host: host);
           final a = await runtime.invokeExport('new-a', [7]);
           final b = await runtime.invokeExport('new-b', [11]);
           await runtime.invokeExport('drop-b', [b]);
@@ -3101,10 +3004,7 @@ void main() {
         );
         final host = WASIComponentHost();
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          );
+          final runtime = ComponentRuntime(component: component, host: host);
           final handle = await runtime.invokeExport('new', [7]);
           await expectLater(
             runtime.invokeExport('drop', [handle]),
@@ -3157,10 +3057,7 @@ void main() {
         final host = WASIComponentHost();
         await expectLater(
           host.table.runScoped(() async {
-            final runtime = WASIComponentNativeRuntime.component(
-              component: component,
-              host: host,
-            );
+            final runtime = ComponentRuntime(component: component, host: host);
             await runtime.invokeExport('run', []);
           }),
           throwsA(
@@ -3199,10 +3096,7 @@ void main() {
     expect(component.validate(), isEmpty);
     final host = WASIComponentHost();
     await host.table.runScoped(() async {
-      final runtime = WASIComponentNativeRuntime.component(
-        component: component,
-        host: host,
-      );
+      final runtime = ComponentRuntime(component: component, host: host);
       expect(await runtime.invokeExport('run', []), 42);
     });
     expect(host.table.activeCount, 0);
@@ -3243,10 +3137,7 @@ void main() {
         expect(component.validate(), isEmpty);
         final host = WASIComponentHost();
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          );
+          final runtime = ComponentRuntime(component: component, host: host);
           expect(await runtime.invokeExport('run', []), 42);
         });
         expect(host.table.activeCount, 0);
@@ -3278,7 +3169,7 @@ void main() {
           () async {
             for (var i = 0; i < 2; i++) {
               final completion = Completer<Object?>();
-              final runtime = WASIComponentNativeRuntime.component(
+              final runtime = ComponentRuntime(
                 component: component,
                 host: host,
                 imports: {
@@ -3326,10 +3217,7 @@ void main() {
       final host = WASIComponentHost();
       await Future.wait([
         for (var i = 0; i < 3; i++)
-          WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          ).initialize(),
+          ComponentRuntime(component: component, host: host).initialize(),
       ]);
       expect(host.table.activeCount, 0);
     },
@@ -3362,7 +3250,7 @@ void main() {
                 ? value.readable
                 : (value as WASIComponentFuture<Object?>).readable;
             var calls = 0;
-            final runtime = WASIComponentNativeRuntime.component(
+            final runtime = ComponentRuntime(
               component: component,
               host: host,
               imports: {
@@ -3406,14 +3294,8 @@ void main() {
 ''');
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
-      final one = WASIComponentNativeRuntime.component(
-        component: component,
-        host: host,
-      );
-      final two = WASIComponentNativeRuntime.component(
-        component: component,
-        host: host,
-      );
+      final one = ComponentRuntime(component: component, host: host);
+      final two = ComponentRuntime(component: component, host: host);
       await one.initialize();
       await two.initialize();
       expect(host.table.activeCount, 0);
@@ -3433,10 +3315,7 @@ void main() {
 ''');
     expect(component.validate(), isEmpty);
     final host = WASIComponentHost();
-    await WASIComponentNativeRuntime.component(
-      component: component,
-      host: host,
-    ).initialize();
+    await ComponentRuntime(component: component, host: host).initialize();
     expect(host.table.activeCount, 0);
   });
 
@@ -3451,10 +3330,7 @@ void main() {
   (core func (canon $kind.drop-writable \$value)))
 ''');
       expect(component.validate(), isEmpty);
-      await WASIComponentNativeRuntime.component(
-        component: component,
-        host: host,
-      ).initialize();
+      await ComponentRuntime(component: component, host: host).initialize();
     }
     expect(host.table.activeCount, 0);
   });
@@ -3681,7 +3557,7 @@ void main() {
 ''', validate: valid);
         expect(component.validate(), valid ? isEmpty : isNotEmpty);
         var calls = 0;
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: component,
           host: WASIComponentHost(),
           imports: {
@@ -3698,7 +3574,7 @@ void main() {
         } else {
           await expectLater(
             runtime.initialize(),
-            throwsA(isA<WASIPreview2ComponentExecutionException>()),
+            throwsA(isA<WasmComponentExecutionException>()),
           );
           expect(calls, 0);
         }
@@ -3822,11 +3698,11 @@ void main() {
 ''');
           expect(component.validate(), isNotEmpty);
           await expectLater(
-            WASIComponentNativeRuntime.component(
+            ComponentRuntime(
               component: component,
               host: WASIComponentHost(),
             ).initialize(),
-            throwsA(isA<WASIPreview2ComponentExecutionException>()),
+            throwsA(isA<WasmComponentExecutionException>()),
           );
         },
       );
@@ -3852,12 +3728,12 @@ void main() {
           expect(component.validate(), isNotEmpty);
           var calls = 0;
           await expectLater(
-            WASIComponentNativeRuntime.component(
+            ComponentRuntime(
               component: component,
               host: WASIComponentHost(),
               imports: {'f': (_) => null, 'started': (_) => calls++},
             ).initialize(),
-            throwsA(isA<WASIPreview2ComponentExecutionException>()),
+            throwsA(isA<WasmComponentExecutionException>()),
           );
           expect(calls, 0);
         },
@@ -3872,7 +3748,7 @@ void main() {
   (instance (instantiate $child (with "NotKebab-Case" (type $extra)))))
 ''', validate: true);
       expect(component.validate(), isEmpty);
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: component,
         host: WASIComponentHost(),
       );
@@ -3922,7 +3798,7 @@ void main() {
   (func (export "two") (alias export $api "two")))
 ''', validate: true);
       expect(component.validate(), isEmpty);
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: component,
         host: WASIComponentHost(),
       );
@@ -3955,7 +3831,7 @@ void main() {
   (func (export "two") (alias export $two "next")))
 ''', validate: true);
       expect(component.validate(), isEmpty);
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: component,
         host: WASIComponentHost(),
       );
@@ -3990,7 +3866,7 @@ void main() {
   (func (export "module") (result u32) (canon lift (core func $module "get"))))
 ''', validate: true);
       expect(component.validate(), isEmpty);
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: component,
         host: WASIComponentHost(),
       );
@@ -4052,10 +3928,7 @@ void main() {
 ''', validate: true);
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
-      final runtime = WASIComponentNativeRuntime.component(
-        component: component,
-        host: host,
-      );
+      final runtime = ComponentRuntime(component: component, host: host);
       addTearDown(runtime.dispose);
       await host.table.runScoped(() async {
         expect(await runtime.invokeExport('one', []), 42);
@@ -4082,7 +3955,7 @@ void main() {
   (func (export "two") (alias export \$two "next")))
 ''');
       expect(component.validate(), isEmpty);
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: component,
         host: WASIComponentHost(),
       );
@@ -4110,7 +3983,7 @@ void main() {
   (func (export "call") (alias export \$child "call")))
 ''');
         var calls = 40;
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: component,
           host: WASIComponentHost(),
           imports: {
@@ -4153,7 +4026,7 @@ void main() {
   (func (export "run") (alias export \$caller "run")))
 ''');
       expect(component.validate(), isEmpty);
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: component,
         host: WASIComponentHost(),
       );
@@ -4207,10 +4080,7 @@ void main() {
             );
         final firstHandle = host.table.insert(first, Object());
         final secondHandle = host.table.insert(second, Object());
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await expectLater(
           runtime.invokeExport('one', [secondHandle]),
           throwsStateError,
@@ -4240,7 +4110,7 @@ void main() {
 ''', validate: true);
         expect(component.validate(), isEmpty);
         final calls = <String>[];
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: component,
           host: WASIComponentHost(),
           imports: {
@@ -4272,7 +4142,7 @@ void main() {
   (start $later))
 ''', validate: true);
       var calls = 0;
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: component,
         host: WASIComponentHost(),
         imports: {'later': (_) => calls++},
@@ -4315,10 +4185,7 @@ void main() {
         expect(component.validate(), isEmpty);
         final host = WASIComponentHost();
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
-            component: component,
-            host: host,
-          );
+          final runtime = ComponentRuntime(component: component, host: host);
           expect(await runtime.invokeExport('run', []), 42);
         });
         expect(host.table.activeCount, 0);
@@ -4335,11 +4202,11 @@ void main() {
 ''');
         expect(component.validate(), isNotEmpty);
         await expectLater(
-          WASIComponentNativeRuntime.component(
+          ComponentRuntime(
             component: component,
             host: WASIComponentHost(),
           ).initialize(),
-          throwsA(isA<WASIPreview2ComponentExecutionException>()),
+          throwsA(isA<WasmComponentExecutionException>()),
         );
       });
     }
@@ -4364,7 +4231,7 @@ void main() {
         var calls = 0;
         Object? observed;
         try {
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: component,
             host: WASIComponentHost(),
             imports: {
@@ -4395,7 +4262,7 @@ void main() {
   test('initialization is idempotent and preserves guest state', () async {
     final component = _counterComponent();
     expect(component.validate(), isEmpty);
-    final runtime = WASIComponentNativeRuntime.component(
+    final runtime = ComponentRuntime(
       component: component,
       host: WASIComponentHost(),
     );
@@ -4405,7 +4272,7 @@ void main() {
     await runtime.initialize();
     expect(await runtime.invokeExport('next', []), 2);
 
-    final other = WASIComponentNativeRuntime.component(
+    final other = ComponentRuntime(
       component: component,
       host: WASIComponentHost(),
     );
@@ -4414,7 +4281,7 @@ void main() {
   });
 
   test('missing exports report a lookup failure before invocation', () async {
-    final runtime = WASIComponentNativeRuntime.component(
+    final runtime = ComponentRuntime(
       component: _counterComponent(),
       host: WASIComponentHost(),
     );
@@ -4422,7 +4289,7 @@ void main() {
     expect(
       () => runtime.invokeExport('missing', []),
       throwsA(
-        isA<WASIPreview2ComponentExecutionException>().having(
+        isA<WasmComponentExecutionException>().having(
           (error) => error.message,
           'message',
           contains('export `missing` not found'),
@@ -4436,7 +4303,7 @@ void main() {
     test(
       'generic execution invokes imports throughCore=$throughCore',
       () async {
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: throughCore
               ? _callbackThroughCoreComponent()
               : _callbackComponent(),
@@ -4450,7 +4317,7 @@ void main() {
   }
 
   test('generic execution does not supply implicit WASI imports', () async {
-    final runtime = WASIComponentNativeRuntime.component(
+    final runtime = ComponentRuntime(
       component: _callbackComponent(),
       host: WASIComponentHost(),
     );
@@ -4458,7 +4325,7 @@ void main() {
     await expectLater(
       runtime.initialize,
       throwsA(
-        isA<WASIPreview2ComponentExecutionException>().having(
+        isA<WasmComponentExecutionException>().having(
           (error) => error.message,
           'message',
           contains('import callback `source`'),
@@ -4480,7 +4347,7 @@ void main() {
           var observedBeforeCompletion = false;
           await runZonedGuarded(
             () async {
-              final runtime = WASIComponentNativeRuntime.component(
+              final runtime = ComponentRuntime(
                 component: throughCore
                     ? _callbackThroughCoreComponent()
                     : _callbackComponent(),
@@ -4557,7 +4424,7 @@ void main() {
         var settledBeforeCompletion = false;
         await runZonedGuarded(
           () async {
-            final runtime = WASIComponentNativeRuntime.component(
+            final runtime = ComponentRuntime(
               component: _componentStart(),
               host: WASIComponentHost(),
               imports: {
@@ -4622,10 +4489,10 @@ void main() {
           final unhandled = <Object>[];
           Object? reentryError;
           Object? initializationError;
-          late WASIComponentNativeRuntime runtime;
+          late ComponentRuntime runtime;
           await runZonedGuarded(
             () async {
-              runtime = WASIComponentNativeRuntime.component(
+              runtime = ComponentRuntime(
                 component: _componentStart(),
                 host: WASIComponentHost(),
                 imports: {
@@ -4667,7 +4534,7 @@ void main() {
           expect(unhandled, isEmpty);
           expect(
             reentryError,
-            isA<WASIPreview2ComponentExecutionException>().having(
+            isA<WasmComponentExecutionException>().having(
               (error) => error.message,
               'message',
               contains('Reentrant Component initialization'),
@@ -4682,7 +4549,7 @@ void main() {
   test('concurrent initialization awaits the same Component start', () async {
     final completion = Completer<void>();
     var calls = 0;
-    final runtime = WASIComponentNativeRuntime.component(
+    final runtime = ComponentRuntime(
       component: _componentStart(),
       host: WASIComponentHost(),
       imports: {
@@ -4711,7 +4578,7 @@ void main() {
     Object? observedError;
     await runZonedGuarded(
       () async {
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: component,
           host: WASIComponentHost(),
           imports: {
@@ -4737,7 +4604,7 @@ void main() {
     expect(unhandled, isEmpty);
     expect(
       observedError,
-      isA<WASIPreview2ComponentExecutionException>().having(
+      isA<WasmComponentExecutionException>().having(
         (error) => error.message,
         'message',
         contains('cannot be invoked synchronously'),
@@ -4745,10 +4612,29 @@ void main() {
     );
   });
 
+  test('disposing an uninitialized component prevents its start', () async {
+    var started = false;
+    final runtime = WasmComponentRuntime(
+      component: _componentStart(),
+      imports: {
+        'source': (_) {
+          started = true;
+          return null;
+        },
+      },
+    );
+    await runtime.dispose();
+    await expectLater(
+      runtime.initialize(),
+      throwsA(predicate((error) => error.toString().contains('disposed'))),
+    );
+    expect(started, isFalse);
+  });
+
   test('the caller owns the resource scope across invocations', () async {
     final host = WASIComponentHost();
     final type = host.table.defineType<String>('test');
-    final runtime = WASIComponentNativeRuntime.component(
+    final runtime = ComponentRuntime(
       component: _callbackComponent(),
       host: host,
       imports: {'source': (_) => host.table.insert(type, 'alive')},
@@ -4773,21 +4659,21 @@ void main() {
       ]);
       expect(component.validate(), isEmpty);
 
-      await WASIComponentNativeRuntime.component(
+      await ComponentRuntime(
         component: component,
         host: WASIComponentHost(),
       ).initialize();
-      await WASIComponentNativeRuntime.preview3(
+      await preview3Runtime(
         component: component,
         host: WASIPreview3ComponentHost(),
       ).initialize();
       await expectLater(
-        WASIComponentNativeRuntime.preview2(
+        preview2Runtime(
           component: component,
           host: WASIPreview2ComponentHost(),
         ).initialize,
         throwsA(
-          isA<WASIPreview2ComponentExecutionException>().having(
+          isA<WasmComponentExecutionException>().having(
             (error) => error.message,
             'message',
             contains('Preview2 does not include context'),

@@ -6,7 +6,7 @@ import '../wasm/module.dart';
 import 'preview1/socket.dart';
 import 'preview2/component_host.dart';
 import 'preview2/sockets.dart';
-import 'component/async_values.dart';
+import '../component/async_values.dart';
 import 'preview3/cli.dart';
 import 'preview3/component_host.dart';
 import 'preview3/http.dart';

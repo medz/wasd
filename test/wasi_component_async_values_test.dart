@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/async_values.dart';
+import 'package:wasd/src/component/async_values.dart';
 
 void main() {
   test('covariant target preserves the typed prefix without copying', () {

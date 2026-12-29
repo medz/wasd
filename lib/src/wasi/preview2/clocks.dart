@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../component/wit_adapter.dart';
+import '../../component/model.dart';
+import '../../component/wit_adapter.dart';
 import 'poll.dart';
 
 /// WASI 0.2 `wasi:clocks` host imports.

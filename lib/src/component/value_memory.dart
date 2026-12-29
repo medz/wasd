@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../../wasm/memory.dart' as wasm;
+import 'model.dart';
+import '../wasm/memory.dart' as wasm;
 import 'integer_bounds.dart';
 import 'string_memory.dart';
 import 'unicode_scalar.dart';

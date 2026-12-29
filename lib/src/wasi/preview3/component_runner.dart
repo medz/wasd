@@ -1,9 +1,22 @@
-import 'dart:async';
-
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../preview2/component_runner.dart';
+import '../../component/native_runtime.dart';
+import '../../component/model.dart';
+import '../component_runner.dart';
 import 'component_host.dart';
 import 'http.dart';
+
+const _versions = ['0.3.1', '0.3.0'];
+
+/// Binds the standard Preview3 imports and resource identities.
+ComponentRuntime preview3Runtime({
+  required WasmComponent component,
+  required WASIPreview3ComponentHost host,
+}) => versionedRuntime(
+  component: component,
+  host: host.versionedHost,
+  imports: host.standardImports,
+  resourceType: host.canonicalResourceType,
+  mode: ComponentImportMode.synchronousStart,
+);
 
 /// Result returned after executing a WASI Preview3 command component.
 final class WASIPreview3CommandResult {
@@ -24,14 +37,15 @@ final class WASIPreview3CommandRunner {
 
   /// Instantiates [component] and invokes its exported async `wasi:cli/run`.
   Future<WASIPreview3CommandResult> run(WasmComponent component) async {
+    final runtime = preview3Runtime(component: component, host: host);
     try {
-      final exitCode = await WASIComponentNativeRuntime.preview3(
-        component: component,
-        host: host,
-      ).runPreview3Command();
+      final exitCode = await runComponentCommand(runtime, _versions);
       return WASIPreview3CommandResult(exitCode: exitCode);
-    } on WASIPreview2ComponentExecutionException catch (error) {
-      throw WASIPreview3ComponentExecutionException(error.message);
+    } on WasmComponentExecutionException catch (error, stack) {
+      Error.throwWithStackTrace(
+        WASIPreview3ComponentExecutionException(error.message),
+        stack,
+      );
     }
   }
 }
@@ -45,8 +59,8 @@ final class WASIPreview3ServiceRunner {
   final WASIPreview3ComponentHost host;
 
   WasmComponent? _component;
-  WASIComponentNativeRuntime? _runtime;
-  final _runtimes = <WASIComponentNativeRuntime>[];
+  ComponentRuntime? _runtime;
+  final _runtimes = <ComponentRuntime>[];
   bool _disposed = false;
 
   /// Instantiates [component] and invokes its exported async HTTP handler for
@@ -59,15 +73,47 @@ final class WASIPreview3ServiceRunner {
     try {
       if (!identical(_component, component)) {
         _component = component;
-        _runtime = WASIComponentNativeRuntime.preview3(
-          component: component,
-          host: host,
-        );
+        _runtime = preview3Runtime(component: component, host: host);
         _runtimes.add(_runtime!);
       }
-      return await _runtime!.handlePreview3Service(request);
-    } on WASIPreview2ComponentExecutionException catch (error) {
-      throw WASIPreview3ComponentExecutionException(error.message);
+      final runtime = _runtime!;
+      return await host.componentHost.table.runScoped(() async {
+        await runtime.initialize();
+        final requestHandle = host.httpHost.insertRequest(request);
+        final result = await invokeWorld(
+          runtime,
+          'wasi:http/handler',
+          'handle',
+          _versions,
+          [requestHandle],
+        );
+        if (result is! WasmComponentValueData ||
+            result.kind != WasmComponentValueDataKind.result) {
+          throw WasmComponentExecutionException(
+            'wasi:http/handler.handle returned an invalid result.',
+          );
+        }
+        if (!componentResultIsOk(result)) {
+          return WASIPreview3HttpResult<WASIPreview3HttpResponse>.error(
+            _preview3HttpErrorCode(result.payload),
+          );
+        }
+        return WASIPreview3HttpResult<WASIPreview3HttpResponse>.ok(
+          host.httpHost.takeResponse(
+            _componentResourceHandle(result.payload),
+            retainResourceScope: true,
+          ),
+        );
+      });
+    } on ComponentCommandExit {
+      return const WASIPreview3HttpResult<WASIPreview3HttpResponse>.error(
+        'internal-error',
+      );
+    } on WasmComponentExecutionException catch (error, stack) {
+      Error.throwWithStackTrace(
+        WASIPreview3ComponentExecutionException(error.message),
+        stack,
+      );
     }
   }
 
@@ -99,14 +145,32 @@ final class WASIPreview3ServiceRunner {
   }
 }
 
+int _componentResourceHandle(Object? value) {
+  return switch (value) {
+    int() when value >= 0 && value <= 0xffffffff => value,
+    BigInt() when value >= BigInt.zero && value <= BigInt.from(0xffffffff) =>
+      value.toInt(),
+    WasmComponentValueData(kind: WasmComponentValueDataKind.integer) =>
+      _componentResourceHandle(value.integer),
+    _ => throw WasmComponentExecutionException(
+      'wasi:http/handler.handle returned an invalid response resource.',
+    ),
+  };
+}
+
+String _preview3HttpErrorCode(Object? value) {
+  if (value is WasmComponentValueData &&
+      value.kind == WasmComponentValueDataKind.variant) {
+    return value.label ?? 'internal-error';
+  }
+  throw const WasmComponentExecutionException(
+    'wasi:http/handler.handle returned an invalid error-code.',
+  );
+}
+
 /// Thrown when a Preview3 component cannot be linked or executed.
-final class WASIPreview3ComponentExecutionException implements Exception {
+final class WASIPreview3ComponentExecutionException
+    extends WasmComponentExecutionException {
   /// Creates an execution exception with [message].
-  const WASIPreview3ComponentExecutionException(this.message);
-
-  /// Human-readable failure message.
-  final String message;
-
-  @override
-  String toString() => message;
+  const WASIPreview3ComponentExecutionException(super.message);
 }

@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../component/resource_table.dart';
-import '../component/wit_adapter.dart';
+import '../../component/model.dart';
+import '../../component/resource_table.dart';
+import '../../component/wit_adapter.dart';
 import 'poll.dart';
 
 /// Host-owned WASI 0.2 `wasi:io/error.error` value.

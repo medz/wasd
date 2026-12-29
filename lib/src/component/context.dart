@@ -1,4 +1,4 @@
-import '../../wasm/backend/native/interpreter/component.dart';
+import 'model.dart';
 import 'current.dart';
 
 /// Current Canonical ABI limit for `context.get/set` indexes.

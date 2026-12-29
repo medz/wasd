@@ -2,19 +2,19 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/async_host.dart';
-import 'package:wasd/src/wasi/component/async_values.dart';
-import 'package:wasd/src/wasi/component/canonical_host.dart';
-import 'package:wasd/src/wasi/component/execution.dart';
-import 'package:wasd/src/wasi/component/host.dart';
-import 'package:wasd/src/wasi/component/resource_host.dart';
-import 'package:wasd/src/wasi/component/resource_table.dart';
+import 'package:wasd/src/component/async_host.dart';
+import 'package:wasd/src/component/async_values.dart';
+import 'package:wasd/src/component/canonical_host.dart';
+import 'package:wasd/src/component/execution.dart';
+import 'package:wasd/src/component/host.dart';
+import 'package:wasd/src/component/resource_host.dart';
+import 'package:wasd/src/component/resource_table.dart';
 import 'package:wasd/src/wasi/component/versioned_host.dart';
-import 'package:wasd/src/wasi/component/waitable_set.dart';
-import 'package:wasd/src/wasi/component/wit_adapter.dart';
-import 'package:wasd/src/wasi/component/wit_document.dart';
+import 'package:wasd/src/component/waitable_set.dart';
+import 'package:wasd/src/component/wit_adapter.dart';
+import 'package:wasd/src/component/wit_document.dart';
 import 'package:wasd/src/wasi/preview2/cli.dart';
-import 'package:wasd/src/wasi/preview2/component_runner.dart';
+import 'package:wasd/src/component/native_runtime.dart';
 import 'package:wasd/src/wasi/preview2/clocks.dart';
 import 'package:wasd/src/wasi/preview2/component_host.dart';
 import 'package:wasd/src/wasi/preview2/filesystem.dart';
@@ -28,7 +28,7 @@ import 'package:wasd/src/wasi/preview3/filesystem.dart';
 import 'package:wasd/src/wasi/preview3/http.dart';
 import 'package:wasd/src/wasi/preview3/sockets.dart';
 import 'package:wasd/src/wasi/version.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
 import 'support/component_fixtures.dart';
@@ -132,7 +132,7 @@ void main() {
   test('Component continuation official sync-streams returns 42', () async {
     final host = WASIComponentHost();
     await host.table.runScoped(() async {
-      final runtime = WASIComponentNativeRuntime.component(
+      final runtime = ComponentRuntime(
         component: WasmComponent.decode(officialSyncStreamsComponentBytes()),
         host: host,
       );
@@ -154,7 +154,7 @@ void main() {
       () async {
         final host = WASIComponentHost();
         await host.table.runScoped(() async {
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: WasmComponent.decode(
               taskReturnContinuationComponentBytes(),
             ),

@@ -2,16 +2,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:wasd/src/wasi/component/async_host.dart';
-import 'package:wasd/src/wasi/component/async_values.dart';
-import 'package:wasd/src/wasi/component/backpressure.dart';
-import 'package:wasd/src/wasi/component/context.dart';
-import 'package:wasd/src/wasi/component/error_context.dart';
-import 'package:wasd/src/wasi/component/subtask.dart';
-import 'package:wasd/src/wasi/component/task.dart';
-import 'package:wasd/src/wasi/component/thread.dart';
-import 'package:wasd/src/wasi/component/waitable_set.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/async_host.dart';
+import 'package:wasd/src/component/async_values.dart';
+import 'package:wasd/src/component/backpressure.dart';
+import 'package:wasd/src/component/context.dart';
+import 'package:wasd/src/component/error_context.dart';
+import 'package:wasd/src/component/subtask.dart';
+import 'package:wasd/src/component/task.dart';
+import 'package:wasd/src/component/thread.dart';
+import 'package:wasd/src/component/waitable_set.dart';
+import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
 import '../test/support/component_fixtures.dart' as component_fixtures;

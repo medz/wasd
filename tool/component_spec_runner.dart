@@ -4,13 +4,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:wasd/src/wasi/component/execution.dart';
-import 'package:wasd/src/wasi/component/host.dart';
-import 'package:wasd/src/wasi/component/resource_trap.dart';
-import 'package:wasd/src/wasi/component/unicode_scalar.dart';
-import 'package:wasd/src/wasi/component/value_memory.dart';
-import 'package:wasd/src/wasi/preview2/component_runner.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/execution.dart';
+import 'package:wasd/src/component/host.dart';
+import 'package:wasd/src/component/resource_trap.dart';
+import 'package:wasd/src/component/unicode_scalar.dart';
+import 'package:wasd/src/component/value_memory.dart';
+import 'package:wasd/src/component/native_runtime.dart';
+import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/execution_error.dart';
 
 const _defaultManifest = 'test/fixtures/component_spec/manifest.json';
@@ -458,15 +458,15 @@ Future<Map<String, Object?>> executeComponentSpecScript(
   final host = WASIComponentHost();
   final definitions = <String, WasmComponent>{};
   final failedDefinitions = <String, int>{};
-  final instances = <String, WASIComponentNativeRuntime>{};
+  final instances = <String, ComponentRuntime>{};
   final failedInstances = <String, int>{};
-  final runtimes = <WASIComponentNativeRuntime>[];
+  final runtimes = <ComponentRuntime>[];
   final observedFailures = Map<Map<String, Object?>, Set<Object>>.identity();
   final unownedFailures = Set<Object>.identity();
   final settlementFailures = <Map<String, Object?>>[];
   bool observe(Map<String, Object?> record, Object error) =>
       (observedFailures[record] ??= Set<Object>.identity()).add(error);
-  WASIComponentNativeRuntime? current;
+  ComponentRuntime? current;
   int? failedCurrent;
   final commands = script['commands'];
   if (commands is! List || commands.isEmpty) {
@@ -544,7 +544,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
                 record['definition'] = name;
               }
             } else {
-              final runtime = WASIComponentNativeRuntime.component(
+              final runtime = ComponentRuntime(
                 component: component,
                 host: host,
               );
@@ -589,10 +589,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             if (component == null) {
               throw StateError('Unknown component definition `$name`.');
             }
-            final runtime = WASIComponentNativeRuntime.component(
-              component: component,
-              host: host,
-            );
+            final runtime = ComponentRuntime(component: component, host: host);
             runtimes.add(runtime);
             record['phase'] = 'initialize';
             await WASIComponentGuestStore.withOwner(record, runtime.initialize);
@@ -706,7 +703,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             final candidateHost = WASIComponentHost();
             Object? initializationError;
             await candidateHost.table.runScoped(() async {
-              final runtime = WASIComponentNativeRuntime.component(
+              final runtime = ComponentRuntime(
                 component: decoded,
                 host: candidateHost,
               );

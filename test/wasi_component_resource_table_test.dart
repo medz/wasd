@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/resource_table.dart';
+import 'package:wasd/src/component/resource_table.dart';
 
 void main() {
   group('WASIComponentResourceTable', () {

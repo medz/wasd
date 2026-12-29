@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../../wasm/memory.dart' as wasm;
+import 'model.dart';
+import '../wasm/memory.dart' as wasm;
 import 'adapter_plan.dart';
 import 'backpressure.dart';
 import 'current.dart';

@@ -4,14 +4,14 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/async_values.dart';
+import 'package:wasd/src/component/async_values.dart';
 import 'package:wasd/src/wasi/component/versioned_host.dart';
-import 'package:wasd/src/wasi/component/wit_document.dart';
+import 'package:wasd/src/component/wit_document.dart';
 import 'package:wasd/src/wasi/preview3/native/sockets.dart';
 import 'package:wasd/src/wasi/preview3/native/socket_options.dart';
 import 'package:wasd/src/wasi/preview3/sockets.dart';
 import 'package:wasd/src/wasi/version.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/imports.dart'
     as native_imports;
 import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart'

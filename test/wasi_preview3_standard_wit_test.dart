@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:wasd/src/wasi/component/standard_wit.dart';
-import 'package:wasd/src/wasi/component/wit_adapter.dart';
-import 'package:wasd/src/wasi/component/wit_document.dart';
+import 'package:wasd/src/component/wit_adapter.dart';
+import 'package:wasd/src/component/wit_document.dart';
 
 void main() {
   group('official WASI Preview3 WIT', () {

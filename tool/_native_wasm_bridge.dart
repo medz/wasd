@@ -1,6 +1,6 @@
 import 'package:wasd/src/wasm/backend/native/interpreter/features.dart'
     as _native_features;
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart'
+import 'package:wasd/src/component/model.dart'
     as _native_component;
 import 'package:wasd/src/wasm/backend/native/interpreter/imports.dart'
     as _native_imports;

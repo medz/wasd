@@ -5,8 +5,8 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'backpressure.dart';
-import '../../wasm/host_control_flow.dart';
-import '../../wasm/backend/native/interpreter/execution_error.dart';
+import '../wasm/host_control_flow.dart';
+import '../wasm/backend/native/interpreter/execution_error.dart';
 
 final _executionKey = Object();
 final _ownerKey = Object();

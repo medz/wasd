@@ -1,4 +1,4 @@
-import '../../wasm/backend/native/interpreter/component.dart';
+import 'model.dart';
 import 'adapter_host.dart';
 import 'adapter_plan.dart';
 import 'async_host.dart';

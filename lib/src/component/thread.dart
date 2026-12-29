@@ -1,4 +1,4 @@
-import '../../wasm/backend/native/interpreter/component.dart';
+import 'model.dart';
 import 'context.dart';
 import 'current.dart';
 import 'execution.dart';

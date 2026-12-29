@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:io' as io;
 import 'dart:typed_data';
 
-import '../../../wasm/backend/native/interpreter/component.dart';
-import '../../component/async_values.dart';
-import '../../component/resource_table.dart';
+import '../../../component/model.dart';
+import '../../../component/async_values.dart';
+import '../../../component/resource_table.dart';
 import '../http.dart';
 import '../http_error_codes.dart';
 

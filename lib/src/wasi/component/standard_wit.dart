@@ -1,5 +1,5 @@
-import 'wit_adapter.dart';
-import 'wit_document.dart';
+import '../../component/wit_adapter.dart';
+import '../../component/wit_document.dart';
 
 part 'standard_wit_preview2.dart';
 part 'standard_wit_preview3.dart';

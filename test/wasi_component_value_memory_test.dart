@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/string_memory.dart';
-import 'package:wasd/src/wasi/component/value_memory.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/string_memory.dart';
+import 'package:wasd/src/component/value_memory.dart';
+import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
 import 'support/component_fixtures.dart' as component_fixtures;

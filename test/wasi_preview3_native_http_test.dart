@@ -3,10 +3,10 @@ import 'dart:io' as io;
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/async_values.dart';
+import 'package:wasd/src/component/async_values.dart';
 import 'package:wasd/src/wasi/preview3/http.dart';
 import 'package:wasd/src/wasi/preview3/native/http.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/model.dart';
 
 void main() {
   test(

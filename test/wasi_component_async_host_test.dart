@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/async_host.dart';
-import 'package:wasd/src/wasi/component/async_values.dart';
-import 'package:wasd/src/wasi/component/error_context.dart';
-import 'package:wasd/src/wasi/component/waitable_set.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/async_host.dart';
+import 'package:wasd/src/component/async_values.dart';
+import 'package:wasd/src/component/error_context.dart';
+import 'package:wasd/src/component/waitable_set.dart';
+import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
 import 'support/component_fixtures.dart' as component_fixtures;

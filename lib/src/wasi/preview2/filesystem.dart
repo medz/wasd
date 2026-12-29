@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../component/resource_table.dart';
-import '../component/wit_adapter.dart';
+import '../../component/model.dart';
+import '../../component/resource_table.dart';
+import '../../component/wit_adapter.dart';
 import 'io.dart';
 
 /// Supplies the current entries for a filesystem directory.

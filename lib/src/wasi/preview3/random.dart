@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../component/wit_adapter.dart';
+import '../../component/model.dart';
+import '../../component/wit_adapter.dart';
 import 'secure_random.dart' as secure_random;
 
 /// WASI 0.3 `wasi:random` host imports.

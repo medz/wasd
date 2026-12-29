@@ -1,7 +1,7 @@
 import '../filesystem.dart';
 import '../http.dart';
 import '../sockets.dart';
-import '../../component/resource_table.dart';
+import '../../../component/resource_table.dart';
 import 'filesystem.dart';
 import 'http.dart';
 import 'sockets.dart';

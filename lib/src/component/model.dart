@@ -3,9 +3,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'byte_reader.dart';
-import 'features.dart';
-import 'module.dart';
+import '../wasm/backend/native/interpreter/byte_reader.dart';
+import '../wasm/backend/native/interpreter/features.dart';
+import '../wasm/backend/native/interpreter/module.dart';
 
 final class WasmComponentSection {
   const WasmComponentSection({

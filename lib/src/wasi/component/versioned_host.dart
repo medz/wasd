@@ -1,14 +1,14 @@
-import '../../wasm/backend/native/interpreter/component.dart';
+import '../../component/model.dart';
 import '../version.dart';
-import 'adapter_host.dart';
-import 'adapter_plan.dart';
-import 'async_host.dart';
-import 'canonical_host.dart';
-import 'host.dart';
-import 'resource_host.dart';
+import '../../component/adapter_host.dart';
+import '../../component/adapter_plan.dart';
+import '../../component/async_host.dart';
+import '../../component/canonical_host.dart';
+import '../../component/host.dart';
+import '../../component/resource_host.dart';
 import 'standard_wit.dart';
-import 'wit_adapter.dart';
-import 'wit_document.dart';
+import '../../component/wit_adapter.dart';
+import '../../component/wit_document.dart';
 
 /// Versioned component-host facade for WASI Preview2/Preview3 adapters.
 ///

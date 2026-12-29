@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../../wasm/host_control_flow.dart';
-import '../component/async_values.dart';
-import '../component/resource_table.dart';
-import '../component/wit_adapter.dart';
+import '../../component/model.dart';
+import '../component_runner.dart' show ComponentCommandExit;
+import '../../component/async_values.dart';
+import '../../component/resource_table.dart';
+import '../../component/wit_adapter.dart';
 
 /// Receives bytes written by WASI 0.3 CLI stdout or stderr streams.
 typedef WASIPreview3CliOutputHandler = void Function(Uint8List bytes);
@@ -23,11 +23,12 @@ final class WASIPreview3TerminalOutput {
 }
 
 /// Exception used to terminate a WASI 0.3 command instance.
-final class WASIPreview3Exit implements WasmHostControlFlowException {
+final class WASIPreview3Exit implements ComponentCommandExit {
   /// Creates a Preview3 command exit marker.
   const WASIPreview3Exit(this.statusCode);
 
   /// Host status code requested by the command.
+  @override
   final int statusCode;
 
   /// Whether [statusCode] conventionally represents success.

@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/wit_adapter.dart';
-import 'package:wasd/src/wasi/component/wit_document.dart';
+import 'package:wasd/src/component/wit_adapter.dart';
+import 'package:wasd/src/component/wit_document.dart';
 
 void main() {
   group('WASIComponentWitDocument', () {

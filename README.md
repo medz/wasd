@@ -215,6 +215,37 @@ final stderr = BytesBuilder();
 final wasi = WASI(stdoutSink: stdout.add, stderrSink: stderr.add);
 ```
 
+## Component Model
+
+Use `WasmComponentRuntime` from `package:wasd/wasm.dart` to run a component
+without a WASI command or HTTP world. The following component imports
+`source: func() -> u32` and exports `call: func() -> u32`. It adds one to
+the value it receives from the host.
+
+```dart
+import 'dart:typed_data';
+import 'package:wasd/wasm.dart';
+
+Future<Object?> callComponent(Uint8List bytes) async {
+  final runtime = WasmComponentRuntime(
+    component: WasmComponent.decode(bytes),
+    imports: {'source': (_) async => 41},
+  );
+  try {
+    final result = await runtime.invokeExport('call', const []);
+    await runtime.settle();
+    return result;
+  } finally {
+    await runtime.dispose();
+  }
+}
+```
+
+Use `'api.source'` to supply an import in interface `api` and
+`invokeExport('call', const [], interface: 'api')` for an interface export.
+Initialization runs once, on the first call. Consume guest streams before
+calling `settle()`. A Core module start cannot call an asynchronous import.
+
 ## WASI Preview2 (Dart VM)
 
 Decode a stable [WASI 0.2.12](https://github.com/WebAssembly/WASI/blob/main/specifications/wasi-0.2.12/Overview.md)

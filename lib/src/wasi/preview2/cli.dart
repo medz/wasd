@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../../wasm/host_control_flow.dart';
-import '../component/resource_table.dart';
-import '../component/wit_adapter.dart';
+import '../../component/model.dart';
+import '../component_runner.dart' show ComponentCommandExit;
+import '../../component/resource_table.dart';
+import '../../component/wit_adapter.dart';
 import 'io.dart';
 
 /// Host-owned WASI 0.2 terminal input marker.
@@ -19,11 +19,12 @@ final class WASIPreview2TerminalOutput {
 }
 
 /// Exception used to terminate a WASI 0.2 command instance.
-final class WASIPreview2Exit implements WasmHostControlFlowException {
+final class WASIPreview2Exit implements ComponentCommandExit {
   /// Creates a Preview2 command exit marker.
   const WASIPreview2Exit(this.statusCode);
 
   /// Host status code requested by the command.
+  @override
   final int statusCode;
 
   /// Whether [statusCode] conventionally represents success.

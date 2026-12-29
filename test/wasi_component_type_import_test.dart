@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/preview2/component_runner.dart';
+import 'package:wasd/src/component/native_runtime.dart';
 import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart';
 
@@ -13,7 +13,7 @@ void main() {
         'forwards numeric ${fixture == _eqNumber ? 'type' : 'alias chain'}',
         () async {
           final host = WASIComponentHost();
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: _component(fixture),
             host: host,
           );
@@ -32,7 +32,7 @@ void main() {
         'retains the source record type context with ${fixture == _eqRecordContext ? 'numeric' : 'string'} shadow',
         () async {
           final host = WASIComponentHost();
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: _component(fixture),
             host: host,
           );
@@ -78,14 +78,14 @@ void main() {
           ),
           isTrue,
         );
-        final runtime = WASIComponentNativeRuntime.component(
+        final runtime = ComponentRuntime(
           component: component,
           host: WASIComponentHost(),
         );
         try {
           await expectLater(
             runtime.initialize(),
-            throwsA(isA<WASIPreview2ComponentExecutionException>()),
+            throwsA(isA<WasmComponentExecutionException>()),
           );
         } finally {
           await runtime.dispose();
@@ -99,7 +99,7 @@ void main() {
         () async {
           final host = WASIComponentHost();
           host.canonicalHost.resourceHost.defineResourceType<int>(0, 'source');
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: _component(
               equality ? _eqHostResource : _abstractRegistered,
             ),
@@ -145,7 +145,7 @@ void main() {
           await host.table.runScoped(() async {
             final owner = host.table.insert(source, 7);
             final wrongOwner = host.table.insert(other, 11);
-            final runtime = WASIComponentNativeRuntime.component(
+            final runtime = ComponentRuntime(
               component: _component(_eqResourceChainDrop),
               host: host,
             );
@@ -189,7 +189,7 @@ void main() {
         );
         await host.table.runScoped(() async {
           final owner = host.table.insert(source, 7);
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: _component(_eqResourceChainDrop),
             host: host,
           );
@@ -231,7 +231,7 @@ void main() {
               'unrelated',
             );
           }
-          final runtime = WASIComponentNativeRuntime.component(
+          final runtime = ComponentRuntime(
             component: _component(_eqHostResource),
             host: host,
           );
@@ -239,7 +239,7 @@ void main() {
             await expectLater(
               runtime.initialize(),
               throwsA(
-                isA<WASIPreview2ComponentExecutionException>().having(
+                isA<WasmComponentExecutionException>().having(
                   (error) => error.message,
                   'message',
                   contains('Unregistered abstract host resource `r`'),
@@ -260,15 +260,12 @@ void main() {
         final component = WasmComponent.decode(base64Decode(_invalidEqIndex));
         expect(component.validate(), isNotEmpty);
         final host = WASIComponentHost();
-        final runtime = WASIComponentNativeRuntime.component(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         try {
           await expectLater(
             runtime.initialize(),
             throwsA(
-              isA<WASIPreview2ComponentExecutionException>().having(
+              isA<WasmComponentExecutionException>().having(
                 (error) => error.message,
                 'message',
                 contains('validation failed'),

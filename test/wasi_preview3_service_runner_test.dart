@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/preview2/component_runner.dart' as native_runtime;
+import 'package:wasd/src/component/native_runtime.dart' as native_runtime;
 import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart';
 
@@ -152,19 +152,18 @@ void main() {
         final host = WASIComponentHost();
         final type = host.table.defineType<Object>('one.request');
         final handle = host.table.insert(type, Object());
-        final runtime = native_runtime.WASIComponentNativeRuntime.component(
+        final runtime = native_runtime.ComponentRuntime(
           component: component,
           host: host,
         );
         await expectLater(
           runtime.invokeExport('drop', [handle]),
           throwsA(
-            isA<native_runtime.WASIPreview2ComponentExecutionException>()
-                .having(
-                  (error) => error.message,
-                  'message',
-                  contains('Unregistered abstract host resource'),
-                ),
+            isA<WasmComponentExecutionException>().having(
+              (error) => error.message,
+              'message',
+              contains('Unregistered abstract host resource'),
+            ),
           ),
         );
         expect(host.table.contains(handle), isTrue);
@@ -191,7 +190,7 @@ void main() {
       );
       final firstHandle = host.table.insert(first, Object());
       final secondHandle = host.table.insert(second, Object());
-      final runtime = native_runtime.WASIComponentNativeRuntime.component(
+      final runtime = native_runtime.ComponentRuntime(
         component: component,
         host: host,
       );
@@ -234,7 +233,7 @@ void main() {
               .defineResourceType<Object>(1, '$interface.$resource');
           final type = host.table.defineType<Object>(legacy);
           final handle = host.table.insert(type, Object());
-          final runtime = native_runtime.WASIComponentNativeRuntime.component(
+          final runtime = native_runtime.ComponentRuntime(
             component: component,
             host: host,
           );

@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../../wasm/memory.dart' as wasm;
+import 'model.dart';
+import '../wasm/memory.dart' as wasm;
 
 /// Canonical string encoding used by Component Model memory adapters.
 enum WASIComponentCanonicalStringEncoding {

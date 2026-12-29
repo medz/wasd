@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
@@ -10,8 +11,31 @@ import 'support/runtime_environment.dart';
 
 void main() {
   group('public WASI component API', () {
+    test(
+      'generic Component runtime calls an async host through Core',
+      () async {
+        // source: func() -> u32, lowered to Core, incremented, and lifted.
+        final bytes = base64Decode(
+          'AGFzbQ0AAQAHBQFAAAB5CgsBAAZzb3VyY2UBAAgFAQEAAAABOQBhc20BAAAAAQUB'
+          'YAABfwIPAQRob3N0BnNvdXJjZQAAAwIBAAcIAQRjYWxsAAEKCQEHABAAQQFqCwIW'
+          'AgEBBnNvdXJjZQAAAAABBGhvc3QSAAcFAUAAAHkGCgEAAAEBBGNhbGwIBgEAAAEA'
+          'AQsKAQAEY2FsbAEBAA==',
+        );
+        final runtime = WasmComponentRuntime(
+          component: WasmComponent.decode(bytes),
+          imports: {'source': (_) async => 41},
+        );
+        try {
+          expect(await runtime.invokeExport('call', const []), 42);
+          await runtime.settle();
+        } finally {
+          await runtime.dispose();
+        }
+      },
+    );
+
     test('keeps the shared native executor internal', () {
-      expect(const WASIComponentNativeRuntime(), isNotNull);
+      expect(const ComponentRuntime(), isNotNull);
     });
 
     test('keeps the Preview3 HTTP error-code table internal', () {

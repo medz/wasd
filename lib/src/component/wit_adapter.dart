@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../../wasm/backend/native/interpreter/component.dart';
+import 'model.dart';
 import 'async_values.dart';
 import 'unicode_scalar.dart';
 import 'wit_document.dart';

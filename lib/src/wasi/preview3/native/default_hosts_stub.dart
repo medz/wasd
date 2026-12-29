@@ -1,7 +1,7 @@
 import '../filesystem.dart';
 import '../http.dart';
 import '../sockets.dart';
-import '../../component/resource_table.dart';
+import '../../../component/resource_table.dart';
 
 /// Throws because native Preview3 backends require `dart:io`.
 WASIPreview3FilesystemHost createNativePreview3FilesystemHost({

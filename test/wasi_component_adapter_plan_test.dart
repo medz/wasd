@@ -1,19 +1,19 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/adapter_host.dart';
-import 'package:wasd/src/wasi/component/adapter_plan.dart';
-import 'package:wasd/src/wasi/component/async_host.dart';
-import 'package:wasd/src/wasi/component/async_values.dart';
-import 'package:wasd/src/wasi/component/canonical_host.dart';
-import 'package:wasd/src/wasi/component/host.dart';
-import 'package:wasd/src/wasi/component/resource_host.dart';
-import 'package:wasd/src/wasi/component/string_memory.dart';
-import 'package:wasd/src/wasi/component/value_memory.dart';
+import 'package:wasd/src/component/adapter_host.dart';
+import 'package:wasd/src/component/adapter_plan.dart';
+import 'package:wasd/src/component/async_host.dart';
+import 'package:wasd/src/component/async_values.dart';
+import 'package:wasd/src/component/canonical_host.dart';
+import 'package:wasd/src/component/host.dart';
+import 'package:wasd/src/component/resource_host.dart';
+import 'package:wasd/src/component/string_memory.dart';
+import 'package:wasd/src/component/value_memory.dart';
 import 'package:wasd/src/wasi/component/versioned_host.dart';
 import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/wasi/version.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart' as wasm;
 
 import 'support/component_fixtures.dart';

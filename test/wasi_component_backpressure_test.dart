@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/backpressure.dart';
+import 'package:wasd/src/component/backpressure.dart';
 
 void main() {
   group('WASIComponentBackpressure', () {

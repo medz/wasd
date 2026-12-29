@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/async_values.dart';
-import 'package:wasd/src/wasi/component/resource_table.dart';
+import 'package:wasd/src/component/async_values.dart';
+import 'package:wasd/src/component/resource_table.dart';
 import 'package:wasd/src/wasi/preview3/filesystem.dart';
 import 'package:wasd/src/wasi/preview3/native/default_hosts_stub.dart'
     as portable;
-import 'package:wasd/src/wasm/backend/native/interpreter/component.dart';
+import 'package:wasd/src/component/model.dart';
 
 void main() {
   group('WASIPreview3FilesystemHost', () {

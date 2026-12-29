@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import '../../wasm/backend/native/interpreter/component.dart';
-import '../component/async_values.dart';
-import '../component/resource_table.dart';
-import '../component/wit_adapter.dart';
+import '../../component/model.dart';
+import '../../component/async_values.dart';
+import '../../component/resource_table.dart';
+import '../../component/wit_adapter.dart';
 
 /// IP address family used by WASI 0.3 sockets.
 enum WASIPreview3IpAddressFamily {

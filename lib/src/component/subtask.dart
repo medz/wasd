@@ -1,4 +1,4 @@
-import '../../wasm/backend/native/interpreter/component.dart';
+import 'model.dart';
 import 'resource_table.dart';
 import 'waitable_set.dart';
 
