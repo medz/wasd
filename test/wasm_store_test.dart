@@ -173,6 +173,47 @@ void main() {
     );
   });
 
+  test('deep callers resume in order after one asynchronous host call', () async {
+    // run(n) calls run(n-1) and then adds one. Only run(0) calls the host.
+    final module = _module(
+      'AGFzbQEAAAABCgJgAAF/YAF/AX8CBwEBaAFmAAADAgEBBwcBA3J1bgABChYBFAAgAAR/IABBAWsQAUEBagUQAAsLABIEbmFtZQELAgABZgEFY291bnQ=',
+    );
+    final store = wasm.WasmStore(maxCallDepth: 20001);
+    var calls = 0;
+    final instance = store.instantiate(module, {
+      'h': {'f': wasm.ImportExportKind.function((_) async => ++calls)},
+    });
+    expect(
+      await (_function(instance, 'run')([20000]) as Future<Object?>),
+      20001,
+    );
+    expect(calls, 1);
+  });
+
+  test(
+    'tail calls replace the active instance without using host stack',
+    () async {
+      // Two instances bounce between each other's table entries until n == 0.
+      final module = _module(
+        'AGFzbQEAAAABBwFgAn9/AX8CCQEBaAF0AXAAAgMCAQAHBwEDcnVuAAAKGgEYACAABEAgAEEBayABQQFzIAETAAALIAELAAsEbmFtZQQEAQABdA==',
+      );
+      final store = wasm.WasmStore(maxCallDepth: 0);
+      final table = store.table(
+        const wasm.TableDescriptor(wasm.TableKind.funcref, 2),
+      );
+      wasm.WasmFunction link() => _function(
+        store.instantiate(module, {
+          'h': {'t': wasm.ImportExportKind.table(table)},
+        }),
+        'run',
+      );
+      final first = link();
+      table.set(0, first);
+      table.set(1, link());
+      expect(await Future<Object?>.value(first([20001, 1])), 0);
+    },
+  );
+
   test('call depth measures live guest frames', () {
     final module = _module(
       'AGFzbQEAAAABBgFgAX8BfwMCAQAHCAEEZG93bgAAChYBFAAgAAR/IABBAWsQAEEBagVBAAsLAA0EbmFtZQEGAQADZmli',

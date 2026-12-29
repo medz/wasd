@@ -12,11 +12,9 @@ import 'memory.dart';
 import 'module.dart';
 import 'opcode.dart';
 import 'predecode.dart';
-import 'runtime_control_ops.dart';
 import 'runtime_function.dart';
 import 'runtime_global.dart';
 import 'runtime_ops.dart';
-import 'runtime_stack_ops.dart';
 import 'table.dart';
 import 'value.dart';
 
@@ -38,8 +36,16 @@ final class _ExecutionTrapContext implements WasmExecutionErrorContext {
 
   @override
   String toString() {
-    return 'WasmVm trap at function=$functionIndex '
-        'pc=$programCounter opcode=0x${opcode.toRadixString(16)}: $cause';
+    final message = StringBuffer();
+    Object error = this;
+    while (error is _ExecutionTrapContext) {
+      message.write(
+        'WasmVm trap at function=${error.functionIndex} '
+        'pc=${error.programCounter} opcode=0x${error.opcode.toRadixString(16)}: ',
+      );
+      error = error.cause;
+    }
+    return (message..write(error)).toString();
   }
 }
 
@@ -161,22 +167,126 @@ final class WasmGuestException implements Exception, WasmReference {
 
 enum _CallMode { sync, async, forceAsync }
 
-// Created only when a host call suspends. The operand stack does not contain
-// the call's arguments anymore, and pc still points at the calling instruction.
-final class _SuspendedFrame {
-  _SuspendedFrame(
-    this.functionIndex,
+// Each invocation owns its continuation. A frame is saved only for a
+// non-tail call. Its pc identifies the call site until the callee returns.
+final class _Caller {
+  _Caller(
+    this.parent,
+    this.vm,
+    this.index,
     this.locals,
     this.stack,
     this.labels,
     this.pc,
   );
 
-  final int functionIndex;
+  final _Caller? parent;
+  final WasmVm vm;
+  final int index;
   final List<WasmValue> locals;
   final List<WasmValue> stack;
   final List<_LabelFrame> labels;
-  final int pc;
+  int pc;
+}
+
+final class _Execution {
+  _Execution(this.vm, this.index, this.args, this.depth, this.mode);
+
+  WasmVm vm;
+  int index;
+  List<WasmValue> args;
+  int depth;
+  final _CallMode mode;
+  _Caller? _caller;
+  _Caller? resume;
+
+  void call(
+    WasmVm target,
+    int function,
+    List<WasmValue> arguments,
+    List<WasmValue> locals,
+    List<WasmValue> stack,
+    List<_LabelFrame> labels,
+    int pc, {
+    required bool tail,
+  }) {
+    if (!tail) {
+      _caller = _Caller(_caller, vm, index, locals, stack, labels, pc);
+      depth++;
+    }
+    vm = target;
+    index = function;
+    args = arguments;
+  }
+
+  void _restore(_Caller frame, int pc) {
+    _caller = frame.parent;
+    depth--;
+    vm = frame.vm;
+    index = frame.index;
+    frame.pc = pc;
+    resume = frame;
+  }
+
+  bool _complete(List<WasmValue> values) {
+    final frame = _caller;
+    if (frame == null) return false;
+    frame.stack.addAll(values);
+    _restore(frame, frame.pc + 1);
+    return true;
+  }
+
+  void _unwind(Object error, StackTrace trace) {
+    if (error is WasmHostControlFlowException) {
+      Error.throwWithStackTrace(error, trace);
+    }
+    for (var frame = _caller; frame != null; frame = frame.parent) {
+      if (error is WasmGuestException) {
+        final handler = frame.vm._handleThrownException(
+          error,
+          labels: frame.labels,
+          stack: frame.stack,
+        );
+        if (handler != null) {
+          _restore(frame, handler);
+          return;
+        }
+        depth--;
+      } else {
+        final body = frame.vm._functions[frame.index] as DefinedRuntimeFunction;
+        error = _ExecutionTrapContext(
+          functionIndex: frame.index,
+          programCounter: frame.pc,
+          opcode: body.instructions[frame.pc].opcode,
+          cause: error,
+        );
+      }
+    }
+    Error.throwWithStackTrace(error, trace);
+  }
+
+  FutureOr<List<WasmValue>> run() {
+    while (true) {
+      try {
+        final result = vm._dispatch(this);
+        if (result == null) continue;
+        if (result is Future<List<WasmValue>>) return _awaitHost(result);
+        if (!_complete(result)) return result;
+      } catch (error, trace) {
+        _unwind(error, trace);
+      }
+    }
+  }
+
+  Future<List<WasmValue>> _awaitHost(Future<List<WasmValue>> pending) async {
+    try {
+      final values = await pending;
+      if (!_complete(values)) return values;
+    } catch (error, trace) {
+      _unwind(error, trace);
+    }
+    return run();
+  }
 }
 
 final class WasmVm {
@@ -357,127 +467,88 @@ final class WasmVm {
     mode: force ? _CallMode.forceAsync : _CallMode.async,
   );
 
-  Future<List<WasmValue>> _resumeAfterCall(
-    Future<List<WasmValue>> pending,
-    _SuspendedFrame frame,
-    int depth,
-    _CallMode mode,
-  ) async {
-    int next;
-    try {
-      frame.stack.addAll(await pending);
-      next = frame.pc + 1;
-    } on WasmGuestException catch (thrown) {
-      final handler = _handleThrownException(
-        thrown,
-        labels: frame.labels,
-        stack: frame.stack,
-      );
-      if (handler == null) rethrow;
-      next = handler;
-    } catch (error, stackTrace) {
-      if (error is WasmHostControlFlowException) rethrow;
-      final body = _functions[frame.functionIndex] as DefinedRuntimeFunction;
-      Error.throwWithStackTrace(
-        _ExecutionTrapContext(
-          functionIndex: frame.functionIndex,
-          programCounter: frame.pc,
-          opcode: body.instructions[frame.pc].opcode,
-          cause: error,
-        ),
-        stackTrace,
-      );
-    }
-    return _execute(
-      frame.functionIndex,
-      const [],
-      depth: depth,
-      argsNormalized: true,
-      mode: mode,
-      resume: frame,
-      resumePc: next,
-    );
-  }
-
   FutureOr<List<WasmValue>> _execute(
     int functionIndex,
     List<WasmValue> args, {
     required int depth,
     required bool argsNormalized,
     required _CallMode mode,
-    _SuspendedFrame? resume,
-    int resumePc = 0,
   }) {
-    if (depth > maxCallDepth) {
-      throw WasmLimitError('Call stack overflow (depth > $maxCallDepth).');
+    final type = _functions[_checkFunctionIndex(functionIndex)].type;
+    if (args.length != type.params.length) {
+      throw ArgumentError(
+        'Function index $functionIndex expects '
+        '${type.params.length} args, got ${args.length}.',
+      );
     }
+    if (!argsNormalized) {
+      for (var i = 0; i < args.length; i++) {
+        args[i].castTo(type.params[i]);
+      }
+    }
+    return _Execution(this, functionIndex, args, depth, mode).run();
+  }
 
+  FutureOr<List<WasmValue>> _invokeHost(
+    HostRuntimeFunction function,
+    List<WasmValue> args,
+    _CallMode mode,
+  ) {
+    final externalArgs = args
+        .map((value) => value.toExternal())
+        .toList(growable: false);
+    final callback = function.asyncCallback;
+    if (callback != null &&
+        mode != _CallMode.sync &&
+        (!function.supportsSync || mode == _CallMode.forceAsync)) {
+      final result = callback(externalArgs);
+      if (result is Future<Object?>) {
+        return result.then(
+          (value) => WasmValue.decodeResults(function.type.results, value),
+        );
+      }
+      return WasmValue.decodeResults(function.type.results, result);
+    }
+    return WasmValue.decodeResults(
+      function.type.results,
+      function.callback(externalArgs),
+    );
+  }
+
+  // Returns null when a call transfers control to another guest frame.
+  FutureOr<List<WasmValue>>? _dispatch(_Execution execution) {
     final meter = store?.remainingFuel == null ? null : store;
-    var currentFunctionIndex = functionIndex;
-    var currentArgs = args;
-    var currentArgsNormalized = argsNormalized;
-
     executionLoop:
     while (true) {
-      _checkFunctionIndex(currentFunctionIndex);
-      final function = _functions[currentFunctionIndex];
+      if (execution.depth > maxCallDepth) {
+        throw WasmLimitError('Call stack overflow (depth > $maxCallDepth).');
+      }
 
+      final currentFunctionIndex = execution.index;
+      final function = _functions[currentFunctionIndex];
+      if (function is ImportedRuntimeFunction) {
+        execution.vm = function.target.vm;
+        execution.index = function.target.functionIndex;
+        return null;
+      }
+      if (function is HostRuntimeFunction) {
+        return _invokeHost(function, execution.args, execution.mode);
+      }
+      final defined = function as DefinedRuntimeFunction;
+      final instructions = defined.instructions;
       final List<WasmValue> locals;
       final List<WasmValue> stack;
       final List<_LabelFrame> labels;
-      final List<Instruction> instructions;
       int pc;
+      final resume = execution.resume;
       if (resume != null) {
-        instructions = (function as DefinedRuntimeFunction).instructions;
         locals = resume.locals;
         stack = resume.stack;
         labels = resume.labels;
-        pc = resumePc;
-        resume = null;
+        pc = resume.pc;
+        execution.resume = null;
       } else {
-        if (currentArgs.length != function.type.params.length) {
-          throw ArgumentError(
-            'Function index $currentFunctionIndex expects '
-            '${function.type.params.length} args, got ${currentArgs.length}.',
-          );
-        }
-
-        final normalizedArgs = currentArgsNormalized
-            ? currentArgs
-            : _normalizeValues(currentArgs, function.type.params);
-
-        if (function is ImportedRuntimeFunction) {
-          final target = function.target;
-          return target.vm._execute(
-            target.functionIndex,
-            normalizedArgs,
-            depth: depth,
-            argsNormalized: true,
-            mode: mode,
-          );
-        }
-        if (function is HostRuntimeFunction) {
-          final externalArgs = normalizedArgs
-              .map((value) => value.toExternal())
-              .toList(growable: false);
-          final callback = function.asyncCallback;
-          if (callback != null &&
-              mode != _CallMode.sync &&
-              (!function.supportsSync || mode == _CallMode.forceAsync)) {
-            final result = callback(externalArgs);
-            if (result is Future<Object?>) {
-              return result.then(
-                (value) =>
-                    WasmValue.decodeResults(function.type.results, value),
-              );
-            }
-            return WasmValue.decodeResults(function.type.results, result);
-          }
-          final hostResult = function.callback(externalArgs);
-          return WasmValue.decodeResults(function.type.results, hostResult);
-        }
-
-        final defined = function as DefinedRuntimeFunction;
+        final normalizedArgs = execution.args;
         final localZeroValues = defined.localZeroValues;
         locals = List<WasmValue>.filled(
           normalizedArgs.length + localZeroValues.length,
@@ -497,7 +568,6 @@ final class WasmVm {
 
         stack = <WasmValue>[];
         labels = <_LabelFrame>[];
-        instructions = defined.instructions;
         if (instructions.isEmpty) {
           throw StateError('Function body has no instructions.');
         }
@@ -528,11 +598,7 @@ final class WasmVm {
 
             case Opcodes.block:
               final paramTypes = instruction.blockParameterTypes ?? const [];
-              final entryStackHeight = _consumeBlockParameters(
-                stack,
-                paramTypes,
-                context: 'block',
-              );
+              final entryStackHeight = stack.length - paramTypes.length;
               labels.add(
                 _LabelFrame(
                   kind: _LabelKind.block,
@@ -547,11 +613,7 @@ final class WasmVm {
 
             case Opcodes.loop:
               final paramTypes = instruction.blockParameterTypes ?? const [];
-              final entryStackHeight = _consumeBlockParameters(
-                stack,
-                paramTypes,
-                context: 'loop',
-              );
+              final entryStackHeight = stack.length - paramTypes.length;
               labels.add(
                 _LabelFrame(
                   kind: _LabelKind.loop,
@@ -567,11 +629,7 @@ final class WasmVm {
             case Opcodes.if_:
               final condition = _popI32(stack);
               final paramTypes = instruction.blockParameterTypes ?? const [];
-              final entryStackHeight = _consumeBlockParameters(
-                stack,
-                paramTypes,
-                context: 'if',
-              );
+              final entryStackHeight = stack.length - paramTypes.length;
               final label = _LabelFrame(
                 kind: _LabelKind.if_,
                 stackHeight: entryStackHeight,
@@ -594,11 +652,7 @@ final class WasmVm {
 
             case Opcodes.tryLegacy:
               final paramTypes = instruction.blockParameterTypes ?? const [];
-              final entryStackHeight = _consumeBlockParameters(
-                stack,
-                paramTypes,
-                context: 'try',
-              );
+              final entryStackHeight = stack.length - paramTypes.length;
               labels.add(
                 _LabelFrame(
                   kind: _LabelKind.tryLegacy,
@@ -615,11 +669,7 @@ final class WasmVm {
 
             case Opcodes.tryTable:
               final paramTypes = instruction.blockParameterTypes ?? const [];
-              final entryStackHeight = _consumeBlockParameters(
-                stack,
-                paramTypes,
-                context: 'try_table',
-              );
+              final entryStackHeight = stack.length - paramTypes.length;
               labels.add(
                 _LabelFrame(
                   kind: _LabelKind.block,
@@ -666,10 +716,10 @@ final class WasmVm {
             case Opcodes.end:
               if (labels.isNotEmpty && labels.last.endIndex == pc) {
                 final label = labels.removeLast();
-                _exitLabel(label, stack);
                 if (labels.isEmpty) {
                   return _collectResults(function.type.results, stack);
                 }
+                _exitLabel(label, stack);
                 pc++;
                 continue;
               }
@@ -677,10 +727,7 @@ final class WasmVm {
               return _collectResults(function.type.results, stack);
 
             case Opcodes.br:
-              final depth = instruction.immediate!;
-              pc = depth == 0
-                  ? _branchInnermost(labels, stack)
-                  : _branch(depth, labels, stack);
+              pc = _branch(instruction.immediate!, labels, stack);
 
             case Opcodes.brIf:
               final condition = _popI32(stack);
@@ -747,10 +794,7 @@ final class WasmVm {
               if (opcode == Opcodes.call || opcode == Opcodes.returnCall) {
                 vm = this;
                 index = instruction.immediate!;
-                callArgs = _popDirectCallArgs(
-                  stack,
-                  _functions[index].type.params,
-                );
+                callArgs = _popArgs(stack, _functions[index].type.params);
               } else {
                 final typeIndex = _checkTypeIndex(instruction.immediate!);
                 final expected = _types[typeIndex];
@@ -798,48 +842,21 @@ final class WasmVm {
                 index = target.functionIndex;
                 callArgs = _popArgs(stack, expected.params);
               }
-              if (opcode == Opcodes.returnCall ||
-                  opcode == Opcodes.returnCallRef ||
-                  opcode == Opcodes.returnCallIndirect) {
-                if (!identical(vm, this)) {
-                  // The caller's handlers no longer cover a tail callee.
-                  labels.clear();
-                  return vm._execute(
-                    index,
-                    callArgs,
-                    depth: depth,
-                    argsNormalized: true,
-                    mode: mode,
-                  );
-                }
-                currentFunctionIndex = index;
-                currentArgs = callArgs;
-                currentArgsNormalized = true;
-                continue executionLoop;
-              }
-              final results = vm._execute(
+              execution.call(
+                vm,
                 index,
                 callArgs,
-                depth: depth + 1,
-                argsNormalized: true,
-                mode: mode,
+                locals,
+                stack,
+                labels,
+                pc,
+                tail:
+                    opcode == Opcodes.returnCall ||
+                    opcode == Opcodes.returnCallRef ||
+                    opcode == Opcodes.returnCallIndirect,
               );
-              if (results is Future<List<WasmValue>>) {
-                return _resumeAfterCall(
-                  results,
-                  _SuspendedFrame(
-                    currentFunctionIndex,
-                    locals,
-                    stack,
-                    labels,
-                    pc,
-                  ),
-                  depth,
-                  mode,
-                );
-              }
-              stack.addAll(results);
-              pc++;
+              if (identical(vm, this)) continue executionLoop;
+              return null;
 
             case Opcodes.drop:
               _pop(stack);
@@ -3802,82 +3819,33 @@ final class WasmVm {
   }
 
   int _branch(int depth, List<_LabelFrame> labels, List<WasmValue> stack) {
-    final targetPosition = RuntimeControlOps.targetIndexForDepth(
-      depth,
-      labels.length,
-      context: 'Invalid label',
-    );
+    final targetPosition = labels.length - 1 - depth;
     final target = labels[targetPosition];
-
-    if (target.branchTypes.isEmpty) {
-      _truncateStackToHeight(stack, target.stackHeight, context: 'branch');
-    } else {
-      RuntimeControlOps.rebaseStackForBranch(
-        stack: stack,
-        branchTypes: target.branchTypes,
-        stackBaseHeight: target.stackHeight,
-        context: 'branch',
-      );
-    }
-
+    _restoreStack(stack, target.stackHeight, target.branchTypes.length);
     if (target.kind == _LabelKind.loop) {
-      if (targetPosition + 1 < labels.length) {
-        labels.removeRange(targetPosition + 1, labels.length);
-      }
+      if (depth != 0) labels.length = targetPosition + 1;
       return target.loopStartIndex;
     }
-
     if (targetPosition == 0) {
-      if (labels.length > 1) {
-        labels.removeRange(1, labels.length);
-      }
+      labels.length = 1;
       return target.endIndex;
     }
-
-    labels.removeRange(targetPosition, labels.length);
+    labels.length = targetPosition;
     return target.endIndex + 1;
   }
 
-  int _branchInnermost(List<_LabelFrame> labels, List<WasmValue> stack) {
-    if (labels.isEmpty) {
-      throw RangeError('Invalid label depth out of range: 0 (labels=0)');
-    }
-    final target = labels.last;
+  void _exitLabel(_LabelFrame label, List<WasmValue> stack) =>
+      _restoreStack(stack, label.stackHeight, label.endTypes.length);
 
-    if (target.branchTypes.isEmpty) {
-      _truncateStackToHeight(stack, target.stackHeight, context: 'branch');
-    } else {
-      RuntimeControlOps.rebaseStackForBranch(
-        stack: stack,
-        branchTypes: target.branchTypes,
-        stackBaseHeight: target.stackHeight,
-        context: 'branch',
-      );
+  // Validation fixes the types and stack height for each branch. Move only
+  // the result suffix when an instruction discards intermediate operands.
+  void _restoreStack(List<WasmValue> stack, int height, int arity) {
+    final start = stack.length - arity;
+    if (start == height) return;
+    for (var i = 0; i < arity; i++) {
+      stack[height + i] = stack[start + i];
     }
-
-    if (target.kind == _LabelKind.loop) {
-      return target.loopStartIndex;
-    }
-
-    if (labels.length == 1) {
-      return target.endIndex;
-    }
-
-    labels.removeLast();
-    return target.endIndex + 1;
-  }
-
-  void _exitLabel(_LabelFrame label, List<WasmValue> stack) {
-    if (label.endTypes.isEmpty) {
-      _truncateStackToHeight(stack, label.stackHeight, context: 'end');
-      return;
-    }
-    RuntimeControlOps.leaveFrameDropExtra(
-      stack: stack,
-      stackBaseHeight: label.stackHeight,
-      resultTypes: label.endTypes,
-      context: 'end',
-    );
+    stack.length = height + arity;
   }
 
   void _throwTag(List<WasmValue> stack, Instruction instruction) {
@@ -3985,11 +3953,7 @@ final class WasmVm {
             if (i + 1 < labels.length) {
               labels.removeRange(i + 1, labels.length);
             }
-            _truncateStackToHeight(
-              stack,
-              frame.stackHeight,
-              context: 'exception unwind',
-            );
+            stack.length = frame.stackHeight;
             switch (legacyMatched.kind) {
               case LegacyCatchKind.catchTag:
                 stack.addAll(exception.values);
@@ -4051,11 +4015,7 @@ final class WasmVm {
       if (i + 1 < labels.length) {
         labels.removeRange(i + 1, labels.length);
       }
-      _truncateStackToHeight(
-        stack,
-        frame.stackHeight,
-        context: 'exception unwind',
-      );
+      stack.length = frame.stackHeight;
 
       switch (matched.kind) {
         case TryTableCatchKind.catchTag:
@@ -4078,60 +4038,7 @@ final class WasmVm {
     return null;
   }
 
-  void _truncateStackToHeight(
-    List<WasmValue> stack,
-    int height, {
-    required String context,
-  }) {
-    RuntimeStackOps.truncateToHeight(
-      stack,
-      height,
-      context: 'Operand stack while restoring $context frame',
-    );
-  }
-
-  int _consumeBlockParameters(
-    List<WasmValue> stack,
-    List<WasmValueType> paramTypes, {
-    required String context,
-  }) {
-    if (paramTypes.isEmpty) {
-      return stack.length;
-    }
-    final params = _takeTopValues(stack, paramTypes);
-    final entryStackHeight = stack.length - paramTypes.length;
-    _truncateStackToHeight(
-      stack,
-      entryStackHeight,
-      context: '$context parameters',
-    );
-    stack.addAll(params);
-    return entryStackHeight;
-  }
-
-  List<WasmValue> _takeTopValues(
-    List<WasmValue> stack,
-    List<WasmValueType> resultTypes,
-  ) {
-    return RuntimeStackOps.takeTopTyped(
-      stack,
-      resultTypes,
-      context: 'Operand stack',
-    );
-  }
-
   List<WasmValue> _popArgs(
-    List<WasmValue> stack,
-    List<WasmValueType> paramTypes,
-  ) {
-    return RuntimeStackOps.popTyped(
-      stack,
-      paramTypes,
-      context: 'Operand stack while preparing call args',
-    );
-  }
-
-  List<WasmValue> _popDirectCallArgs(
     List<WasmValue> stack,
     List<WasmValueType> paramTypes,
   ) {
@@ -4147,7 +4054,7 @@ final class WasmVm {
       default:
         if (stack.length < paramTypes.length) {
           throw StateError(
-            'Operand stack while preparing direct call args underflow: '
+            'Operand stack while preparing call args underflow: '
             'needs ${paramTypes.length}, has ${stack.length}.',
           );
         }
@@ -4167,22 +4074,9 @@ final class WasmVm {
     List<WasmValueType> resultTypes,
     List<WasmValue> stack,
   ) {
-    return RuntimeStackOps.collectResultsFromTop(
-      stack,
-      resultTypes,
-      context: 'Function result',
-    );
-  }
-
-  List<WasmValue> _normalizeValues(
-    List<WasmValue> values,
-    List<WasmValueType> types,
-  ) {
-    final normalized = <WasmValue>[];
-    for (var i = 0; i < types.length; i++) {
-      normalized.add(values[i].castTo(types[i]));
-    }
-    return normalized;
+    if (resultTypes.isEmpty) return const [];
+    _restoreStack(stack, 0, resultTypes.length);
+    return stack;
   }
 
   int _checkIndex(int index, int count, String label) {
