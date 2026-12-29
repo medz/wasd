@@ -289,6 +289,15 @@ bool? _matchesInvalidDiagnostic(
     );
     return errors.any((e) => regex.hasMatch(e.message));
   }
+  for (final kind in const ['stream', 'future']) {
+    if (expected == '`$kind.forward` requires a $kind type') {
+      return errors.any(
+        (error) =>
+            error.message.startsWith('Wasm component $kind type index ') &&
+            error.message.endsWith(' does not refer to a $kind type.'),
+      );
+    }
+  }
   final diagnostic = switch (expected) {
     'function result cannot contain a `borrow` type' =>
       'Wasm component function result type cannot contain borrow.',

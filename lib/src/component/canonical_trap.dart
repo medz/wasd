@@ -27,3 +27,9 @@ final class ComponentInvalidDiscriminant extends StateError {
   /// Describes the invalid tag and its source.
   ComponentInvalidDiscriminant(super.message);
 }
+
+/// A violated Canonical ABI execution precondition.
+final class ComponentTrap extends StateError {
+  /// Reports the particular operation and constraint that trapped.
+  ComponentTrap(super.message);
+}

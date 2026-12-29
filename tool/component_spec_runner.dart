@@ -25,19 +25,29 @@ const _repository = 'https://github.com/WebAssembly/component-model';
 const _verifiedPaths = {
   'test/async/async-calls-sync.wast',
   'test/async/cancel-and-exclusive-lock.wast',
+  'test/async/cancel-stream.wast',
   'test/async/closed-stream.wast',
   'test/async/cross-abi-calls.wast',
   'test/async/cross-task-future.wast',
   'test/async/deadlock.wast',
+  'test/async/drop-stream.wast',
   'test/async/empty-wait.wast',
+  'test/async/forward.wast',
   'test/async/future-completion-order.wast',
+  'test/async/futures-must-write.wast',
+  'test/async/idle-drop.wast',
+  'test/async/partial-stream-copies.wast',
   'test/async/passing-resources.wast',
+  'test/async/same-component-stream-future.wast',
   'test/async/sync-barges-in.wast',
   'test/async/sync-streams.wast',
+  'test/async/trap-if-done.wast',
+  'test/async/trap-if-transfer-in-waitable-set.wast',
   'test/async/validate-no-async-abi-for-sync-type.wast',
   'test/async/validate-no-stream-char.wast',
   'test/async/validate-task-return.wast',
   'test/async/wait-during-callback.wast',
+  'test/async/zero-length.wast',
   'test/linking/link-time-virtualization.wast',
   'test/linking/shared-everything-dynamic-linking.wast',
   'test/linking/tags.wast',
@@ -126,7 +136,7 @@ bool matchesComponentCharTrap(Object error) =>
 
 final _unknownHandleTrap = RegExp(r'^unknown handle index ([0-9]+)$');
 final _wrongResourceTypeTrap = RegExp(
-  r'^handle index ([0-9]+) used with the wrong type, expected guest-defined resource but found a different guest-defined resource$',
+  r'^handle index ([0-9]+) used with the wrong type(?:, expected guest-defined resource but found a different guest-defined resource)?$',
 );
 
 bool _isResourceTrap(String expected) =>
@@ -169,6 +179,19 @@ bool matchesComponentMemoryTrap(Object error, String expected) {
   };
 }
 
+// The target uses short and long spellings for these two preconditions.
+bool _matchesCanonicalTrap(ComponentTrap trap, String expected) =>
+    trap.message == expected ||
+    switch (expected) {
+      'cannot read from and write to intra-component future' =>
+        trap.message ==
+            'cannot read from and write to intra-component future/stream with non-numeric payload',
+      'cannot write to future after previous write succeeded' =>
+        trap.message ==
+            'cannot write to future after previous write succeeded or readable end dropped',
+      _ => false,
+    };
+
 Object? _componentTrapCause(Object error) {
   final seen = Set<Object>.identity();
   while (error is WasmExecutionErrorContext) {
@@ -201,20 +224,7 @@ WasmComponent _decodeComponent(
   bool legacy,
 ) {
   record['phase'] = 'decode';
-  try {
-    return WasmComponent.decode(bytes, allowLegacyAsync: legacy);
-  } on FormatException catch (error) {
-    // These two opcodes are defined in the fixed target, but not decoded yet.
-    // Other invalid enum bytes also say "Unsupported" and are not features.
-    if (error.message ==
-            'Unsupported Wasm component canonical definition: 0x2e.' ||
-        error.message ==
-            'Unsupported Wasm component canonical definition: 0x2f.') {
-      record['status'] = 'unsupported';
-      record['failure_kind'] = 'unsupported_feature';
-    }
-    rethrow;
-  }
+  return WasmComponent.decode(bytes, allowLegacyAsync: legacy);
 }
 
 void _checkFields(Map object, Set<String> allowed) {
@@ -666,7 +676,17 @@ Future<Map<String, Object?>> executeComponentSpecScript(
                   expected != 'invalid variant discriminant' &&
                   expected != 'realloc return: beyond end of memory' &&
                   expected != 'realloc return: result not aligned' &&
-                  !(expected is String && _isResourceTrap(expected))) {
+                  !(expected is String &&
+                      (_isResourceTrap(expected) ||
+                          expected.startsWith('cannot ') ||
+                          expected.startsWith('waitable cannot ') ||
+                          expected == 'unsupported callback code' ||
+                          expected ==
+                              'borrow handles still remain at the end of the call' ||
+                          expected.startsWith('`task.cancel` ') ||
+                          expected == 'unreachable' ||
+                          expected ==
+                              'wasm trap: wasm `unreachable` instruction executed'))) {
                 throw UnsupportedError('Unsupported expected trap: $expected');
               }
               // Only the invocation may satisfy a trap; arguments, signature
@@ -687,7 +707,15 @@ Future<Map<String, Object?>> executeComponentSpecScript(
               if (record.containsKey('dependency_index')) {
                 throw invocationError;
               }
-              final matches = _expectsDeadlock(expected)
+              final cause = _componentTrapCause(invocationError);
+              final matches = cause is ComponentTrap
+                  ? _matchesCanonicalTrap(cause, expected as String)
+                  : cause is WasmUnreachableTrap
+                  ? matchesComponentInitializationTrap(
+                      invocationError,
+                      expected as String,
+                    )
+                  : _expectsDeadlock(expected)
                   ? _componentTrapCause(invocationError) is ComponentDeadlock
                   : expected == 'invalid `char` bit pattern'
                   ? matchesComponentCharTrap(invocationError)

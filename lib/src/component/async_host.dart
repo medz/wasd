@@ -8,10 +8,13 @@ import 'backpressure.dart';
 import 'execution.dart';
 import 'integer_bounds.dart';
 import 'resource_table.dart';
+import 'resource_trap.dart';
 import 'string_memory.dart';
 import 'unicode_scalar.dart';
 import 'value_memory.dart';
 import 'waitable_set.dart';
+
+part 'endpoint.dart';
 
 final _canonicalCopyModeKey = Object();
 
@@ -115,6 +118,7 @@ extension WASIComponentCanonicalAsyncValueBindings
   /// Connects this registry to the executing instance's typed copy boundary.
   void bindCanonicalValues({
     required Object owner,
+    required int Function(int) guestIndex,
     required Object Function(WASIComponentAsyncValueBinding binding) typeKey,
     required List<Object?> Function(
       WASIComponentAsyncValueBinding binding,
@@ -137,6 +141,7 @@ extension WASIComponentCanonicalAsyncValueBindings
     for (final valueType in _valueTypes.values) {
       final binding = valueType.binding!;
       valueType.canonicalOwner = owner;
+      valueType.guestIndex = guestIndex;
       valueType.runtimeTypeKey = () => typeKey(binding);
       valueType.liftMemoryValues = (values) => lift(binding, values);
       valueType.lowerMemoryValues = (values, store) =>
@@ -1549,6 +1554,8 @@ final class WASIComponentCanonicalAsyncHandleProgram {
       );
     }
     final operation = operations[canonicalIndex];
+    final copy = operation._guestOperation(args, null, null);
+    if (copy != null) return copy.result;
     switch (operation.kind) {
       case WasmComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 3);
@@ -1592,6 +1599,8 @@ final class WASIComponentCanonicalAsyncHandleProgram {
       );
     }
     final operation = operations[canonicalIndex];
+    final copy = operation._guestOperation(args, null, null);
+    if (copy != null) return copy.result;
     switch (operation.kind) {
       case WasmComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 3);
@@ -1715,6 +1724,8 @@ final class WASIComponentCanonicalAsyncHandleProgram {
     }
 
     final operation = operations[canonicalIndex];
+    final copy = operation._guestOperation(args, memory, realloc);
+    if (copy != null) return copy.result;
     switch (operation.kind) {
       case WasmComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 3);
@@ -1768,6 +1779,8 @@ final class WASIComponentCanonicalAsyncHandleProgram {
     }
 
     final operation = operations[canonicalIndex];
+    final copy = operation._guestOperation(args, memory, realloc);
+    if (copy != null) return copy.result;
     switch (operation.kind) {
       case WasmComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 3);
@@ -2618,6 +2631,10 @@ final class _WASIComponentEndpointWaitables {
     if (existingEndpoint != null) return;
     _endpoints[handle] = (endpoint: endpoint, name: name);
     (_handlesByEndpoint[endpoint] ??= <int>{}).add(handle);
+    final end = _GuestEnd.of[endpoint];
+    if (end != null) {
+      end.bind(handle, _waitables[handle] = WASIComponentWaitable(name));
+    }
   }
 
   WASIComponentWaitable forEndpoint(int handle, Object endpoint, String name) {
@@ -2626,11 +2643,17 @@ final class _WASIComponentEndpointWaitables {
   }
 
   void dropHandle(int handle) {
-    _waitables[handle]?.drop();
+    final end = _GuestEnd.of[_endpoints[handle]!.endpoint];
+    if (end != null) {
+      end.unbind();
+    } else {
+      _waitables[handle]?.drop();
+    }
     _removeHandle(handle);
   }
 
   void disposeEndpoint(Object endpoint) {
+    _GuestEnd.of[endpoint]?.drop();
     final handles = _handlesByEndpoint.remove(endpoint);
     if (handles == null) {
       return;
@@ -2727,6 +2750,7 @@ final class _RegisteredAsyncValueType<T> {
 
   final WASIComponentAsyncValueBinding? binding;
   Object? canonicalOwner;
+  int Function(int)? guestIndex;
   Object Function()? runtimeTypeKey;
   Object? _resolvedTypeKey;
   Object? get payloadTypeKey => _resolvedTypeKey ??= runtimeTypeKey?.call();
@@ -2964,8 +2988,11 @@ final class _RegisteredAsyncValueType<T> {
     );
   }
 
-  WASIComponentAsyncEndpointHandles streamNewHandles() {
+  WASIComponentAsyncEndpointHandles streamNewHandles({bool guest = false}) {
     final stream = streamNew() as WASIComponentStream<T>;
+    if (guest) {
+      _GuestEnd.connect(stream.readable, stream.writable, future: false);
+    }
     endpointWaitables.bindPayloadType(stream.readable, payloadTypeKey);
     endpointWaitables.bindPayloadType(stream.writable, payloadTypeKey);
     final readable = table.insert<WASIComponentReadableStream<T>>(
@@ -3034,7 +3061,12 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   Object peekReadableEndpoint(int handle) {
-    _requireEndpointTransferable(handle);
+    final end = _GuestEnd.of[table.canonicalValueOf(handle)];
+    if (end != null) {
+      end.requireIdle('lift');
+    } else {
+      _requireEndpointTransferable(handle);
+    }
     switch (kind) {
       case _WASIComponentAsyncValueKind.stream:
         table.borrow<WASIComponentReadableStream<T>, void>(
@@ -3776,8 +3808,11 @@ final class _RegisteredAsyncValueType<T> {
     return WASIComponentFuture<T>(name, onDrop: onDrop, onDiscard: _discard);
   }
 
-  WASIComponentAsyncEndpointHandles futureNewHandles() {
+  WASIComponentAsyncEndpointHandles futureNewHandles({bool guest = false}) {
     final future = futureNew() as WASIComponentFuture<T>;
+    if (guest) {
+      _GuestEnd.connect(future.readable, future.writable, future: true);
+    }
     endpointWaitables.bindPayloadType(future.readable, payloadTypeKey);
     endpointWaitables.bindPayloadType(future.writable, payloadTypeKey);
     final readable = table.insert<WASIComponentReadableFuture<T>>(
@@ -4812,6 +4847,7 @@ _WASIComponentAsyncValueKind? _asyncValueKindForCanonicalKind(
     WasmComponentCanonicalKind.streamCancelRead ||
     WasmComponentCanonicalKind.streamCancelWrite ||
     WasmComponentCanonicalKind.streamDropReadable ||
+    WasmComponentCanonicalKind.streamForward ||
     WasmComponentCanonicalKind.streamDropWritable =>
       _WASIComponentAsyncValueKind.stream,
     WasmComponentCanonicalKind.futureNew ||
@@ -4820,6 +4856,7 @@ _WASIComponentAsyncValueKind? _asyncValueKindForCanonicalKind(
     WasmComponentCanonicalKind.futureCancelRead ||
     WasmComponentCanonicalKind.futureCancelWrite ||
     WasmComponentCanonicalKind.futureDropReadable ||
+    WasmComponentCanonicalKind.futureForward ||
     WasmComponentCanonicalKind.futureDropWritable =>
       _WASIComponentAsyncValueKind.future,
     _ => null,

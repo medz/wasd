@@ -374,6 +374,7 @@ final class WASIComponentCanonicalHandles
 
     bindings.bindCanonicalValues(
       owner: this,
+      guestIndex: guest,
       typeKey: (binding) => _PayloadTypeKey([
         binding.kind,
         _payloadTypeKey(
@@ -471,7 +472,7 @@ final class WASIComponentCanonicalHandles
   int host(int guest, {WASIComponentCanonicalHandleKind? kind}) {
     final entry = _handles.get(guest);
     if (kind != null && entry.kind != kind) {
-      throw StateError('Component handle $guest has a different kind.');
+      throw WASIComponentResourceTrap.wrongKind(guest);
     }
     if (!table.contains(entry.host)) {
       throw WASIComponentResourceTrap.unknownHandle(guest);

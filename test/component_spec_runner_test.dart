@@ -564,39 +564,38 @@ void main() {
       expect((report['totals'] as Map)['text_assertions_passed'], 1);
     });
 
-    test(
-      'unsupported binary features and text remain explicit non-passes',
-      () async {
-        final report = await run([
-          _negative(
-            'assert_invalid',
-            'forward.wasm',
-            '`stream.forward` requires a stream type',
+    test('forward operands are validated after decoding', () async {
+      final report = await run([
+        _negative(
+          'assert_invalid',
+          'forward.wasm',
+          '`stream.forward` requires a stream type',
+        ),
+        _negative('assert_malformed', 'forward.wasm', ''),
+        _negative(
+          'assert_invalid',
+          'future-forward.wasm',
+          '`future.forward` requires a future type',
+        ),
+        {
+          ..._negative(
+            'assert_malformed',
+            'quote.wat',
+            'invalid string escape',
           ),
-          _negative('assert_malformed', 'forward.wasm', ''),
-          _negative('assert_malformed', 'future-forward.wasm', ''),
-          {
-            ..._negative(
-              'assert_malformed',
-              'quote.wat',
-              'invalid string escape',
-            ),
-            'module_type': 'text',
-          },
-        ]);
-        final records = report['commands'] as List;
-        expect(records.every((record) => record['passed'] == false), true);
-        expect(records[0]['failure_kind'], 'unsupported_feature');
-        expect(records[0]['phase'], 'decode');
-        expect(records[1]['failure_kind'], 'unsupported_feature');
-        expect(records[2]['failure_kind'], 'unsupported_feature');
-        expect(records[3]['failure_kind'], 'unsupported_text');
-        final totals = report['totals'] as Map;
-        expect(totals['commands_unsupported'], 4);
-        expect(totals['commands_passed'], 0);
-        expect(totals['commands_skipped'], 0);
-      },
-    );
+          'module_type': 'text',
+        },
+      ]);
+      final records = report['commands'] as List;
+      expect(records[0]['passed'], true, reason: records[0].toString());
+      expect(records[1]['status'], 'failed');
+      expect(records[2]['passed'], true, reason: records[2].toString());
+      expect(records[3]['failure_kind'], 'unsupported_text');
+      final totals = report['totals'] as Map;
+      expect(totals['commands_unsupported'], 1);
+      expect(totals['commands_passed'], 2);
+      expect(totals['commands_skipped'], 0);
+    });
 
     test('standalone action invokes once and ignores its result', () async {
       final report = await run([

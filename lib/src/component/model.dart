@@ -389,6 +389,8 @@ enum WasmComponentCanonicalKind {
   threadSpawnRef,
   threadSpawnIndirect,
   threadAvailableParallelism,
+  streamForward,
+  futureForward,
 }
 
 final class WasmComponentCanonicalDefinition {
@@ -7577,6 +7579,8 @@ final class _WasmComponentValidationContext {
       case WasmComponentCanonicalKind.threadYield:
       case WasmComponentCanonicalKind.threadAvailableParallelism:
         return (params: [], results: [0x7f]);
+      case WasmComponentCanonicalKind.streamForward:
+      case WasmComponentCanonicalKind.futureForward:
       case WasmComponentCanonicalKind.waitableJoin:
         return (params: [0x7f, 0x7f], results: []);
       case WasmComponentCanonicalKind.waitableSetDrop:
@@ -8094,6 +8098,7 @@ final class _WasmComponentValidationContext {
       WasmComponentCanonicalKind.streamCancelRead ||
       WasmComponentCanonicalKind.streamCancelWrite ||
       WasmComponentCanonicalKind.streamDropReadable ||
+      WasmComponentCanonicalKind.streamForward ||
       WasmComponentCanonicalKind.streamDropWritable ||
       WasmComponentCanonicalKind.futureNew ||
       WasmComponentCanonicalKind.futureRead ||
@@ -8101,6 +8106,7 @@ final class _WasmComponentValidationContext {
       WasmComponentCanonicalKind.futureCancelRead ||
       WasmComponentCanonicalKind.futureCancelWrite ||
       WasmComponentCanonicalKind.futureDropReadable ||
+      WasmComponentCanonicalKind.futureForward ||
       WasmComponentCanonicalKind.futureDropWritable ||
       WasmComponentCanonicalKind.errorContextNew ||
       WasmComponentCanonicalKind.errorContextDebugMessage ||
@@ -8131,6 +8137,7 @@ final class _WasmComponentValidationContext {
         kind == WasmComponentCanonicalKind.streamCancelRead ||
         kind == WasmComponentCanonicalKind.streamCancelWrite ||
         kind == WasmComponentCanonicalKind.streamDropReadable ||
+        kind == WasmComponentCanonicalKind.streamForward ||
         kind == WasmComponentCanonicalKind.streamDropWritable;
   }
 
@@ -8141,6 +8148,7 @@ final class _WasmComponentValidationContext {
         kind == WasmComponentCanonicalKind.futureCancelRead ||
         kind == WasmComponentCanonicalKind.futureCancelWrite ||
         kind == WasmComponentCanonicalKind.futureDropReadable ||
+        kind == WasmComponentCanonicalKind.futureForward ||
         kind == WasmComponentCanonicalKind.futureDropWritable;
   }
 
@@ -10040,6 +10048,16 @@ WasmComponentCanonicalDefinition _readCanonicalDefinition(
         reader,
         legacy,
         WasmComponentCanonicalKind.threadYieldThenPromote,
+      );
+    case 0x2e:
+      return _readCanonicalTypeIndex(
+        reader,
+        WasmComponentCanonicalKind.streamForward,
+      );
+    case 0x2f:
+      return _readCanonicalTypeIndex(
+        reader,
+        WasmComponentCanonicalKind.futureForward,
       );
     case 0x40:
       return WasmComponentCanonicalDefinition(

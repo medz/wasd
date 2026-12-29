@@ -24,6 +24,7 @@ import 'execution.dart';
 import 'waitable_set.dart';
 import 'wit_adapter.dart';
 import 'resource_table.dart';
+import 'resource_trap.dart';
 
 /// A Component Model link or execution error.
 base class WasmComponentExecutionException implements Exception {
@@ -1165,6 +1166,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       case WasmComponentCanonicalKind.threadYield:
       case WasmComponentCanonicalKind.subtaskCancel:
       case WasmComponentCanonicalKind.subtaskDrop:
+      case WasmComponentCanonicalKind.streamForward:
       case WasmComponentCanonicalKind.streamNew:
       case WasmComponentCanonicalKind.streamRead:
       case WasmComponentCanonicalKind.streamWrite:
@@ -1172,6 +1174,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       case WasmComponentCanonicalKind.streamCancelWrite:
       case WasmComponentCanonicalKind.streamDropReadable:
       case WasmComponentCanonicalKind.streamDropWritable:
+      case WasmComponentCanonicalKind.futureForward:
       case WasmComponentCanonicalKind.futureNew:
       case WasmComponentCanonicalKind.futureRead:
       case WasmComponentCanonicalKind.futureWrite:
@@ -1300,6 +1303,25 @@ final class ComponentRuntime implements WasmComponentRuntime {
         }
       default:
         break;
+    }
+    final stream = definition.kind == WasmComponentCanonicalKind.streamForward;
+    if (stream || definition.kind == WasmComponentCanonicalKind.futureForward) {
+      result[0] = _handles.host(
+        result[0] as int,
+        kind: stream
+            ? WASIComponentCanonicalHandleKind.streamReadable
+            : WASIComponentCanonicalHandleKind.futureReadable,
+      );
+      if (args[0] == args[1]) {
+        throw WASIComponentResourceTrap.unknownHandle(args[1] as int);
+      }
+      result[1] = _handles.host(
+        result[1] as int,
+        kind: stream
+            ? WASIComponentCanonicalHandleKind.streamWritable
+            : WASIComponentCanonicalHandleKind.futureWritable,
+      );
+      return result;
     }
     if (definition.kind == WasmComponentCanonicalKind.waitableJoin) {
       result[0] = _handles.host(result[0] as int);

@@ -279,6 +279,7 @@ final class WASIComponentCanonicalHost {
         return _bindResource(definition, resourceBindingSet);
       case WasmComponentCanonicalKind.backpressureInc:
       case WasmComponentCanonicalKind.backpressureDec:
+      case WasmComponentCanonicalKind.streamForward:
       case WasmComponentCanonicalKind.streamNew:
       case WasmComponentCanonicalKind.streamRead:
       case WasmComponentCanonicalKind.streamWrite:
@@ -286,6 +287,7 @@ final class WASIComponentCanonicalHost {
       case WasmComponentCanonicalKind.streamCancelWrite:
       case WasmComponentCanonicalKind.streamDropReadable:
       case WasmComponentCanonicalKind.streamDropWritable:
+      case WasmComponentCanonicalKind.futureForward:
       case WasmComponentCanonicalKind.futureNew:
       case WasmComponentCanonicalKind.futureRead:
       case WasmComponentCanonicalKind.futureWrite:
@@ -760,6 +762,7 @@ String? _unsupportedCanonicalKindReason(WasmComponentCanonicalKind kind) {
     case WasmComponentCanonicalKind.resourceRep:
     case WasmComponentCanonicalKind.backpressureInc:
     case WasmComponentCanonicalKind.backpressureDec:
+    case WasmComponentCanonicalKind.streamForward:
     case WasmComponentCanonicalKind.streamNew:
     case WasmComponentCanonicalKind.streamRead:
     case WasmComponentCanonicalKind.streamWrite:
@@ -767,6 +770,7 @@ String? _unsupportedCanonicalKindReason(WasmComponentCanonicalKind kind) {
     case WasmComponentCanonicalKind.streamCancelWrite:
     case WasmComponentCanonicalKind.streamDropReadable:
     case WasmComponentCanonicalKind.streamDropWritable:
+    case WasmComponentCanonicalKind.futureForward:
     case WasmComponentCanonicalKind.futureNew:
     case WasmComponentCanonicalKind.futureRead:
     case WasmComponentCanonicalKind.futureWrite:
@@ -820,6 +824,7 @@ WASIComponentCanonicalCapabilityArea _canonicalCapabilityArea(
       return WASIComponentCanonicalCapabilityArea.resource;
     case WasmComponentCanonicalKind.backpressureInc:
     case WasmComponentCanonicalKind.backpressureDec:
+    case WasmComponentCanonicalKind.streamForward:
     case WasmComponentCanonicalKind.streamNew:
     case WasmComponentCanonicalKind.streamRead:
     case WasmComponentCanonicalKind.streamWrite:
@@ -827,6 +832,7 @@ WASIComponentCanonicalCapabilityArea _canonicalCapabilityArea(
     case WasmComponentCanonicalKind.streamCancelWrite:
     case WasmComponentCanonicalKind.streamDropReadable:
     case WasmComponentCanonicalKind.streamDropWritable:
+    case WasmComponentCanonicalKind.futureForward:
     case WasmComponentCanonicalKind.futureNew:
     case WasmComponentCanonicalKind.futureRead:
     case WasmComponentCanonicalKind.futureWrite:

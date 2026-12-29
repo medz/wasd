@@ -75,6 +75,59 @@ void main() {
       }
     });
   }
+  test(
+    'forwarded guest bytes keep their buffer until Dart accepts the last prefix',
+    () async {
+      final component = await _encodeComponent(r'''
+(component
+  (core module $storage (memory (export "m") 1) (data (i32.const 0) "abc"))
+  (core instance $s (instantiate $storage))
+  (type $bytes (stream u8))
+  (canon stream.new $bytes (core func $new))
+  (canon stream.write $bytes async (memory (core memory $s "m")) (core func $write))
+  (canon stream.forward $bytes (core func $forward))
+  (canon stream.cancel-write $bytes (core func $cancel))
+  (canon stream.drop-writable $bytes (core func $drop))
+  (core module $m
+    (import "" "new" (func $new (result i64)))
+    (import "" "write" (func $write (param i32 i32 i32) (result i32)))
+    (import "" "forward" (func $forward (param i32 i32)))
+    (import "" "cancel" (func $cancel (param i32) (result i32)))
+    (import "" "drop" (func $drop (param i32)))
+    (global $tx (mut i32) (i32.const 0))
+    (func (export "open") (result i32) (local $a i64) (local $b i64)
+      (local.set $a (call $new))
+      (local.set $b (call $new))
+      (global.set $tx (i32.wrap_i64 (i64.shr_u (local.get $a) (i64.const 32))))
+      (drop (call $write (global.get $tx) (i32.const 0) (i32.const 3)))
+      (call $forward (i32.wrap_i64 (local.get $a)) (i32.wrap_i64 (i64.shr_u (local.get $b) (i64.const 32))))
+      (i32.wrap_i64 (local.get $b)))
+    (func (export "close") (result i32)
+      (i32.shr_u (call $cancel (global.get $tx)) (i32.const 4))
+      (call $drop (global.get $tx))))
+  (core instance $i (instantiate $m (with "" (instance
+    (export "new" (func $new))
+    (export "write" (func $write))
+    (export "forward" (func $forward))
+    (export "cancel" (func $cancel))
+    (export "drop" (func $drop))))))
+  (func (export "open") (result $bytes) (canon lift (core func $i "open")))
+  (func (export "close") (result u32) (canon lift (core func $i "close"))))
+''', validate: true);
+      final runtime = WasmComponentRuntime(component: component);
+      addTearDown(runtime.dispose);
+      final bytes =
+          await runtime.invokeExport('open', [])
+              as WASIComponentReadableStream<Object?>;
+      expect(bytes.read(1), [97]);
+      expect(await bytes.readWhenAvailable(3), [98, 99]);
+      expect(await runtime.invokeExport('close', []), 3);
+      expect(bytes.isEndOfStream, isTrue);
+      bytes.drop();
+      await runtime.settle();
+    },
+  );
+
   for (final kind in ['stream', 'future']) {
     for (final namedAlias in [false, true]) {
       test(

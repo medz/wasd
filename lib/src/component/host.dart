@@ -441,6 +441,7 @@ bool _componentHostSupportsAsyncMemoryCopy(
 
 bool _componentHostNeedsAsyncValueBinding(WasmComponentCanonicalKind kind) {
   switch (kind) {
+    case WasmComponentCanonicalKind.streamForward:
     case WasmComponentCanonicalKind.streamNew:
     case WasmComponentCanonicalKind.streamRead:
     case WasmComponentCanonicalKind.streamWrite:
@@ -448,6 +449,7 @@ bool _componentHostNeedsAsyncValueBinding(WasmComponentCanonicalKind kind) {
     case WasmComponentCanonicalKind.streamCancelWrite:
     case WasmComponentCanonicalKind.streamDropReadable:
     case WasmComponentCanonicalKind.streamDropWritable:
+    case WasmComponentCanonicalKind.futureForward:
     case WasmComponentCanonicalKind.futureNew:
     case WasmComponentCanonicalKind.futureRead:
     case WasmComponentCanonicalKind.futureWrite:
@@ -514,11 +516,13 @@ bool _componentHostNeedsAsyncMemoryLayout(WasmComponentCanonicalKind kind) {
     case WasmComponentCanonicalKind.threadYield:
     case WasmComponentCanonicalKind.subtaskCancel:
     case WasmComponentCanonicalKind.subtaskDrop:
+    case WasmComponentCanonicalKind.streamForward:
     case WasmComponentCanonicalKind.streamNew:
     case WasmComponentCanonicalKind.streamCancelRead:
     case WasmComponentCanonicalKind.streamCancelWrite:
     case WasmComponentCanonicalKind.streamDropReadable:
     case WasmComponentCanonicalKind.streamDropWritable:
+    case WasmComponentCanonicalKind.futureForward:
     case WasmComponentCanonicalKind.futureNew:
     case WasmComponentCanonicalKind.futureCancelRead:
     case WasmComponentCanonicalKind.futureCancelWrite:

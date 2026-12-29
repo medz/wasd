@@ -1,6 +1,34 @@
 import 'dart:async';
 import 'dart:collection';
 
+/// Direct guest producer attached to a readable that crossed into Dart.
+abstract interface class ComponentGuestInput<T> {
+  /// The producer has a non-empty pending buffer.
+  bool get available;
+
+  /// The producer has dropped the other end.
+  bool get closed;
+
+  /// Reads the currently available prefix.
+  List<T> readNow(int count);
+
+  /// Waits for a producer or end of stream.
+  Future<List<T>> readLater(int count);
+
+  /// Releases the guest producer.
+  void drop();
+}
+
+/// Associates a guest-owned producer with its host-facing readable.
+void attachComponentInput<T>(Object endpoint, ComponentGuestInput<T> input) {
+  switch (endpoint) {
+    case WASIComponentReadableStream<T>():
+      endpoint._state.input = input;
+    case WASIComponentReadableFuture<T>():
+      endpoint._state.input = input;
+  }
+}
+
 /// Async endpoint failure category used by canonical copy event mapping.
 enum WASIComponentAsyncEndpointFailure {
   /// A dropped endpoint ended the copy, so no more progress is possible.
@@ -168,11 +196,13 @@ final class WASIComponentReadableStream<T> {
   bool get isDropped => _state.readDropped;
 
   /// Whether at least one value is currently queued for reading.
-  bool get hasQueuedValues => _state.queue.isNotEmpty;
+  bool get hasQueuedValues =>
+      _state.input?.available ?? _state.queue.isNotEmpty;
 
   /// Whether the writable end is closed and no buffered values remain.
   bool get isEndOfStream =>
-      _state.writeClosed && !_state.writeCancelled && _state.queue.isEmpty;
+      _state.input?.closed ??
+      (_state.writeClosed && !_state.writeCancelled && _state.queue.isEmpty);
 
   /// Reads up to [maxElements] queued values.
   ///
@@ -255,11 +285,13 @@ final class WASIComponentReadableStream<T> {
 
   /// Cancels future reads, discards queued values, and consumes this endpoint.
   void cancel() {
+    _state.input?.drop();
     _state.cancelReadableFromHost();
   }
 
   /// Drops this endpoint.
   void drop() {
+    _state.input?.drop();
     _state.dropReadable();
   }
 
@@ -267,6 +299,7 @@ final class WASIComponentReadableStream<T> {
   ///
   /// Canonical guest operations must use [drop] so copy-state checks still run.
   void dispose() {
+    _state.input?.drop();
     _state.disposeReadable();
   }
 }
@@ -478,7 +511,9 @@ final class WASIComponentReadableFuture<T> {
   final _WASIComponentFutureState<T> _state;
 
   /// Whether a completed value or pending source is ready for a reader.
-  bool get isReady => _state.isReady || _state._pendingCopySource != null;
+  bool get isReady =>
+      _state.input?.available ??
+      (_state.isReady || _state._pendingCopySource != null);
 
   /// Whether the future has been cancelled.
   bool get isCancelled => _state.isCancelled;
@@ -488,7 +523,8 @@ final class WASIComponentReadableFuture<T> {
 
   /// Reads the completed value.
   T read() {
-    return _state.readForCopy();
+    final input = _state.input;
+    return input == null ? _state.readForCopy() : input.readNow(1).single;
   }
 
   /// Reads the value for a canonical future copy operation.
@@ -502,7 +538,10 @@ final class WASIComponentReadableFuture<T> {
   /// [read] API remains useful for already-ready host-side canonical
   /// operations.
   Future<T> readWhenReady() {
-    return _state.readWhenReadyForCopy();
+    final input = _state.input;
+    return input == null
+        ? _state.readWhenReadyForCopy()
+        : input.readLater(1).then((values) => values.single);
   }
 
   /// Returns a Dart future copy result when this component future is ready.
@@ -548,11 +587,13 @@ final class WASIComponentReadableFuture<T> {
 
   /// Cancels the future and consumes this host-owned readable endpoint.
   void cancel() {
+    _state.input?.drop();
     _state.cancelReadableFromHost();
   }
 
   /// Drops this endpoint.
   void drop() {
+    _state.input?.drop();
     _state.dropReadable();
   }
 
@@ -560,6 +601,7 @@ final class WASIComponentReadableFuture<T> {
   ///
   /// Canonical guest operations must use [drop] so copy-state checks still run.
   void dispose() {
+    _state.input?.drop();
     _state.disposeReadable();
   }
 }
@@ -709,6 +751,7 @@ final class WASIComponentWritableFuture<T> {
 }
 
 final class _WASIComponentStreamState<T> {
+  ComponentGuestInput<T>? input;
   _WASIComponentStreamState(
     this.name,
     this.onDrop,
@@ -758,6 +801,12 @@ final class _WASIComponentStreamState<T> {
     RangeError.checkNotNegative(maxElements, 'maxElements');
     if (maxElements == 0) {
       return <T>[];
+    }
+    final guest = input;
+    if (guest != null) {
+      final values = guest.readNow(maxElements);
+      if (values.isNotEmpty) target?.writePrefix(values);
+      return values;
     }
     if (queue.isEmpty) {
       final writers = writeWaiters;
@@ -815,6 +864,8 @@ final class _WASIComponentStreamState<T> {
     if (maxElements == 0) {
       return Future<List<T>>.value(<T>[]);
     }
+    final guest = input;
+    if (guest != null) return guest.readLater(maxElements);
     if (queue.isNotEmpty) {
       final values = _removeQueued(maxElements);
       if (writeWaiters != null || writeCapacityWaiters != null) {
@@ -2172,6 +2223,7 @@ enum _WASIComponentFutureStatus { pending, ready, cancelled }
 enum _WASIComponentAsyncCopyStatus { idle, copying, cancellingCopy, done }
 
 final class _WASIComponentFutureState<T> {
+  ComponentGuestInput<T>? input;
   _WASIComponentFutureState(
     this.name,
     this.onDrop,

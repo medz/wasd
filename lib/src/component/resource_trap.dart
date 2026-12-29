@@ -8,6 +8,14 @@ final class WASIComponentResourceTrap extends StateError {
     : kind = WASIComponentResourceTrapKind.unknownHandle,
       super('Unknown component handle index: $handle.');
 
+  WASIComponentResourceTrap.wrongEndpoint(this.handle, String type)
+    : kind = WASIComponentResourceTrapKind.wrongType,
+      super('WASI component resource handle $handle does not contain $type.');
+
+  WASIComponentResourceTrap.wrongKind(this.handle)
+    : kind = WASIComponentResourceTrapKind.wrongType,
+      super('Component handle $handle has a different kind.');
+
   WASIComponentResourceTrap.wrongType(this.handle)
     : kind = WASIComponentResourceTrapKind.wrongType,
       super('Component resource handle $handle has a different resource type.');
