@@ -202,6 +202,13 @@ Future<void> main() async {
 Uint8List loadWasiModuleBytes() => throw UnimplementedError();
 ```
 
+Preview1 only exposes the directories in \`preopens\` and sockets in \`sockets\`.
+Pass \`canMutatePreopens: false\` to grant read-only rights to every preopen
+and its descendants. Preview1 preserves writable preopens by default.
+\`maxDescriptors\` counts stdio, preopens, files, directories and sockets.
+At that limit, \`path_open\` and \`sock_accept\` return \`MFILE\` until a descriptor
+is closed. Omitting the limit preserves the previous behavior.
+
 To capture guest output instead of forwarding it to the host process streams,
 provide per-instance byte sinks. Sinks receive raw bytes synchronously, so the
 host chooses whether to buffer, stream, or limit the output.

@@ -21,7 +21,7 @@ int preview1SockAccept({
   if ((flags & ~socketFdflagKnownMask) != 0) {
     return errnoNotsup;
   }
-  final right = _checkDescriptorRight(vfs, fd, rightSockAccept);
+  final right = vfs.checkDescriptorRight(fd, rightSockAccept);
   if (right != errnoSuccess) {
     return right;
   }
@@ -38,6 +38,7 @@ int preview1SockAccept({
     return errnoInval;
   }
 
+  if (vfs.descriptorsFull) return errnoMfile;
   final acceptedFd = vfs.acceptSocket(fd: fd, descriptorFlags: flags);
   if (acceptedFd < 0) {
     return errnoAgain;
@@ -64,7 +65,7 @@ int preview1SockRecv({
   if (socket == null) {
     return _errnoForMissingSocket(vfs, fd);
   }
-  final right = _checkDescriptorRight(vfs, fd, rightFdRead);
+  final right = vfs.checkDescriptorRight(fd, rightFdRead);
   if (right != errnoSuccess) {
     return right;
   }
@@ -100,7 +101,7 @@ int preview1SockSend({
   if (socket == null) {
     return _errnoForMissingSocket(vfs, fd);
   }
-  final right = _checkDescriptorRight(vfs, fd, rightFdWrite);
+  final right = vfs.checkDescriptorRight(fd, rightFdWrite);
   if (right != errnoSuccess) {
     return right;
   }
@@ -129,7 +130,7 @@ int preview1SockShutdown({
   if (socket == null) {
     return _errnoForMissingSocket(vfs, fd);
   }
-  final right = _checkDescriptorRight(vfs, fd, rightSockShutdown);
+  final right = vfs.checkDescriptorRight(fd, rightSockShutdown);
   if (right != errnoSuccess) {
     return right;
   }
@@ -142,10 +143,3 @@ bool _isOpenDescriptor(Preview1VirtualFileSystem vfs, int fd) =>
 
 int _errnoForMissingSocket(Preview1VirtualFileSystem vfs, int fd) =>
     _isOpenDescriptor(vfs, fd) ? errnoNotsock : errnoBadf;
-
-int _checkDescriptorRight(Preview1VirtualFileSystem vfs, int fd, int right) {
-  if (!_isOpenDescriptor(vfs, fd)) {
-    return errnoBadf;
-  }
-  return vfs.descriptorHasRight(fd, right) ? errnoSuccess : errnoNotcapable;
-}

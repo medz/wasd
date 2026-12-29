@@ -8,6 +8,7 @@ const int errnoExist = 20;
 const int errnoIo = 29;
 const int errnoIsdir = 31;
 const int errnoLoop = 32;
+const int errnoMfile = 33;
 const int errnoNoent = 44;
 const int errnoNosys = 52;
 const int errnoNotdir = 54;
@@ -105,6 +106,17 @@ const int rightSockAccept = 1 << 29;
 const int rightsKnownMask = (1 << 30) - 1;
 const int rightsAll = rightsKnownMask;
 const int rightsDirectoryBase = rightsAll & ~rightFdSeek;
+const int rightsReadOnly =
+    rightFdRead |
+    rightFdSeek |
+    rightFdTell |
+    rightFdAdvise |
+    rightPathOpen |
+    rightFdReaddir |
+    rightPathReadlink |
+    rightPathFilestatGet |
+    rightFdFilestatGet |
+    rightPollFdReadwrite;
 const int rightsSocket =
     rightFdRead |
     rightFdFdstatSetFlags |
@@ -117,3 +129,8 @@ const int rightsSocketInheriting = rightsSocket & ~rightSockAccept;
 
 /// Preview1 imports that should exist and return `ENOSYS` when unsupported.
 const List<String> preview1NosysImports = <String>[];
+
+const int clockRealtime = 0;
+const int clockMonotonic = 1;
+const int clockProcessCpuTimeId = 2;
+const int clockThreadCpuTimeId = 3;

@@ -13,6 +13,8 @@ final class Preview1VirtualFileSystem {
     Map<String, String> preopens = const <String, String>{},
     Map<String, Uint8List> files = const <String, Uint8List>{},
     int firstVirtualFd = 64,
+    this.maxDescriptors,
+    bool canMutatePreopens = true,
     int stdinFd = 0,
     int stdoutFd = 1,
     int stderrFd = 2,
@@ -37,7 +39,12 @@ final class Preview1VirtualFileSystem {
        },
        _preopenDirectoryRightsByFd = {
          for (final indexed in preopens.keys.toList().asMap().entries)
-           indexed.key + 3: Preview1DescriptorRights.directory(),
+           indexed.key + 3: canMutatePreopens
+               ? Preview1DescriptorRights.directory()
+               : Preview1DescriptorRights.directory(
+                   base: rightsReadOnly,
+                   inheriting: rightsReadOnly,
+                 ),
        },
        _filesByGuestPath = {
          for (final entry in files.entries)
@@ -56,6 +63,13 @@ final class Preview1VirtualFileSystem {
       preopenFds: _preopenGuestPathsByFd.keys,
       socketFds: sockets.keys,
     );
+    if (maxDescriptors != null && maxDescriptors! < _descriptorCount) {
+      throw ArgumentError.value(
+        maxDescriptors,
+        'maxDescriptors',
+        'Fewer than the $_descriptorCount initial descriptors.',
+      );
+    }
     _stdioRightsByFd = {
       for (final entry in _stdioDescriptorsByFd.entries)
         entry.key: _stdioRightsFor(entry.value),
@@ -80,6 +94,18 @@ final class Preview1VirtualFileSystem {
       directoryMetadataByGuestPath: _directoryMetadataByGuestPath,
     );
   }
+
+  final int? maxDescriptors;
+
+  int get _descriptorCount =>
+      _stdioDescriptorsByFd.length +
+      _preopenGuestPathsByFd.length +
+      _socketsByFd.length +
+      _openFilesByFd.length +
+      _openDirectoriesByFd.length;
+
+  bool get descriptorsFull =>
+      maxDescriptors != null && _descriptorCount >= maxDescriptors!;
 
   final Map<int, Uint8List> _preopenPathBytesByFd;
   final Map<int, String> _preopenGuestPathsByFd;
@@ -159,10 +185,14 @@ final class Preview1VirtualFileSystem {
         _stdioRightsByFd[fd];
   }
 
-  bool descriptorHasRight(int fd, int right) {
+  int checkDescriptorRight(int fd, int right) {
     final rights = descriptorRightsForFd(fd);
-    return rights != null && (rights.base & right) == right;
+    if (rights == null) return errnoBadf;
+    return (rights.base & right) == right ? errnoSuccess : errnoNotcapable;
   }
+
+  bool descriptorHasRight(int fd, int right) =>
+      checkDescriptorRight(fd, right) == errnoSuccess;
 
   Preview1FdPollReadiness pollFdReadWrite({
     required int fd,
@@ -1050,27 +1080,13 @@ final class Preview1VirtualFileSystem {
     }
 
     if (isDirectoryPath(normalized)) {
-      if (create && exclusive) {
-        return const Preview1VirtualOpenResult.exists();
-      }
-      if (truncate) {
-        return const Preview1VirtualOpenResult.isDirectory();
-      }
-      final requestsOnlyFileReadWriteRights =
-          rightsBase != null &&
-          (rightsBase & rightFdWrite) != 0 &&
-          (rightsBase & ~(rightFdRead | rightFdWrite)) == 0;
-      if (directory && requestsOnlyFileReadWriteRights) {
-        return const Preview1VirtualOpenResult.isDirectory();
-      }
-      final fd = _allocateVirtualFd();
-      _openDirectoriesByFd[fd] = normalized;
-      _openDirectoryFlagsByFd[fd] = descriptorFlags;
-      _openDirectoryRightsByFd[fd] = Preview1DescriptorRights.directory(
-        base: rightsBase,
-        inheriting: rightsInheriting,
+      return openDirectoryHandle(
+        normalized,
+        oflags: oflags,
+        rightsBase: rightsBase,
+        rightsInheriting: rightsInheriting,
+        descriptorFlags: descriptorFlags,
       );
-      return Preview1VirtualOpenResult.directory(fd);
     }
 
     if (directory || !create) {
@@ -1110,19 +1126,31 @@ final class Preview1VirtualFileSystem {
 
   Preview1VirtualOpenResult openDirectoryHandle(
     String guestPath, {
-    required List<Preview1DirectoryEntry> entries,
-    required Preview1VirtualNodeMetadata metadata,
+    required int oflags,
+    List<Preview1DirectoryEntry>? entries,
+    Preview1VirtualNodeMetadata? metadata,
     String? hostPath,
     int? rightsBase,
     int? rightsInheriting,
     int descriptorFlags = 0,
   }) {
+    if ((oflags & (oflagCreat | oflagExcl)) == (oflagCreat | oflagExcl)) {
+      return const Preview1VirtualOpenResult.exists();
+    }
+    final fileWrite =
+        rightsBase != null &&
+        (rightsBase & rightFdWrite) != 0 &&
+        (rightsBase & ~(rightFdRead | rightFdWrite)) == 0;
+    if ((oflags & oflagTrunc) != 0 ||
+        (oflags & oflagDirectory) != 0 && fileWrite) {
+      return const Preview1VirtualOpenResult.isDirectory();
+    }
     final fd = _allocateVirtualFd();
     _openDirectoriesByFd[fd] = normalizeGuestPath(guestPath);
-    _openDirectoryEntriesByFd[fd] = List<Preview1DirectoryEntry>.unmodifiable(
-      entries,
-    );
-    _openDirectoryMetadataByFd[fd] = metadata;
+    if (entries != null) {
+      _openDirectoryEntriesByFd[fd] = List.unmodifiable(entries);
+    }
+    if (metadata != null) _openDirectoryMetadataByFd[fd] = metadata;
     if (hostPath != null) {
       _openDirectoryHostPathsByFd[fd] = hostPath;
     }

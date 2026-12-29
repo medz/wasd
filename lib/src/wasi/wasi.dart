@@ -12,9 +12,7 @@ import 'preview3/component_host.dart';
 import 'preview3/http.dart';
 import 'preview3/sockets.dart';
 import 'version.dart';
-import 'preview1/native/wasi.dart'
-    if (dart.library.js_interop) 'preview1/js/wasi.dart'
-    as backend;
+import 'preview1/common/wasi.dart' as backend;
 
 export 'preview1/socket.dart' hide writeWASIPreview1SocketOwnedMessage;
 export 'version.dart';
@@ -144,12 +142,23 @@ enum WASIProcessSignal {
 /// Minimal WASI runtime interface.
 abstract interface class WASI {
   /// Creates a WASI runtime with the given options.
+  ///
+  /// Set [canMutatePreopens] to false to restrict all preopened directories
+  /// and descriptors opened through them to read-only rights. The default
+  /// preserves write access for existing Preview1 callers.
+  ///
+  /// [maxDescriptors] limits all live Preview1 descriptors, including stdio,
+  /// preopens and supplied sockets. When full, path_open and sock_accept
+  /// return MFILE without creating a file or consuming a queued connection.
+  /// Omit it for no additional limit.
   factory WASI({
     List<String> args = const [],
     Map<String, String> env = const {},
     Map<String, String> preopens = const {},
     Map<String, Uint8List> files = const {},
     bool returnOnExit = true,
+    int? maxDescriptors,
+    bool canMutatePreopens = true,
     int stdin = 0,
     List<int> stdinData = const <int>[],
     int stdout = 1,
@@ -175,7 +184,8 @@ abstract interface class WASI {
       stdoutSink: stdoutSink,
       stderrSink: stderrSink,
       procRaiseHandler: procRaiseHandler,
-      version: version,
+      maxDescriptors: maxDescriptors,
+      canMutatePreopens: canMutatePreopens,
     );
   }
 

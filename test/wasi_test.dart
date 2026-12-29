@@ -1774,6 +1774,76 @@ void main() {
         expect(result, 8);
       });
 
+      test('read-only preopens bound inheriting rights before open', () {
+        final host = WASI(
+          canMutatePreopens: false,
+          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          files: {
+            '/sandbox/a': Uint8List.fromList([42]),
+          },
+        );
+        host.finalizeBindings(instance);
+        final imports = host.imports['wasi_snapshot_preview1']!;
+        final buffer =
+            (instance.exports['memory']! as MemoryImportExportValue).ref.buffer;
+        ByteData.view(buffer).setUint8(64, 97);
+        final open = (imports['path_open']! as FunctionImportExportValue).ref;
+        expect(
+          open([3, 0, 64, 1, 0, _rightFdWrite, 0, 0, 72]),
+          _errnoNotcapable,
+        );
+        expect(
+          open([3, 0, 64, 1, _oflagTrunc, _rightFdRead, 0, 0, 72]),
+          _errnoNotcapable,
+        );
+        expect(open([3, 0, 64, 1, 0, _rightFdRead, 0, 0, 72]), 0);
+      });
+
+      test('file and socket opens share a reusable descriptor limit', () {
+        final listener = WASIPreview1Socket(
+          pendingAccepted: [WASIPreview1Socket()],
+        );
+        final host = WASI(
+          maxDescriptors: 6,
+          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          files: {
+            '/sandbox/a': Uint8List.fromList([42]),
+          },
+          sockets: {20: listener},
+        );
+        host.finalizeBindings(instance);
+        final imports = host.imports['wasi_snapshot_preview1']!;
+        Object? call(String name, List<Object?> args) =>
+            (imports[name]! as FunctionImportExportValue).ref(args);
+        final buffer =
+            (instance.exports['memory']! as MemoryImportExportValue).ref.buffer;
+        final data = ByteData.view(buffer)..setUint8(64, 97);
+        Object? open(int flags) => call('path_open', [
+          3,
+          0,
+          64,
+          1,
+          flags,
+          _rightsAll,
+          _rightsAll,
+          0,
+          72,
+        ]);
+        expect(open(0), 0);
+        final fd = data.getUint32(72, Endian.little);
+        expect(open(_oflagTrunc), 33);
+        expect(call('sock_accept', [20, 0, 72]), 33);
+        expect(listener.hasPendingAccept, isTrue);
+        expect(data.getUint32(72, Endian.little), fd);
+        expect(call('fd_filestat_get', [fd, 128]), 0);
+        expect(data.getUint32(160, Endian.little), 1);
+        expect(call('fd_close', [fd]), 0);
+        expect(call('sock_accept', [20, 0, 72]), 0);
+        expect(listener.hasPendingAccept, isFalse);
+        expect(open(0), 33);
+        expect(() => WASI(maxDescriptors: 2), throwsArgumentError);
+      });
+
       test('fd_close returns badf for unknown descriptors', () {
         final preview1 = wasi.imports['wasi_snapshot_preview1']!;
         final fdClose = preview1['fd_close'];
