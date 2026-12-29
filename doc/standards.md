@@ -275,6 +275,12 @@ dart test --exclude-tags=doom --coverage-path=build/host.lcov
 dart run tool/wasi_host_coverage.dart build/host.lcov build/wasi-operations.json
 ```
 
+The `windows-host` job runs the Windows filesystem, HTTP and socket adapters,
+including file handle lifetime, host preopens, request timeouts, command/proxy
+and service execution. Its JSON test report records platform-specific skips.
+Linux and macOS additionally run the pinned AOT guests. Windows does not use
+the POSIX TCP bind/listen backend.
+
 ## Implementation and evidence matrix
 
 The `0.6.0` Preview1 gate freezes official runner/source

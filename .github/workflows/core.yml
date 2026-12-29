@@ -175,6 +175,37 @@ jobs:
           name: wasi-preview1-portable
           path: build/preview1-portable.json
 
+  windows-host:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: '3.13.4'
+      - run: dart pub get
+      - name: Run Windows filesystem, socket and HTTP adapters
+        run: >-
+          dart test --reporter=expanded
+          --file-reporter=json:build/windows-host.json
+          test/wasi_native_host_fs_test.dart
+          test/wasi_component_native_http_test.dart
+          test/wasi_component_public_api_test.dart
+          test/wasi_preview2_native_sockets_test.dart
+          test/wasi_preview2_conformance_test.dart
+          test/wasi_preview2_http_proxy_conformance_test.dart
+          test/wasi_preview3_native_filesystem_test.dart
+          test/wasi_preview3_native_http_test.dart
+          test/wasi_preview3_sockets_test.dart
+          test/wasi_preview3_worlds_test.dart
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: windows-host
+          path: build/windows-host.json
+
   native:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
