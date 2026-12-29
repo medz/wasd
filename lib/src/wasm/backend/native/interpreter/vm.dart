@@ -228,13 +228,32 @@ final class _Execution {
     int pc, {
     required bool tail,
   }) {
-    if (!tail) {
-      _caller = _Caller(_caller, vm, index, locals, stack, labels, pc);
-      depth++;
-    }
+    if (!tail) _save(locals, stack, labels, pc);
     vm = target;
     index = function;
     args = arguments;
+  }
+
+  Future<List<WasmValue>> wait(
+    Future<int> pending,
+    List<WasmValue> locals,
+    List<WasmValue> stack,
+    List<_LabelFrame> labels,
+    int pc,
+  ) {
+    // Return through the same continuation as a suspended imported call.
+    _save(locals, stack, labels, pc);
+    return pending.then((value) => [WasmValue.i32(value)]);
+  }
+
+  void _save(
+    List<WasmValue> locals,
+    List<WasmValue> stack,
+    List<_LabelFrame> labels,
+    int pc,
+  ) {
+    _caller = _Caller(_caller, vm, index, locals, stack, labels, pc);
+    depth++;
   }
 
   void _restore(_Caller frame, int pc) {
@@ -288,7 +307,7 @@ final class _Execution {
       try {
         final result = vm._dispatch(this);
         if (result == null) continue;
-        if (result is Future<List<WasmValue>>) return _awaitHost(result);
+        if (result is Future<List<WasmValue>>) return _awaitResult(result);
         if (!_complete(result)) return result;
       } catch (error, trace) {
         _unwind(error, trace);
@@ -296,7 +315,7 @@ final class _Execution {
     }
   }
 
-  Future<List<WasmValue>> _awaitHost(Future<List<WasmValue>> pending) async {
+  Future<List<WasmValue>> _awaitResult(Future<List<WasmValue>> pending) async {
     try {
       final values = await pending;
       if (!_complete(values)) return values;
@@ -1014,7 +1033,7 @@ final class WasmVm {
               pc++;
 
             case Opcodes.memoryAtomicNotify:
-              _popI32(stack); // count
+              final count = _toU32(_popI32(stack));
               final memory = _memoryForMemArg(instruction);
               final address = _addressFromStack(stack, instruction);
               RuntimeMemoryOps.requireAtomicAlignment(
@@ -1022,56 +1041,31 @@ final class WasmVm {
                 widthBytes: 4,
                 context: 'vm',
               );
-              stack.add(
-                WasmValue.i32(
-                  RuntimeMemoryOps.atomicNotify(
-                    memory: memory,
-                    address: address,
-                  ),
-                ),
-              );
+              stack.add(WasmValue.i32(memory.atomicNotify(address, count)));
               pc++;
 
             case Opcodes.memoryAtomicWait32:
-              _popI64(stack); // timeout
-              final expected = _toU32(_popI32(stack));
-              final memory = _memoryForMemArg(instruction);
-              final address = _addressFromStack(stack, instruction);
-              RuntimeMemoryOps.requireAtomicAlignment(
-                address,
-                widthBytes: 4,
-                context: 'vm',
-              );
-              stack.add(
-                WasmValue.i32(
-                  RuntimeMemoryOps.atomicWait32(
-                    memory: memory,
-                    address: address,
-                    expected: expected,
-                  ),
-                ),
-              );
-              pc++;
-
             case Opcodes.memoryAtomicWait64:
-              _popI64(stack); // timeout
-              final expected = _toU64(_popI64(stack));
+              final wide = instruction.opcode == Opcodes.memoryAtomicWait64;
+              final timeout = _popI64(stack);
+              final expected = wide ? _popI64(stack) : _popI32(stack);
               final memory = _memoryForMemArg(instruction);
               final address = _addressFromStack(stack, instruction);
               RuntimeMemoryOps.requireAtomicAlignment(
                 address,
-                widthBytes: 8,
+                widthBytes: wide ? 8 : 4,
                 context: 'vm',
               );
-              stack.add(
-                WasmValue.i32(
-                  RuntimeMemoryOps.atomicWait64(
-                    memory: memory,
-                    address: address,
-                    expected: expected,
-                  ),
-                ),
+              final status = memory.atomicWait(
+                address,
+                expected,
+                timeout,
+                canSuspend: execution.mode != _CallMode.sync,
               );
+              if (status is Future<int>) {
+                return execution.wait(status, locals, stack, labels, pc);
+              }
+              stack.add(WasmValue.i32(status));
               pc++;
 
             case Opcodes.atomicFence:

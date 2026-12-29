@@ -70,6 +70,14 @@ jobs:
       - run: node --import 'data:text/javascript,globalThis.WebAssembly=undefined' tool/run_spec_player_js.mjs build/import-key-player.js build/import-key-manifest.json build/import-key-player.json
       - run: dart run tool/core_multi_memory_public_runner.dart --output=build/core-multi-memory-public.json
       - run: dart test test/wasm_gc_element_globals_test.dart test/wasm_f64_const_test.dart test/wasm_f32_const_test.dart test/wasm_gc_v128_defaults_test.dart test/wasm_gc_array_test.dart test/wasm_async_tail_call_test.dart test/wasm_test.dart test/wasm_memory_test.dart test/wasm_table_test.dart test/wasm_predecode_test.dart test/wasi_preview3_async_runtime_test.dart test/wasi_preview3_task_return_runner_test.dart
+      - name: Check the pinned threads proposal separately from Core
+        run: |
+          dart run tool/spec_testsuite_runner.dart --suite=proposal \
+            --file=proposals/threads/atomic.wast --file=proposals/threads/exports.wast \
+            --file=proposals/threads/imports.wast --file=proposals/threads/memory.wast \
+            --json-from-wast=.toolchains/bin/wasm-tools \
+            --output-json=build/threads.json --output-md=build/threads.md
+          jq -e '.totals | .files_passed == 4 and .commands_passed == 619 and .commands_skipped == 0' build/threads.json
       - run: dart run tool/core_spec_runner.dart --output-json=build/core.json --output-md=build/core.md
       - run: dart run tool/component_spec_runner.dart --output-json=build/component-values.json
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -89,6 +97,7 @@ jobs:
           name: core-${{ matrix.sdk }}
           path: |
             build/core.*
+            build/threads.*
             build/component-values.json
             build/component-complete.json
             build/core-multi-memory-public.json

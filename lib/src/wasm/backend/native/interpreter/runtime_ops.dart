@@ -215,29 +215,6 @@ final class RuntimeMemoryOps {
     }
   }
 
-  static int atomicNotify({required WasmMemory memory, required int address}) {
-    memory.loadU32(address);
-    return 0;
-  }
-
-  static int atomicWait32({
-    required WasmMemory memory,
-    required int address,
-    required int expected,
-  }) {
-    final actual = memory.loadU32(address);
-    return actual == expected ? 2 : 1;
-  }
-
-  static int atomicWait64({
-    required WasmMemory memory,
-    required int address,
-    required BigInt expected,
-  }) {
-    final actual = WasmI64.unsigned(memory.loadI64(address));
-    return actual == expected ? 2 : 1;
-  }
-
   static int atomicRmwI32({
     required WasmMemory memory,
     required int address,

@@ -1592,7 +1592,7 @@ final class WasmModule {
           reader.readVarUint32();
         case 0xfd:
           final subOpcode = reader.readVarUint32();
-          final pseudoOpcode = 0xfd00 | subOpcode;
+          final pseudoOpcode = Opcodes.prefixed(0xfd, subOpcode);
           switch (pseudoOpcode) {
             case Opcodes.v128Const:
               reader.readBytes(16);
@@ -1603,7 +1603,7 @@ final class WasmModule {
           }
         case 0xfb:
           final subOpcode = reader.readVarUint32();
-          final pseudoOpcode = 0xfb00 | subOpcode;
+          final pseudoOpcode = Opcodes.prefixed(0xfb, subOpcode);
           switch (pseudoOpcode) {
             case Opcodes.structNew:
             case Opcodes.structNewDefault:

@@ -387,6 +387,110 @@ void main() {
     expect(_function(wasm.Instance(module), 'read')([]), 0);
   });
 
+  // Imports m.mem. wait32 adds 10 to a nested wait's result so the test
+  // observes the caller frame as well as the suspended instruction.
+  wasm.Instance atomicGuest(
+    wasm.WasmStore store,
+    wasm.Memory memory, {
+    bool shared = true,
+  }) {
+    final bytes = base64Decode(
+      'AGFzbQEAAAABFQNgA39/fgF/YAN/fn4Bf2ACf38BfwILAQFtA21lbQIDAQIDBQQAAAECBxwDBndhaXQzMgABBndhaXQ2NAACBm5vdGlmeQADCjQEDAAgACABIAL+AQIACw0AQQogACABIAIQAGoLDAAgACABIAL+AgMACwoAIAAgAf4AAgALAA4EbmFtZQEHAQAEd2FpdA==',
+    );
+    if (!shared) bytes[41] = 1; // Limits flags without the shared bit.
+    final module = wasm.Module.interpreted(
+      bytes.buffer,
+      features: {wasm.CoreFeature.threads},
+    );
+    return store.instantiate(module, {
+      'm': {'mem': wasm.ImportExportKind.memory(memory)},
+    });
+  }
+
+  test(
+    'atomic waits suspend per shared address and resume in FIFO order',
+    () async {
+      final store = wasm.WasmStore();
+      const spec = wasm.MemoryDescriptor(initial: 1, maximum: 2, shared: true);
+      final memory = store.memory(spec);
+      final first = atomicGuest(store, memory);
+      final second = atomicGuest(store, memory);
+      final wait32 = _function(first, 'wait32');
+      final wait64 = _function(second, 'wait64');
+      final notify = _function(second, 'notify');
+      final never = -BigInt.one;
+      expect(wait32([0, 1, never]), 11);
+      expect(wait64([0, BigInt.zero, BigInt.zero]), 2);
+      final one = wait32([0, 0, never]) as Future<Object?>;
+      final two = wait64([0, BigInt.zero, never]) as Future<Object?>;
+      expect(
+        _function(atomicGuest(store, store.memory(spec)), 'notify')([0, 1]),
+        0,
+      );
+      expect(notify([4, 1]), 0);
+      expect(notify([0, 0]), 0);
+      memory.grow(1);
+      expect(notify([0, 1]), 1);
+      expect(await one, 10);
+      expect(notify([0, -1]), 1);
+      expect(await two, 0);
+      final pending = wait32([4, 0, BigInt.one]) as Future<Object?>;
+      expect(await pending, 12);
+      expect(notify([4, 1]), 0);
+    },
+  );
+
+  test('atomic wait traps on unshared memory while notify checks bounds', () {
+    final store = wasm.WasmStore();
+    final memory = store.memory(
+      const wasm.MemoryDescriptor(initial: 1, maximum: 2),
+    );
+    final guest = atomicGuest(store, memory, shared: false);
+    expect(
+      () => _function(guest, 'wait32')([0, 1, BigInt.zero]),
+      throwsA(predicate((e) => '$e'.contains('shared memory'))),
+    );
+    final notify = _function(guest, 'notify');
+    expect(notify([0, -1]), 0);
+    expect(
+      () => notify([65536, 1]),
+      throwsA(predicate((e) => '$e'.contains('Out-of-bounds'))),
+    );
+  });
+
+  test('invalid prefixed encodings cannot alias a supported instruction', () {
+    for (final bytes in [
+      // Atomic load subopcode 0x210 overlaps the prefix in a packed opcode.
+      'AGFzbQEAAAABBQFgAAF/AwIBAAUEAQMBAQcIAQRyZWFkAAAKCwEJAEEA/pAEAgAL',
+      // The reserved byte of atomic.fence cannot be a padded u32.
+      'AGFzbQEAAAABBAFgAAADAgEACggBBgD+A4AACw==',
+      // v128.const in a global initializer with subopcode 0x10c.
+      'AGFzbQEAAAAGFwF7AP2MAgAAAAAAAAAAAAAAAAAAAAAL',
+    ]) {
+      expect(
+        () => wasm.Module.interpreted(
+          base64Decode(bytes).buffer,
+          features: {wasm.CoreFeature.threads, wasm.CoreFeature.simd},
+        ),
+        throwsA(isA<wasm.CompileError>()),
+        reason: bytes,
+      );
+    }
+  });
+
+  test('atomic instructions participate in stack validation', () {
+    // memory.atomic.wait32 with i32 instead of i64 for the timeout.
+    expect(
+      () => wasm.Module.interpreted(
+        base64Decode(
+          'AGFzbQEAAAABBQFgAAF+AwIBAAUEAQMBAgoOAQwAQQBBAEEA/gECAAs=',
+        ).buffer,
+        features: {wasm.CoreFeature.threads},
+      ),
+      throwsA(isA<wasm.CompileError>()),
+    );
+  });
+
   test('start and later calls share fuel, independently of compilation', () {
     // Both the start function and run contain nop, end.
     final module = _module(

@@ -44,7 +44,7 @@ capabilities still apply.
 | exceptionHandling | Tag declarations and exception handling instructions |
 | simd | SIMD instructions |
 | gc | Struct, array and other GC instructions |
-| threads | Shared memory declarations and atomic instructions in one interpreter agent |
+| threads | Shared memory declarations, atomic instructions and cooperative waits |
 
 `WasmStore` links interpreted modules and meters the entire group. Create
 imported memories, tables, globals and tags through `store.memory`,
@@ -109,7 +109,19 @@ The official `data0`/`data1` scripts are included using typed numeric host globa
 Unexpected link failures are recorded separately from expected instantiation
 traps and commands that could not run after a failure.
 
-General Component execution and complete WASI `0.3.1` package/world/platform
-acceptance remain open under the [fixed standards plan](standards.md), which
-also describes the existing versioned contract/linking support. The Core option
-does not establish those contracts.
+## Shared memory and waiting
+
+With `CoreFeature.threads`, interpreted instances in the same Dart isolate can
+share one memory. A call to `memory.atomic.wait32` or `memory.atomic.wait64`
+returns immediately for unequal values (1) or a zero timeout (2). Otherwise
+the exported function returns a `Future`. Another invocation can wake it with
+`memory.atomic.notify` on the same memory and byte address (0). Waiters retain
+their place when memory grows. Negative timeouts wait indefinitely. Positive
+timeouts use Dart timers rounded up to milliseconds. Synchronous-only entry
+points trap if the instruction would suspend. Waiting on unshared memory traps.
+
+This profile uses cooperative calls within one isolate. It does not create
+OS threads, share memory across isolates or interoperate with JS workers.
+CI runs the four [threads proposal scripts](https://github.com/WebAssembly/testsuite/tree/193e551ff22663995b1ac95dc62344133669e14b/proposals/threads)
+(619 commands) separately from the Core suite. `test/wasm_store_test.dart`
+covers live waiters across two instances on VM, Node.js and Chrome.

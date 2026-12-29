@@ -1,6 +1,31 @@
 // ignore_for_file: public_member_api_docs
 
 abstract final class Opcodes {
+  // Only relaxed SIMD uses two bytes in the packed representation.
+  // Check the full u32 first so high bits can never overlap the prefix.
+  static int prefixed(int prefix, int subOpcode) {
+    if (subOpcode <= 0xff) return (prefix << 8) | subOpcode;
+    if (prefix == 0xfd && subOpcode <= 0xffff) {
+      return (prefix << 16) | subOpcode;
+    }
+    throw FormatException(
+      'Unknown opcode prefix $prefix, subopcode $subOpcode.',
+    );
+  }
+
+  static bool isAtomicMemory(int opcode) =>
+      (opcode >= memoryAtomicNotify && opcode <= memoryAtomicWait64) ||
+      (opcode >= i32AtomicLoad && opcode <= i64AtomicRmw32CmpxchgU);
+
+  // Loads, stores and each RMW family have the same seven encodings, in
+  // order: i32, i64, i32.8, i32.16, i64.8, i64.16, i64.32.
+  static int atomicLane(int opcode) => (opcode - i32AtomicLoad) % 7;
+
+  static int atomicAlignment(int opcode) {
+    if (opcode < i32AtomicLoad) return opcode == memoryAtomicWait64 ? 3 : 2;
+    return const [2, 3, 0, 1, 0, 1, 2][atomicLane(opcode)];
+  }
+
   static const int unreachable = 0x00;
   static const int nop = 0x01;
 

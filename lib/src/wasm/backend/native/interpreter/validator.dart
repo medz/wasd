@@ -623,7 +623,7 @@ abstract final class WasmValidator {
           );
         case 0xfb:
           final subOpcode = reader.readVarUint32();
-          final pseudoOpcode = 0xfb00 | subOpcode;
+          final pseudoOpcode = Opcodes.prefixed(0xfb, subOpcode);
           switch (pseudoOpcode) {
             case Opcodes.refI31:
               if (stack.isEmpty) {
@@ -848,7 +848,7 @@ abstract final class WasmValidator {
             ),
           );
         case 0xfb:
-          final opcode = 0xfb00 | reader.readVarUint32();
+          final opcode = Opcodes.prefixed(0xfb, reader.readVarUint32());
           if (opcode == Opcodes.refI31) {
             pop('7f');
             stack.add(
@@ -1067,12 +1067,12 @@ abstract final class WasmValidator {
             _validateValueSignatureTypeReference(module, signature);
           }
         }
-        if (_isAtomicMemoryOpcode(instruction.opcode) && memoryCount == 0) {
+        if (Opcodes.isAtomicMemory(instruction.opcode) && memoryCount == 0) {
           throw const FormatException(
             'Validation failed: memory instruction used without memory.',
           );
         }
-        if (_isAtomicMemoryOpcode(instruction.opcode)) {
+        if (Opcodes.isAtomicMemory(instruction.opcode)) {
           final memoryIndex = instruction.memArg?.memoryIndex;
           if (memoryIndex == null) {
             throw const FormatException(
@@ -1702,7 +1702,7 @@ abstract final class WasmValidator {
           stack.add(WasmValueType.i32);
         case 0xfd:
           final subOpcode = reader.readVarUint32();
-          final pseudoOpcode = 0xfd00 | subOpcode;
+          final pseudoOpcode = Opcodes.prefixed(0xfd, subOpcode);
           switch (pseudoOpcode) {
             case Opcodes.v128Const:
               reader.readBytes(16);
@@ -1714,7 +1714,7 @@ abstract final class WasmValidator {
           }
         case 0xfb:
           final subOpcode = reader.readVarUint32();
-          final pseudoOpcode = 0xfb00 | subOpcode;
+          final pseudoOpcode = Opcodes.prefixed(0xfb, subOpcode);
           switch (pseudoOpcode) {
             case Opcodes.structNew:
             case Opcodes.structNewDefault:
@@ -2325,6 +2325,38 @@ abstract final class WasmValidator {
     }
 
     for (final instruction in instructions) {
+      final opcode = instruction.opcode;
+      if (Opcodes.isAtomicMemory(opcode)) {
+        final address = addressSignatureForMemArg(instruction.memArg);
+        if (opcode == Opcodes.memoryAtomicNotify) {
+          popExpected('7f', 'atomic.notify count');
+          popExpected(address, 'atomic.notify address');
+          stack.add('7f');
+        } else if (opcode < Opcodes.i32AtomicLoad) {
+          popExpected('7e', 'atomic.wait timeout');
+          popExpected(
+            opcode == Opcodes.memoryAtomicWait64 ? '7e' : '7f',
+            'atomic.wait expected',
+          );
+          popExpected(address, 'atomic.wait address');
+          stack.add('7f');
+        } else {
+          final lane = Opcodes.atomicLane(opcode);
+          final value = lane == 1 || lane >= 4 ? '7e' : '7f';
+          if (opcode >= Opcodes.i32AtomicRmwCmpxchg) {
+            popExpected(value, 'atomic.cmpxchg replacement');
+          }
+          if (opcode >= Opcodes.i32AtomicStore) {
+            popExpected(value, 'atomic value');
+          }
+          popExpected(address, 'atomic address');
+          if (opcode < Opcodes.i32AtomicStore ||
+              opcode >= Opcodes.i32AtomicRmwAdd) {
+            stack.add(value);
+          }
+        }
+        continue;
+      }
       switch (instruction.opcode) {
         case Opcodes.block:
         case Opcodes.loop:
@@ -3653,6 +3685,7 @@ abstract final class WasmValidator {
         case Opcodes.v128AnyTrue:
           unary('7b', '7f', 'v128.any_true');
 
+        case Opcodes.atomicFence:
         case Opcodes.nop:
           break;
 
@@ -5253,92 +5286,13 @@ abstract final class WasmValidator {
     return List<bool>.unmodifiable(list);
   }
 
-  static bool _isAtomicMemoryOpcode(int opcode) {
-    switch (opcode) {
-      case Opcodes.memoryAtomicNotify:
-      case Opcodes.memoryAtomicWait32:
-      case Opcodes.memoryAtomicWait64:
-      case Opcodes.i32AtomicLoad:
-      case Opcodes.i64AtomicLoad:
-      case Opcodes.i32AtomicLoad8U:
-      case Opcodes.i32AtomicLoad16U:
-      case Opcodes.i64AtomicLoad8U:
-      case Opcodes.i64AtomicLoad16U:
-      case Opcodes.i64AtomicLoad32U:
-      case Opcodes.i32AtomicStore:
-      case Opcodes.i64AtomicStore:
-      case Opcodes.i32AtomicStore8:
-      case Opcodes.i32AtomicStore16:
-      case Opcodes.i64AtomicStore8:
-      case Opcodes.i64AtomicStore16:
-      case Opcodes.i64AtomicStore32:
-      case Opcodes.i32AtomicRmwAdd:
-      case Opcodes.i64AtomicRmwAdd:
-      case Opcodes.i32AtomicRmw8AddU:
-      case Opcodes.i32AtomicRmw16AddU:
-      case Opcodes.i64AtomicRmw8AddU:
-      case Opcodes.i64AtomicRmw16AddU:
-      case Opcodes.i64AtomicRmw32AddU:
-      case Opcodes.i32AtomicRmwSub:
-      case Opcodes.i64AtomicRmwSub:
-      case Opcodes.i32AtomicRmw8SubU:
-      case Opcodes.i32AtomicRmw16SubU:
-      case Opcodes.i64AtomicRmw8SubU:
-      case Opcodes.i64AtomicRmw16SubU:
-      case Opcodes.i64AtomicRmw32SubU:
-      case Opcodes.i32AtomicRmwAnd:
-      case Opcodes.i64AtomicRmwAnd:
-      case Opcodes.i32AtomicRmw8AndU:
-      case Opcodes.i32AtomicRmw16AndU:
-      case Opcodes.i64AtomicRmw8AndU:
-      case Opcodes.i64AtomicRmw16AndU:
-      case Opcodes.i64AtomicRmw32AndU:
-      case Opcodes.i32AtomicRmwOr:
-      case Opcodes.i64AtomicRmwOr:
-      case Opcodes.i32AtomicRmw8OrU:
-      case Opcodes.i32AtomicRmw16OrU:
-      case Opcodes.i64AtomicRmw8OrU:
-      case Opcodes.i64AtomicRmw16OrU:
-      case Opcodes.i64AtomicRmw32OrU:
-      case Opcodes.i32AtomicRmwXor:
-      case Opcodes.i64AtomicRmwXor:
-      case Opcodes.i32AtomicRmw8XorU:
-      case Opcodes.i32AtomicRmw16XorU:
-      case Opcodes.i64AtomicRmw8XorU:
-      case Opcodes.i64AtomicRmw16XorU:
-      case Opcodes.i64AtomicRmw32XorU:
-      case Opcodes.i32AtomicRmwXchg:
-      case Opcodes.i64AtomicRmwXchg:
-      case Opcodes.i32AtomicRmw8XchgU:
-      case Opcodes.i32AtomicRmw16XchgU:
-      case Opcodes.i64AtomicRmw8XchgU:
-      case Opcodes.i64AtomicRmw16XchgU:
-      case Opcodes.i64AtomicRmw32XchgU:
-      case Opcodes.i32AtomicRmwCmpxchg:
-      case Opcodes.i64AtomicRmwCmpxchg:
-      case Opcodes.i32AtomicRmw8CmpxchgU:
-      case Opcodes.i32AtomicRmw16CmpxchgU:
-      case Opcodes.i64AtomicRmw8CmpxchgU:
-      case Opcodes.i64AtomicRmw16CmpxchgU:
-      case Opcodes.i64AtomicRmw32CmpxchgU:
-        return true;
-      default:
-        return false;
-    }
-  }
-
   static void _validateMemArgAlignment(Instruction instruction) {
     final memArg = instruction.memArg;
     if (memArg == null) {
       return;
     }
-    final naturalAlign = _naturalMemArgAlignment(instruction.opcode);
-    if (naturalAlign == null) {
-      return;
-    }
-
-    if (_isAtomicMemoryOpcode(instruction.opcode)) {
-      if (memArg.align != naturalAlign) {
+    if (Opcodes.isAtomicMemory(instruction.opcode)) {
+      if (memArg.align != Opcodes.atomicAlignment(instruction.opcode)) {
         throw const FormatException(
           'Validation failed: atomic memory alignment must be natural.',
         );
@@ -5346,7 +5300,8 @@ abstract final class WasmValidator {
       return;
     }
 
-    if (memArg.align > naturalAlign) {
+    final naturalAlign = _naturalMemArgAlignment(instruction.opcode);
+    if (naturalAlign != null && memArg.align > naturalAlign) {
       throw const FormatException(
         'Validation failed: alignment must not be larger than natural.',
       );
@@ -5371,24 +5326,6 @@ abstract final class WasmValidator {
       case Opcodes.i64Load8U:
       case Opcodes.i32Store8:
       case Opcodes.i64Store8:
-      case Opcodes.i32AtomicLoad8U:
-      case Opcodes.i64AtomicLoad8U:
-      case Opcodes.i32AtomicStore8:
-      case Opcodes.i64AtomicStore8:
-      case Opcodes.i32AtomicRmw8AddU:
-      case Opcodes.i64AtomicRmw8AddU:
-      case Opcodes.i32AtomicRmw8SubU:
-      case Opcodes.i64AtomicRmw8SubU:
-      case Opcodes.i32AtomicRmw8AndU:
-      case Opcodes.i64AtomicRmw8AndU:
-      case Opcodes.i32AtomicRmw8OrU:
-      case Opcodes.i64AtomicRmw8OrU:
-      case Opcodes.i32AtomicRmw8XorU:
-      case Opcodes.i64AtomicRmw8XorU:
-      case Opcodes.i32AtomicRmw8XchgU:
-      case Opcodes.i64AtomicRmw8XchgU:
-      case Opcodes.i32AtomicRmw8CmpxchgU:
-      case Opcodes.i64AtomicRmw8CmpxchgU:
         return 0;
       case Opcodes.i32Load16S:
       case Opcodes.i32Load16U:
@@ -5396,60 +5333,11 @@ abstract final class WasmValidator {
       case Opcodes.i64Load16U:
       case Opcodes.i32Store16:
       case Opcodes.i64Store16:
-      case Opcodes.i32AtomicLoad16U:
-      case Opcodes.i64AtomicLoad16U:
-      case Opcodes.i32AtomicStore16:
-      case Opcodes.i64AtomicStore16:
-      case Opcodes.i32AtomicRmw16AddU:
-      case Opcodes.i64AtomicRmw16AddU:
-      case Opcodes.i32AtomicRmw16SubU:
-      case Opcodes.i64AtomicRmw16SubU:
-      case Opcodes.i32AtomicRmw16AndU:
-      case Opcodes.i64AtomicRmw16AndU:
-      case Opcodes.i32AtomicRmw16OrU:
-      case Opcodes.i64AtomicRmw16OrU:
-      case Opcodes.i32AtomicRmw16XorU:
-      case Opcodes.i64AtomicRmw16XorU:
-      case Opcodes.i32AtomicRmw16XchgU:
-      case Opcodes.i64AtomicRmw16XchgU:
-      case Opcodes.i32AtomicRmw16CmpxchgU:
-      case Opcodes.i64AtomicRmw16CmpxchgU:
         return 1;
       case Opcodes.i64Load32S:
       case Opcodes.i64Load32U:
       case Opcodes.i64Store32:
-      case Opcodes.memoryAtomicNotify:
-      case Opcodes.memoryAtomicWait32:
-      case Opcodes.i32AtomicLoad:
-      case Opcodes.i32AtomicStore:
-      case Opcodes.i64AtomicLoad32U:
-      case Opcodes.i64AtomicStore32:
-      case Opcodes.i32AtomicRmwAdd:
-      case Opcodes.i32AtomicRmwSub:
-      case Opcodes.i32AtomicRmwAnd:
-      case Opcodes.i32AtomicRmwOr:
-      case Opcodes.i32AtomicRmwXor:
-      case Opcodes.i32AtomicRmwXchg:
-      case Opcodes.i32AtomicRmwCmpxchg:
-      case Opcodes.i64AtomicRmw32AddU:
-      case Opcodes.i64AtomicRmw32SubU:
-      case Opcodes.i64AtomicRmw32AndU:
-      case Opcodes.i64AtomicRmw32OrU:
-      case Opcodes.i64AtomicRmw32XorU:
-      case Opcodes.i64AtomicRmw32XchgU:
-      case Opcodes.i64AtomicRmw32CmpxchgU:
         return 2;
-      case Opcodes.memoryAtomicWait64:
-      case Opcodes.i64AtomicLoad:
-      case Opcodes.i64AtomicStore:
-      case Opcodes.i64AtomicRmwAdd:
-      case Opcodes.i64AtomicRmwSub:
-      case Opcodes.i64AtomicRmwAnd:
-      case Opcodes.i64AtomicRmwOr:
-      case Opcodes.i64AtomicRmwXor:
-      case Opcodes.i64AtomicRmwXchg:
-      case Opcodes.i64AtomicRmwCmpxchg:
-        return 3;
       default:
         return null;
     }

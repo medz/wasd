@@ -1,5 +1,7 @@
 // ignore_for_file: public_member_api_docs
 
+import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 
 import '../../../store.dart';
@@ -42,6 +44,51 @@ final class WasmMemory {
   int get lengthInBytes => _buffer.length;
   int get pageCount => _buffer.length ~/ pageSizeBytes;
   ByteBuffer get buffer => _buffer.buffer;
+
+  // Waiters belong to the memory, not its replaceable backing buffer or
+  // the VM that imported it. An intrusive queue makes both wake and expiry O(1).
+  Map<int, LinkedList<_AtomicWaiter>>? _waiters;
+
+  FutureOr<int> atomicWait(
+    int address,
+    Object expected,
+    BigInt timeout, {
+    required bool canSuspend,
+  }) {
+    if (!shared) throw StateError('atomic wait requires shared memory');
+    final actual = expected is BigInt ? loadI64(address) : loadI32(address);
+    if (actual != expected) return 1;
+    if (timeout == BigInt.zero) return 2;
+    if (!canSuspend) throw StateError('atomic wait requires async execution');
+    final queues = _waiters ??= {};
+    final queue = queues[address] ??= LinkedList<_AtomicWaiter>();
+    final waiter = _AtomicWaiter();
+    queue.add(waiter);
+    if (!timeout.isNegative) {
+      waiter.expireAfter(timeout, () {
+        waiter.unlink();
+        if (queue.isEmpty) queues.remove(address);
+        waiter.result.complete(2);
+      });
+    }
+    return waiter.result.future;
+  }
+
+  int atomicNotify(int address, int count) {
+    _checkBounds(address, 4);
+    final queue = _waiters?[address];
+    if (queue == null) return 0;
+    var woken = 0;
+    while (woken < count && queue.isNotEmpty) {
+      final waiter = queue.first;
+      waiter.unlink();
+      waiter.timer?.cancel();
+      waiter.result.complete(0);
+      woken++;
+    }
+    if (queue.isEmpty) _waiters!.remove(address);
+    return woken;
+  }
 
   int loadI8(int address) {
     _checkBounds(address, 1);
@@ -286,5 +333,27 @@ final class WasmMemory {
 
   static int _maxPagesForPageSize(int pageSizeBytes) {
     return wasmAddressSpaceBytes ~/ pageSizeBytes;
+  }
+}
+
+final class _AtomicWaiter extends LinkedListEntry<_AtomicWaiter> {
+  final result = Completer<int>();
+  Timer? timer;
+
+  // JS timers take a signed 32-bit millisecond delay. Round sub-millisecond
+  // waits up and split longer ones without narrowing the i64 nanoseconds.
+  static final _maxDelay = BigInt.from(0x7fffffff) * _millisecond;
+  static final _millisecond = BigInt.from(1000000);
+
+  void expireAfter(BigInt nanos, void Function() expire) {
+    if (nanos > _maxDelay) {
+      timer = Timer(
+        const Duration(milliseconds: 0x7fffffff),
+        () => expireAfter(nanos - _maxDelay, expire),
+      );
+    } else {
+      final millis = (nanos + _millisecond - BigInt.one) ~/ _millisecond;
+      timer = Timer(Duration(milliseconds: millis.toInt()), expire);
+    }
   }
 }
