@@ -2,12 +2,15 @@ import 'dart:typed_data';
 
 import '../../errors.dart';
 import '../../module.dart' as wasm;
-import 'interpreter/features.dart' as native_features;
+import '../../features.dart' as native_features;
 import 'interpreter/module.dart' as native_ir;
 import 'interpreter/validator.dart' as native_validator;
 
 class Module implements wasm.Module {
-  Module(ByteBuffer bytes, {Set<wasm.CoreFeature> features = const {}}) {
+  Module.fromValidated(this.compiled, this._customSections);
+
+  Module(ByteBuffer bytes, {Set<wasm.CoreFeature> features = const {}})
+    : _customSections = {} {
     final options = native_features.WasmFeatureSet(
       simd: features.contains(wasm.CoreFeature.simd),
       gc: features.contains(wasm.CoreFeature.gc),
@@ -46,7 +49,7 @@ class Module implements wasm.Module {
     }
   }
 
-  final Map<String, List<Uint8List>> _customSections = {};
+  final Map<String, List<Uint8List>> _customSections;
   static final supportedFeatures = Set<wasm.CoreFeature>.unmodifiable(
     wasm.CoreFeature.values,
   );

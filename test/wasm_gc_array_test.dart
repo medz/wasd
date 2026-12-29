@@ -4,7 +4,7 @@ library;
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/features.dart';
+import 'package:wasd/src/wasm/features.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/value.dart';
 

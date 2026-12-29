@@ -1,12 +1,42 @@
-export 'src/wasm/errors.dart';
-export 'src/wasm/exception.dart';
+export 'src/wasm/errors.dart'
+    show CompileError, LinkError, RuntimeError, WasmError;
+export 'src/wasm/exception.dart' show Exception, ExceptionOptions;
 export 'src/wasm/component.dart';
-export 'src/wasm/global.dart';
-export 'src/wasm/instance.dart';
-export 'src/wasm/memory.dart';
-export 'src/wasm/module.dart';
-export 'src/wasm/store.dart' show WasmStore, WasmLimitError;
-export 'src/wasm/table.dart';
-export 'src/wasm/tag.dart';
-export 'src/wasm/value.dart';
-export 'src/wasm/webassembly.dart';
+export 'src/wasm/global.dart' show Global, GlobalDescriptor;
+export 'src/wasm/instance.dart' show Instance;
+export 'src/wasm/memory.dart' show Memory, MemoryDescriptor;
+export 'src/wasm/module.dart'
+    show
+        CoreFeature,
+        ExportValue,
+        Exports,
+        FunctionImportExportValue,
+        GlobalImportExportValue,
+        ImportExportKind,
+        ImportExportValue,
+        ImportValue,
+        Imports,
+        IntImportValue,
+        MemoryImportExportValue,
+        Module,
+        ModuleExportDescriptor,
+        ModuleImportDescriptor,
+        ModuleImports,
+        TableImportExportValue,
+        TagImportExportValue,
+        WasmFunction;
+export 'src/wasm/store.dart' show WasmLimitError, WasmStore;
+export 'src/wasm/table.dart' show Table, TableDescriptor, TableKind;
+export 'src/wasm/tag.dart' show Tag, TagDescriptor;
+export 'src/wasm/value.dart'
+    show
+        ExternRef,
+        Float32,
+        Float64,
+        FuncRef,
+        Int32,
+        Int64,
+        Value,
+        ValueKind,
+        Vector128;
+export 'src/wasm/webassembly.dart' show WebAssembly;

@@ -4,9 +4,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../wasm/backend/native/interpreter/byte_reader.dart';
-import '../wasm/backend/native/interpreter/features.dart';
 import '../wasm/backend/native/interpreter/module.dart';
 import '../wasm/backend/native/interpreter/validator.dart';
+import '../wasm/backend/native/module.dart' as interpreter;
+import '../wasm/errors.dart';
+import '../wasm/features.dart';
+import '../wasm/limits.dart';
+import '../wasm/module.dart' show Module;
 
 final class WasmComponentSection {
   const WasmComponentSection({
@@ -1112,9 +1116,20 @@ bool _componentTypeDefinitionNeedsFunctionIndexValidation(
 // Aliases and nested instances reuse the same validated code. A definition
 // may be decoded for inspection before its function bodies are validated.
 final class _CoreDefinition {
-  _CoreDefinition(this.module);
+  _CoreDefinition(Uint8List bytes, WasmFeatureSet features) {
+    module = WasmModule.decode(
+      bytes,
+      features: features,
+      customSections: customSections,
+    );
+  }
 
-  final WasmModule module;
+  final customSections = <String, List<Uint8List>>{};
+  late final WasmModule module;
+  late final Module publicModule = interpreter.Module.fromValidated(
+    compiled,
+    customSections,
+  );
   static final _features = WasmFeatureSet.layeredDefaults(
     profile: WasmFeatureProfile.full,
     additionalEnabled: const {'multi-memory', 'multi-table'},
@@ -1156,6 +1171,22 @@ final class WasmComponent {
   final List<WasmComponentExport> exports;
   final List<WasmComponent> components;
   final List<_CoreDefinition> _coreDefinitions;
+
+  /// Returns the validated, reusable Core module at [index] in definition order.
+  /// Throws [CompileError] for an invalid Core definition. Calling this method
+  /// does not run any start functions or instantiate the enclosing component.
+  Module coreModuleAt(int index) {
+    try {
+      return _coreDefinitions[index].publicModule;
+    } on FormatException catch (error) {
+      throw CompileError(error.message, cause: error);
+    } on UnsupportedError catch (error) {
+      throw CompileError(error.message ?? error.toString(), cause: error);
+    }
+  }
+
+  /// Decoded interpreter metadata for inspection before validation.
+  /// Use [coreModuleAt] to obtain a public [Module] for execution.
   late final List<WasmModule> coreModules = List.unmodifiable(
     _coreDefinitions.map((entry) => entry.module),
   );
@@ -1702,9 +1733,7 @@ final class WasmComponent {
       );
       switch (sectionId) {
         case _coreModuleSectionId:
-          coreModules.add(
-            _CoreDefinition(WasmModule.decode(payload, features: features)),
-          );
+          coreModules.add(_CoreDefinition(payload, features));
           definitionEvents.add(
             _WasmComponentDefinitionEvent.coreModule(coreModules.length - 1),
           );

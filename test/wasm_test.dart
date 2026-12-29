@@ -5,8 +5,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/byte_reader.dart'
     as native_reader;
-import 'package:wasd/src/wasm/backend/native/interpreter/features.dart'
-    as native_features;
+import 'package:wasd/src/wasm/features.dart' as native_features;
 import 'package:wasd/src/wasm/backend/native/interpreter/module.dart'
     as native_module;
 import 'package:wasd/src/wasm/backend/native/interpreter/runtime_function.dart'

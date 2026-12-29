@@ -1,17 +1,18 @@
-// ignore_for_file: public_member_api_docs
-
+/// Defaults for decoding Core definitions inside components.
 enum WasmFeatureProfile {
   /// Core wasm only; all proposal gates disabled.
   core,
 
-  /// Core + lower-risk proposal defaults.
+  /// Core with SIMD and exception handling.
   stable,
 
-  /// Core + stable + high-risk proposal defaults.
+  /// Stable with threads, GC and the Component Model.
   full,
 }
 
+/// Feature gates for component decoding and validation.
 final class WasmFeatureSet {
+  /// Sets individual gates, disabled by default.
   const WasmFeatureSet({
     this.simd = false,
     this.threads = false,
@@ -22,6 +23,7 @@ final class WasmFeatureSet {
     this.additionalDisabled = const <String>{},
   });
 
+  /// Selects a profile before applying additions and exclusions.
   factory WasmFeatureSet.layeredDefaults({
     WasmFeatureProfile profile = WasmFeatureProfile.stable,
     Set<String> additionalEnabled = const <String>{},
@@ -69,10 +71,19 @@ final class WasmFeatureSet {
     _componentModelFeatureName,
   };
 
+  /// Enables SIMD instructions.
   final bool simd;
+
+  /// Enables shared memory and atomic operations.
   final bool threads;
+
+  /// Enables exception handling.
   final bool exceptionHandling;
+
+  /// Enables garbage-collected types.
   final bool gc;
+
+  /// Enables Component Model binaries.
   final bool componentModel;
 
   /// Forward-compatible extension point for proposals not yet modeled as fields.
@@ -81,6 +92,7 @@ final class WasmFeatureSet {
   /// Feature names forcibly disabled after defaults + additions are applied.
   final Set<String> additionalDisabled;
 
+  /// Normalized feature names after all overrides.
   Set<String> get enabledFeatures => _computeEnabledFeatures();
 
   Set<String> _computeEnabledFeatures() {
@@ -105,11 +117,13 @@ final class WasmFeatureSet {
     return enabled;
   }
 
+  /// Checks the effective feature set using a normalized name.
   bool isEnabled(String featureName) {
     final normalized = _normalizeFeatureName(featureName);
     return enabledFeatures.contains(normalized);
   }
 
+  /// Creates a copy with the specified gate changes.
   WasmFeatureSet copyWith({
     bool? simd,
     bool? threads,

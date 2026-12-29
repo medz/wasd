@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import '../../../store.dart';
 import 'byte_reader.dart';
-import 'features.dart';
+import '../../../features.dart';
 import 'int64.dart';
 import 'imports.dart';
 import 'memory.dart';

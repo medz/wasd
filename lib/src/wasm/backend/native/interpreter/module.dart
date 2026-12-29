@@ -3,7 +3,8 @@
 import 'dart:typed_data';
 
 import 'byte_reader.dart';
-import 'features.dart';
+import '../../../features.dart';
+import '../../../limits.dart';
 import 'import_key.dart';
 import 'opcode.dart';
 
@@ -92,22 +93,6 @@ abstract final class WasmExportKind {
   static const int memory = 0x02;
   static const int global = 0x03;
   static const int tag = 0x04;
-}
-
-final class WasmLimits {
-  const WasmLimits({
-    required this.min,
-    this.max,
-    this.shared = false,
-    this.memory64 = false,
-    this.pageSizeLog2 = 16,
-  });
-
-  final int min;
-  final int? max;
-  final bool shared;
-  final bool memory64;
-  final int pageSizeLog2;
 }
 
 final class WasmFunctionType {

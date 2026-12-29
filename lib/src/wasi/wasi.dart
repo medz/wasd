@@ -14,7 +14,13 @@ import 'preview3/sockets.dart';
 import 'version.dart';
 import 'preview1/common/wasi.dart' as backend;
 
-export 'preview1/socket.dart' hide writeWASIPreview1SocketOwnedMessage;
+export 'preview1/socket.dart'
+    show
+        WASIPreview1Socket,
+        WASIPreview1SocketReceiveDataProvider,
+        WASIPreview1SocketReceiveMessageProvider,
+        WASIPreview1SocketSendHandler,
+        WASIPreview1SocketSendMessageHandler;
 export 'version.dart';
 
 /// Handles a WASI Preview1 `proc_raise` signal.

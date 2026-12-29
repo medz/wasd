@@ -245,6 +245,11 @@ final wasi = WASI(stdoutSink: stdout.add, stderrSink: stderr.add);
 
 ## Component Model
 
+For an embedded Core definition, `component.coreModuleAt(index)` returns a
+reusable `Module`. Inspect it with `Module.imports`, `Module.exports` and
+`Module.customSections`, or instantiate it with `Instance` or `WasmStore`.
+Reading a definition validates its code without running any start function.
+
 Use `WasmComponentRuntime` from `package:wasd/wasm.dart` to run a component
 without a WASI command or HTTP world. The following component imports
 `source: func() -> u32` and exports `call: func() -> u32`. It adds one to

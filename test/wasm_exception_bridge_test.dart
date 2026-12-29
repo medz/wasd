@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/wasm/backend/native/exception.dart' as native;
-import 'package:wasd/src/wasm/backend/native/interpreter/features.dart';
+import 'package:wasd/src/wasm/features.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/imports.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart';
 import 'package:wasd/wasm.dart' as wasm;

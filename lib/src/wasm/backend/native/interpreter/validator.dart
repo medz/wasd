@@ -3,7 +3,7 @@
 import 'dart:typed_data';
 
 import 'byte_reader.dart';
-import 'features.dart';
+import '../../../features.dart';
 import 'module.dart';
 import 'opcode.dart';
 import 'predecode.dart';

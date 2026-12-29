@@ -3,7 +3,13 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/component/model.dart';
-import 'package:wasd/src/wasm/backend/native/interpreter/features.dart';
+import 'package:wasd/wasm.dart'
+    show
+        CompileError,
+        WasmFeatureSet,
+        Module,
+        Instance,
+        FunctionImportExportValue;
 
 void main() {
   for (final freshResource in [false, true]) {
@@ -1337,8 +1343,24 @@ void main() {
       final component = WasmComponent.decode(bytes);
       final errors = component.validate();
       expect(errors, hasLength(1));
+      expect(() => component.coreModuleAt(0), throwsA(isA<CompileError>()));
       expect(errors.single.path, 'coreModule[0]');
       expect(errors.single.message, contains('function'));
+    });
+
+    test('embedded modules support standalone public instantiation', () {
+      final core = _coreModuleComponentBytes().sublist(10);
+      final bytes = _componentBytes([
+        _componentSection(1, [...core, 0, 3, 1, 0x78, 42]),
+      ]);
+      final component = WasmComponent.decode(bytes);
+      bytes.fillRange(0, bytes.length, 0);
+      final Module module = component.coreModuleAt(0);
+      expect(component.coreModuleAt(0), same(module));
+      expect(Module.customSections(module, 'x').single.asUint8List(), [42]);
+      expect(Module.exports(module).single.name, 'run');
+      final run = Instance(module).exports['run']! as FunctionImportExportValue;
+      expect(run.ref([]), isNull);
     });
 
     test('decodes embedded core modules', () {
