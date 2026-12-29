@@ -1632,10 +1632,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
         'task.return result type does not match the current task.',
       );
     }
-    if (!identical(
-          _canonicalMemory(definition),
-          _canonicalMemory(active.definition),
-        ) ||
+    // The lift may need memory only to unpack its arguments. A direct
+    // task.return without a memory option never reads that memory.
+    final memory = _canonicalMemory(definition);
+    if (memory != null &&
+            !identical(memory, _canonicalMemory(active.definition)) ||
         WASIComponentCanonicalStringEncoding.fromCanonicalOptions(
               definition.options,
             ) !=
@@ -1660,8 +1661,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       definition,
       WasmComponentCanonicalOptionKind.callback,
     );
-    if (isAsync &&
-        (callbackIndex == null || callbackIndex >= _coreFunctions.length)) {
+    if (callbackIndex != null && callbackIndex >= _coreFunctions.length) {
       throw WasmComponentExecutionException(
         'Canonical async lift $canonicalIndex requires a valid callback.',
       );
@@ -1677,7 +1677,8 @@ final class ComponentRuntime implements WasmComponentRuntime {
     late WASIComponentGuestCall call;
     call = _store.start(
       instance: this,
-      exclusive: isAsyncTask,
+      // A stackful async lift can yield without locking sibling entries.
+      exclusive: isAsyncTask && (!isAsync || callbackIndex != null),
       backpressure: isAsyncTask ? host.asyncHost.backpressure : null,
       cancelBeforeStart: () {
         task!.deliverCancellation();
@@ -1743,12 +1744,19 @@ final class ComponentRuntime implements WasmComponentRuntime {
                   memory: _canonicalMemory(definition),
                   realloc: _canonicalRealloc(definition),
                 );
-                var packed = _asyncCallbackResult(
-                  await _coreFunctions[definition.coreFunctionIndex!].invoke(
-                    coreArgs,
-                  ),
-                  canonicalIndex,
-                );
+                final initial =
+                    await _coreFunctions[definition.coreFunctionIndex!].invoke(
+                      coreArgs,
+                    );
+                // Stackful async lifts call task.return and have no Core result.
+                if (callbackIndex == null && initial != null) {
+                  throw WasmComponentExecutionException(
+                    'Stackful async lift $canonicalIndex returned an unexpected Core result.',
+                  );
+                }
+                var packed = callbackIndex == null
+                    ? 0
+                    : _asyncCallbackResult(initial, canonicalIndex);
                 while ((packed & 0xf) != 0) {
                   final code = packed & 0xf;
                   execution.releaseExclusive();

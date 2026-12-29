@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'canonical_trap.dart';
 import 'model.dart';
 import '../wasm/memory.dart' as wasm;
 
@@ -322,7 +323,7 @@ void _checkU32(int value, String name) {
 
 void _checkAligned(int pointer, int alignment, String name) {
   if (alignment > 1 && pointer % alignment != 0) {
-    throw StateError('$name must be $alignment-byte aligned.');
+    throw ComponentUnalignedPointer(alignment, name);
   }
 }
 

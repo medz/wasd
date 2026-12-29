@@ -13,6 +13,8 @@ import 'package:wasd/src/component/native_runtime.dart';
 import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/execution_error.dart';
 
+part 'src/component_values.dart';
+
 const _defaultManifest = 'test/fixtures/component_spec/manifest.json';
 const _revision = '0220da84209397d9067c19cac83dae969aa85a7b';
 const _counts = ['instantiations', 'definitions', 'returns', 'traps'];
@@ -23,11 +25,13 @@ const _verifiedPaths = {
   'test/async/async-calls-sync.wast',
   'test/async/cancel-and-exclusive-lock.wast',
   'test/async/closed-stream.wast',
+  'test/async/cross-abi-calls.wast',
   'test/async/cross-task-future.wast',
   'test/async/deadlock.wast',
   'test/async/empty-wait.wast',
   'test/async/future-completion-order.wast',
   'test/async/passing-resources.wast',
+  'test/async/sync-barges-in.wast',
   'test/async/sync-streams.wast',
   'test/async/validate-no-async-abi-for-sync-type.wast',
   'test/async/validate-no-stream-char.wast',
@@ -40,10 +44,13 @@ const _verifiedPaths = {
   'test/resources/handle-table.wast',
   'test/resources/multiple-resources.wast',
   'test/validation/indicies.wast',
+  'test/values/alignment.wast',
+  'test/values/concat.wast',
   'test/values/numerics.wast',
   'test/values/realloc.wast',
   'test/values/strings.wast',
   'test/values/transcode.wast',
+  'test/values/variants.wast',
 };
 
 final _frozenSources = _readComponentLock();
@@ -138,6 +145,10 @@ bool matchesComponentMemoryTrap(Object error, String expected) {
     'wasm trap: list content out-of-bounds' ||
     'realloc return: beyond end of memory' =>
       cause is WASIComponentMemoryBoundsException,
+    'invalid variant discriminant' => cause is ComponentInvalidDiscriminant,
+    'string content out-of-bounds' =>
+      cause is RangeError && cause.name == 'pointer + length',
+    'unaligned pointer' => cause is ComponentUnalignedPointer,
     'wasm trap: unaligned pointer' || 'realloc return: result not aligned' =>
       cause is WASIComponentMemoryAlignmentException,
     _ => false,
@@ -255,143 +266,6 @@ WasmComponentFunctionTypeContext _exportType(
   }
   throw StateError('Component function export `$name` not found.');
 }
-
-String _valueTypeName(
-  WasmComponentValueType type,
-  WasmComponentFunctionTypeContext context,
-) {
-  if (type.kind == WasmComponentValueTypeKind.primitive) {
-    return switch (type.primitive) {
-      WasmComponentPrimitiveValueType.boolean => 'bool',
-      WasmComponentPrimitiveValueType.u8 => 'u8',
-      WasmComponentPrimitiveValueType.s8 => 's8',
-      WasmComponentPrimitiveValueType.u16 => 'u16',
-      WasmComponentPrimitiveValueType.s16 => 's16',
-      WasmComponentPrimitiveValueType.u32 => 'u32',
-      WasmComponentPrimitiveValueType.char => 'char',
-      WasmComponentPrimitiveValueType.string => 'string',
-      _ => throw UnsupportedError('Unsupported Component scalar type.'),
-    };
-  }
-  final index = type.typeIndex;
-  final definition =
-      context.typeScope?.definitionAt(index) ??
-      (index != null && index >= 0 && index < context.typeDefinitions.length
-          ? context.typeDefinitions[index]
-          : null);
-  final defined = definition?.definedValue;
-  if (defined?.kind == WasmComponentDefinedValueTypeKind.flags) {
-    return 'flags';
-  }
-  if (defined?.kind == WasmComponentDefinedValueTypeKind.list &&
-      defined?.elementType?.primitive == WasmComponentPrimitiveValueType.u32) {
-    return 'list';
-  }
-  throw UnsupportedError('Unsupported Component value type.');
-}
-
-Object _decodeValue(
-  Object? raw,
-  WasmComponentValueType type,
-  WasmComponentFunctionTypeContext context, {
-  bool allowList = false,
-}) {
-  if (raw is! Map) throw const FormatException('Expected a Component value.');
-  _checkFields(raw, const {'type', 'value'});
-  final name = _valueTypeName(type, context);
-  if (raw['type'] != name) {
-    throw const FormatException(
-      'Component value type does not match export signature.',
-    );
-  }
-  final value = raw['value'];
-  switch (name) {
-    case 'list':
-      if (!allowList) {
-        throw UnsupportedError('Component list results are not supported.');
-      }
-      if (value is! List) throw const FormatException('Invalid list value.');
-      return WasmComponentValueData(
-        kind: WasmComponentValueDataKind.list,
-        rawBytes: Uint8List(0),
-        items: [
-          for (final element in value)
-            WasmComponentValueData(
-              kind: WasmComponentValueDataKind.integer,
-              rawBytes: Uint8List(0),
-              integer: _decodeValue(
-                element,
-                const WasmComponentValueType.primitive(
-                  WasmComponentPrimitiveValueType.u32,
-                ),
-                context,
-              ),
-            ),
-        ],
-      );
-    case 'string':
-      if (value is String) return value;
-      throw const FormatException('Invalid string value.');
-    case 'char':
-      if (singleWASIComponentUnicodeScalar(value) != null) {
-        return value as String;
-      }
-      throw const FormatException('Invalid char value.');
-    case 'bool':
-      if (value is bool) return value;
-      throw const FormatException('Invalid bool value.');
-    case 'flags':
-      if (value is! List ||
-          value.any((label) => label is! String) ||
-          value.toSet().length != value.length) {
-        throw const FormatException('Invalid flags value.');
-      }
-      return WasmComponentValueData(
-        kind: WasmComponentValueDataKind.flags,
-        rawBytes: Uint8List(0),
-        labels: value.cast<String>(),
-      );
-    default:
-      final (minimum, maximum) = switch (name) {
-        'u8' => (0, 255),
-        's8' => (-128, 127),
-        'u16' => (0, 65535),
-        's16' => (-32768, 32767),
-        'u32' => (0, 4294967295),
-        _ => throw UnsupportedError('Unsupported Component scalar type: $name'),
-      };
-      final integer =
-          value is String && RegExp(r'^(0|-?[1-9][0-9]*)$').hasMatch(value)
-          ? int.tryParse(value)
-          : null;
-      if (integer == null || integer < minimum || integer > maximum) {
-        throw FormatException('Invalid $name value.');
-      }
-      return integer;
-  }
-}
-
-bool _sameValue(Object expected, Object? actual) {
-  if (expected is WasmComponentValueData) {
-    if (actual is! WasmComponentValueData ||
-        actual.kind != WasmComponentValueDataKind.flags ||
-        actual.labels.length != expected.labels.length ||
-        actual.labels.toSet().length != actual.labels.length) {
-      return false;
-    }
-    final labels = actual.labels.toSet();
-    return expected.labels.every(labels.contains);
-  }
-  return switch (expected) {
-    int() => actual is int && actual == expected,
-    bool() => actual is bool && actual == expected,
-    String() => actual is String && actual == expected,
-    _ => false,
-  };
-}
-
-Object? _reportValue(Object? value) =>
-    value is WasmComponentValueData ? value.labels : value;
 
 /// Executes a prepared script. Unsupported commands, values and traps fail.
 /// A single resource scope preserves live instances throughout the script.
@@ -733,14 +607,10 @@ Future<Map<String, Object?>> executeComponentSpecScript(
                 'Component invocation argument count mismatch.',
               );
             }
+            final codec = _ScriptValues(context);
             final args = <Object?>[
               for (var j = 0; j < params.length; j++)
-                _decodeValue(
-                  rawArgs[j],
-                  params[j].type,
-                  context,
-                  allowList: true,
-                ),
+                codec.decode(rawArgs[j], params[j].type),
             ];
             Future<Object?> invoke() async {
               final priorOwner = runtime.failureOwner;
@@ -778,7 +648,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
               }
               final value = resultType == null
                   ? null
-                  : _decodeValue(expected.single, resultType, context);
+                  : codec.decode(expected.single, resultType);
               record['phase'] = 'invoke';
               final actual = await invoke();
               record['expected'] = _reportValue(value);
@@ -799,6 +669,9 @@ Future<Map<String, Object?>> executeComponentSpecScript(
                   expected != 'invalid `char` bit pattern' &&
                   expected != 'wasm trap: list content out-of-bounds' &&
                   expected != 'wasm trap: unaligned pointer' &&
+                  expected != 'unaligned pointer' &&
+                  expected != 'string content out-of-bounds' &&
+                  expected != 'invalid variant discriminant' &&
                   expected != 'realloc return: beyond end of memory' &&
                   expected != 'realloc return: result not aligned' &&
                   !(expected is String && _isResourceTrap(expected))) {

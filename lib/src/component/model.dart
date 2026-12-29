@@ -5183,13 +5183,22 @@ final class _WasmComponentValidationContext {
       );
     }
 
+    final result = definition.result?.valueType;
     if (!hasMemory &&
         definition.kind == WasmComponentCanonicalKind.taskReturn &&
-        valueTypeContainsListOrString(
-          definition.result?.valueType,
-          scopedTypeDefinitions: visibleTypeDefinitions,
-          typeScope: visibleTypeScope,
-        )) {
+        result != null &&
+        (valueTypeContainsListOrString(
+              result,
+              scopedTypeDefinitions: visibleTypeDefinitions,
+              typeScope: visibleTypeScope,
+            ) ||
+            (flatCoreTypeCodes(
+                      result,
+                      visibleTypeScope,
+                      definitions: visibleTypeDefinitions,
+                    )?.length ??
+                    0) >
+                16)) {
       errors.add(
         WasmComponentValidationError(
           path: '$path.options',

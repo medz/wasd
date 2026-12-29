@@ -2,24 +2,12 @@ import 'dart:typed_data';
 
 import 'model.dart';
 import '../wasm/memory.dart' as wasm;
+import 'canonical_trap.dart';
 import 'integer_bounds.dart';
 import 'string_memory.dart';
 import 'unicode_scalar.dart';
 
-/// A canonical list realloc result outside guest memory.
-final class WASIComponentMemoryBoundsException extends RangeError {
-  WASIComponentMemoryBoundsException._(
-    int invalidValue,
-    int memoryByteLength,
-    String name,
-  ) : super.range(invalidValue, 0, memoryByteLength, name);
-}
-
-/// A canonical list realloc result that violates element alignment.
-final class WASIComponentMemoryAlignmentException extends StateError {
-  WASIComponentMemoryAlignmentException._(int alignment)
-    : super('pointer must be $alignment-byte aligned.');
-}
+export 'canonical_trap.dart';
 
 /// Canonical ABI memory codec for one component value type.
 ///
@@ -1434,7 +1422,9 @@ final class _VariantLayout extends _CanonicalValueLayout {
   ) {
     final index = _readUnsigned(data, pointer, _discriminantByteLength);
     if (index >= cases.length) {
-      throw StateError('Invalid WASI component variant case index: $index.');
+      throw ComponentInvalidDiscriminant(
+        'Invalid WASI component variant case index: $index.',
+      );
     }
     final case_ = cases[index];
     final payloadOffset = _alignTo(
@@ -1677,6 +1667,16 @@ int _flagsByteLength(int labelCount) {
   return 4;
 }
 
+// Dart's JS backend cannot use ByteData.getInt64. Split into exact u32
+// halves and apply the signed interpretation only after reconstruction.
+Object _readI64(ByteData data, int offset, {required bool signed}) {
+  final low = data.getUint32(offset, Endian.little);
+  final high = signed
+      ? data.getInt32(offset + 4, Endian.little)
+      : data.getUint32(offset + 4, Endian.little);
+  return componentInteger((BigInt.from(high) << 32) | BigInt.from(low));
+}
+
 Object _readPrimitive(
   ByteData data,
   int offset,
@@ -1700,10 +1700,11 @@ Object _readPrimitive(
       offset,
       Endian.little,
     ),
-    WasmComponentPrimitiveValueType.s64 => data.getInt64(offset, Endian.little),
-    WasmComponentPrimitiveValueType.u64 => data.getUint64(
+    WasmComponentPrimitiveValueType.s64 => _readI64(data, offset, signed: true),
+    WasmComponentPrimitiveValueType.u64 => _readI64(
+      data,
       offset,
-      Endian.little,
+      signed: false,
     ),
     WasmComponentPrimitiveValueType.f32 => data.getFloat32(
       offset,
@@ -1744,15 +1745,12 @@ void _writePrimitive(
     case WasmComponentPrimitiveValueType.errorContext:
       data.setUint32(offset, value as int, Endian.little);
     case WasmComponentPrimitiveValueType.s64:
-      data.setInt64(
-        offset,
-        wasiComponentI64ToInt(value as Object),
-        Endian.little,
-      );
     case WasmComponentPrimitiveValueType.u64:
-      data.setUint64(
-        offset,
-        wasiComponentU64ToInt(value as Object),
+      final bits = value is BigInt ? value : BigInt.from(value as int);
+      data.setUint32(offset, bits.toUnsigned(32).toInt(), Endian.little);
+      data.setUint32(
+        offset + 4,
+        (bits >> 32).toUnsigned(32).toInt(),
         Endian.little,
       );
     case WasmComponentPrimitiveValueType.f32:
@@ -1953,7 +1951,7 @@ void _checkMemoryRange(
 ) {
   RangeError.checkNotNegative(pointer, 'pointer');
   if (alignment > 1 && pointer % alignment != 0) {
-    throw StateError('pointer must be $alignment-byte aligned.');
+    throw ComponentUnalignedPointer(alignment);
   }
   if (pointer > bytes.length || byteLength > bytes.length - pointer) {
     throw RangeError.range(
@@ -1972,10 +1970,10 @@ void _checkDataRange(
   int alignment,
 ) {
   if (alignment > 1 && pointer % alignment != 0) {
-    throw WASIComponentMemoryAlignmentException._(alignment);
+    throw WASIComponentMemoryAlignmentException(alignment);
   }
   if (pointer < 0) {
-    throw WASIComponentMemoryBoundsException._(
+    throw WASIComponentMemoryBoundsException(
       pointer,
       data.lengthInBytes,
       'pointer',
@@ -1983,7 +1981,7 @@ void _checkDataRange(
   }
   if (pointer > data.lengthInBytes ||
       byteLength > data.lengthInBytes - pointer) {
-    throw WASIComponentMemoryBoundsException._(
+    throw WASIComponentMemoryBoundsException(
       pointer + byteLength,
       data.lengthInBytes,
       'pointer + byteLength',

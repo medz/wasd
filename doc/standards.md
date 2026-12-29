@@ -223,13 +223,19 @@ existing source contexts, nominal tokens and destructor provenance; new abstract
 host resources still require explicit source registration. Canonical memory and
 realloc checks use the referenced type's scope rather than an outer numeric index;
 see [#163](https://github.com/medz/wasd/issues/163).
-Shared canonical-memory regressions also run on Node and Chrome. This does not
-establish JavaScript u64 memory access or general Component execution there.
+The canonical-memory regressions on VM, Node and Chrome check signed and
+unsigned 64-bit fields byte for byte, including nested maps and variants.
+Exact values beyond the portable integer range use `BigInt`. The Component
+scripts exercise flat and indirect arguments, stackful and callback-based
+async lifts, and cross-ABI calls. Both lifts accept up to 16 flat parameters.
+Only async lowers use the four-parameter limit. `task.return` can omit a memory
+when the result needs none, including when the lift used it for parameters.
+An explicit memory must match the lifted memory instance.
 
-The frozen Component source contains 74 WAST files. The twelve complete files
-above leave 62 without equivalent complete WASD acceptance: 41 async,
-13 validation, three linking, four other value and one binary file. Existing implementation and focused tests do not replace those gates.
-These are file coverage counts, not a percentage of feature completion.
+For the current file and command counts use the `component-verified.json`
+report. The full inventory also records failures, unsupported commands and
+dependencies blocked by earlier failures. These counts describe the pinned
+files only.
 
 The [full-goal tracker](https://github.com/medz/wasd/issues/108) retains nine
 open feature/acceptance workstreams: Core semantics/public features, public

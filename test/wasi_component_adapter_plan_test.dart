@@ -2192,7 +2192,7 @@ void main() {
       expect(program.invokeLoweredCore(0, const [64], memory: memory), isEmpty);
     });
 
-    test('uses sync and async lifted indirect parameter thresholds', () async {
+    test('lifts up to 16 flat parameters directly for both ABIs', () async {
       const valueType = WasmComponentValueType.primitive(
         WasmComponentPrimitiveValueType.u32,
       );
@@ -2203,7 +2203,7 @@ void main() {
       for (final testCase in <({bool asyncMode, int count, bool indirect})>[
         (asyncMode: false, count: 17, indirect: true),
         (asyncMode: true, count: 17, indirect: true),
-        (asyncMode: true, count: 5, indirect: true),
+        (asyncMode: true, count: 16, indirect: false),
       ]) {
         final params = List<WASIComponentCanonicalAdapterValuePlan>.generate(
           testCase.count,

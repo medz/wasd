@@ -23,21 +23,13 @@ bool wasiComponentIsU64Int(Object? value) {
   return false;
 }
 
-/// Converts a checked canonical 64-bit integer value to a Dart [int].
-int wasiComponentI64ToInt(Object value) {
-  if (!wasiComponentIsI64Int(value)) {
-    throw StateError('Value is outside the canonical i64 range.');
-  }
-  return value is BigInt ? value.toInt() : value as int;
-}
+/// Returns a native integer only when the value is exact on all backends.
+Object componentInteger(BigInt value) =>
+    value >= -_maxSafeInteger && value <= _maxSafeInteger
+    ? value.toInt()
+    : value;
 
-/// Converts a checked canonical 64-bit unsigned integer value to a Dart [int].
-int wasiComponentU64ToInt(Object value) {
-  if (!wasiComponentIsU64Int(value)) {
-    throw StateError('Value is outside the canonical u64 range.');
-  }
-  return value is BigInt ? value.toInt() : value as int;
-}
+final BigInt _maxSafeInteger = BigInt.from(9007199254740991);
 
 bool _isBigIntInRange(BigInt value, BigInt min, BigInt max) =>
     value >= min && value <= max;

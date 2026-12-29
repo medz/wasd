@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'model.dart';
+import 'integer_bounds.dart';
 import '../wasm/memory.dart' as wasm;
 import 'adapter_plan.dart';
 import 'async_host.dart';
@@ -12,7 +13,7 @@ import 'unicode_scalar.dart';
 import 'value_memory.dart';
 
 const int _canonicalMaxFlatParams = 16;
-const int _canonicalMaxFlatAsyncParams = 4;
+const int _canonicalMaxFlatAsyncLowerParams = 4;
 const int _canonicalMaxFlatResults = 1;
 
 /// Function callback used by direct canonical adapter operations.
@@ -1024,10 +1025,7 @@ final class WASIComponentCanonicalAdapterOperation {
       _validateDirectArgs(args),
       lowering,
     );
-    final maxFlatParams = plan.isAsync
-        ? _canonicalMaxFlatAsyncParams
-        : _canonicalMaxFlatParams;
-    if (_flatParamCount() > maxFlatParams) {
+    if (_flatParamCount() > _canonicalMaxFlatParams) {
       final memoryRef = memory;
       final reallocRef = realloc;
       if (memoryRef == null || reallocRef == null) {
@@ -1330,7 +1328,7 @@ final class WASIComponentCanonicalAdapterOperation {
   ) {
     final flatParamCount = _flatParamCount();
     final maxFlatParams = plan.isAsync
-        ? _canonicalMaxFlatAsyncParams
+        ? _canonicalMaxFlatAsyncLowerParams
         : _canonicalMaxFlatParams;
     final paramsIndirect = flatParamCount > maxFlatParams;
     final resultIndirect = _resultIsIndirect();
@@ -2145,7 +2143,7 @@ void _validateFlatDirectValue(
       nextOffset: offset + layout.flatLength,
     );
   }
-  throw StateError(
+  throw ComponentInvalidDiscriminant(
     'WASI component canonical adapter value $path has invalid option tag $tag.',
   );
 }
@@ -2215,7 +2213,7 @@ void _validateFlatDirectValue(
       nextOffset: offset + flatLength,
     );
   }
-  throw StateError(
+  throw ComponentInvalidDiscriminant(
     'WASI component canonical adapter value $path has invalid result tag $tag.',
   );
 }
@@ -2237,7 +2235,7 @@ void _validateFlatDirectValue(
   }
   final tag = _expectFlatU32(path, flatArgs[offset]);
   if (tag < 0 || tag >= layout.cases.length) {
-    throw StateError(
+    throw ComponentInvalidDiscriminant(
       'WASI component canonical adapter value $path has invalid variant tag $tag.',
     );
   }
@@ -3043,7 +3041,7 @@ void _checkAllocatedMemoryRange(
 ) {
   RangeError.checkValueInInterval(pointer, 0, 0xffffffff, '$name pointer');
   if (pointer % alignment != 0) {
-    throw StateError('$name pointer must be $alignment-byte aligned.');
+    throw ComponentUnalignedPointer(alignment, '$name pointer');
   }
   final memoryLength = memory.buffer.lengthInBytes;
   if (pointer > memoryLength || byteLength > memoryLength - pointer) {
@@ -3304,7 +3302,10 @@ List<Object?> _storeFlatLayout(
     final memoryString = writeWASIComponentCanonicalString(
       memoryRef,
       _requireRealloc(realloc, path),
-      value as String,
+      (value is WasmComponentValueData
+              ? _primitiveValueFromData(primitive, path, value)
+              : value)
+          as String,
       stringEncoding,
     );
     return <Object?>[memoryString.pointer, memoryString.canonicalLength];
@@ -3441,7 +3442,7 @@ WasmComponentValueData _primitiveDataFromComponentValue(
     case WasmComponentPrimitiveValueType.u32:
     case WasmComponentPrimitiveValueType.s64:
     case WasmComponentPrimitiveValueType.u64:
-      if (value is int) {
+      if (value is int || value is BigInt) {
         return WasmComponentValueData(
           kind: WasmComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
@@ -3668,7 +3669,7 @@ List<String> _activeFlatFlagLabels(
 
 void _checkFlatEnumIndex(String path, List<String> labels, int index) {
   if (index < 0 || index >= labels.length) {
-    throw StateError(
+    throw ComponentInvalidDiscriminant(
       'WASI component canonical adapter value $path has invalid enum index $index.',
     );
   }
@@ -4008,7 +4009,7 @@ Object? _flatPrimitiveToComponentValue(
     WasmComponentPrimitiveValueType.s64 => _canonicalSignedI64(
       _expectFlatU64Bits(path, value),
     ),
-    WasmComponentPrimitiveValueType.u64 => _canonicalIntegerValue(
+    WasmComponentPrimitiveValueType.u64 => componentInteger(
       _expectFlatU64Bits(path, value),
     ),
     WasmComponentPrimitiveValueType.f32 ||
@@ -4120,18 +4121,7 @@ BigInt _expectFlatU64Bits(String path, Object? value) {
   );
 }
 
-Object _canonicalSignedI64(BigInt bits) {
-  final signed = (bits & _i64SignBit) == BigInt.zero
-      ? bits
-      : bits - _u64Modulus;
-  return _canonicalIntegerValue(signed);
-}
-
-Object _canonicalIntegerValue(BigInt value) {
-  return value >= _minSafeInteger && value <= _maxSafeInteger
-      ? value.toInt()
-      : value;
-}
+Object _canonicalSignedI64(BigInt bits) => componentInteger(bits.toSigned(64));
 
 Object _coreI64Value(Object value) {
   final bits = switch (value) {
@@ -4244,9 +4234,6 @@ double _f64FromBits(BigInt bits) {
 final BigInt _u64Modulus = BigInt.one << 64;
 final BigInt _u64Mask = _u64Modulus - BigInt.one;
 final BigInt _u32BigIntMask = (BigInt.one << 32) - BigInt.one;
-final BigInt _i64SignBit = BigInt.one << 63;
-final BigInt _maxSafeInteger = BigInt.from(9007199254740991);
-final BigInt _minSafeInteger = -_maxSafeInteger;
 
 int _expectFlatResourceHandle(String path, Object? value) =>
     _expectFlatU32(path, value);

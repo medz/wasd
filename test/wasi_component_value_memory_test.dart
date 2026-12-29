@@ -10,6 +10,32 @@ import 'support/component_fixtures.dart' as component_fixtures;
 
 void main() {
   group('WASIComponentCanonicalValueMemoryCodec', () {
+    test('preserves all signed and unsigned bits in nested i64 values', () {
+      final codec = _primitiveMapCodec(
+        WasmComponentPrimitiveValueType.s64,
+        WasmComponentPrimitiveValueType.u64,
+      );
+      final signed = -(BigInt.one << 63) + BigInt.one;
+      final unsigned = (BigInt.one << 64) - BigInt.one;
+      final memory = Memory(const MemoryDescriptor(initial: 1));
+      codec.store(
+        memory,
+        0,
+        _runtimeComposite(WasmComponentValueDataKind.map, [
+          _runtimeComposite(WasmComponentValueDataKind.tuple, [
+            signed,
+            unsigned,
+          ]),
+        ]),
+        realloc: (_, _, _, _) => 16,
+      );
+      final data = ByteData.view(memory.buffer);
+      expect(data.getUint32(16, Endian.little), 1);
+      expect(data.getUint32(28, Endian.little), 0xffffffff);
+      final map = codec.load(memory, 0) as WasmComponentValueData;
+      expect(map.items.single.items.map((e) => e.integer), [signed, unsigned]);
+    });
+
     test('stores a map after its payload allocation grows memory', () {
       final codec = _primitiveMapCodec(
         WasmComponentPrimitiveValueType.u32,
@@ -850,7 +876,6 @@ void main() {
     });
 
     test('loads and stores variants with aligned payloads', () {
-      const isJs = bool.fromEnvironment('dart.library.js_interop');
       final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
         const WasmComponentValueType.typeIndex(0),
         [
@@ -863,10 +888,7 @@ void main() {
                 WasmComponentVariantCase(
                   label: 'number',
                   type: WasmComponentValueType.primitive(
-                    // dart2js lacks Uint64 accessors; f64 has the same layout.
-                    isJs
-                        ? WasmComponentPrimitiveValueType.f64
-                        : WasmComponentPrimitiveValueType.u64,
+                    WasmComponentPrimitiveValueType.u64,
                   ),
                 ),
               ],
@@ -876,25 +898,17 @@ void main() {
       )!;
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      final payload = isJs
-          ? 0x02030405060708
-          : int.parse('0102030405060708', radix: 16);
+      final payload = BigInt.parse('0102030405060708', radix: 16);
       final value = WasmComponentValueData(
         kind: WasmComponentValueDataKind.variant,
         rawBytes: Uint8List(0),
         index: 1,
         label: 'number',
-        associatedValue: isJs
-            ? WasmComponentValueData(
-                kind: WasmComponentValueDataKind.floatingPoint,
-                rawBytes: Uint8List(0),
-                floatingPoint: payload.toDouble(),
-              )
-            : WasmComponentValueData(
-                kind: WasmComponentValueDataKind.integer,
-                rawBytes: Uint8List(0),
-                integer: payload,
-              ),
+        associatedValue: WasmComponentValueData(
+          kind: WasmComponentValueDataKind.integer,
+          rawBytes: Uint8List(0),
+          integer: payload,
+        ),
       );
 
       codec.store(memory, 32, value);
@@ -903,20 +917,11 @@ void main() {
       expect(codec.byteLength, 16);
       expect(codec.alignment, 8);
       expect(data.getUint8(32), 1);
-      expect(
-        isJs
-            ? data.getFloat64(40, Endian.little)
-            : data.getUint64(40, Endian.little),
-        payload,
-      );
+      expect(data.getUint32(40, Endian.little), 0x05060708);
+      expect(data.getUint32(44, Endian.little), 0x01020304);
       expect(loaded.index, 1);
       expect(loaded.label, 'number');
-      expect(
-        isJs
-            ? loaded.associatedValue!.floatingPoint
-            : loaded.associatedValue!.integer,
-        payload,
-      );
+      expect(loaded.associatedValue!.integer, payload);
     });
 
     test('rejects invalid variant payloads before writing memory', () {

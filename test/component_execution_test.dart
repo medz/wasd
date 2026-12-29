@@ -359,6 +359,17 @@ void main() {
     );
   }
 
+  test('task.return requires memory for more than 16 flat results', () async {
+    final tuple = List.filled(17, 'u32').join(' ');
+    final component = await _encodeComponent(
+      '(component (core func (canon task.return (result (tuple $tuple)))))',
+    );
+    expect(
+      component.validate().map((error) => error.message),
+      contains(contains('requires a memory option')),
+    );
+  });
+
   for (final mismatch in ['result', 'memory', 'encoding', 'sync']) {
     test(
       'continuation task.return rejects mismatched $mismatch lift',

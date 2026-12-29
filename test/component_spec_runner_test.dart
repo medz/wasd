@@ -992,6 +992,7 @@ void main() {
       }
       for (final expected in [
         'wasm trap: unaligned pointer',
+        'unaligned pointer',
         'realloc return: result not aligned',
       ]) {
         expect(runner.matchesComponentMemoryTrap(alignment, expected), true);
@@ -1037,7 +1038,7 @@ void main() {
     },
   );
 
-  test('an empty list cannot hide a non-u32 export element type', () async {
+  test('list arguments are decoded using the declared element type', () async {
     final temp = await Directory.systemTemp.createTemp(
       'wasd-component-list-type-',
     );
@@ -1060,7 +1061,12 @@ void main() {
             'type': 'invoke',
             'field': 'f',
             'args': [
-              {'type': 'list', 'value': <Object>[]},
+              {
+                'type': 'list',
+                'value': [
+                  {'type': 'u32', 'value': '1'},
+                ],
+              },
             ],
           },
           'text': 'realloc return: beyond end of memory',
@@ -1070,7 +1076,7 @@ void main() {
     final records = report['commands'] as List;
     expect(records[0]['passed'], true);
     expect(records[1]['passed'], false);
-    expect(records[1]['error'], contains('Unsupported Component value type'));
+    expect(records[1]['error'], contains('does not match export signature'));
   });
 
   for (final (index, wrongTrap) in [
