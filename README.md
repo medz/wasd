@@ -65,8 +65,9 @@ native modules require `CoreFeature.exceptionHandling`.
 
 It also includes [synchronous Component map adapters](doc/component_maps.md),
 Component name attributes and named WIT interfaces. The WASD execution gate
-runs twelve complete frozen Component files with `352/352` commands, covering
-selected values, async behavior, linking and resources. The Core 3.0 gate checks
+retains the twelve-file Component suite (`352/352` commands) alongside a
+[growing set of complete files](doc/standards.md) from the pinned 74-file
+Component Model inventory. The Core 3.0 gate checks
 all `261` official source files and `65,336` commands. These are distinct internal
 execution gates; public API and other runtime coverage remain separate.
 

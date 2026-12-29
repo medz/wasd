@@ -1,4 +1,4 @@
-// Executes selected complete frozen Component value scripts on WASD's Dart VM.
+// Executes complete frozen Component Model scripts on WASD’s Dart VM.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -17,142 +17,62 @@ const _defaultManifest = 'test/fixtures/component_spec/manifest.json';
 const _revision = '0220da84209397d9067c19cac83dae969aa85a7b';
 const _counts = ['instantiations', 'definitions', 'returns', 'traps'];
 const _repository = 'https://github.com/WebAssembly/component-model';
-// Independent source anchor: changing a manifest and its input cannot silently
-// replace the complete upstream file while retaining the frozen revision.
-const _frozenSources = {
-  'test/linking/unit.wast': {
-    'path': 'test/linking/unit.wast',
-    'blob': '1913748ec2b6bf5c38fc0cd4d54fae30f7c9faa4',
-    'sha256':
-        '85857ebf6775c91900eeaa9671be319eae5320feb05f1c8e2935a4abf48d9932',
-    'commands': 238,
-    'instantiations': 58,
-    'definitions': 0,
-    'returns': 180,
-    'traps': 0,
-  },
-  'test/resources/borrows.wast': {
-    'path': 'test/resources/borrows.wast',
-    'blob': 'b68e6369f7bc3ae309b3de80be37cb9c95864e5d',
-    'sha256':
-        'a9cc6feec6c0123eb5151379612f42b5a7f4b061253e36921064a3b072b19a84',
-    'commands': 5,
-    'instantiations': 2,
-    'definitions': 1,
-    'returns': 1,
-    'traps': 1,
-  },
-  'test/resources/handle-table.wast': {
-    'path': 'test/resources/handle-table.wast',
-    'blob': 'ddfb6af5cd9895fe6d78d1fc3a033a7dd1292822',
-    'sha256':
-        'c55cda21386773137431b7b9019989f468e0ae42504aa60f45a707dfc4ad38b5',
-    'commands': 29,
-    'instantiations': 13,
-    'definitions': 2,
-    'returns': 3,
-    'traps': 11,
-  },
-  'test/values/strings.wast': {
-    'path': 'test/values/strings.wast',
-    'blob': 'e96f54e97689a32ba70b05e12226e01b8dea024b',
-    'sha256':
-        'a70c90a0ede0e2364040da75f4c2c0e56c2d34fdac746a11b6347fdbac60283c',
-    'commands': 17,
-    'instantiations': 8,
-    'definitions': 0,
-    'returns': 5,
-    'traps': 4,
-  },
-  'test/values/realloc.wast': {
-    'path': 'test/values/realloc.wast',
-    'blob': '7706e03b2a1e941d2785f580f399cd2b65b08beb',
-    'sha256':
-        'a6792f029779d12ede89c90443ea9b5d5071089b501f843f3fa4c0fbdef0735d',
-    'commands': 16,
-    'instantiations': 6,
-    'definitions': 4,
-    'returns': 1,
-    'traps': 5,
-  },
-  'test/values/numerics.wast': {
-    'path': 'test/values/numerics.wast',
-    'blob': '99fcbc03b0b352b29db247c90085ad0febbd3fe5',
-    'sha256':
-        '990040c362068e2c9d461439fc323af95878bcea283b43a10d67639015faf7b9',
-    'commands': 26,
-    'instantiations': 9,
-    'definitions': 1,
-    'returns': 13,
-    'traps': 3,
-  },
-  'test/async/sync-streams.wast': {
-    'path': 'test/async/sync-streams.wast',
-    'blob': '5eb1b7a02aaa0b8a94436c4fbc4573ae31530d7b',
-    'sha256':
-        'bcf37448f4495e986adbd17915060ed6b7cce7e5c0fa11b8c3a4cce2b08919e1',
-    'commands': 2,
-    'instantiations': 1,
-    'definitions': 0,
-    'returns': 1,
-    'traps': 0,
-  },
-  'test/async/cancel-and-exclusive-lock.wast': {
-    'path': 'test/async/cancel-and-exclusive-lock.wast',
-    'blob': '25063f11b8d4c47cc1cc61485bf9d82e57ef1312',
-    'sha256':
-        'a6bef2fe693216c65239ba9bfde3eb2636280282cefef58808a8c58d98be9f27',
-    'commands': 2,
-    'instantiations': 1,
-    'definitions': 0,
-    'returns': 1,
-    'traps': 0,
-  },
-  'test/async/closed-stream.wast': {
-    'path': 'test/async/closed-stream.wast',
-    'blob': '071a05b96613c23d161a2be6804c9792cdf1cbd7',
-    'sha256':
-        '5fddd95e1f7920f6a453e4f72bd4abc9d8a1615f8937f33ae06e0df31ca4d2a0',
-    'commands': 3,
-    'instantiations': 1,
-    'definitions': 1,
-    'returns': 0,
-    'traps': 0,
-  },
-  'test/async/cross-task-future.wast': {
-    'path': 'test/async/cross-task-future.wast',
-    'blob': '97849635de950d11443d1034a29b8983e2dd2bc5',
-    'sha256':
-        'd962876ba33012ce0ff068a0d056b2d8b27f5a86749fc410ca1051bd26a50a14',
-    'commands': 2,
-    'instantiations': 1,
-    'definitions': 0,
-    'returns': 1,
-    'traps': 0,
-  },
-  'test/resources/multiple-resources.wast': {
-    'path': 'test/resources/multiple-resources.wast',
-    'blob': '4a7bff17114135adbceca7104fb25c3bd6378a91',
-    'sha256':
-        'e9e326df8a048b6843210e9eebe1cf2499a9d481a810ef04cc7a84b83b4f48b5',
-    'commands': 2,
-    'instantiations': 1,
-    'definitions': 0,
-    'returns': 1,
-    'traps': 0,
-  },
-  'test/values/transcode.wast': {
-    'path': 'test/values/transcode.wast',
-    'blob': '0ec72e09f7805a81dbc977d079ae8185f30251de',
-    'sha256':
-        '4cb545c7816ceb106f5962a1dcf9ed4ad50112b9aff2fdbd785d6c7e53b1a4cb',
-    'commands': 10,
-    'instantiations': 5,
-    'definitions': 0,
-    'returns': 5,
-    'traps': 0,
-  },
+// Each selected script must pass in full. The complete run also executes
+// pending files and reports every mismatch, unsupported command and dependency.
+const _verifiedPaths = {
+  'test/async/cancel-and-exclusive-lock.wast',
+  'test/async/closed-stream.wast',
+  'test/async/cross-task-future.wast',
+  'test/async/passing-resources.wast',
+  'test/async/sync-streams.wast',
+  'test/linking/link-time-virtualization.wast',
+  'test/linking/shared-everything-dynamic-linking.wast',
+  'test/linking/unit.wast',
+  'test/resources/borrows.wast',
+  'test/resources/handle-table.wast',
+  'test/resources/multiple-resources.wast',
+  'test/values/numerics.wast',
+  'test/values/realloc.wast',
+  'test/values/strings.wast',
+  'test/values/transcode.wast',
 };
+
+final _frozenSources = _readComponentLock();
+
+Map<String, Map<String, dynamic>> _readComponentLock() {
+  final bytes = File('tool/component_spec.lock.json').readAsBytesSync();
+  if (sha256.convert(bytes).toString() !=
+      '71f40a86d80792635b46fad0a3f561c2f4cc637aba47af102ae65c21159f11d6') {
+    throw StateError('Component lock differs from the frozen contract.');
+  }
+  final paths = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+  return {
+    for (final MapEntry(key: path, value: entry) in paths.entries)
+      path: _anchor(path, entry),
+  };
+}
+
+Map<String, dynamic> _anchor(String path, Map<String, dynamic> entry) {
+  final counts = (entry['counts'] as Map).cast<String, int>();
+  return {
+    'path': path,
+    'blob': entry['blob'],
+    'sha256': entry['sha256'],
+    'commands': counts.values.reduce((a, b) => a + b),
+    'instantiations':
+        (counts['module'] ?? 0) + (counts['module_instance'] ?? 0),
+    'definitions': counts['module_definition'] ?? 0,
+    'returns': counts['assert_return'] ?? 0,
+    'traps': counts['assert_trap'] ?? 0,
+    'counts': counts,
+  };
+}
+
+/// Complete source files pinned to the Component Model revision.
+List<Map<String, dynamic>> componentSpecInputs({bool verifiedOnly = false}) => [
+  for (final path in verifiedOnly ? _verifiedPaths : _frozenSources.keys)
+    {..._frozenSources[path]!, 'source': path},
+];
 
 /// Recognizes only the three string trap categories used by the frozen file.
 /// Decode, link and lookup errors are never accepted as string traps.
@@ -1016,6 +936,8 @@ Future<Map<String, Object?>> runComponentSpecManifest(
   File manifest, {
   String converter = '.toolchains/bin/wasm-tools',
   bool usePreparedInputs = false,
+  Directory? sourceRoot,
+  bool verifiedOnly = false,
 }) async {
   final reports = <Map<String, Object?>>[];
   final result = <String, Object?>{
@@ -1028,7 +950,23 @@ Future<Map<String, Object?>> runComponentSpecManifest(
   };
   Directory? temporary;
   try {
-    final inventory = jsonDecode(manifest.readAsStringSync()) as Map;
+    if ((sourceRoot != null && usePreparedInputs) ||
+        (sourceRoot == null && verifiedOnly)) {
+      throw ArgumentError('Select one Component input profile.');
+    }
+    final inventory = sourceRoot == null
+        ? jsonDecode(manifest.readAsStringSync()) as Map
+        : {
+            'kind': 'wasd-component-execution-inputs',
+            'revision': _revision,
+            'repository': _repository,
+            'files': componentSpecInputs(verifiedOnly: verifiedOnly),
+          };
+    result['profile'] = sourceRoot == null
+        ? 'manifest'
+        : verifiedOnly
+        ? 'verified'
+        : 'complete';
     final files = inventory['files'];
     if (inventory['kind'] != 'wasd-component-execution-inputs' ||
         inventory['revision'] != _revision ||
@@ -1038,7 +976,7 @@ Future<Map<String, Object?>> runComponentSpecManifest(
         'Invalid or empty frozen Component inventory.',
       );
     }
-    final base = manifest.absolute.parent;
+    final base = sourceRoot?.absolute ?? manifest.absolute.parent;
     if (usePreparedInputs) {
       result['converter'] = inventory['converter'];
     } else {
@@ -1071,7 +1009,10 @@ Future<Map<String, Object?>> runComponentSpecManifest(
         final anchor = _frozenSources[entry['path']];
         if (inventory['repository'] != _repository ||
             anchor == null ||
-            anchor.entries.any((field) => entry[field.key] != field.value)) {
+            anchor.entries.any(
+              (field) =>
+                  field.key != 'counts' && entry[field.key] != field.value,
+            )) {
           throw const FormatException(
             'Frozen Component source identity mismatch.',
           );
@@ -1143,6 +1084,21 @@ Future<Map<String, Object?>> runComponentSpecManifest(
         report.addAll(
           await executeComponentSpecScript(script, directory: prepared.parent),
         );
+        if (sourceRoot != null) {
+          final counts = <String, int>{};
+          for (final command in script['commands'] as List) {
+            counts.update(
+              command['type'] as String,
+              (n) => n + 1,
+              ifAbsent: () => 1,
+            );
+          }
+          final expected = anchor['counts'] as Map;
+          if (counts.length != expected.length ||
+              counts.entries.any((e) => expected[e.key] != e.value)) {
+            throw StateError('Command kinds differ from the frozen inventory.');
+          }
+        }
         final totals = report['totals'] as Map;
         if (totals['commands_seen'] != entry['commands'] ||
             _counts.any((kind) => totals['${kind}_seen'] != entry[kind])) {
@@ -1195,12 +1151,24 @@ Future<void> main(List<String> args) async {
   if (args.contains('--help') || args.contains('-h')) {
     stdout.writeln(
       'Usage: dart run tool/component_spec_runner.dart '
-      '[--manifest=path] [--json-from-wast=path] [--output-json=path]',
+      '[--manifest=path | --source-root=path [--verified-only]] '
+      '[--json-from-wast=path] [--output-json=path]',
     );
     return;
   }
-  const options = ['--manifest=', '--json-from-wast=', '--output-json='];
-  if (args.any((arg) => !options.any(arg.startsWith))) {
+  const options = [
+    '--source-root=',
+    '--manifest=',
+    '--json-from-wast=',
+    '--output-json=',
+  ];
+  final verified = args.contains('--verified-only');
+  final upstream = args.any((arg) => arg.startsWith('--source-root='));
+  if ((verified && !upstream) ||
+      (upstream && args.any((arg) => arg.startsWith('--manifest='))) ||
+      args.any(
+        (arg) => arg != '--verified-only' && !options.any(arg.startsWith),
+      )) {
     stderr.writeln('Unknown Component runner argument.');
     exitCode = 1;
     return;
@@ -1213,6 +1181,8 @@ Future<void> main(List<String> args) async {
       .substring(key.length + 1);
   final report = await runComponentSpecManifest(
     File(option('--manifest', _defaultManifest)),
+    sourceRoot: upstream ? Directory(option('--source-root', '')) : null,
+    verifiedOnly: verified,
     converter: option('--json-from-wast', '.toolchains/bin/wasm-tools'),
   );
   final file = File(
@@ -1224,9 +1194,11 @@ Future<void> main(List<String> args) async {
   );
   final totals = report['totals'] as Map;
   stdout.writeln(
-    'Component values: ${report['status']}; '
+    'Component ${report['profile']}: ${report['status']}; '
+    '${totals['files_passed']}/${totals['files_total']} files; '
     '${totals['commands_passed']}/${totals['commands_seen']} commands; '
-    '${totals['commands_skipped']} skipped.',
+    '${totals['commands_failed']} failed; ${totals['commands_unsupported']} unsupported; '
+    '${totals['commands_not_executed']} blocked; ${totals['commands_skipped']} skipped.',
   );
   if (report['status'] != 'passed') exitCode = 1;
 }

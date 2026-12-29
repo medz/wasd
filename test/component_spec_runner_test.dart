@@ -39,6 +39,20 @@ Future<Map<String, Object?>> _run(Map<String, dynamic> script) =>
     runner.executeComponentSpecScript(script, directory: Directory(_fixture));
 
 void main() {
+  test('complete inventory accounts for every frozen command and source', () {
+    final inputs = runner.componentSpecInputs();
+    expect(inputs, hasLength(74));
+    expect(inputs.fold<int>(0, (n, e) => n + (e['commands'] as int)), 1747);
+    final original = jsonDecode(
+      File('test/fixtures/component_spec/manifest.json').readAsStringSync(),
+    );
+    final required = runner.componentSpecInputs(verifiedOnly: true);
+    expect(
+      required.map((e) => e['path']),
+      containsAll([for (final e in original['files']) e['path']]),
+    );
+  });
+
   test('resource traps require a typed cause, category and matching index', () {
     final cases = [
       (WASIComponentResourceTrap.unknownHandle(5), 'unknown handle index 5'),

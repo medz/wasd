@@ -71,6 +71,17 @@ jobs:
       - run: dart test test/wasm_gc_element_globals_test.dart test/wasm_f64_const_test.dart test/wasm_f32_const_test.dart test/wasm_gc_v128_defaults_test.dart test/wasm_gc_array_test.dart test/wasm_async_tail_call_test.dart test/wasm_test.dart test/wasm_memory_test.dart test/wasm_table_test.dart test/wasm_predecode_test.dart test/wasi_preview3_async_runtime_test.dart test/wasi_preview3_task_return_runner_test.dart
       - run: dart run tool/core_spec_runner.dart --output-json=build/core.json --output-md=build/core.md
       - run: dart run tool/component_spec_runner.dart --output-json=build/component-values.json
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: WebAssembly/component-model
+          ref: 0220da84209397d9067c19cac83dae969aa85a7b
+          path: build/component-model
+          sparse-checkout: test
+          persist-credentials: false
+      - run: >-
+          dart run tool/component_spec_runner.dart
+          --source-root=build/component-model --verified-only
+          --output-json=build/component-verified.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -78,6 +89,7 @@ jobs:
           path: |
             build/core.*
             build/component-values.json
+            build/component-verified.json
             build/core-multi-memory-public.json
             build/import-key-runner.*
             build/import-key-player.json
