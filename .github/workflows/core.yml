@@ -49,6 +49,15 @@ jobs:
       - run: dart analyze tool/component_spec_runner.dart
       - run: dart analyze tool/wasi_testsuite_preview1_gate.dart
       - run: dart test test/wasm_core_features_test.dart test/wasm_store_test.dart
+      - run: >-
+          dart test test/wasi_preview2_conformance_test.dart
+          test/wasi_preview2_http_proxy_conformance_test.dart
+          test/wasi_preview2_host_semantics_test.dart
+          test/wasi_preview3_worlds_test.dart
+          test/wasi_preview3_service_runner_test.dart
+          test/wasi_preview3_clocks_test.dart
+          test/wasi_preview3_filesystem_test.dart
+          test/wasi_preview3_http_test.dart
       - run: dart test test/wasm_host_globals_test.dart
       - run: dart test test/wasm_host_tags_test.dart
       - run: dart test test/wasm_exception_bridge_test.dart
@@ -75,7 +84,7 @@ jobs:
 
   explicit-core-js:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -106,6 +115,10 @@ jobs:
       - run: >-
           dart test -p node -p chrome
           test/readme_snippets_test.dart
+          test/wasi_preview3_worlds_test.dart
+          test/wasi_preview3_clocks_test.dart
+          test/wasi_preview3_filesystem_test.dart
+          test/wasi_preview3_http_test.dart
           test/wasi_preview2_conformance_test.dart
           test/wasi_preview2_http_proxy_conformance_test.dart
           test/wasi_preview2_host_semantics_test.dart

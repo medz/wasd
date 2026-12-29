@@ -29,7 +29,7 @@ final class WASIPreview3CommandResult {
   final int exitCode;
 }
 
-/// Executes WASI Preview3 `wasi:cli/command` components on the native backend.
+/// Executes WASI Preview3 `wasi:cli/command` components in the interpreter.
 final class WASIPreview3CommandRunner {
   /// Creates a command runner over [host].
   const WASIPreview3CommandRunner(this.host, {this.store});
@@ -59,7 +59,7 @@ final class WASIPreview3CommandRunner {
   }
 }
 
-/// Executes WASI Preview3 `wasi:http/service` components on the native backend.
+/// Executes WASI Preview3 `wasi:http/service` components in the interpreter.
 final class WASIPreview3ServiceRunner {
   /// Creates an HTTP service runner over [host].
   WASIPreview3ServiceRunner(this.host, {this.store});

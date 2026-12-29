@@ -1,3 +1,4 @@
 test/fixtures/wasi_preview2/*.wat -text
 test/fixtures/wasi_preview2/*.wasm binary
+test/fixtures/wasi_preview3/*.wasm binary
 test/fixtures/component_spec/** -text

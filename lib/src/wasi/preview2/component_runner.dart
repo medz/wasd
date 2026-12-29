@@ -29,7 +29,7 @@ final class WASIPreview2CommandResult {
   final int exitCode;
 }
 
-/// Executes WASI Preview2 `wasi:cli/command` components on the native backend.
+/// Executes WASI Preview2 `wasi:cli/command` components in the interpreter.
 final class WASIPreview2CommandRunner {
   /// Creates a command runner over [host].
   const WASIPreview2CommandRunner(this.host, {this.store});
@@ -59,7 +59,7 @@ final class WASIPreview2CommandRunner {
   }
 }
 
-/// Executes WASI Preview2 `wasi:http/proxy` components on the native backend.
+/// Executes WASI Preview2 `wasi:http/proxy` components in the interpreter.
 final class WASIPreview2ProxyRunner {
   /// Creates a proxy runner over [host].
   const WASIPreview2ProxyRunner(this.host, {this.store});

@@ -9,47 +9,6 @@ import 'package:wasd/wasm.dart';
 
 void main() {
   group('WASI Preview3 HTTP service linking', () {
-    for (final version in const ['0.3.1', '0.3.2']) {
-      test(
-        '$version returns guest-created responses and cleans repeated requests',
-        () async {
-          final component = await _compileComponentWat(
-            '${version}_resource_service',
-            _versionedServiceWat().replaceAll('@0.3.1', '@$version'),
-          );
-          final host = WASIPreview3ComponentHost();
-          final runner = WASIPreview3ServiceRunner(host);
-          final baseline = host.componentHost.table.activeCount;
-          var dropped = 0;
-          for (var invocation = 0; invocation < 3; invocation++) {
-            final result = await runner.handle(
-              component,
-              WASIPreview3HttpRequest.noTrailers(
-                headers: WASIPreview3HttpFields(
-                  entries: [
-                    WASIPreview3HttpFieldEntry('x-test', [invocation]),
-                  ],
-                ),
-                onDrop: () => dropped++,
-              ),
-            );
-            expect(result.isOk, isTrue);
-            expect(result.value!.statusCode, 204);
-            expect(result.value!.headers.values('x-test'), [
-              [invocation],
-            ]);
-            expect(dropped, invocation + 1);
-            await result.value!.completeTransmission(
-              const WASIPreview3HttpResult<void>.ok(null),
-            );
-            await runner.settle();
-            expect(host.componentHost.table.activeCount, baseline);
-          }
-          await runner.dispose();
-        },
-      );
-    }
-
     test('returns guest errors and drops 031 fields and requests', () async {
       final component = await _compileComponentWat(
         '031_resource_service_error',

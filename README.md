@@ -19,7 +19,7 @@ WASD is a Dart package for:
 - Executing exported functions from Dart
 - Running WASI Preview1 command modules
 - Running stable WASI 0.2.12 command and HTTP proxy components on VM, Node and browser JS
-- Running stable WASI 0.3.0 command and HTTP service components on Dart VM
+- Running WASI 0.3.0–0.3.2 command and HTTP service components on VM, Node and browser JS
 - Inspecting module imports/exports/custom sections
 
 ## Why WASD
@@ -70,7 +70,7 @@ selected values, async behavior, linking and resources. The Core 3.0 gate checks
 all `261` official source files and `65,336` commands. These are distinct internal
 execution gates; public API and other runtime coverage remain separate.
 
-WASI `0.3.2`, `0.3.1` and `0.3.0` share versioned host bindings. The VM
+WASI `0.3.2`, `0.3.1` and `0.3.0` share versioned host bindings. The interpreter
 executes command and HTTP service guests, preferring the newest supported
 export. WIT resolution checks all six stable packages and eight worlds.
 The official 45-case suite remains a
@@ -343,7 +343,13 @@ final response = await WASIPreview2ProxyRunner(proxyHost).handle(
 );
 ```
 
-## WASI Preview3 (Dart VM)
+## WASI Preview3
+
+The portable Dart interpreter runs commands and HTTP services on the VM,
+Node.js and browser JS. Full-world guests exercise the same 0.3.0, 0.3.1 and
+0.3.2 bindings on each runtime. Native filesystem preopens, OS sockets and
+the built-in outgoing HTTP client require `dart:io`. On JS use `WASI.preview3()`
+with bytes loaded by the application.
 
 Decode a stable [WASI 0.3.0](https://github.com/WebAssembly/WASI/tree/3ee2a590c766594ae44a54730fc74fc27da5c609)
 `wasi:cli/command` component and run its async entrypoint with the native
@@ -507,15 +513,15 @@ specification targets, implementation evidence, and remaining acceptance gates.
 | --- | --- |
 | Preview 1 | Supported for `wasi_snapshot_preview1` command modules |
 | Preview 2 | Interpreter execution for stable WASI 0.2.12 `wasi:cli/command` and `wasi:http/proxy` components, with the required `random`, `clocks`, `io`, `cli`, `filesystem`, `sockets`, and `http` host import bindings |
-| Preview 3 | Native Dart VM execution for stable WASI 0.3.0 `wasi:cli/command` and `wasi:http/service` components across the frozen six-package, eight-world contract |
+| Preview 3 | Interpreter execution for WASI 0.3.0–0.3.2 `wasi:cli/command` and `wasi:http/service` components across the frozen six-package, eight-world contract |
 
 ### Runtime Support
 
 | Runtime | Preview1 host | Preview2 runner | Preview3 runner | Filesystem model |
 | --- | --- | --- | --- | --- |
 | Dart VM | In-repo `wasi_snapshot_preview1`; 72 selected official `wasm32-wasip1` command modules | Stable WASI 0.2.12 command and HTTP proxy components | WASI 0.3.0–0.3.2 commands and HTTP services | Real host preopens plus portable in-memory VFS |
-| Node.js | In-repo `wasi_snapshot_preview1`, not `node:wasi` | 0.2.12 command and HTTP proxy, portable host | Not supported | Preview1 host preopens and in-memory VFS |
-| Browser JS | In-repo `wasi_snapshot_preview1` | 0.2.12 command and HTTP proxy, portable host | Not supported | Portable in-memory VFS |
+| Node.js | In-repo `wasi_snapshot_preview1`, not `node:wasi` | 0.2.12 command and HTTP proxy, portable host | 0.3.0–0.3.2 command and HTTP service, portable host | Preview1 host preopens and in-memory VFS |
+| Browser JS | In-repo `wasi_snapshot_preview1` | 0.2.12 command and HTTP proxy, portable host | 0.3.0–0.3.2 command and HTTP service, portable host | Portable in-memory VFS |
 
 The Preview2 and Preview3 runners implement specific WASI worlds. Use
 `WasmComponentRuntime` for custom components. The Preview3 profile excludes

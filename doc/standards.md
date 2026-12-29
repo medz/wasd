@@ -111,8 +111,14 @@ top-level declaration order while preserving member order, annotations,
 parameter names, handles and world boundaries. Check `0.2.12` separately
 with `python3 -B tool/wasi_preview2_contract.py --sources /path/to/WASI`.
 
-The command and service tests instantiate versioned guests that call the
-host and exercise async results and resource cleanup. The official `45/45`
+The contract audit rebuilds each [command and service guest](../test/fixtures/wasi_preview3)
+from that version's full world using the pinned encoder and checks the exact
+binary. WASD runs them separately on the VM, Node and Chrome in
+[world tests](../test/wasi_preview3_worlds_test.dart). The command checks
+arguments, clock resolution, preopens, a TCP socket handle and random data.
+The service creates a response, returns headers, completes a trailers future
+and releases each request. These are WASD-authored guests. Linking all
+interfaces does not exercise every operation. The official `45/45`
 native Linux/macOS gate uses `0.3.0` guests. Its result applies to that
 version only. Contract checks alone do not demonstrate execution coverage.
 
@@ -256,7 +262,7 @@ neither profile executes these 72 official guests.
 | Threads and shared memory | Atomic/thread-related interpreter paths exist | Sequential instruction tests do not prove concurrent shared-memory, scheduling, or wait/notify behavior. Freeze an explicit threading profile and run real concurrency tests |
 | WASI Preview1 | VM host, in-repo Node host, browser shim and virtual filesystem | Historical unit/regression coverage; the `0.6.0` pinned 72-case native gate above replaces the unpinned official report. Host syscall and platform boundaries remain open |
 | WASI Preview2 | VM, Node and browser command/proxy runners, synchronous Canonical ABI, WIT adapters and host interfaces for random, clocks, io, cli, filesystem, sockets, http | Focused conformance/toolchain tests exist. Audit all stable package exports and execution worlds. A command/proxy runner is not general Component Model execution |
-| WASI Preview3 0.3.0 | VM command/service runners, async Canonical ABI, stream/future/task/resource support; six-package/eight-world lock | Historical published `0.5.0` / `0.6.0-dev.1` baseline: `39/45` fixtures passed, with six native TCP failures. The `0.6.0-dev.2` acceptance gate records `45/45` passed and zero failed, skipped, xfailed or xpassed for the Linux/macOS native AOT profile, including same-socket TCP bind/listen/connect and monotonic clock deadline checks. `tool/wasi_preview3_contract.lock.json` records this gate. Version `0.6.0` retains 0.3.1 contract/linking first published in `0.6.0-dev.3`; complete package/world/platform acceptance remains open |
+| WASI Preview3 0.3.0–0.3.2 | VM, Node and browser command/service runners, async Canonical ABI, stream/future/task/resource support; six-package/eight-world lock | Historical published `0.5.0` / `0.6.0-dev.1` baseline: `39/45` fixtures passed, with six native TCP failures. The `0.6.0-dev.2` acceptance gate records `45/45` passed and zero failed, skipped, xfailed or xpassed for the Linux/macOS native AOT profile, including same-socket TCP bind/listen/connect and monotonic clock deadline checks. `tool/wasi_preview3_contract.lock.json` records this gate. Version `0.6.0` retains 0.3.1 contract/linking first published in `0.6.0-dev.3`; complete package/world/platform acceptance remains open |
 | Component Model binary/WIT | Strict decoder and component/WIT/adapter machinery exist | Frozen historical async gate: WASD decode `37/37`, wasm-tools validation `31/31`, Wasmtime reference execution `31/31`. Only the first executes WASD code, and it only decodes. Add WASD assertion execution for general synchronous and async components |
 | Component Model composition | WASI runners support particular compositions and host bindings | Cover nested components, imports/exports, aliasing, types, resource ownership, canonical lift/lower, instantiation and failure semantics independently of WASI-specific runners |
 | Stable host capabilities | VM filesystem/network/HTTP adapters and browser/Node P1 adapters | Keep explicit capability contracts for platform-scoped TCP bind/listen, HTTP trailers, IPv6 metadata and filesystem race guarantees; never replace an unsupported operation with simulated success |
@@ -265,7 +271,7 @@ neither profile executes these 72 official guests.
 The pure Dart execution engine must remain free of a native Wasm-runtime
 dependency. `Module.interpreted` selects that engine on the VM, Node and
 browser JS. Default JS modules use the platform `WebAssembly` engine.
-Preview2 tests run the same pinned command and proxy components on all
+Preview2 and Preview3 tests run the same pinned guest components on all
 three runtimes. Native filesystem and network tests exercise `dart:io`
 separately from the portable host operations.
 

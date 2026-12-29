@@ -28,6 +28,99 @@ def declarations(tool, package, output):
     return result
 
 
+def check_guests(tool, package, version, output):
+    """Generate all imports from upstream WIT, then supply the guest entrypoints."""
+    for name, world in [('cli', 'command'), ('http', 'service')]:
+        text = subprocess.check_output([
+            tool, 'component', 'embed', package, '-w', f'wasi:{name}/{world}@{version}',
+            '--dummy-names', 'legacy', '--async-callback', '-t',
+        ], text=True)
+        bindings = {}
+        pattern = r'\(import "([^"]+)" "([^"]+)" \(func \(;(\d+);\)'
+        for namespace, field, index in re.findall(pattern, text):
+            bindings[(namespace.split('@')[0], field)] = index
+
+        def call(interface, op):
+            return 'call ' + bindings[('wasi:' + interface, op)]
+
+        def finish(interface, method):
+            return 'call ' + bindings[('[export]wasi:' + interface, '[task-return]' + method)]
+
+        intrinsics = ''
+        if name == 'cli':
+            # Read one argument starting with 'a', check the clock and the
+            # empty preopen list, then create, inspect and release a TCP socket.
+            body = f"""
+    i32.const 8
+    {call('cli/environment', 'get-arguments')}
+    i32.const 12 i32.load i32.const 1 i32.ne if unreachable end
+    i32.const 8 i32.load i32.load i32.load8_u i32.const 97 i32.ne if unreachable end
+    {call('clocks/monotonic-clock','get-resolution')}
+    i64.const 1000 i64.ne if unreachable end
+    i32.const 32
+    {call('filesystem/preopens','get-directories')}
+    i32.const 36 i32.load if unreachable end
+    i32.const 0 i32.const 48
+    {call('sockets/types','[static]tcp-socket.create')}
+    i32.const 48 i32.load8_u if unreachable end
+    i32.const 52 i32.load
+    {call('sockets/types','[method]tcp-socket.get-address-family')}
+    if unreachable end
+    i32.const 52 i32.load
+    {call('sockets/types','[resource-drop]tcp-socket')}
+    {call('random/random','get-random-u64')} drop
+    i32.const 0
+    {finish('cli/run', 'run')}
+    i32.const 0"""
+        else:
+            # response.new's payloads are the body stream, the trailers future
+            # and the returned transmission future, in that order.
+            types = f'wasi:http/types@{version}'
+            intrinsics = f"""
+  (import "{types}" "[future-new-1][static]response.new" (func $new (result i64)))
+  (import "{types}" "[async-lower][future-write-1][static]response.new" (func $write (param i32 i32) (result i32)))
+  (import "{types}" "[future-drop-readable-2][static]response.new" (func $drop (param i32)))
+"""
+            body = f"""
+    (local $pair i64)
+    local.get 0
+    {call('http/types','[method]request.get-headers')}
+    call $new local.tee $pair
+    i64.const 32 i64.shr_u i32.wrap_i64
+    i32.const 0 call $write drop
+    i32.const 0 i32.const 0
+    local.get $pair i32.wrap_i64 i32.const 32
+    {call('http/types','[static]response.new')}
+    i32.const 32 i32.load i32.const 204
+    {call('http/types','[method]response.set-status-code')}
+    if unreachable end
+    i32.const 36 i32.load call $drop
+    local.get 0
+    {call('http/types','[resource-drop]request')}
+    i32.const 0 i32.const 32 i32.load i32.const 0 i64.const 0
+    i32.const 0 i32.const 0 i32.const 0 i32.const 0
+    {finish('http/handler', 'handle')}
+    i32.const 0"""
+
+        # Added core imports shift the entrypoint, callback and allocator.
+        extra = intrinsics.count('(import ')
+        text = re.sub(r'(\(export ".*?" \(func )(\d+)\)',
+                      lambda m: m[1] + str(int(m[2]) + extra) + ')', text)
+        text = text.replace('  (memory (;0;) 0)', intrinsics + '  (memory (;0;) 1)')
+        # The entrypoint completes by task.return without suspending. Keep
+        # the callback trapping and allocate one page per fresh string/list.
+        parts = text.split('\n    unreachable\n')
+        require(len(parts) == 4, 'unexpected async callback module layout')
+        allocator = '    i32.const 1 memory.grow i32.const 16 i32.shl\n'
+        text = parts[0] + body + '\n' + parts[1] + '\n    unreachable\n' + parts[2] + allocator + parts[3]
+        core = subprocess.check_output([tool, 'parse', '-'], input=text.encode())
+        binary = output / f'{name}-{version}.wasm'
+        subprocess.run([tool, 'component', 'new', '-', '-o', binary], input=core, check=True)
+        subprocess.run([tool, 'validate', '--features', 'all', binary], check=True)
+        fixture = REPO / 'test/fixtures/wasi_preview3' / binary.name
+        require(binary.read_bytes() == fixture.read_bytes(), f'{binary.name} differs from upstream build')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sources', required=True, type=Path)
@@ -75,7 +168,9 @@ def main():
         require(worlds(graph) == worlds(derived), 'expanded world boundaries differ')
         require(set(worlds(graph)) == {w.replace('@0.3.0', '@' + version)
                                       for w in lock['wasi']['worlds']}, 'world inventory changed')
+        check_guests(tool, upstream, version, Path(temp))
         print(json.dumps({
+            'validated_guests': ['cli/command', 'http/service'],
             'version': version, 'commit': contract['commit'], 'wit_files': len(files),
             'packages': len(actual), 'worlds': len(graph['worlds']),
             'interfaces': len(graph['interfaces']),
