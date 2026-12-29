@@ -47,7 +47,7 @@ jobs:
       - run: dart analyze
       - run: dart analyze tool/core_spec_runner.dart
       - run: dart analyze tool/component_spec_runner.dart
-      - run: dart analyze tool/wasi_testsuite_preview1_gate.dart
+      - run: dart analyze tool/wasi_testsuite_preview1_gate.dart tool/wasi_host_coverage.dart
       - run: dart test test/wasm_core_features_test.dart test/wasm_store_test.dart
       - run: >-
           dart test test/wasi_preview2_conformance_test.dart
@@ -127,6 +127,7 @@ jobs:
       - run: >-
           dart test -p node -p chrome
           test/readme_snippets_test.dart
+          test/wasi_component_public_api_test.dart
           test/wasi_preview3_worlds_test.dart
           test/wasi_preview3_clocks_test.dart
           test/wasi_preview3_filesystem_test.dart
@@ -198,7 +199,14 @@ jobs:
       - run: tool/ensure_toolchains.sh
       # DOOM tests require downloaded game assets and run separately.
       - run: python3 tool/test_toolchain_installer.py
-      - run: dart test --exclude-tags=doom --reporter=expanded
+      - run: dart test --exclude-tags=doom --reporter=expanded --coverage-path=build/host.lcov
+      - name: Verify that every pinned WASI host callback ran
+        run: dart run tool/wasi_host_coverage.dart build/host.lcov build/wasi-operations.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: wasi-operations-${{ matrix.os }}
+          path: build/wasi-operations.json
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: WebAssembly/wasi-testsuite

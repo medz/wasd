@@ -249,12 +249,31 @@ report. The full inventory also records failures, unsupported commands and
 dependencies blocked by earlier failures. These counts describe the pinned
 files only.
 
-The [full-goal tracker](https://github.com/medz/wasd/issues/108) retains nine
-open feature/acceptance workstreams: Core semantics/public features, public
-Core adapters, Component execution, Preview1, WASI 0.2.12, WASI 0.3.1,
-WASI 0.3.2 adoption, host capabilities and the full runtime matrix. Release
-verification and cleanup repeat for each batch. Passing the selected suites
-does not close these larger requirements.
+## WASI host operations
+
+Each native CI job matches the VM's line coverage to the first executable
+statement or expression in each import callback. The report records the source
+location, hit count and implementation key. A missing binding, an unrecognized
+implementation or an unexecuted callback fails the check. Reuse of an older
+version's coverage requires the two imports to point to the identical callback.
+
+| Contract | Host operations | Scope |
+| --- | ---: | --- |
+| Preview1 | 46 | Complete `wasi_snapshot_preview1` import map |
+| 0.2.12 | 176 | 175 stable imports and optional `send-informational`. `run` and `incoming-handler.handle` are guest exports |
+| 0.3.0, 0.3.1 and 0.3.2 | 126 each | Six packages including HTTP handler and client imports. `run` is a guest export |
+
+The 600 versioned entries currently share 348 distinct callback bodies.
+This measures entry into host code. It includes error results, portable
+backends and injected adapters. It does not establish successful system calls,
+every branch, or 600 independent guest executions. Guest execution and
+native transport gates have their own results. See the [capability
+table](../README.md#component-host-permissions) for the default grants.
+
+```sh
+dart test --exclude-tags=doom --coverage-path=build/host.lcov
+dart run tool/wasi_host_coverage.dart build/host.lcov build/wasi-operations.json
+```
 
 ## Implementation and evidence matrix
 

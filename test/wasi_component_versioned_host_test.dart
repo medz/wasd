@@ -626,6 +626,45 @@ world sockets { include wasi:sockets/imports@$version; }
                 as WasmComponentValueData;
         expect(family.kind, WasmComponentValueDataKind.enumeration);
         expect(family.label, 'ipv4');
+        WasmComponentValueData socket(String op, List<Object?> args) =>
+            program.invokeImport('wasi:sockets/types@$version.$op', args)
+                as WasmComponentValueData;
+        final udp = _resourceHandle(
+          _resultOk(socket('udp-socket.create', [_enumValue('ipv6')])),
+        );
+        expect(socket('udp-socket.get-address-family', [udp]).label, 'ipv6');
+        expect(
+          socket('udp-socket.get-remote-address', [udp]).associatedValue!.label,
+          'invalid-state',
+        );
+        for (final (kind, id) in [
+          ('tcp-socket', handle),
+          ('udp-socket', udp),
+        ]) {
+          final options = {
+            if (kind == 'tcp-socket') ...{
+              'keep-alive-enabled': true,
+              'keep-alive-idle-time': BigInt.from(7000000000),
+              'keep-alive-interval': BigInt.from(2000000000),
+              'keep-alive-count': 5,
+            },
+            'receive-buffer-size': BigInt.from(32768),
+            'send-buffer-size': BigInt.from(131072),
+          };
+          for (final entry in options.entries) {
+            _expectUnitOk(socket('$kind.set-${entry.key}', [id, entry.value]));
+            final value = _resultOk(socket('$kind.get-${entry.key}', [id]));
+            expect(
+              value.boolean ?? value.integer,
+              entry.value,
+              reason: entry.key,
+            );
+          }
+        }
+        host.componentHost.table.dropNamed(
+          'wasi:sockets/types@0.3.0.udp-socket',
+          udp,
+        );
         final addresses =
             await program.invokeImportAsync(
                   'wasi:sockets/ip-name-lookup@$version.resolve-addresses',
@@ -675,14 +714,77 @@ world http {
           final entries = _httpFieldEntries(copied);
           expect(entries.single.$1, 'X-Request');
           expect(entries.single.$2, [49]);
+          Object? invoke(String name, List<Object?> args) =>
+              program.invokeImport('wasi:http/types@$version.$name', args);
+          final edit = invoke('fields.constructor', []) as int;
+          _expectUnitOk(
+            invoke('fields.set', [
+                  edit,
+                  'x-name',
+                  _httpFieldValuesValue([
+                    [50],
+                    [51],
+                  ]),
+                ])
+                as WasmComponentValueData,
+          );
+          final clone = invoke('fields.clone', [edit]) as int;
+          _expectUnitOk(
+            invoke('fields.delete', [edit, 'X-NAME']) as WasmComponentValueData,
+          );
+          expect(invoke('fields.has', [edit, 'x-name']), isFalse);
+          expect(invoke('fields.has', [clone, 'X-Name']), isTrue);
+          final values =
+              invoke('fields.get', [clone, 'x-name']) as WasmComponentValueData;
+          expect(values.items.map((v) => v.items.single.integer), [50, 51]);
+          for (final id in [edit, clone]) {
+            http.table.dropNamed('wasi:http/types@0.3.0.fields', id);
+          }
+
+          final options = invoke('request-options.constructor', []) as int;
+          const timeouts = [('first-byte', 123), ('between-bytes', 456)];
+          for (final (name, value) in timeouts) {
+            _expectUnitOk(
+              invoke('request-options.set-$name-timeout', [
+                    options,
+                    _u32SomeValue(value),
+                  ])
+                  as WasmComponentValueData,
+            );
+          }
+          final saved = invoke('request-options.clone', [options]) as int;
+          for (final (name, value) in timeouts) {
+            _expectUnitOk(
+              invoke('request-options.set-$name-timeout', [
+                    options,
+                    _u32NoneValue(),
+                  ])
+                  as WasmComponentValueData,
+            );
+            BigInt? read(int id) => _optionU64(
+              invoke('request-options.get-$name-timeout', [id])
+                  as WasmComponentValueData,
+            );
+            expect(read(saved), BigInt.from(value));
+            expect(read(options), isNull);
+          }
+          for (final id in [saved, options]) {
+            http.table.dropNamed('wasi:http/types@0.3.0.request-options', id);
+          }
           http.table.dropNamed('wasi:http/types@0.3.0.fields', fields);
           final request = WASIPreview3HttpRequest.noTrailers(
             headers: WASIPreview3HttpFields(),
           )..authority = 'example.test';
+          final requestHandle = http.insertRequest(request);
+          final authority = invoke('request.get-authority', [requestHandle]);
+          expect(
+            _optionPayload(authority as WasmComponentValueData).string,
+            'example.test',
+          );
           final sent =
               await program.invokeImportAsync(
                     'wasi:http/client@$version.send',
-                    [http.insertRequest(request)],
+                    [requestHandle],
                   )
                   as WasmComponentValueData;
           expect(backend.request, same(request));
