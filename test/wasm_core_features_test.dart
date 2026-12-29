@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
@@ -57,6 +58,49 @@ void main() {
       );
     }, skip: hasDartIoRuntime);
   }
+
+  test('memory.copy uses each offset width and the narrower length', () {
+    Module compile(String data) => Module.interpreted(
+      base64Decode(data).buffer,
+      features: {CoreFeature.multiMemory},
+    );
+    // forward uses memory.copy 1 0 with (i64, i32, i32), back the reverse.
+    final exports = Instance(
+      compile(
+        'AGFzbQEAAAABDQJgA35/fwBgA39+fwADAwIAAQUFAgABBAEHHgQDbTMyAgADbTY0AgEHZm9yd2FyZAAABGJhY2sAAQobAgwAIAAgASAC/AoBAAsMACAAIAEgAvwKAAEL',
+      ),
+    ).exports;
+    Uint8List bytes(String name) =>
+        (exports[name]! as MemoryImportExportValue).ref.buffer.asUint8List();
+    final forward = (exports['forward']! as FunctionImportExportValue).ref;
+    final back = (exports['back']! as FunctionImportExportValue).ref;
+    bytes('m32')[1] = 42;
+    forward([BigInt.two, 1, 1]);
+    expect(bytes('m64')[2], 42);
+    back([3, BigInt.two, 1]);
+    expect(bytes('m32')[3], 42);
+    expect(
+      () => back([0, BigInt.one << 32, 1]),
+      throwsA(predicate((e) => e.toString().contains('out of bounds'))),
+    );
+    // A mixed copy cannot consume an i64 length.
+    expect(
+      () => compile('AGFzbQEAAAABBAFgAAADAgEABQUCAAEEAQoOAQwAQgBBAEIA/AoBAAs='),
+      throwsA(isA<CompileError>()),
+    );
+  });
+
+  test('failed 64-bit growth returns -1 and leaves sizes unchanged', () {
+    final module = Module.interpreted(
+      base64Decode(
+        'AGFzbQEAAAABBwFgAX4Cf38DAgEABAUBcAUAAQUEAQUAAQcIAQRncm93AAAKEQEPACAAQACn0HAgAPwPAKcL',
+      ).buffer,
+    );
+    final grow =
+        (Instance(module).exports['grow']! as FunctionImportExportValue).ref;
+    expect(grow([BigInt.one << 63]), [-1, -1]);
+    expect(grow([BigInt.one]), [0, 0]);
+  });
 
   if (!hasDartIoRuntime) return;
 

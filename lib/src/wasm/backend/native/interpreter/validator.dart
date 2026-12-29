@@ -1997,15 +1997,6 @@ abstract final class WasmValidator {
       heapType: _heapExn,
     );
 
-    String addressSignatureForMemArg(MemArg? memArg) {
-      final memoryIndex = memArg?.memoryIndex ?? 0;
-      final isMemory64 =
-          memoryIndex >= 0 &&
-          memoryIndex < memory64ByIndex.length &&
-          memory64ByIndex[memoryIndex];
-      return isMemory64 ? '7e' : '7f';
-    }
-
     String addressSignatureForMemoryIndex(int memoryIndex) {
       final isMemory64 =
           memoryIndex >= 0 &&
@@ -2013,6 +2004,12 @@ abstract final class WasmValidator {
           memory64ByIndex[memoryIndex];
       return isMemory64 ? '7e' : '7f';
     }
+
+    String addressSignatureForMemArg(MemArg? memArg) =>
+        addressSignatureForMemoryIndex(memArg?.memoryIndex ?? 0);
+
+    String copyLengthSignature(String destination, String source) =>
+        destination == '7e' && source == '7e' ? '7e' : '7f';
 
     String tableIndexSignature(int tableIndex) {
       final isTable64 =
@@ -3116,7 +3113,13 @@ abstract final class WasmValidator {
           final sourceAddressSignature = addressSignatureForMemoryIndex(
             sourceMemoryIndex,
           );
-          popExpected(destinationAddressSignature, 'memory.copy length');
+          popExpected(
+            copyLengthSignature(
+              destinationAddressSignature,
+              sourceAddressSignature,
+            ),
+            'memory.copy length',
+          );
           popExpected(sourceAddressSignature, 'memory.copy source offset');
           popExpected(
             destinationAddressSignature,
@@ -3167,10 +3170,6 @@ abstract final class WasmValidator {
             destinationTableIndex,
           );
           final sourceIndexSignature = tableIndexSignature(sourceTableIndex);
-          final lengthSignature =
-              destinationIndexSignature == '7e' && sourceIndexSignature == '7e'
-              ? '7e'
-              : '7f';
           if (!_isValueSignatureSubtype(
             module,
             tableElementSignature(sourceTableIndex),
@@ -3178,7 +3177,13 @@ abstract final class WasmValidator {
           )) {
             mismatch('table.copy table type mismatch');
           }
-          popExpected(lengthSignature, 'table.copy length');
+          popExpected(
+            copyLengthSignature(
+              destinationIndexSignature,
+              sourceIndexSignature,
+            ),
+            'table.copy length',
+          );
           popExpected(sourceIndexSignature, 'table.copy source offset');
           popExpected(
             destinationIndexSignature,

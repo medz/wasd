@@ -299,8 +299,6 @@ final class WasmVm {
     required List<WasmMemory> memories,
     required List<RuntimeGlobal> globals,
     required WasmFunctionSpace functionRefs,
-    required List<bool> memory64ByIndex,
-    required List<bool> table64ByIndex,
     required List<Uint8List?> dataSegments,
     required List<List<Object?>?> elementSegments,
     required List<int> elementSegmentRefTypeCodes,
@@ -314,23 +312,9 @@ final class WasmVm {
        _memories = memories,
        _globals = globals,
        _functionRefs = functionRefs,
-       _memory64ByIndex = memory64ByIndex,
-       _table64ByIndex = table64ByIndex,
        _dataSegments = dataSegments,
        _elementSegments = elementSegments,
        _elementSegmentRefTypeCodes = elementSegmentRefTypeCodes {
-    if (_memory64ByIndex.length != _memories.length) {
-      throw ArgumentError(
-        'memory64ByIndex length ${_memory64ByIndex.length} does not match '
-        'memory count ${_memories.length}.',
-      );
-    }
-    if (_table64ByIndex.length != _tables.length) {
-      throw ArgumentError(
-        'table64ByIndex length ${_table64ByIndex.length} does not match '
-        'table count ${_tables.length}.',
-      );
-    }
     if (_tagTypes.length != _tagNominalTypeKeys.length) {
       throw ArgumentError(
         'tagTypes length ${_tagTypes.length} does not match '
@@ -354,8 +338,6 @@ final class WasmVm {
   final List<WasmMemory> _memories;
   final List<RuntimeGlobal> _globals;
   final WasmFunctionSpace _functionRefs;
-  final List<bool> _memory64ByIndex;
-  final List<bool> _table64ByIndex;
   final List<Uint8List?> _dataSegments;
   final List<List<Object?>?> _elementSegments;
   final List<int> _elementSegmentRefTypeCodes;
@@ -1666,8 +1648,9 @@ final class WasmVm {
 
             case Opcodes.memorySize:
               final memoryIndex = instruction.immediate!;
-              final pageCount = _requireMemory(memoryIndex).pageCount;
-              if (_isMemory64(memoryIndex)) {
+              final memory = _requireMemory(memoryIndex);
+              final pageCount = memory.pageCount;
+              if (memory.isMemory64) {
                 stack.add(WasmValue.i64(pageCount));
               } else {
                 stack.add(WasmValue.i32(pageCount));
@@ -1677,13 +1660,11 @@ final class WasmVm {
             case Opcodes.memoryGrow:
               final memoryIndex = instruction.immediate!;
               final memory = _requireMemory(memoryIndex);
-              final deltaPages = _popMemoryOperand(
-                stack,
-                memoryIndex: memoryIndex,
-                label: 'memory.grow delta',
-              );
-              final previous = memory.grow(deltaPages);
-              if (_isMemory64(memoryIndex)) {
+              final deltaPages = _popGrowthDelta(stack, memory.isMemory64);
+              final previous = deltaPages == null
+                  ? -1
+                  : memory.grow(deltaPages);
+              if (memory.isMemory64) {
                 stack.add(WasmValue.i64(previous));
               } else {
                 stack.add(WasmValue.i32(previous));
@@ -4115,34 +4096,12 @@ final class WasmVm {
     return _memories[memoryIndex];
   }
 
-  bool _isMemory64(int memoryIndex) {
-    if (memoryIndex < 0 || memoryIndex >= _memory64ByIndex.length) {
-      throw RangeError(
-        'Invalid memory index: $memoryIndex (count=${_memory64ByIndex.length}).',
-      );
-    }
-    return _memory64ByIndex[memoryIndex];
-  }
-
-  bool _memoryCopyIndexType(int destinationMemoryIndex, int sourceMemoryIndex) {
-    final destinationMemory64 = _isMemory64(destinationMemoryIndex);
-    final sourceMemory64 = _isMemory64(sourceMemoryIndex);
-    if (destinationMemory64 != sourceMemory64) {
-      throw StateError(
-        'memory.copy source and destination memories must have matching '
-        'index types.',
-      );
-    }
-    return destinationMemory64;
-  }
-
-  bool _isTable64(int tableIndex) {
-    if (tableIndex < 0 || tableIndex >= _table64ByIndex.length) {
-      throw RangeError(
-        'Invalid table index: $tableIndex (count=${_table64ByIndex.length}).',
-      );
-    }
-    return _table64ByIndex[tableIndex];
+  // Growth uses the unsigned delta. Values outside the representable guest
+  // address space fail growth without trapping or narrowing to a host int.
+  int? _popGrowthDelta(List<WasmValue> stack, bool wide) {
+    if (!wide) return _popI32(stack).toUnsigned(32);
+    final value = _toU64(_popI64(stack));
+    return value > BigInt.from(wasmAddressSpaceBytes) ? null : value.toInt();
   }
 
   int _popMemoryOperand(
@@ -4152,7 +4111,7 @@ final class WasmVm {
   }) {
     return _popMemoryOperandForIndexType(
       stack,
-      memory64: _isMemory64(memoryIndex),
+      memory64: _memories[memoryIndex].isMemory64,
       label: label,
     );
   }
@@ -4183,7 +4142,7 @@ final class WasmVm {
     List<WasmValue> stack, {
     required int tableIndex,
   }) {
-    if (_isTable64(tableIndex)) {
+    if (_tables[tableIndex].isTable64) {
       return _toU64(_popI64(stack));
     }
     return BigInt.from(_toU32(_popI32(stack)));
@@ -4199,7 +4158,7 @@ final class WasmVm {
   }
 
   WasmValue _tableIndexValue(int tableIndex, int value) {
-    if (_isTable64(tableIndex)) {
+    if (_tables[tableIndex].isTable64) {
       final i64 = value < 0 ? WasmI64.signed(value) : WasmI64.unsigned(value);
       return WasmValue.i64(i64);
     }
@@ -8831,10 +8790,7 @@ final class WasmVm {
     if (memArg == null) {
       throw StateError('Missing memarg for opcode 0x${instruction.opcode}.');
     }
-    final isMemory64 = instruction.runtimeCachedMemory64 ??= _isMemory64(
-      memArg.memoryIndex,
-    );
-    if (!isMemory64) {
+    if (!memArg.isMemory64) {
       return _toLinearMemoryValueU32(
         _popI32(stack),
         offset: memArg.offset,
@@ -9044,24 +9000,19 @@ final class WasmVm {
     final sourceMemoryIndex = instruction.secondaryImmediate!;
     final destinationMemory = _requireMemory(destinationMemoryIndex);
     final sourceMemory = _requireMemory(sourceMemoryIndex);
-    final memory64 = instruction.runtimeCachedMemory64 ??= _memoryCopyIndexType(
-      destinationMemoryIndex,
-      sourceMemoryIndex,
-    );
-
     final length = _popMemoryOperandForIndexType(
       stack,
-      memory64: memory64,
+      memory64: destinationMemory.isMemory64 && sourceMemory.isMemory64,
       label: 'memory.copy length',
     );
     final sourceOffset = _popMemoryOperandForIndexType(
       stack,
-      memory64: memory64,
+      memory64: sourceMemory.isMemory64,
       label: 'memory.copy source offset',
     );
     final destinationOffset = _popMemoryOperandForIndexType(
       stack,
-      memory64: memory64,
+      memory64: destinationMemory.isMemory64,
       label: 'memory.copy destination offset',
     );
 
@@ -9077,9 +9028,7 @@ final class WasmVm {
   void _memoryFill(Instruction instruction, List<WasmValue> stack) {
     final memoryIndex = instruction.immediate!;
     final memory = _requireMemory(memoryIndex);
-    final memory64 = instruction.runtimeCachedMemory64 ??= _isMemory64(
-      memoryIndex,
-    );
+    final memory64 = memory.isMemory64;
     final length = _popMemoryOperandForIndexType(
       stack,
       memory64: memory64,
@@ -9132,10 +9081,13 @@ final class WasmVm {
   void _tableCopy(Instruction instruction, List<WasmValue> stack) {
     final destinationTableIndex = _checkTableIndex(instruction.immediate!);
     final sourceTableIndex = _checkTableIndex(instruction.secondaryImmediate!);
-    final destinationIs64 = _isTable64(destinationTableIndex);
-    final sourceIs64 = _isTable64(sourceTableIndex);
+    final destinationIs64 = _tables[destinationTableIndex].isTable64;
+    final sourceIs64 = _tables[sourceTableIndex].isTable64;
     final length = destinationIs64 && sourceIs64
-        ? WasmI64.unsigned(_popI64(stack)).toInt()
+        ? _toLinearMemoryValue(
+            _toU64(_popI64(stack)),
+            label: 'table.copy length',
+          )
         : _popI32(stack).toUnsigned(32);
     final sourceOffset = _popTableOperand(
       stack,
@@ -9159,14 +9111,10 @@ final class WasmVm {
 
   void _tableGrow(Instruction instruction, List<WasmValue> stack) {
     final tableIndex = _checkTableIndex(instruction.immediate!);
-    final delta = _popTableOperand(
-      stack,
-      tableIndex: tableIndex,
-      label: 'table.grow delta',
-    );
+    final table = _tables[tableIndex];
+    final delta = _popGrowthDelta(stack, table.isTable64);
     final value = _popRef(stack);
-
-    final previous = _tables[tableIndex].grow(delta, value);
+    final previous = delta == null ? -1 : table.grow(delta, value);
     stack.add(_tableIndexValue(tableIndex, previous));
   }
 

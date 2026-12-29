@@ -1118,8 +1118,6 @@ _hostFunctionVm(
     memories: const [],
     globals: const [],
     functionRefs: functions,
-    memory64ByIndex: const <bool>[],
-    table64ByIndex: const <bool>[],
     dataSegments: const <Uint8List?>[],
     elementSegments: const <List<Object?>?>[],
     elementSegmentRefTypeCodes: const <int>[],

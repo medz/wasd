@@ -13,11 +13,13 @@ final class MemArg {
     required this.align,
     required this.offset,
     this.memoryIndex = 0,
+    this.isMemory64 = false,
   });
 
   final int align;
   final int offset;
   final int memoryIndex;
+  final bool isMemory64;
 }
 
 abstract final class TryTableCatchKind {
@@ -101,7 +103,6 @@ final class Instruction {
   // Instructions are shared by every instance of a compiled module.
   // Cache only constants and properties of the module itself.
   WasmValue? runtimeCachedValue;
-  bool? runtimeCachedMemory64;
 }
 
 final class GcRefTypeImmediate {
@@ -1584,6 +1585,7 @@ abstract final class WasmPredecoder {
         memory64ByIndex[memoryIndex];
     return MemArg(
       align: align,
+      isMemory64: isMemory64,
       offset: isMemory64 ? reader.readVarUint64() : reader.readVarUint32(),
       memoryIndex: memoryIndex,
     );

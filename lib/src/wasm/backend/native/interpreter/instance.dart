@@ -32,8 +32,6 @@ final class WasmInstance {
     required this.functions,
     required this.globals,
     required List<WasmGlobalType> globalTypes,
-    required List<bool> memory64ByIndex,
-    required List<bool> table64ByIndex,
     required List<Uint8List?> dataSegments,
     required List<List<Object?>?> elementSegments,
     required List<int> elementSegmentRefTypeCodes,
@@ -66,8 +64,6 @@ final class WasmInstance {
          memories: memories,
          globals: globals,
          functionRefs: functionRefs,
-         memory64ByIndex: memory64ByIndex,
-         table64ByIndex: table64ByIndex,
          dataSegments: dataSegments,
          elementSegments: elementSegments,
          elementSegmentRefTypeCodes: elementSegmentRefTypeCodes,
@@ -507,14 +503,15 @@ final class WasmInstance {
       }
     });
 
-    final memory64ByIndex = _memory64ByIndex(module);
-    final table64ByIndex = _table64ByIndex(module);
     phase('predecode_functions', () {
       final cachedPredecoded =
           predecodedFunctions != null &&
               predecodedFunctions.length == module.codes.length
           ? predecodedFunctions
           : null;
+      final memory64ByIndex = cachedPredecoded == null
+          ? [for (final memory in memories) memory.isMemory64]
+          : const <bool>[];
       for (var i = 0; i < module.codes.length; i++) {
         final typeIndex = module.functionTypeIndices[i];
         if (typeIndex < 0 ||
@@ -634,8 +631,6 @@ final class WasmInstance {
         functions: List.unmodifiable(functions),
         globals: globals,
         globalTypes: List.unmodifiable(globalTypes),
-        memory64ByIndex: memory64ByIndex,
-        table64ByIndex: table64ByIndex,
         dataSegments: dataSegments,
         elementSegments: elementSegments,
         elementSegmentRefTypeCodes: elementSegmentRefTypeCodes,
@@ -1112,7 +1107,6 @@ final class WasmInstance {
     if (module.elements.isEmpty) {
       return;
     }
-    final table64ByIndex = _table64ByIndex(module);
 
     for (final element in module.elements) {
       if (!element.isActive) {
@@ -1131,11 +1125,10 @@ final class WasmInstance {
         globals,
         module.types,
       );
-      final isTable64 =
-          element.tableIndex >= 0 &&
-          element.tableIndex < table64ByIndex.length &&
-          table64ByIndex[element.tableIndex];
-      final offset = _constExprTableOffset(offsetValue, isTable64: isTable64);
+      final offset = _constExprTableOffset(
+        offsetValue,
+        isTable64: table.isTable64,
+      );
 
       table.initialize(
         offset,
@@ -1148,7 +1141,6 @@ final class WasmInstance {
     if (module.dataSegments.isEmpty) {
       return;
     }
-    final memory64ByIndex = _memory64ByIndex(module);
 
     for (final data in module.dataSegments) {
       if (data.isPassive) {
@@ -1162,13 +1154,9 @@ final class WasmInstance {
       }
       final mem = memories[data.memoryIndex];
 
-      final isMemory64 =
-          data.memoryIndex >= 0 &&
-          data.memoryIndex < memory64ByIndex.length &&
-          memory64ByIndex[data.memoryIndex];
       final offset = _constExprMemoryOffset(
         _evaluateConstExpr(data.offsetExpr!, globals, module.types),
-        isMemory64: isMemory64,
+        isMemory64: mem.isMemory64,
       );
       mem.writeBytes(offset, data.bytes);
     }
@@ -2026,32 +2014,6 @@ final class WasmInstance {
       return '$shape@${type.recGroupPosition}/${type.recGroupSize}';
     }
     return shape;
-  }
-
-  static List<bool> _memory64ByIndex(WasmModule module) {
-    final list = <bool>[];
-    for (final import in module.imports) {
-      if (import.kind == WasmImportKind.memory) {
-        list.add(import.memoryType?.isMemory64 ?? false);
-      }
-    }
-    for (final memory in module.memories) {
-      list.add(memory.isMemory64);
-    }
-    return List<bool>.unmodifiable(list);
-  }
-
-  static List<bool> _table64ByIndex(WasmModule module) {
-    final list = <bool>[];
-    for (final import in module.imports) {
-      if (import.kind == WasmImportKind.table) {
-        list.add(import.tableType?.isTable64 ?? false);
-      }
-    }
-    for (final table in module.tables) {
-      list.add(table.isTable64);
-    }
-    return List<bool>.unmodifiable(list);
   }
 
   static void _consumeHeapType(ByteReader reader) {
