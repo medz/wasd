@@ -2,6 +2,7 @@
 
 import 'dart:typed_data';
 
+import 'byte_reader.dart';
 import 'int64.dart';
 import 'module.dart';
 
@@ -92,6 +93,23 @@ final class WasmValue {
 
   factory WasmValue.f64(double value) {
     return WasmValue._(WasmValueType.f64, toF64Bits(value));
+  }
+
+  // Decode floating constants as their bit patterns. Converting through a
+  // Dart double can quiet a signaling NaN before the guest reinterprets it.
+  factory WasmValue.readF32(ByteReader reader) {
+    final data = ByteData.sublistView(reader.readBytesView(4));
+    return WasmValue.f32Bits(data.getUint32(0, Endian.little));
+  }
+
+  factory WasmValue.readF64(ByteReader reader) {
+    final data = ByteData.sublistView(reader.readBytesView(8));
+    return WasmValue.f64Bits(
+      WasmI64.fromU32PairUnsigned(
+        low: data.getUint32(0, Endian.little),
+        high: data.getUint32(4, Endian.little),
+      ),
+    );
   }
 
   factory WasmValue.f32Bits(int bits) {

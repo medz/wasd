@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../wasm/backend/native/interpreter/byte_reader.dart';
 import '../wasm/backend/native/interpreter/features.dart';
 import '../wasm/backend/native/interpreter/module.dart';
+import '../wasm/backend/native/interpreter/validator.dart';
 
 final class WasmComponentSection {
   const WasmComponentSection({
@@ -1108,13 +1109,34 @@ bool _componentTypeDefinitionNeedsFunctionIndexValidation(
           resource.callbackFunctionIndex != null);
 }
 
+// Aliases and nested instances reuse the same validated code. A definition
+// may be decoded for inspection before its function bodies are validated.
+final class _CoreDefinition {
+  _CoreDefinition(this.module);
+
+  final WasmModule module;
+  static final _features = WasmFeatureSet.layeredDefaults(
+    profile: WasmFeatureProfile.full,
+    additionalEnabled: const {'multi-memory', 'multi-table'},
+  );
+  late final ValidatedModule compiled = WasmValidator.validateModule(
+    module,
+    features: _features,
+  );
+}
+
+extension ValidatedComponentModules on WasmComponent {
+  ValidatedModule compiledCoreModule(int index) =>
+      _coreDefinitions[index].compiled;
+}
+
 final class WasmComponent {
   WasmComponent._({
     required this.sections,
     required this.imports,
     required this.exports,
     required this.components,
-    required this.coreModules,
+    required List<_CoreDefinition> coreDefinitions,
     required this.coreTypes,
     required this.coreInstances,
     required this.instances,
@@ -1125,14 +1147,18 @@ final class WasmComponent {
     required this.valueDefinitions,
     required List<_WasmComponentDefinitionEvent> definitionEvents,
     List<_WasmComponentOuterAliasScope> outerAliasScopes = const [],
-  }) : _definitionEvents = definitionEvents,
+  }) : _coreDefinitions = coreDefinitions,
+       _definitionEvents = definitionEvents,
        _outerAliasScopes = outerAliasScopes;
 
   final List<WasmComponentSection> sections;
   final List<WasmComponentImport> imports;
   final List<WasmComponentExport> exports;
   final List<WasmComponent> components;
-  final List<WasmModule> coreModules;
+  final List<_CoreDefinition> _coreDefinitions;
+  late final List<WasmModule> coreModules = List.unmodifiable(
+    _coreDefinitions.map((entry) => entry.module),
+  );
   final List<WasmComponentCoreType> coreTypes;
   final List<WasmComponentCoreInstance> coreInstances;
   final List<WasmComponentInstance> instances;
@@ -1151,7 +1177,7 @@ final class WasmComponent {
     imports: imports,
     exports: exports,
     components: components,
-    coreModules: coreModules,
+    coreDefinitions: _coreDefinitions,
     coreTypes: coreTypes,
     coreInstances: coreInstances,
     instances: instances,
@@ -1587,7 +1613,7 @@ final class WasmComponent {
       imports: imports,
       exports: exports,
       coreInstances: coreInstances,
-      coreModules: coreModules,
+      coreModules: _coreDefinitions,
       instances: instances,
       aliases: aliases,
       canonicalDefinitions: canonicalDefinitions,
@@ -1643,7 +1669,7 @@ final class WasmComponent {
     final imports = <WasmComponentImport>[];
     final exports = <WasmComponentExport>[];
     final components = <WasmComponent>[];
-    final coreModules = <WasmModule>[];
+    final coreModules = <_CoreDefinition>[];
     final coreTypes = <WasmComponentCoreType>[];
     final coreInstances = <WasmComponentCoreInstance>[];
     final instances = <WasmComponentInstance>[];
@@ -1676,7 +1702,9 @@ final class WasmComponent {
       );
       switch (sectionId) {
         case _coreModuleSectionId:
-          coreModules.add(WasmModule.decode(payload, features: features));
+          coreModules.add(
+            _CoreDefinition(WasmModule.decode(payload, features: features)),
+          );
           definitionEvents.add(
             _WasmComponentDefinitionEvent.coreModule(coreModules.length - 1),
           );
@@ -1788,7 +1816,7 @@ final class WasmComponent {
       imports: List.unmodifiable(imports),
       exports: List.unmodifiable(exports),
       components: List.unmodifiable(components),
-      coreModules: List.unmodifiable(coreModules),
+      coreDefinitions: List.unmodifiable(coreModules),
       coreTypes: List.unmodifiable(coreTypes),
       coreInstances: List.unmodifiable(coreInstances),
       instances: List.unmodifiable(instances),
@@ -5346,7 +5374,7 @@ final class _WasmComponentValidationContext {
     required List<WasmComponentImport> imports,
     required List<WasmComponentExport> exports,
     required List<WasmComponentCoreInstance> coreInstances,
-    required List<WasmModule> coreModules,
+    required List<_CoreDefinition> coreModules,
     required List<WasmComponentInstance> instances,
     required List<WasmComponentAlias> aliases,
     required List<WasmComponentCanonicalDefinition> canonicalDefinitions,
@@ -5617,10 +5645,24 @@ final class _WasmComponentValidationContext {
             coreCounts.add(WasmComponentCoreSortKind.type);
           }
         case _WasmComponentDefinitionEventKind.coreModule:
-          if (collectCoreFunctionTypes) {
-            coreModuleExportsByIndex.add(
-              coreModuleExports(coreModules[event.index]),
+          final definition = coreModules[event.index];
+          final path = 'coreModule[${event.index}]';
+          try {
+            definition.compiled;
+          } on FormatException catch (error) {
+            errors.add(
+              WasmComponentValidationError(path: path, message: error.message),
             );
+          } on UnsupportedError catch (error) {
+            errors.add(
+              WasmComponentValidationError(
+                path: path,
+                message: error.toString(),
+              ),
+            );
+          }
+          if (collectCoreFunctionTypes) {
+            coreModuleExportsByIndex.add(coreModuleExports(definition.module));
           }
           coreCounts.add(WasmComponentCoreSortKind.module);
         case _WasmComponentDefinitionEventKind.coreInstance:

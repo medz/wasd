@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'model.dart';
-import '../wasm/backend/native/interpreter/features.dart';
+import '../wasm/backend/native/interpreter/validator.dart' show ValidatedModule;
 import '../wasm/backend/native/interpreter/imports.dart' as ir_imports;
 import '../wasm/backend/native/interpreter/instance.dart' as ir_instance;
 import '../wasm/backend/native/interpreter/memory.dart' as ir_memory;
@@ -170,7 +170,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   final _liftDefinitionKey = Object();
 
-  final List<ir_module.WasmModule> _coreModules = <ir_module.WasmModule>[];
+  final List<ValidatedModule> _coreModules = <ValidatedModule>[];
   final List<_CoreFunction> _coreFunctions = <_CoreFunction>[];
   final List<_CoreMemory> _coreMemories = <_CoreMemory>[];
   final List<ir_table.WasmTable> _coreTables = <ir_table.WasmTable>[];
@@ -210,7 +210,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
   final Map<String, _ComponentInstance> _exportedInstances =
       <String, _ComponentInstance>{};
   final Map<String, _ComponentDefinition> _exportedComponents = {};
-  final Map<String, ir_module.WasmModule> _exportedCoreModules = {};
+  final Map<String, ValidatedModule> _exportedCoreModules = {};
   final Map<String, WasmComponentTypeDefinition> _exportedTypes = {};
   final Map<String, String> _exportedResourceTypeNames = {};
   final Map<ir_memory.WasmMemory, native_memory.Memory> _memoryWrappers =
@@ -519,7 +519,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       _store.check();
       switch (event.kind) {
         case WasmComponentDefinitionKind.coreModule:
-          _coreModules.add(component.coreModules[event.index]);
+          _coreModules.add(component.compiledCoreModule(event.index));
         case WasmComponentDefinitionKind.coreInstance:
           _coreInstances.add(
             _instantiateCoreInstance(component.coreInstances[event.index]),
@@ -2074,17 +2074,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
             'Core instance references an unknown module.',
           );
         }
-        final runtime = ir_instance.WasmInstance.fromModule(
-          _coreModules[moduleIndex],
+        final compiled = _coreModules[moduleIndex];
+        final runtime = ir_instance.WasmInstance.fromValidated(
+          compiled,
           store: _linker.store,
-          imports: _coreImportsFor(
-            _coreModules[moduleIndex],
-            instance.arguments,
-          ),
-          features: WasmFeatureSet.layeredDefaults(
-            profile: WasmFeatureProfile.full,
-            additionalEnabled: const {'multi-memory'},
-          ),
+          imports: _coreImportsFor(compiled.module, instance.arguments),
         );
         return _CoreInstance.fromRuntime(
           runtime,
@@ -2259,7 +2253,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
     final suppliedFunctions = <String, _ComponentFunction>{};
     final suppliedInstances = <String, _ComponentInstance>{};
     final suppliedTypes = <String, _NestedComponentType>{};
-    final suppliedCoreModules = <String, ir_module.WasmModule>{};
+    final suppliedCoreModules = <String, ValidatedModule>{};
     final suppliedComponents = <String, _ComponentDefinition>{};
     for (final argument in instance.arguments) {
       switch (argument.sort.kind) {
@@ -2631,7 +2625,7 @@ final class _ComponentInstance {
     this.instances = const {},
   });
 
-  final Map<String, ir_module.WasmModule> coreModules;
+  final Map<String, ValidatedModule> coreModules;
   final Map<String, _ComponentDefinition> components;
   final Map<String, _ComponentInstance> instances;
   final Map<String, _ComponentFunction> functions;
@@ -2649,7 +2643,7 @@ final class _NestedComponentArguments {
     required this.types,
   });
 
-  final Map<String, ir_module.WasmModule> coreModules;
+  final Map<String, ValidatedModule> coreModules;
   final Map<String, _ComponentDefinition> components;
   final Map<String, _ComponentFunction> functions;
   final Map<String, _ComponentInstance> instances;

@@ -606,7 +606,10 @@ final class WasmModule {
     // Custom section payload begins with a name string. Decoding the name
     // ensures malformed LEB lengths are rejected instead of silently ignored.
     final name = reader.readName();
-    return (name: name, payload: reader.readRemainingBytes());
+    return (
+      name: name,
+      payload: reader.readRemainingBytes().asUnmodifiableView(),
+    );
   }
 
   static void _parseTypeSection(
@@ -1589,8 +1592,8 @@ final class WasmModule {
 
       sink.add(
         WasmCodeBody(
-          locals: locals,
-          instructions: instructions,
+          locals: List.unmodifiable(locals),
+          instructions: instructions.asUnmodifiableView(),
           instructionStartOffset: instructionStartOffset,
         ),
       );
@@ -1607,14 +1610,18 @@ final class WasmModule {
             WasmDataSegment.active(
               memoryIndex: 0,
               offsetExpr: _readInitExpression(reader),
-              bytes: reader.readBytes(reader.readVarUint32()),
+              bytes: reader
+                  .readBytes(reader.readVarUint32())
+                  .asUnmodifiableView(),
             ),
           );
 
         case 1:
           sink.add(
             WasmDataSegment.passive(
-              bytes: reader.readBytes(reader.readVarUint32()),
+              bytes: reader
+                  .readBytes(reader.readVarUint32())
+                  .asUnmodifiableView(),
             ),
           );
 
@@ -1623,7 +1630,9 @@ final class WasmModule {
             WasmDataSegment.active(
               memoryIndex: reader.readVarUint32(),
               offsetExpr: _readInitExpression(reader),
-              bytes: reader.readBytes(reader.readVarUint32()),
+              bytes: reader
+                  .readBytes(reader.readVarUint32())
+                  .asUnmodifiableView(),
             ),
           );
 
@@ -1640,7 +1649,9 @@ final class WasmModule {
       final opcode = reader.readByte();
       switch (opcode) {
         case Opcodes.end:
-          return reader.bytes.sublist(start, reader.offset);
+          return reader.bytes
+              .sublist(start, reader.offset)
+              .asUnmodifiableView();
         case Opcodes.i32Const:
           reader.readVarInt32();
         case Opcodes.i64Const:
@@ -1831,17 +1842,20 @@ final class WasmModule {
     }
   }
 
-  static List<int> _readFunctionIndexVector(ByteReader reader) => List.generate(
-    reader.readVarUint32(),
-    (_) => reader.readVarUint32(),
-    growable: false,
-  );
+  static List<int> _readFunctionIndexVector(ByteReader reader) =>
+      List.unmodifiable(
+        Iterable.generate(
+          reader.readVarUint32(),
+          (_) => reader.readVarUint32(),
+        ),
+      );
 
   static List<Uint8List> _readElementExpressions(ByteReader reader) =>
-      List.generate(
-        reader.readVarUint32(),
-        (_) => _readInitExpression(reader),
-        growable: false,
+      List.unmodifiable(
+        Iterable.generate(
+          reader.readVarUint32(),
+          (_) => _readInitExpression(reader),
+        ),
       );
 
   static List<int> _fieldSignatureBytes(String fieldSignature) {

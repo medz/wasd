@@ -45,14 +45,11 @@ class Instance implements wasm.Instance {
   ]) : _module = module {
     try {
       final nativeModule = module as native_module.Module;
-      _runtime = ir_instance.WasmInstance.fromModule(
-        nativeModule.decoded,
-        features: nativeModule.features,
+      _runtime = ir_instance.WasmInstance.fromValidated(
+        nativeModule.compiled,
         imports: _buildImports(module, imports),
-        validate: false,
         profile: profile,
         store: store,
-        predecodedFunctions: nativeModule.predecodedFunctions,
         onImportsValidated: _bindTableImports,
       );
     } on HostCallbackFailure catch (failure) {

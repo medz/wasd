@@ -1330,6 +1330,17 @@ void main() {
       expect(child.imports.single.descriptor.typeIndex, 0);
     });
 
+    test('validates unused Core definitions before running any start', () {
+      // Change the exported function's index to one past the only function.
+      final bytes = _coreModuleComponentBytes();
+      bytes[bytes.length - 7] = 1;
+      final component = WasmComponent.decode(bytes);
+      final errors = component.validate();
+      expect(errors, hasLength(1));
+      expect(errors.single.path, 'coreModule[0]');
+      expect(errors.single.message, contains('function'));
+    });
+
     test('decodes embedded core modules', () {
       final component = WasmComponent.decode(_coreModuleComponentBytes());
 
@@ -1339,6 +1350,11 @@ void main() {
       expect(module.exports.single.name, 'run');
       expect(module.functionTypeIndices, [0]);
       expect(module.codes, hasLength(1));
+      expect(
+        () => module.codes.single.instructions[0] = 0,
+        throwsUnsupportedError,
+      );
+      expect(() => module.codes.single.locals.clear(), throwsUnsupportedError);
     });
 
     test('decodes component core type sections', () {

@@ -62,10 +62,9 @@ final class Instruction {
   Instruction({
     required this.opcode,
     this.immediate,
-    this.wideImmediate,
+    this.constant,
     this.secondaryImmediate,
-    this.floatImmediate,
-    this.floatBytesImmediate,
+    this.lanes,
     this.memArg,
     this.tableDepths,
     this.blockParameterTypes,
@@ -76,33 +75,30 @@ final class Instruction {
     this.gcBrOnCast,
     this.tryTableCatches,
     this.legacyCatches,
-    this.delegateDepth,
-    this.endIndex,
-    this.elseIndex,
   });
 
   final int opcode;
-  int? immediate;
-  Object? wideImmediate;
-  int? secondaryImmediate;
-  double? floatImmediate;
-  Uint8List? floatBytesImmediate;
-  MemArg? memArg;
-  List<int>? tableDepths;
-  List<WasmValueType>? blockParameterTypes;
-  List<String>? blockParameterTypeSignatures;
-  List<WasmValueType>? blockResultTypes;
-  List<String>? blockResultTypeSignatures;
-  GcRefTypeImmediate? gcRefType;
-  GcBrOnCastImmediate? gcBrOnCast;
-  List<TryTableCatchClause>? tryTableCatches;
-  List<LegacyCatchClause>? legacyCatches;
-  int? delegateDepth;
-  int? endIndex;
-  int? elseIndex;
-  // Instructions are shared by every instance of a compiled module.
-  // Cache only constants and properties of the module itself.
-  WasmValue? runtimeCachedValue;
+  final int? immediate;
+  final WasmValue? constant;
+  final int? secondaryImmediate;
+  final Uint8List? lanes;
+  final MemArg? memArg;
+  final List<int>? tableDepths;
+  final List<WasmValueType>? blockParameterTypes;
+  final List<String>? blockParameterTypeSignatures;
+  final List<WasmValueType>? blockResultTypes;
+  final List<String>? blockResultTypeSignatures;
+  final GcRefTypeImmediate? gcRefType;
+  final GcBrOnCastImmediate? gcBrOnCast;
+  final List<TryTableCatchClause>? tryTableCatches;
+  final List<LegacyCatchClause>? legacyCatches;
+  // Only the decoder can backpatch structured control-flow targets.
+  int? _delegateDepth;
+  int? _endIndex;
+  int? _elseIndex;
+  int? get delegateDepth => _delegateDepth;
+  int? get endIndex => _endIndex;
+  int? get elseIndex => _elseIndex;
 }
 
 final class GcRefTypeImmediate {
@@ -502,8 +498,8 @@ abstract final class WasmPredecoder {
               '`delegate` is not allowed after catch handlers.',
             );
           }
-          legacyTry.delegateDepth = delegateDepth;
-          legacyTry.endIndex = instructions.length - 1;
+          legacyTry._delegateDepth = delegateDepth;
+          legacyTry._endIndex = instructions.length - 1;
 
         case Opcodes.else_:
           if (controlStack.isEmpty ||
@@ -513,7 +509,8 @@ abstract final class WasmPredecoder {
           instructions.add(Instruction(opcode: opcode));
           final frame = controlStack.last;
           frame.elseInstructionIndex = instructions.length - 1;
-          instructions[frame.startIndex].elseIndex = frame.elseInstructionIndex;
+          instructions[frame.startIndex]._elseIndex =
+              frame.elseInstructionIndex;
 
         case Opcodes.end:
           final endIndex = instructions.length;
@@ -521,9 +518,9 @@ abstract final class WasmPredecoder {
 
           if (controlStack.isNotEmpty) {
             final frame = controlStack.removeLast();
-            instructions[frame.startIndex].endIndex = endIndex;
+            instructions[frame.startIndex]._endIndex = endIndex;
             if (frame.elseInstructionIndex != null) {
-              instructions[frame.elseInstructionIndex!].endIndex = endIndex;
+              instructions[frame.elseInstructionIndex!]._endIndex = endIndex;
             }
             recordInstructionOffsets();
             continue;
@@ -606,39 +603,16 @@ abstract final class WasmPredecoder {
           );
 
         case Opcodes.i32Const:
-          instructions.add(
-            Instruction(opcode: opcode, immediate: reader.readVarInt32()),
-          );
-
         case Opcodes.i64Const:
-          final wideImmediate = reader.readVarInt64Value();
-          instructions.add(
-            Instruction(
-              opcode: opcode,
-              immediate: wideImmediate is int ? wideImmediate : 0,
-              wideImmediate: wideImmediate,
-            ),
-          );
-
         case Opcodes.f32Const:
-          final floatBytes = reader.readBytes(4);
-          instructions.add(
-            Instruction(
-              opcode: opcode,
-              floatImmediate: _decodeF32(floatBytes),
-              floatBytesImmediate: floatBytes,
-            ),
-          );
-
         case Opcodes.f64Const:
-          final floatBytes = reader.readBytes(8);
-          instructions.add(
-            Instruction(
-              opcode: opcode,
-              floatImmediate: _decodeF64(floatBytes),
-              floatBytesImmediate: floatBytes,
-            ),
-          );
+          final constant = switch (opcode) {
+            Opcodes.i32Const => WasmValue.i32(reader.readVarInt32()),
+            Opcodes.i64Const => WasmValue.i64(reader.readVarInt64Value()),
+            Opcodes.f32Const => WasmValue.readF32(reader),
+            _ => WasmValue.readF64(reader),
+          };
+          instructions.add(Instruction(opcode: opcode, constant: constant));
 
         case Opcodes.refNull:
           final heapType = _readHeapType(reader);
@@ -1092,7 +1066,7 @@ abstract final class WasmPredecoder {
         instructions.add(
           Instruction(
             opcode: pseudoOpcode,
-            floatBytesImmediate: reader.readBytes(16),
+            constant: WasmValue.vector(WasmV128.owned(reader.readBytes(16))),
           ),
         );
       case Opcodes.i8x16Shuffle:
@@ -1105,7 +1079,7 @@ abstract final class WasmPredecoder {
           }
         }
         instructions.add(
-          Instruction(opcode: pseudoOpcode, floatBytesImmediate: lanes),
+          Instruction(opcode: pseudoOpcode, lanes: lanes.asUnmodifiableView()),
         );
       case Opcodes.i8x16Splat:
       case Opcodes.i16x8Splat:
@@ -1849,14 +1823,6 @@ abstract final class WasmPredecoder {
       normalized -= width33;
     }
     return normalized;
-  }
-
-  static double _decodeF32(Uint8List bytes) {
-    return ByteData.sublistView(bytes).getFloat32(0, Endian.little);
-  }
-
-  static double _decodeF64(Uint8List bytes) {
-    return ByteData.sublistView(bytes).getFloat64(0, Endian.little);
   }
 
   static Instruction _pureInstruction(int opcode) =>

@@ -44,13 +44,21 @@ final class _SimpleControlFrame {
   bool hasEndReachability = false;
 }
 
+/// Validation produces the exact code used by every instance of the module.
+final class ValidatedModule {
+  ValidatedModule._(this.module, this.features, this.functions);
+
+  final WasmModule module;
+  final WasmFeatureSet features;
+  final List<PredecodedFunction> functions;
+}
+
 abstract final class WasmValidator {
   static const String _stackBottomSignature = '*';
 
-  static void validateModule(
+  static ValidatedModule validateModule(
     WasmModule module, {
     WasmFeatureSet features = const WasmFeatureSet(),
-    List<PredecodedFunction>? predecodedFunctions,
   }) {
     _validateTypeReferences(module);
     _validateTableArity(module, features: features);
@@ -62,24 +70,16 @@ abstract final class WasmValidator {
     _validateTableInitializers(module);
     _validateElements(module);
     _validateDataSegments(module);
-    final collectedPredecodedFunctions =
-        predecodedFunctions != null ||
-            module.branchHintCustomSections.isNotEmpty
-        ? <PredecodedFunction>[]
-        : null;
+    final functions = <PredecodedFunction>[];
     _validateFunctions(
       module,
       features: features,
-      predecodedFunctions: collectedPredecodedFunctions,
+      predecodedFunctions: functions,
     );
     if (module.branchHintCustomSections.isNotEmpty) {
-      _validateBranchHintCustomSections(module, collectedPredecodedFunctions!);
+      _validateBranchHintCustomSections(module, functions);
     }
-    if (predecodedFunctions != null) {
-      predecodedFunctions
-        ..clear()
-        ..addAll(collectedPredecodedFunctions!);
-    }
+    return ValidatedModule._(module, features, List.unmodifiable(functions));
   }
 
   static void _validateBranchHintCustomSections(
@@ -949,7 +949,7 @@ abstract final class WasmValidator {
   static void _validateFunctions(
     WasmModule module, {
     required WasmFeatureSet features,
-    required List<PredecodedFunction>? predecodedFunctions,
+    required List<PredecodedFunction> predecodedFunctions,
   }) {
     final functionCount =
         module.importedFunctionCount + module.functionTypeIndices.length;
@@ -1050,7 +1050,7 @@ abstract final class WasmValidator {
           instructions: predecoded.instructions,
         );
       }
-      predecodedFunctions?.add(predecoded);
+      predecodedFunctions.add(predecoded);
 
       final controlStack = <int>[];
       for (var pc = 0; pc < predecoded.instructions.length; pc++) {

@@ -11,7 +11,6 @@ import 'imports.dart';
 import 'memory.dart';
 import 'module.dart';
 import 'opcode.dart';
-import 'predecode.dart';
 import 'runtime_function.dart';
 import 'runtime_global.dart';
 import 'table.dart';
@@ -104,29 +103,28 @@ final class WasmInstance {
     WasmModule module, {
     WasmImports imports = const WasmImports(),
     WasmFeatureSet features = const WasmFeatureSet(),
-    bool validate = true,
+    WasmStore? store,
+  }) => WasmInstance.fromValidated(
+    WasmValidator.validateModule(module, features: features),
+    imports: imports,
+    store: store,
+  );
+
+  factory WasmInstance.fromValidated(
+    ValidatedModule compiled, {
+    WasmImports imports = const WasmImports(),
     WasmStore? store,
     WasmInstantiationPhaseMeasure? profile,
-    List<PredecodedFunction>? predecodedFunctions,
     void Function()? onImportsValidated,
   }) {
+    final module = compiled.module;
+    final features = compiled.features;
     T phase<T>(String name, T Function() action) {
       final recorder = profile;
       if (recorder == null) {
         return action();
       }
       return recorder(name, action);
-    }
-
-    if (validate) {
-      phase(
-        'validate_module',
-        () => WasmValidator.validateModule(
-          module,
-          features: features,
-          predecodedFunctions: predecodedFunctions,
-        ),
-      );
     }
 
     final functionRefs = WasmFunctionSpace();
@@ -503,33 +501,10 @@ final class WasmInstance {
       }
     });
 
-    phase('predecode_functions', () {
-      final cachedPredecoded =
-          predecodedFunctions != null &&
-              predecodedFunctions.length == module.codes.length
-          ? predecodedFunctions
-          : null;
-      final memory64ByIndex = cachedPredecoded == null
-          ? [for (final memory in memories) memory.isMemory64]
-          : const <bool>[];
-      for (var i = 0; i < module.codes.length; i++) {
+    phase('bind_functions', () {
+      for (var i = 0; i < compiled.functions.length; i++) {
         final typeIndex = module.functionTypeIndices[i];
-        if (typeIndex < 0 ||
-            typeIndex >= module.types.length ||
-            !module.types[typeIndex].isFunctionType) {
-          throw FormatException(
-            'Function $i has invalid type index $typeIndex.',
-          );
-        }
-
-        final predecoded = cachedPredecoded == null
-            ? WasmPredecoder.decode(
-                module.codes[i],
-                module.types,
-                features: features,
-                memory64ByIndex: memory64ByIndex,
-              )
-            : cachedPredecoded[i];
+        final predecoded = compiled.functions[i];
         functions.add(
           DefinedRuntimeFunction(
             type: module.types[typeIndex],
@@ -544,11 +519,10 @@ final class WasmInstance {
 
     final dataSegments = phase(
       'retain_data_segments',
-      () => List<Uint8List?>.generate(
-        module.dataSegments.length,
-        (index) => Uint8List.fromList(module.dataSegments[index].bytes),
-        growable: false,
-      ),
+      () => [
+        for (final segment in module.dataSegments)
+          if (segment.isPassive) segment.bytes else null,
+      ],
     );
     final elementSegments = phase(
       'retain_element_segments',
@@ -1214,19 +1188,10 @@ final class WasmInstance {
           stack.add(WasmValue.i64(reader.readVarInt64Value()));
 
         case Opcodes.f32Const:
-          final bits = ByteData.sublistView(
-            reader.readBytes(4),
-          ).getUint32(0, Endian.little);
-          stack.add(WasmValue.f32Bits(bits));
+          stack.add(WasmValue.readF32(reader));
 
         case Opcodes.f64Const:
-          final bytes = reader.readBytes(8);
-          final data = ByteData.sublistView(bytes);
-          final bits = WasmI64.fromU32PairUnsigned(
-            low: data.getUint32(0, Endian.little),
-            high: data.getUint32(4, Endian.little),
-          );
-          stack.add(WasmValue.f64(WasmValue.fromF64Bits(bits)));
+          stack.add(WasmValue.readF64(reader));
 
         case Opcodes.globalGet:
           final globalIndex = reader.readVarUint32();

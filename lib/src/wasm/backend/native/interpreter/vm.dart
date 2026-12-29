@@ -1672,89 +1672,11 @@ final class WasmVm {
               pc++;
 
             case Opcodes.i32Const:
-              stack.add(
-                instruction.runtimeCachedValue ??= WasmValue.i32(
-                  instruction.immediate!,
-                ),
-              );
-              pc++;
-
             case Opcodes.i64Const:
-              final cachedValue = instruction.runtimeCachedValue;
-              if (cachedValue != null) {
-                stack.add(cachedValue);
-                pc++;
-                continue;
-              }
-              final wideImmediate = instruction.wideImmediate;
-              if (wideImmediate == null) {
-                throw StateError('Malformed i64.const immediate.');
-              }
-              stack.add(
-                instruction.runtimeCachedValue = WasmValue.i64(wideImmediate),
-              );
-              pc++;
-
             case Opcodes.f32Const:
-              final cachedValue = instruction.runtimeCachedValue;
-              if (cachedValue != null) {
-                stack.add(cachedValue);
-                pc++;
-                continue;
-              }
-              final floatBytes = instruction.floatBytesImmediate;
-              if (floatBytes != null && floatBytes.length == 4) {
-                final bits = ByteData.sublistView(
-                  floatBytes,
-                ).getUint32(0, Endian.little);
-                stack.add(
-                  instruction.runtimeCachedValue = WasmValue.f32Bits(bits),
-                );
-              } else {
-                stack.add(
-                  instruction.runtimeCachedValue = WasmValue.f32(
-                    instruction.floatImmediate!,
-                  ),
-                );
-              }
-              pc++;
-
             case Opcodes.f64Const:
-              final cachedValue = instruction.runtimeCachedValue;
-              if (cachedValue != null) {
-                stack.add(cachedValue);
-                pc++;
-                continue;
-              }
-              final floatBytes = instruction.floatBytesImmediate;
-              if (floatBytes != null && floatBytes.length == 8) {
-                final data = ByteData.sublistView(floatBytes);
-                final low = data.getUint32(0, Endian.little);
-                final high = data.getUint32(4, Endian.little);
-                stack.add(
-                  instruction.runtimeCachedValue = WasmValue.f64Bits(
-                    WasmI64.fromU32PairUnsigned(low: low, high: high),
-                  ),
-                );
-              } else {
-                stack.add(
-                  instruction.runtimeCachedValue = WasmValue.f64(
-                    instruction.floatImmediate!,
-                  ),
-                );
-              }
-              pc++;
-
             case Opcodes.v128Const:
-              final laneBytes = instruction.floatBytesImmediate;
-              if (laneBytes == null || laneBytes.length != 16) {
-                throw StateError('Malformed v128.const immediate.');
-              }
-              stack.add(
-                instruction.runtimeCachedValue ??= WasmValue.vector(
-                  WasmV128(laneBytes),
-                ),
-              );
+              stack.add(instruction.constant!);
               pc++;
 
             case Opcodes.v128Load:
@@ -2740,9 +2662,7 @@ final class WasmVm {
               pc++;
 
             case Opcodes.refNull:
-              stack.add(
-                instruction.runtimeCachedValue ??= WasmValue.i32(_nullRef),
-              );
+              stack.add(WasmValue.nullReference);
               pc++;
 
             case Opcodes.refFunc:
@@ -5810,7 +5730,7 @@ final class WasmVm {
     List<WasmValue> stack, {
     required Instruction instruction,
   }) {
-    final lanes = instruction.floatBytesImmediate;
+    final lanes = instruction.lanes;
     if (lanes == null || lanes.length != 16) {
       throw StateError('Malformed i8x16.shuffle immediate.');
     }

@@ -29,8 +29,8 @@ void main() {
         identical(decoded.instructions[2], decoded.instructions[3]),
         false,
       );
-      expect(decoded.instructions[2].immediate, 1);
-      expect(decoded.instructions[3].immediate, 1);
+      expect(decoded.instructions[2].constant!.asI32(), 1);
+      expect(decoded.instructions[3].constant!.asI32(), 1);
     });
 
     test('reuses safe small-immediate instruction objects only', () {
