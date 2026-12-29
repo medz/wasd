@@ -20,17 +20,26 @@ const _repository = 'https://github.com/WebAssembly/component-model';
 // Each selected script must pass in full. The complete run also executes
 // pending files and reports every mismatch, unsupported command and dependency.
 const _verifiedPaths = {
+  'test/async/async-calls-sync.wast',
   'test/async/cancel-and-exclusive-lock.wast',
   'test/async/closed-stream.wast',
   'test/async/cross-task-future.wast',
+  'test/async/deadlock.wast',
+  'test/async/empty-wait.wast',
+  'test/async/future-completion-order.wast',
   'test/async/passing-resources.wast',
   'test/async/sync-streams.wast',
+  'test/async/validate-no-async-abi-for-sync-type.wast',
+  'test/async/validate-no-stream-char.wast',
+  'test/async/validate-task-return.wast',
+  'test/async/wait-during-callback.wast',
   'test/linking/link-time-virtualization.wast',
   'test/linking/shared-everything-dynamic-linking.wast',
   'test/linking/unit.wast',
   'test/resources/borrows.wast',
   'test/resources/handle-table.wast',
   'test/resources/multiple-resources.wast',
+  'test/validation/indicies.wast',
   'test/values/numerics.wast',
   'test/values/realloc.wast',
   'test/values/strings.wast',
@@ -144,6 +153,10 @@ Object? _componentTrapCause(Object error) {
   return error;
 }
 
+const _deadlock = 'deadlock detected: event loop cannot make further progress';
+bool _expectsDeadlock(Object? expected) =>
+    expected == _deadlock || expected == 'wasm trap: $_deadlock';
+
 /// Requires an execution wrapper and a Core instruction-origin trap cause.
 bool matchesComponentInitializationTrap(Object error, String expected) =>
     (expected == 'unreachable' ||
@@ -196,6 +209,18 @@ bool? _matchesInvalidDiagnostic(
   List<WasmComponentValidationError> errors,
   String expected,
 ) {
+  final diagnostic = switch (expected) {
+    'the `async` canonical option requires an async function type' =>
+      'Wasm component async option requires an async function type.',
+    '`task.return` result cannot contain a `borrow` type' =>
+      'Wasm component task.return result type cannot contain borrow.',
+    '`stream<char>` is not valid' =>
+      'Wasm component stream element type cannot be char.',
+    _ => null,
+  };
+  if (diagnostic != null) {
+    return errors.any((error) => error.message == diagnostic);
+  }
   if (expected != '' && expected != 'type index out of bounds') return null;
   return errors.any(
     (error) =>
@@ -472,7 +497,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
               record['phase'] = 'initialize';
               await WASIComponentGuestStore.withOwner(
                 record,
-                runtime.initialize,
+                () => runtime.runClosed(runtime.initialize),
               );
               current = runtime;
               failedCurrent = null;
@@ -512,7 +537,10 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             final runtime = ComponentRuntime(component: component, host: host);
             runtimes.add(runtime);
             record['phase'] = 'initialize';
-            await WASIComponentGuestStore.withOwner(record, runtime.initialize);
+            await WASIComponentGuestStore.withOwner(
+              record,
+              () => runtime.runClosed(runtime.initialize),
+            );
             current = runtime;
             failedCurrent = null;
             instances[instance] = runtime;
@@ -628,7 +656,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
                 host: candidateHost,
               );
               try {
-                await runtime.initialize();
+                await runtime.runClosed(runtime.initialize);
               } catch (error) {
                 initializationError = error;
               } finally {
@@ -719,7 +747,8 @@ Future<Map<String, Object?>> executeComponentSpecScript(
               try {
                 return await WASIComponentGuestStore.withOwner(
                   record,
-                  () => runtime.invokeExport(name, args),
+                  () =>
+                      runtime.runClosed(() => runtime.invokeExport(name, args)),
                 );
               } catch (_) {
                 final owner = runtime.failureOwner;
@@ -763,7 +792,8 @@ Future<Map<String, Object?>> executeComponentSpecScript(
               }
             } else {
               final expected = raw['text'];
-              if (expected != 'string pointer/length out of bounds of memory' &&
+              if (!_expectsDeadlock(expected) &&
+                  expected != 'string pointer/length out of bounds of memory' &&
                   expected != 'invalid utf-8' &&
                   expected != 'incomplete utf-8 byte sequence' &&
                   expected != 'invalid `char` bit pattern' &&
@@ -792,7 +822,9 @@ Future<Map<String, Object?>> executeComponentSpecScript(
               if (record.containsKey('dependency_index')) {
                 throw invocationError;
               }
-              final matches = expected == 'invalid `char` bit pattern'
+              final matches = _expectsDeadlock(expected)
+                  ? _componentTrapCause(invocationError) is ComponentDeadlock
+                  : expected == 'invalid `char` bit pattern'
                   ? matchesComponentCharTrap(invocationError)
                   : matchesComponentStringTrap(
                           invocationError,
@@ -849,7 +881,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
       }
 
       try {
-        await runtime.settle();
+        await runtime.runClosed(runtime.settle);
       } catch (error) {
         recordFailure(error, 'settle');
       } finally {

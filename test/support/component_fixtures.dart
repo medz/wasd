@@ -9,7 +9,7 @@ Uint8List canonicalPrimitiveLiftLowerComponentBytes() =>
     Uint8List.fromList(_canonicalPrimitiveLiftLowerComponentBytes);
 
 /// Returns a component with one async primitive canonical lift and one async
-/// canonical lower over an `() -> u32` component function type.
+/// canonical lower over an `async () -> u32` component function type.
 Uint8List canonicalAsyncPrimitiveLiftLowerComponentBytes() =>
     Uint8List.fromList(_canonicalAsyncPrimitiveLiftLowerComponentBytes);
 
@@ -1076,7 +1076,7 @@ const List<int> _canonicalAsyncPrimitiveLiftLowerComponentBytes = <int>[
   0x07,
   0x05,
   0x01,
-  0x40,
+  0x43,
   0x00,
   0x00,
   0x7a,

@@ -2891,7 +2891,16 @@ void main() {
         _canonicalLowerAsyncWithoutMemoryComponentBytes(),
       ).validate();
 
-      expect(asyncLower, isEmpty);
+      expect(
+        asyncLower.single.message,
+        contains('requires an async function type'),
+      );
+      expect(
+        WasmComponent.decode(
+          _canonicalLowerAsyncWithoutMemoryComponentBytes(isAsync: true),
+        ).validate(),
+        isEmpty,
+      );
 
       final stream = WasmComponent.decode(
         _canonicalStreamReadWithoutMemoryComponentBytes(),
@@ -7071,40 +7080,13 @@ Uint8List _canonicalMemoryOptionOutOfRangeComponentBytes() =>
       0x00,
     ]);
 
-Uint8List _canonicalLowerAsyncWithoutMemoryComponentBytes() =>
-    Uint8List.fromList(const <int>[
-      0x00,
-      0x61,
-      0x73,
-      0x6d,
-      0x0d,
-      0x00,
-      0x01,
-      0x00,
-      0x07,
-      0x05,
-      0x01,
-      0x40,
-      0x00,
-      0x01,
-      0x00,
-      0x0a,
-      0x06,
-      0x01,
-      0x00,
-      0x01,
-      0x66,
-      0x01,
-      0x00,
-      0x08,
-      0x06,
-      0x01,
-      0x01,
-      0x00,
-      0x00,
-      0x01,
-      0x06,
-    ]);
+Uint8List _canonicalLowerAsyncWithoutMemoryComponentBytes({
+  bool isAsync = false,
+}) => _componentBytes([
+  _componentSection(0x07, [1, isAsync ? 0x43 : 0x40, 0, 1, 0]),
+  _componentSection(0x0a, [1, 0, 1, 0x66, 1, 0]),
+  _componentSection(0x08, [1, 1, 0, 0, 1, 0x06]),
+]);
 
 Uint8List _canonicalErrorContextNewWithoutMemoryComponentBytes() =>
     Uint8List.fromList(const <int>[

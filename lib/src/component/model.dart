@@ -5308,6 +5308,26 @@ final class _WasmComponentValidationContext {
       );
     }
 
+    if (hasAsync) {
+      final type = switch (definition.kind) {
+        WasmComponentCanonicalKind.lift => componentFunctionType(
+          definition.typeIndex,
+          definitions: visibleTypeDefinitions,
+        ),
+        WasmComponentCanonicalKind.lower when functionTypes != null =>
+          componentFunctionTypeAt(functionTypes, definition.functionIndex),
+        _ => null,
+      };
+      if (type != null && !type.isAsync) {
+        errors.add(
+          WasmComponentValidationError(
+            path: '$path.options',
+            message:
+                'Wasm component async option requires an async function type.',
+          ),
+        );
+      }
+    }
     if (hasAsync && hasPostReturn) {
       errors.add(
         WasmComponentValidationError(
@@ -5950,6 +5970,7 @@ final class _WasmComponentValidationContext {
             definition,
             'canonical[${event.index}]',
             coreCounts,
+            visibleCoreTypes,
           );
           validateCanonicalDirectTypeIndexSpaces(
             definition,
@@ -7620,7 +7641,21 @@ final class _WasmComponentValidationContext {
     WasmComponentCanonicalDefinition definition,
     String path,
     _WasmComponentCoreIndexCounts coreCounts,
+    List<WasmComponentCoreType> visibleCoreTypes,
   ) {
+    if (canonicalDefinitionUsesCoreFunctionType(definition.kind)) {
+      final type = _entryAt(visibleCoreTypes, definition.typeIndex);
+      if (type?.kind != WasmComponentCoreTypeKind.function) {
+        errors.add(
+          WasmComponentValidationError(
+            path: '$path.type',
+            message: type == null
+                ? 'Unknown Wasm component core function type index: ${definition.typeIndex}.'
+                : 'Wasm component core type index ${definition.typeIndex} does not refer to a function type.',
+          ),
+        );
+      }
+    }
     if (definition.memoryIndex != null) {
       validateCoreSortIndex(
         definition.memoryIndex,
@@ -7667,17 +7702,6 @@ final class _WasmComponentValidationContext {
         targetDescription: 'a future type',
       );
       return;
-    }
-
-    if (canonicalDefinitionUsesFunctionType(definition.kind)) {
-      validateComponentTypeIndexInDefinitions(
-        definition.typeIndex,
-        '$path.type',
-        visibleTypeDefinitions,
-        WasmComponentTypeKind.function,
-        indexDescription: 'function type',
-        targetDescription: 'a function type',
-      );
     }
   }
 
@@ -8143,7 +8167,9 @@ final class _WasmComponentValidationContext {
         kind == WasmComponentCanonicalKind.errorContextDebugMessage;
   }
 
-  bool canonicalDefinitionUsesFunctionType(WasmComponentCanonicalKind kind) {
+  bool canonicalDefinitionUsesCoreFunctionType(
+    WasmComponentCanonicalKind kind,
+  ) {
     return kind == WasmComponentCanonicalKind.threadNewIndirect ||
         kind == WasmComponentCanonicalKind.threadSpawnRef ||
         kind == WasmComponentCanonicalKind.threadSpawnIndirect;

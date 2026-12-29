@@ -114,7 +114,7 @@ final class WASIComponentThreadHost {
     if (cancellable && (_waitableHost?.deliverTaskCancellation() ?? false)) {
       return 1;
     }
-    await WASIComponentGuestCall.suspend(Future<void>.delayed(Duration.zero));
+    await WASIComponentGuestCall.yieldTurn();
     if (cancellable && (_waitableHost?.deliverTaskCancellation() ?? false)) {
       return 1;
     }

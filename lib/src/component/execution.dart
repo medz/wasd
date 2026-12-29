@@ -44,6 +44,14 @@ final class _Disposed implements Exception {
   String toString() => 'Component execution store is disposed.';
 }
 
+/// No guest can run and the closed invocation has no external event source.
+final class ComponentDeadlock implements Exception {
+  const ComponentDeadlock();
+  @override
+  String toString() =>
+      'Component deadlock: no runnable guest or pending host event.';
+}
+
 /// A store ticks only when the complete nested guest activation has blocked.
 final class WASIComponentGuestStore {
   final _running = <WASIComponentGuestCall>[];
@@ -58,6 +66,46 @@ final class WASIComponentGuestStore {
   _Failure? _controlFlow;
   bool _disposed = false;
   bool _aborted = false;
+  bool _closedInvocation = false;
+  bool _checkingProgress = false;
+  int _yields = 0;
+
+  /// Drives a closed guest script without external host inputs. A returned
+  /// continuation can depend on the next command until the caller settles it.
+  Future<T> runClosed<T>(Future<T> Function() run) async {
+    _closedInvocation = true;
+    try {
+      final result = run();
+      _checkProgress();
+      return await result;
+    } finally {
+      _closedInvocation = false;
+    }
+  }
+
+  bool get _stranded =>
+      _closedInvocation &&
+      !stopped &&
+      _live.isNotEmpty &&
+      _running.isEmpty &&
+      _yields == 0 &&
+      !_ready.any(_eligible);
+
+  void _checkProgress() {
+    if (_checkingProgress || !_stranded) return;
+    // Allow all microtask deliveries to post their events and reacquire a
+    // turn. Explicit thread yields are separately tracked event sources.
+    _checkingProgress = true;
+    Timer.run(() {
+      _checkingProgress = false;
+      if (!_stranded) return;
+      fail(
+        const ComponentDeadlock(),
+        StackTrace.current,
+        owner: _live.first._owner,
+      );
+    });
+  }
 
   static T withOwner<T>(Object owner, T Function() body) =>
       runZoned(body, zoneValues: {_ownerKey: owner});
@@ -201,6 +249,7 @@ final class WASIComponentGuestStore {
       permit.complete();
       return;
     }
+    _checkProgress();
   }
 
   void _releaseExclusive(WASIComponentGuestCall call) {
@@ -397,6 +446,18 @@ final class WASIComponentGuestCall {
     await permitted;
     store.check();
     return outcome.result;
+  }
+
+  /// Releases a turn, retaining the yield as a source of future progress.
+  static Future<void> yieldTurn() async {
+    final call = current;
+    if (call == null) return Future<void>.delayed(Duration.zero);
+    call.store._yields++;
+    try {
+      await call.wait(Future<void>.delayed(Duration.zero));
+    } finally {
+      call.store._yields--;
+    }
   }
 
   /// Ordinary implementation Futures never call this hook.

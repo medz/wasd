@@ -358,6 +358,20 @@ void main() {
       expect((report['totals'] as Map)['traps_passed'], 1);
     });
 
+    test(
+      'settling a closed script identifies a stranded continuation',
+      () async {
+        final report = await run([
+          {'type': 'module', 'filename': 'cross-command.wasm'},
+          _continuationInvoke('run', 42),
+        ]);
+        final record = (report['commands'] as List).last;
+        expect(record['phase'], 'settle');
+        expect(record['error_type'], 'ComponentDeadlock');
+        expect(report['status'], 'failed');
+      },
+    );
+
     test('allows returned continuation to depend on a later invoke', () async {
       final report = await run([
         {'type': 'module', 'filename': 'cross-command.wasm'},

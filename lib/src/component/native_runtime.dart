@@ -302,6 +302,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
   @override
   Future<void> settle() => _store.settle();
 
+  /// Drives one closed invocation with no independent sources of host events.
+  /// Only use for self-contained scripts, never for embedders with pending I/O.
+  Future<T> runClosed<T>(Future<T> Function() command) =>
+      _store.runClosed(command);
+
   /// Internal command token associated with the originating store failure.
   Object? get failureOwner => _store.failureOwner;
 
@@ -1188,9 +1193,12 @@ final class ComponentRuntime implements WasmComponentRuntime {
                   : null
             : canonicalMemory;
         final realloc = _canonicalRealloc(definition);
-        // Async lifts drive their callback loop through the immediate/event
-        // paths. Synchronous callers use the Future-returning paths instead.
-        FutureOr<Object?> invoke(List<Object?> args) {
+        // A Core start runs synchronously. Immediate built-ins (including
+        // waitable-set.new) are available before the first Component task.
+        FutureOr<Object?> invoke(
+          List<Object?> args, {
+          required bool immediate,
+        }) {
           _store.check();
           if (definition.kind == WasmComponentCanonicalKind.threadIndex) {
             return _handles.currentThread;
@@ -1209,11 +1217,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
               : null;
           final FutureOr<Object?> result;
           if (memory == null) {
-            result = isAsync
+            result = immediate
                 ? _binding.program.invoke(canonicalIndex, hostArgs)
                 : _binding.program.invokeAsync(canonicalIndex, hostArgs);
           } else {
-            result = isAsync
+            result = immediate
                 ? _binding.program.invokeWithMemoryEvent(
                     canonicalIndex,
                     memory,
@@ -1237,40 +1245,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
           return _canonicalGuestResult(definition, args, result, memory);
         }
 
-        Object? invokeSync(List<Object?> args) {
-          _store.check();
-          if (definition.kind == WasmComponentCanonicalKind.taskReturn) {
-            _requireTaskReturn(canonicalIndex, definition);
-          }
-          if (definition.kind == WasmComponentCanonicalKind.taskCancel) {
-            _handles.requireNoCallBorrows();
-          }
-          if (definition.kind == WasmComponentCanonicalKind.threadIndex) {
-            return _handles.currentThread;
-          }
-          final hostArgs = _canonicalHostArgs(definition, args);
-          final resultPointer =
-              definition.kind ==
-                  WasmComponentCanonicalKind.errorContextDebugMessage
-              ? (hostArgs.removeLast() as int).toUnsigned(32)
-              : null;
-          final result = memory == null
-              ? _binding.program.invoke(canonicalIndex, hostArgs)
-              : _binding.program.invokeWithMemoryEvent(
-                  canonicalIndex,
-                  memory,
-                  hostArgs,
-                  realloc: realloc,
-                  resultPointer: resultPointer,
-                );
-          return _canonicalGuestResult(definition, args, result, memory);
-        }
-
         _coreFunctions.add(
           _CoreFunction(
             name: 'canonical[$canonicalIndex].${definition.kind.name}',
-            invoke: invoke,
-            invokeSync: isAsync ? invokeSync : null,
+            invoke: (args) => invoke(args, immediate: isAsync),
+            invokeSync: (args) => invoke(args, immediate: true),
           ),
         );
       case WasmComponentCanonicalKind.threadNewIndirect:
@@ -1304,6 +1283,21 @@ final class ComponentRuntime implements WasmComponentRuntime {
         break;
     }
     final result = List<Object?>.of(args);
+    // Addresses and element counts are unsigned even when the copy has
+    // zero-sized payloads and the guest supplies an unused high address.
+    switch (definition.kind) {
+      case WasmComponentCanonicalKind.streamRead ||
+          WasmComponentCanonicalKind.streamWrite ||
+          WasmComponentCanonicalKind.futureRead ||
+          WasmComponentCanonicalKind.futureWrite ||
+          WasmComponentCanonicalKind.waitableSetWait ||
+          WasmComponentCanonicalKind.waitableSetPoll:
+        for (var i = 1; i < result.length; i++) {
+          result[i] = (result[i] as int).toUnsigned(32);
+        }
+      default:
+        break;
+    }
     if (definition.kind == WasmComponentCanonicalKind.waitableJoin) {
       result[0] = _handles.host(result[0] as int);
       if (result[1] != 0) {
