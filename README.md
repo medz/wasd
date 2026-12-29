@@ -70,8 +70,10 @@ selected values, async behavior, linking and resources. The Core 3.0 gate checks
 all `261` official source files and `65,336` commands. These are distinct internal
 execution gates; public API and other runtime coverage remain separate.
 
-WASI `0.3.1` contract/linking support retains `0.3.0`, with versioned host calls
-and custom command/service tests. The official 45-case suite remains a
+WASI `0.3.2`, `0.3.1` and `0.3.0` share versioned host bindings. The VM
+executes command and HTTP service guests, preferring the newest supported
+export. WIT resolution checks all six stable packages and eight worlds.
+The official 45-case suite remains a
 `0.3.0` native compatibility gate. The Preview1 gate freezes all 72 selected
 official `wasm32-wasip1` cases and verifies every fixture and runner input.
 Native Linux/macOS results and Node/browser regressions remain separate
@@ -500,14 +502,13 @@ specification targets, implementation evidence, and remaining acceptance gates.
 
 | Runtime | Preview1 host | Preview2 runner | Preview3 runner | Filesystem model |
 | --- | --- | --- | --- | --- |
-| Dart VM | In-repo `wasi_snapshot_preview1`; 72 selected official `wasm32-wasip1` command modules | Stable WASI 0.2.12 command and HTTP proxy components | Stable WASI 0.3.0 command/service components plus 0.3.1 contract/linking | Real host preopens plus portable in-memory VFS |
+| Dart VM | In-repo `wasi_snapshot_preview1`; 72 selected official `wasm32-wasip1` command modules | Stable WASI 0.2.12 command and HTTP proxy components | WASI 0.3.0–0.3.2 commands and HTTP services | Real host preopens plus portable in-memory VFS |
 | Node.js | In-repo `wasi_snapshot_preview1`, not `node:wasi` | Not supported | Not supported | Real host preopens plus portable in-memory VFS |
 | Browser JS | In-repo `wasi_snapshot_preview1` | Not supported | Not supported | Portable in-memory VFS |
 
-The Preview2 and Preview3 runners deliberately do not claim general Component
-Model execution. Preview3 support covers the frozen stable WASI 0.3.0
-contract and its 0.3.1 contract/linking extension; experimental proposal packages and features outside that contract
-remain out of scope.
+The Preview2 and Preview3 runners implement specific WASI worlds. Use
+`WasmComponentRuntime` for custom components. The Preview3 profile excludes
+the unstable `wasi:clocks/timezone` interface.
 
 Preview1 CPU-clock queries in `0.6.0` use host process/current OS thread CPU
 time on 64-bit Linux/macOS and the corresponding Node CPU API when available.

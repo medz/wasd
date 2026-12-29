@@ -5,8 +5,8 @@ import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart';
 
 void main() {
-  group('WASI 0.3.1 command linking', () {
-    for (final version in ['0.3.0', '0.3.1']) {
+  group('WASI Preview3 command linking', () {
+    for (final version in ['0.3.0', '0.3.1', '0.3.2']) {
       test(
         'calls the $version scalar host and returns asynchronously',
         () async {
@@ -59,17 +59,18 @@ void main() {
     for (final directNew in [false, true]) {
       for (final directOld in [false, true]) {
         test(
-          'prefers 031 across command export forms $directNew/$directOld',
+          'prefers the latest patch across command export forms $directNew/$directOld',
           () async {
             final modern =
-                '(export "wasi:cli/run@0.3.1" '
+                '(export "wasi:cli/run@0.3.2" '
                 '${directNew ? r'(func $run)' : r'(instance $run-instance)'})';
             final legacy =
                 '(export "wasi:cli/run@0.3.0" '
                 '${directOld ? r'(func $legacy-run)' : r'(instance $legacy-instance)'})';
+            final previous = legacy.replaceFirst('@0.3.0', '@0.3.1');
             for (final exports in [
-              [legacy, modern],
-              [modern, legacy],
+              [legacy, previous, modern],
+              [modern, previous, legacy],
             ]) {
               final component = await _compileComponentWat(
                 '031_command_precedence_${directNew}_$directOld',
@@ -78,7 +79,7 @@ void main() {
               final result = await WASIPreview3CommandRunner(
                 WASIPreview3ComponentHost(),
               ).run(component);
-              // The 030 entrypoint returns error; the 031 one checks a real host
+              // Older versions return an error. The 032 entrypoint checks a host
               // scalar and returns ok. Insertion order must not select the error.
               expect(result.exitCode, 0);
             }
@@ -88,7 +89,7 @@ void main() {
     }
 
     test('rejects unknown command versions and prereleases', () async {
-      for (final version in ['0.3.2', '0.3.10', '0.3.1-rc.1', '0.30.1']) {
+      for (final version in ['0.3.3', '0.3.10', '0.3.1-rc.1', '0.30.1']) {
         final source = _versionedCommandWat().replaceFirst(
           '(export "wasi:cli/run@0.3.1"',
           '(export "wasi:cli/run@$version"',
@@ -103,7 +104,9 @@ void main() {
             isA<WASIPreview3ComponentExecutionException>().having(
               (error) => error.message,
               'message',
-              contains('does not export wasi:cli/run@0.3.0 or @0.3.1'),
+              contains(
+                'does not export wasi:cli/run@0.3.0 or @0.3.1 or @0.3.2',
+              ),
             ),
           ),
         );

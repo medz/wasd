@@ -17,7 +17,7 @@ by WASD execution, validation, and host tests at the exact release commit.
 | Core WebAssembly | Release 3.0, W3C snapshot dated 2026-10-01; spec source `957c932e7158c5a6891be68ca424aaa0aa505f97` | [W3C Candidate Recommendation Draft](https://www.w3.org/TR/2026/CRD-wasm-core-2-20261001/), distinct from the [2019 Recommendation](https://www.w3.org/TR/2019/REC-wasm-core-1-20191205/) |
 | WASI Preview1 | Legacy `wasi_snapshot_preview1`; `wasi-0.1` branch snapshot `fae981bae14809d91f9bc2d63852d461f331d161` | [Frozen WITX](https://github.com/WebAssembly/WASI/tree/fae981bae14809d91f9bc2d63852d461f331d161/preview1/witx); not the Component Model ABI |
 | WASI Preview2 | WASI `0.2.12` | [Tagged WIT contract](https://github.com/WebAssembly/WASI/tree/v0.2.12); stable release interfaces, not all experimental WASI proposals |
-| WASI Preview3 | WASI `0.3.1`, source `59e48bfe3fae9bf2480eb15abd8f55999eb3b395`; retain explicit `0.3.0` compatibility | [Release](https://github.com/WebAssembly/WASI/releases/tag/v0.3.1); includes newly required `map`, `implements`, and `external-id` support |
+| WASI Preview3 | WASI `0.3.2`, source `bdadbbb8cadd287cc5014c4b5a0bf76efc60291c`, with `0.3.1` and `0.3.0` compatibility | [Release](https://github.com/WebAssembly/WASI/releases/tag/v0.3.2) and [versioned WIT](https://github.com/WebAssembly/WASI/tree/bdadbbb8cadd287cc5014c4b5a0bf76efc60291c/proposals) |
 | Component Model | General validation, linking, instantiation, and execution of the features required by the frozen WASI releases; freeze an updated source revision before its acceptance gate | [Specification and tests](https://github.com/WebAssembly/component-model); an evolving proposal, not a W3C Recommendation. Existing async gate is pinned to `73b7ad51d3b5d6f1ef53c923d8c585e28b242bcc` |
 | Additional proposals | Track individually by named proposal, source revision, feature gate, and test results | [Core proposals](https://github.com/WebAssembly/proposals), [WASI phase process](https://github.com/WebAssembly/WASI/blob/main/docs/phase-process.md). No implicit promise to implement future revisions |
 
@@ -115,16 +115,25 @@ labels and resource identities. These checks do not establish general
 Component composition, executable direct world functions or complete WASI
 `0.3.1` adoption.
 
-The `0.6.0` WASI `0.3.1` contract/linking slice uses source
-`59e48bfe3fae9bf2480eb15abd8f55999eb3b395` and retains exact `0.3.0` support.
-It resolves six stable packages and eight worlds, reuses existing host
-implementations through exact versioned callback keys, and runs custom
-`0.3.1` command/service inputs with real host calls and resource cleanup.
-The source delta and normalized contract digests are recorded separately in
-`tool/wasi_preview3_contract.lock.json`. The fixed official `45/45` native
-Linux/macOS gate still uses `0.3.0` guests; it is compatibility evidence for
-that version, not an official `0.3.1` suite. General Component/async assertion
-execution and full package/world/platform acceptance remain open.
+The stable Preview3 WIT covers 6 packages, 8 worlds, 25 interfaces and 127
+functions at each of `0.3.0`, `0.3.1` and `0.3.2`. The `0.3.2` sources change
+only package versions in 18 of 24 WIT files relative to `0.3.1`. The host
+preserves the original `@since` annotations and resource identities. Command
+and HTTP service runners try exact versions newest first. Unknown patch,
+prerelease and build suffixes do not match.
+
+Run `python3 -B tool/wasi_preview3_contract.py --sources /path/to/WASI`
+against any of the three pinned checkouts. The audit checks the complete
+source set, renders both upstream and embedded packages with the pinned
+`wasm-tools`, compares declarations and expands all worlds. It ignores
+top-level declaration order while preserving member order, annotations,
+parameter names, handles and world boundaries. Check `0.2.12` separately
+with `python3 -B tool/wasi_preview2_contract.py --sources /path/to/WASI`.
+
+The command and service tests instantiate versioned guests that call the
+host and exercise async results and resource cleanup. The official `45/45`
+native Linux/macOS gate uses `0.3.0` guests. Its result applies to that
+version only. Contract checks alone do not demonstrate execution coverage.
 
 The `0.6.2` WASD Component execution gate covers twelve complete official
 files at source `0220da84209397d9067c19cac83dae969aa85a7b`:

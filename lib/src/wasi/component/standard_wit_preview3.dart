@@ -16,7 +16,8 @@
 // WASI 0.3.1 source: 59e48bfe3fae9bf2480eb15abd8f55999eb3b395.
 // All 18 changed WIT files retain the same syntax after version references
 // change; the HTTP fields comment additionally permits transmission recasing.
-// The source-delta hashes and 0.3.1 normalized digests are recorded separately
+// WASI 0.3.2 source: bdadbbb8cadd287cc5014c4b5a0bf76efc60291c.
+// Only package versions changed from 0.3.1. Source and normalized digests are
 // in tool/wasi_preview3_contract.lock.json. Only @0.3.0 references are derived;
 // @since(version = 0.3.0) gates and the 0.3.0 compatibility input stay intact.
 
@@ -1023,20 +1024,3 @@ interface client {
   ) -> result<response, error-code>;
 }
 ''';
-
-final Map<String, WASIComponentWitDocument> _preview3Documents = {};
-
-WASIComponentWitDocument _preview3Document(
-  String source,
-  String packageName,
-  String version,
-) {
-  final key = '$packageName@$version';
-  return _preview3Documents.putIfAbsent(
-    key,
-    () => WASIComponentWitDocument.parse(
-      version == '0.3.0' ? source : source.replaceAll('@0.3.0', '@$version'),
-      sourceName: key,
-    ),
-  );
-}

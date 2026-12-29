@@ -1,11 +1,10 @@
 import '../../component/native_runtime.dart';
 import '../../component/model.dart';
 import '../../wasm/store.dart';
+import '../component/versions.dart';
 import '../component_runner.dart';
 import 'component_host.dart';
 import 'http.dart';
-
-final _versions = [for (var patch = 12; patch >= 0; patch--) '0.2.$patch'];
 
 /// Binds the standard Preview2 imports and resource identities.
 ComponentRuntime preview2Runtime({
@@ -49,7 +48,7 @@ final class WASIPreview2CommandRunner {
       store: store,
     );
     try {
-      final exitCode = await runComponentCommand(runtime, _versions);
+      final exitCode = await runComponentCommand(runtime, preview2Versions);
       return WASIPreview2CommandResult(exitCode: exitCode);
     } on WasmComponentExecutionException catch (error, stack) {
       Error.throwWithStackTrace(
@@ -93,7 +92,7 @@ final class WASIPreview2ProxyRunner {
           runtime,
           'wasi:http/incoming-handler',
           'handle',
-          _versions,
+          preview2Versions,
           [requestHandle, responseOutparamHandle],
         );
         if (result != null) {

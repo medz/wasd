@@ -5,6 +5,7 @@ import '../../component/host.dart';
 import '../../component/resource_host.dart';
 import '../../component/resource_table.dart';
 import '../component/versioned_host.dart';
+import '../component/versions.dart';
 import '../../component/wit_adapter.dart';
 import '../../component/wit_document.dart';
 import '../version.dart';
@@ -280,21 +281,19 @@ final class WASIPreview2ComponentHost {
 
   /// Standard Preview2 WIT import callbacks implemented by this host.
   late final Map<String, WASIComponentWitAdapterCallback> standardImports =
-      Map<String, WASIComponentWitAdapterCallback>.unmodifiable(
-        _withPreview2PatchAliases({
-          ..._randomHost.imports,
-          ..._errorHost.imports,
-          ..._clocksHost.imports,
-          ..._pollHost.imports,
-          ..._streamsHost.imports,
-          ..._cliHost.imports,
-          ..._filesystemHost.imports,
-          ..._socketsHost.imports,
-          ..._httpHost.imports,
-          'wasi:cli/exit@0.2.12.exit-with-code': (args) =>
-              throw WASIPreview2Exit(_preview2ExitCode(args.single)),
-        }),
-      );
+      versionedImports(preview2Versions, {
+        ..._randomHost.imports,
+        ..._errorHost.imports,
+        ..._clocksHost.imports,
+        ..._pollHost.imports,
+        ..._streamsHost.imports,
+        ..._cliHost.imports,
+        ..._filesystemHost.imports,
+        ..._socketsHost.imports,
+        ..._httpHost.imports,
+        'wasi:cli/exit@0.2.12.exit-with-code': (args) =>
+            throw WASIPreview2Exit(_preview2ExitCode(args.single)),
+      });
 
   /// Prepares [component] for Preview2 component-host binding.
   WASIComponentVersionedBindingPlan prepareComponent(
@@ -477,21 +476,6 @@ void _requireIdenticalHosts<T extends Object>(
   }
 }
 
-Map<String, WASIComponentWitAdapterCallback> _withPreview2PatchAliases(
-  Map<String, WASIComponentWitAdapterCallback> imports,
-) {
-  final result = <String, WASIComponentWitAdapterCallback>{...imports};
-  for (final entry in imports.entries) {
-    if (!entry.key.contains('@0.2.0')) {
-      continue;
-    }
-    for (var patch = 1; patch <= 12; patch++) {
-      result[entry.key.replaceAll('@0.2.0', '@0.2.$patch')] = entry.value;
-    }
-  }
-  return result;
-}
-
 int _preview2ExitCode(Object? value) {
   return switch (value) {
     int() when value >= 0 && value <= 0xff => value,
@@ -513,11 +497,7 @@ extension WASIPreview2ComponentResourceTypes on WASIPreview2ComponentHost {
     final separator = interfaceName.lastIndexOf('@');
     if (separator < 0) return null;
     final version = interfaceName.substring(separator + 1);
-    if (!version.startsWith('0.2.')) return null;
-    final patch = int.tryParse(version.substring(4));
-    if (patch == null || patch < 0 || patch > 12 || version != '0.2.$patch') {
-      return null;
-    }
+    if (!preview2Versions.contains(version)) return null;
     return switch ((interfaceName.substring(0, separator), resourceName)) {
       ('wasi:cli/terminal-input', 'terminal-input') =>
         cliHost.canonicalResourceType(resourceName),

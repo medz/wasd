@@ -360,131 +360,147 @@ void main() {
   });
 
   group('fixed WASI component host versions', () {
-    test(
-      'Preview3 0.3.1 executes random clocks CLI and filesystem WIT calls',
-      () async {
-        final filesystem = WASIPreview3FilesystemHost(
-          preopens: {
-            '/': WASIPreview3FilesystemDirectory(
-              entries: [
-                WASIPreview3FilesystemDirectoryEntry.regularFile(
-                  'hello.txt',
-                  bytes: [104, 105],
-                ),
-              ],
-            ),
-          },
-        );
-        final host = WASIPreview3ComponentHost(
-          filesystemHost: filesystem,
-          args: ['command', '031'],
-          stdinData: [111, 107],
-        );
-        addTearDown(host.close);
-        WASIComponentWitAdapterProgram bind(String package) {
-          final document = WASIComponentWitDocument.parse(
-            'world test { include wasi:$package/imports@0.3.1; }',
+    for (final version in const ['0.3.1', '0.3.2']) {
+      test(
+        'Preview3 $version executes random clocks CLI and filesystem WIT calls',
+        () async {
+          final filesystem = WASIPreview3FilesystemHost(
+            preopens: {
+              '/': WASIPreview3FilesystemDirectory(
+                entries: [
+                  WASIPreview3FilesystemDirectoryEntry.regularFile(
+                    'hello.txt',
+                    bytes: [104, 105],
+                  ),
+                ],
+              ),
+            },
           );
-          expect(
-            WASIPreview2ComponentHost().prepareWitWorld(document).canIngest,
-            isFalse,
+          final host = WASIPreview3ComponentHost(
+            filesystemHost: filesystem,
+            args: ['command', version],
+            stdinData: [111, 107],
           );
-          return host.bindWitWorld(document);
-        }
+          addTearDown(host.close);
+          WASIComponentWitAdapterProgram bind(String package) {
+            final document = WASIComponentWitDocument.parse(
+              'world test { include wasi:$package/imports@$version; }',
+            );
+            expect(
+              WASIPreview2ComponentHost().prepareWitWorld(document).canIngest,
+              isFalse,
+            );
+            return host.bindWitWorld(document);
+          }
 
-        final baseline = host.componentHost.table.activeCount;
-        await host.componentHost.table.runScoped(() async {
-          final random = bind('random');
-          expect(
-            _u8List(
-              random.invokeImport('wasi:random/random@0.3.1.get-random-bytes', [
-                    BigInt.from(8),
-                  ])
-                  as WasmComponentValueData,
-            ),
-            hasLength(8),
-          );
-          expect(
-            random.invokeImport('wasi:random/random@0.3.1.get-random-u64', []),
-            isA<BigInt>(),
-          );
-          final clocks = bind('clocks');
-          final before =
-              clocks.invokeImport('wasi:clocks/monotonic-clock@0.3.1.now', [])
-                  as BigInt;
-          await clocks.invokeImportAsync(
-            'wasi:clocks/monotonic-clock@0.3.1.wait-for',
-            [BigInt.from(1000)],
-          );
-          final after =
-              clocks.invokeImport('wasi:clocks/monotonic-clock@0.3.1.now', [])
-                  as BigInt;
-          expect(after, greaterThanOrEqualTo(before + BigInt.from(1000)));
-          final cli = bind('cli');
-          expect(
-            _stringList(
-              cli.invokeImport('wasi:cli/environment@0.3.1.get-arguments', [])
-                  as WasmComponentValueData,
-            ),
-            ['command', '031'],
-          );
-          final input =
-              cli.invokeImport('wasi:cli/stdin@0.3.1.read-via-stream', [])
-                  as List<Object?>;
-          expect((input[0] as WASIComponentReadableStream<int>).read(8), [
-            111,
-            107,
-          ]);
-          expect(
-            (await (input[1] as WASIComponentFuture<WasmComponentValueData>)
-                    .readable
-                    .readWhenReady())
-                .isOk,
-            isTrue,
-          );
-          final files = bind('filesystem');
-          final directories = _filesystemPreopens(
-            files.invokeImport(
-                  'wasi:filesystem/preopens@0.3.1.get-directories',
-                  [],
-                )
-                as WasmComponentValueData,
-          );
-          expect(directories.single.$2, '/');
-          final opened =
-              await files.invokeImportAsync(
-                    'wasi:filesystem/types@0.3.1.descriptor.open-at',
-                    [
-                      directories.single.$1,
-                      _flagsValue([]),
-                      'hello.txt',
-                      _flagsValue([]),
-                      _flagsValue(['read']),
-                    ],
-                  )
-                  as WasmComponentValueData;
-          final file = _resourceHandle(_resultOk(opened));
-          final contents =
+          final baseline = host.componentHost.table.activeCount;
+          await host.componentHost.table.runScoped(() async {
+            final random = bind('random');
+            expect(
+              _u8List(
+                random.invokeImport(
+                      'wasi:random/random@$version.get-random-bytes',
+                      [BigInt.from(8)],
+                    )
+                    as WasmComponentValueData,
+              ),
+              hasLength(8),
+            );
+            expect(
+              random.invokeImport(
+                'wasi:random/random@$version.get-random-u64',
+                [],
+              ),
+              isA<BigInt>(),
+            );
+            final clocks = bind('clocks');
+            final before =
+                clocks.invokeImport(
+                      'wasi:clocks/monotonic-clock@$version.now',
+                      [],
+                    )
+                    as BigInt;
+            await clocks.invokeImportAsync(
+              'wasi:clocks/monotonic-clock@$version.wait-for',
+              [BigInt.from(1000)],
+            );
+            final after =
+                clocks.invokeImport(
+                      'wasi:clocks/monotonic-clock@$version.now',
+                      [],
+                    )
+                    as BigInt;
+            expect(after, greaterThanOrEqualTo(before + BigInt.from(1000)));
+            final cli = bind('cli');
+            expect(
+              _stringList(
+                cli.invokeImport(
+                      'wasi:cli/environment@$version.get-arguments',
+                      [],
+                    )
+                    as WasmComponentValueData,
+              ),
+              ['command', version],
+            );
+            final input =
+                cli.invokeImport('wasi:cli/stdin@$version.read-via-stream', [])
+                    as List<Object?>;
+            expect((input[0] as WASIComponentReadableStream<int>).read(8), [
+              111,
+              107,
+            ]);
+            expect(
+              (await (input[1] as WASIComponentFuture<WasmComponentValueData>)
+                      .readable
+                      .readWhenReady())
+                  .isOk,
+              isTrue,
+            );
+            final files = bind('filesystem');
+            final directories = _filesystemPreopens(
               files.invokeImport(
-                    'wasi:filesystem/types@0.3.1.descriptor.read-via-stream',
-                    [file, BigInt.zero],
+                    'wasi:filesystem/preopens@$version.get-directories',
+                    [],
                   )
-                  as List<Object?>;
-          expect((contents[0] as WASIComponentStream<int>).readable.read(8), [
-            104,
-            105,
-          ]);
-          expect(
-            (await (contents[1] as WASIComponentFuture<WasmComponentValueData>)
-                    .readable
-                    .readWhenReady())
-                .isOk,
-            isTrue,
-          );
-        });
-        expect(host.componentHost.table.activeCount, baseline);
-      },
-    );
+                  as WasmComponentValueData,
+            );
+            expect(directories.single.$2, '/');
+            final opened =
+                await files.invokeImportAsync(
+                      'wasi:filesystem/types@$version.descriptor.open-at',
+                      [
+                        directories.single.$1,
+                        _flagsValue([]),
+                        'hello.txt',
+                        _flagsValue([]),
+                        _flagsValue(['read']),
+                      ],
+                    )
+                    as WasmComponentValueData;
+            final file = _resourceHandle(_resultOk(opened));
+            final contents =
+                files.invokeImport(
+                      'wasi:filesystem/types@$version.descriptor.read-via-stream',
+                      [file, BigInt.zero],
+                    )
+                    as List<Object?>;
+            expect((contents[0] as WASIComponentStream<int>).readable.read(8), [
+              104,
+              105,
+            ]);
+            expect(
+              (await (contents[1]
+                          as WASIComponentFuture<WasmComponentValueData>)
+                      .readable
+                      .readWhenReady())
+                  .isOk,
+              isTrue,
+            );
+          });
+          expect(host.componentHost.table.activeCount, baseline);
+        },
+      );
+    }
 
     test('Preview3 callback aliases preserve exact version overrides', () {
       final document = WASIComponentWitDocument.parse('''
@@ -534,7 +550,7 @@ world clocks {
     test('Preview3 WIT plans reject unsupported patch and prerelease keys', () {
       final host = WASIPreview3ComponentHost();
       addTearDown(host.close);
-      for (final version in ['0.3.2', '0.3.10', '0.3.1-rc.1']) {
+      for (final version in ['0.3.3', '0.3.10', '0.3.1-rc.1']) {
         final target = 'wasi:random/imports@$version';
         final document = WASIComponentWitDocument.parse(
           'world test { include $target; }',
@@ -549,7 +565,7 @@ world clocks {
       }
     });
 
-    for (final version in const ['0.3.0', '0.3.1']) {
+    for (final version in const ['0.3.0', '0.3.1', '0.3.2']) {
       test('Preview3 $version binds socket resources and async DNS', () async {
         final queries = <String>[];
         final host = WASIPreview3ComponentHost(

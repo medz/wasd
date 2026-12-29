@@ -31,6 +31,19 @@ jobs:
           path: .toolchains/.downloads/*.tar.gz
           key: toolchain-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tool/toolchain.lock.json') }}
       - run: tool/ensure_toolchains.sh
+      - name: Compare embedded WIT with pinned upstream contracts
+        if: matrix.sdk == '3.13.4'
+        run: |
+          sources="$RUNNER_TEMP/wasi-contracts"
+          git init --quiet "$sources"
+          git -C "$sources" fetch --quiet --depth=1 https://github.com/WebAssembly/WASI.git \
+            tag v0.2.12 tag v0.3.0 tag v0.3.1 tag v0.3.2
+          git -C "$sources" checkout --quiet --detach v0.2.12
+          python3 -B tool/wasi_preview2_contract.py --sources "$sources"
+          for version in v0.3.0 v0.3.1 v0.3.2; do
+            git -C "$sources" checkout --quiet --detach "$version"
+            python3 -B tool/wasi_preview3_contract.py --sources "$sources"
+          done
       - run: dart analyze
       - run: dart analyze tool/core_spec_runner.dart
       - run: dart analyze tool/component_spec_runner.dart
@@ -94,7 +107,7 @@ jobs:
           dart test -p node -p chrome
           test/wasi_component_versioned_host_test.dart
           test/wasi_preview3_standard_wit_test.dart
-          --name 'Preview3 (0[.]3[.][01] (executes|binds)|callback aliases|WIT plans reject)|resolves and caches both supported Preview3|keeps unsupported Preview3 version keys'
+          --name 'Preview3 (0[.]3[.][012] (executes|binds)|callback aliases|WIT plans reject)|resolves and caches the Preview3|keeps unsupported Preview3 version keys'
 
   native:
     runs-on: ${{ matrix.os }}

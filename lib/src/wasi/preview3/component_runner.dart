@@ -1,11 +1,10 @@
 import '../../component/native_runtime.dart';
 import '../../component/model.dart';
 import '../../wasm/store.dart';
+import '../component/versions.dart';
 import '../component_runner.dart';
 import 'component_host.dart';
 import 'http.dart';
-
-const _versions = ['0.3.1', '0.3.0'];
 
 /// Binds the standard Preview3 imports and resource identities.
 ComponentRuntime preview3Runtime({
@@ -49,7 +48,7 @@ final class WASIPreview3CommandRunner {
       store: store,
     );
     try {
-      final exitCode = await runComponentCommand(runtime, _versions);
+      final exitCode = await runComponentCommand(runtime, preview3Versions);
       return WASIPreview3CommandResult(exitCode: exitCode);
     } on WasmComponentExecutionException catch (error, stack) {
       Error.throwWithStackTrace(
@@ -101,7 +100,7 @@ final class WASIPreview3ServiceRunner {
           runtime,
           'wasi:http/handler',
           'handle',
-          _versions,
+          preview3Versions,
           [requestHandle],
         );
         if (result is! WasmComponentValueData ||

@@ -8,45 +8,47 @@ import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart';
 
 void main() {
-  group('WASI 0.3.1 HTTP service linking', () {
-    test(
-      'returns guest-created responses and cleans repeated requests',
-      () async {
-        final component = await _compileComponentWat(
-          '031_resource_service',
-          _versionedServiceWat(),
-        );
-        final host = WASIPreview3ComponentHost();
-        final runner = WASIPreview3ServiceRunner(host);
-        final baseline = host.componentHost.table.activeCount;
-        var dropped = 0;
-        for (var invocation = 0; invocation < 3; invocation++) {
-          final result = await runner.handle(
-            component,
-            WASIPreview3HttpRequest.noTrailers(
-              headers: WASIPreview3HttpFields(
-                entries: [
-                  WASIPreview3HttpFieldEntry('x-031', [invocation]),
-                ],
+  group('WASI Preview3 HTTP service linking', () {
+    for (final version in const ['0.3.1', '0.3.2']) {
+      test(
+        '$version returns guest-created responses and cleans repeated requests',
+        () async {
+          final component = await _compileComponentWat(
+            '${version}_resource_service',
+            _versionedServiceWat().replaceAll('@0.3.1', '@$version'),
+          );
+          final host = WASIPreview3ComponentHost();
+          final runner = WASIPreview3ServiceRunner(host);
+          final baseline = host.componentHost.table.activeCount;
+          var dropped = 0;
+          for (var invocation = 0; invocation < 3; invocation++) {
+            final result = await runner.handle(
+              component,
+              WASIPreview3HttpRequest.noTrailers(
+                headers: WASIPreview3HttpFields(
+                  entries: [
+                    WASIPreview3HttpFieldEntry('x-test', [invocation]),
+                  ],
+                ),
+                onDrop: () => dropped++,
               ),
-              onDrop: () => dropped++,
-            ),
-          );
-          expect(result.isOk, isTrue);
-          expect(result.value!.statusCode, 204);
-          expect(result.value!.headers.values('x-031'), [
-            [invocation],
-          ]);
-          expect(dropped, invocation + 1);
-          await result.value!.completeTransmission(
-            const WASIPreview3HttpResult<void>.ok(null),
-          );
-          await runner.settle();
-          expect(host.componentHost.table.activeCount, baseline);
-        }
-        await runner.dispose();
-      },
-    );
+            );
+            expect(result.isOk, isTrue);
+            expect(result.value!.statusCode, 204);
+            expect(result.value!.headers.values('x-test'), [
+              [invocation],
+            ]);
+            expect(dropped, invocation + 1);
+            await result.value!.completeTransmission(
+              const WASIPreview3HttpResult<void>.ok(null),
+            );
+            await runner.settle();
+            expect(host.componentHost.table.activeCount, baseline);
+          }
+          await runner.dispose();
+        },
+      );
+    }
 
     test('returns guest errors and drops 031 fields and requests', () async {
       final component = await _compileComponentWat(
@@ -75,17 +77,18 @@ void main() {
     for (final directNew in [false, true]) {
       for (final directOld in [false, true]) {
         test(
-          'prefers 031 across service export forms $directNew/$directOld',
+          'prefers the latest patch across service export forms $directNew/$directOld',
           () async {
             final modern =
-                '(export "wasi:http/handler@0.3.1" '
+                '(export "wasi:http/handler@0.3.2" '
                 '${directNew ? r'(func $handle)' : r'(instance $handler)'})';
             final legacy =
                 '(export "wasi:http/handler@0.3.0" '
                 '${directOld ? r'(func $handle-error)' : r'(instance $error-handler)'})';
+            final previous = legacy.replaceFirst('@0.3.0', '@0.3.1');
             for (final exports in [
-              [legacy, modern],
-              [modern, legacy],
+              [legacy, previous, modern],
+              [modern, previous, legacy],
             ]) {
               final component = await _compileComponentWat(
                 '031_service_precedence_${directNew}_$directOld',
@@ -114,7 +117,7 @@ void main() {
     }
 
     test('rejects unknown handler versions and prereleases', () async {
-      for (final version in ['0.3.2', '0.3.10', '0.3.1-rc.1', '0.30.1']) {
+      for (final version in ['0.3.3', '0.3.10', '0.3.1-rc.1', '0.30.1']) {
         final component = await _compileComponentWat(
           '031_unknown_service_$version',
           _versionedServiceWat().replaceFirst(
@@ -134,7 +137,9 @@ void main() {
             isA<WASIPreview3ComponentExecutionException>().having(
               (error) => error.message,
               'message',
-              contains('does not export wasi:http/handler@0.3.0 or @0.3.1'),
+              contains(
+                'does not export wasi:http/handler@0.3.0 or @0.3.1 or @0.3.2',
+              ),
             ),
           ),
         );
@@ -222,7 +227,7 @@ void main() {
             'custom-request',
             'wasi:http/types@0.3.0.custom-request',
           ),
-          ('wasi:http/types@0.3.2', 'request', 'wasi:http/types@0.3.0.request'),
+          ('wasi:http/types@0.3.3', 'request', 'wasi:http/types@0.3.0.request'),
         ]) {
           final component = await _compileComponentWat(
             '031_unknown_resource',

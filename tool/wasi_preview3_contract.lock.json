@@ -201,5 +201,29 @@
         "total": 6
       }
     }
+  },
+  "wasi_0_3_2": {
+    "version": "0.3.2",
+    "commit": "bdadbbb8cadd287cc5014c4b5a0bf76efc60291c",
+    "base_commit": "59e48bfe3fae9bf2480eb15abd8f55999eb3b395",
+    "source_delta": "18 WIT files change package versions only. The remaining six are byte-identical.",
+    "compatible_versions": [
+      "0.3.0",
+      "0.3.1",
+      "0.3.2"
+    ],
+    "normalized_sha256": {
+      "wasi:random": "1483681ce86ae11425c18ef93a96d9bebe841ebe8819b06f891d4cd2ae13d2b7",
+      "wasi:clocks": "da06fc9343018085d2659ff14c3336f6fd13a752b9b451b2491fa49150d39a70",
+      "wasi:filesystem": "1c79cf9bd811e166a8d486ebce881740a1dfb96a01a23efe1f89e0892ba2dcbc",
+      "wasi:sockets": "a6bfdc98e4daca0de8e57f8d62abadc5a99fb8f42f4cb448bf162d496c24f607",
+      "wasi:cli": "b7ecda671eb48870177edabefe21c3cb458ff11630cc7efcaa117339d58d3e05",
+      "wasi:http": "11823e6da16a2e5e0ca411ed5a87f343450d25ff059a662a8b102162d1892d72"
+    }
+  },
+  "source_sets_sha256": {
+    "0.3.0": "97683ba35f98acb05e4924ddddd8fdab71ee7d764980b9f83359b3f7022d56db",
+    "0.3.1": "fdaa9c75321eca007bc0d093dc28586b03fe34cbc1d37b695b4c5c1a350db878",
+    "0.3.2": "d3b716febc6b2aa7d72e1038a3edff5baaa93b5dcafd7c219ac468819fde011d"
   }
 }

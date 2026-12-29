@@ -150,13 +150,11 @@ P2/P3 work starts only after these P1 gates are green.
     ContextJ/ContextO are rejected explicitly.
 
 - [x] `SUPPORT-P3`
-  - `0.6.0` includes the `0.3.1` contract/linking slice first published in
-    `0.6.0-dev.3` and retains `0.3.0`. It covers six-package/eight-world WIT
-    resolution, exact built-in callback aliases, and custom command/service execution inputs
-    with actual host calls, async results and resource cleanup. Source and
-    digest metadata are under `wasi_0_3_1` in the lock below. Full `0.3.1`
-    acceptance remains in the [standards plan](standards.md); the official
-    `45/45` result below continues to identify `0.3.0` guest inputs.
+  - The Preview3 host accepts exact `0.3.0`, `0.3.1` and `0.3.2` interfaces.
+    Six stable packages and eight worlds are checked against upstream WIT.
+    Custom command and service tests exercise versioned imports, async results
+    and resource cleanup. See the [contract audit](standards.md) for source
+    pins and scope. The official `45/45` result uses `0.3.0` guests.
   - Status: `0.6.0` retains the gate first qualified in `0.6.0-dev.2` for the
     frozen Linux/macOS native Dart VM AOT profile for stable WASI 0.3.0
     `wasi:cli/command` and `wasi:http/service` components.

@@ -145,6 +145,10 @@ void main() {
             );
             expect(
               host.canonicalResourceType('${contract.key}@0.3.2', resource),
+              same(token),
+            );
+            expect(
+              host.canonicalResourceType('${contract.key}@0.3.3', resource),
               isNull,
             );
           }

@@ -163,10 +163,12 @@ void main() {
           same(old),
         );
       }
-      expect(
-        resolveWASIComponentStandardWitTarget('wasi:http/types@0.2.13'),
-        isNull,
-      );
+      for (final version in ['0.2.13', '0.2.01', '0.2.012']) {
+        expect(
+          resolveWASIComponentStandardWitTarget('wasi:http/types@$version'),
+          isNull,
+        );
+      }
     },
   );
 

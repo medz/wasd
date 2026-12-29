@@ -9,83 +9,85 @@ import 'package:wasd/src/component/wit_document.dart';
 
 void main() {
   group('official WASI Preview3 WIT', () {
-    test('resolves and caches both supported Preview3 contract versions', () {
-      var worldCount = 0;
-      for (final package in const [
-        'random',
-        'clocks',
-        'filesystem',
-        'sockets',
-        'cli',
-        'http',
-      ]) {
-        final world = package == 'http' ? 'service' : 'imports';
-        final old = resolveWASIComponentStandardWitTarget(
-          'wasi:$package/$world@0.3.0',
-        )!.document;
-        final current = resolveWASIComponentStandardWitTarget(
-          'wasi:$package/$world@0.3.1',
-        );
-        expect(current, isNotNull, reason: package);
-        final document = current!.document;
-        expect(document.package!.text, 'wasi:$package@0.3.1');
-        expect(document, isNot(same(old)));
-        expect(
-          resolveWASIComponentStandardWitTarget(
-            'wasi:$package/${document.interfaces.first.name}@0.3.1',
-          )!.document,
-          same(document),
-        );
-        expect(
-          document.interfaces.map((item) => item.name),
-          old.interfaces.map((item) => item.name),
-        );
-        expect(
-          document.worlds.map((item) => item.name),
-          old.worlds.map((item) => item.name),
-        );
-        worldCount += document.worlds.length;
-        for (var index = 0; index < document.interfaces.length; index++) {
-          final interface = document.interfaces[index];
-          expect(
-            interface.functions.map(
-              (function) => (function.name, function.signature),
-            ),
-            old.interfaces[index].functions.map(
-              (function) => (function.name, function.signature),
-            ),
-          );
-        }
-        for (final target in <WASIComponentWitTarget>[
-          for (final interface in document.interfaces)
-            for (final use in interface.uses) use.target,
-          for (final world in document.worlds)
-            for (final item in world.items) item.target,
+    for (final version in const ['0.3.1', '0.3.2']) {
+      test('resolves and caches the Preview3 $version contract', () {
+        var worldCount = 0;
+        for (final package in const [
+          'random',
+          'clocks',
+          'filesystem',
+          'sockets',
+          'cli',
+          'http',
         ]) {
-          if (!target.isQualified) continue;
-          expect(target.text, endsWith('@0.3.1'));
-          final resolved = resolveWASIComponentStandardWitTarget(target.text);
-          expect(resolved, isNotNull);
-          expect(
-            resolved!.document.interfaceNamed(resolved.memberName) != null ||
-                resolved.document.worldNamed(resolved.memberName) != null,
-            isTrue,
-            reason: target.text,
+          final world = package == 'http' ? 'service' : 'imports';
+          final old = resolveWASIComponentStandardWitTarget(
+            'wasi:$package/$world@0.3.0',
+          )!.document;
+          final current = resolveWASIComponentStandardWitTarget(
+            'wasi:$package/$world@$version',
           );
+          expect(current, isNotNull, reason: package);
+          final document = current!.document;
+          expect(document.package!.text, 'wasi:$package@$version');
+          expect(document, isNot(same(old)));
+          expect(
+            resolveWASIComponentStandardWitTarget(
+              'wasi:$package/${document.interfaces.first.name}@$version',
+            )!.document,
+            same(document),
+          );
+          expect(
+            document.interfaces.map((item) => item.name),
+            old.interfaces.map((item) => item.name),
+          );
+          expect(
+            document.worlds.map((item) => item.name),
+            old.worlds.map((item) => item.name),
+          );
+          worldCount += document.worlds.length;
+          for (var index = 0; index < document.interfaces.length; index++) {
+            final interface = document.interfaces[index];
+            expect(
+              interface.functions.map(
+                (function) => (function.name, function.signature),
+              ),
+              old.interfaces[index].functions.map(
+                (function) => (function.name, function.signature),
+              ),
+            );
+          }
+          for (final target in <WASIComponentWitTarget>[
+            for (final interface in document.interfaces)
+              for (final use in interface.uses) use.target,
+            for (final world in document.worlds)
+              for (final item in world.items) item.target,
+          ]) {
+            if (!target.isQualified) continue;
+            expect(target.text, endsWith('@$version'));
+            final resolved = resolveWASIComponentStandardWitTarget(target.text);
+            expect(resolved, isNotNull);
+            expect(
+              resolved!.document.interfaceNamed(resolved.memberName) != null ||
+                  resolved.document.worldNamed(resolved.memberName) != null,
+              isTrue,
+              reason: target.text,
+            );
+          }
         }
-      }
-      expect(worldCount, 8);
-      expect(
-        _document('wasi:clocks/types@0.3.1').interfaceNamed('timezone'),
-        isNull,
-      );
-    });
+        expect(worldCount, 8);
+        expect(
+          _document('wasi:clocks/types@$version').interfaceNamed('timezone'),
+          isNull,
+        );
+      });
+    }
 
     test('keeps unsupported Preview3 version keys unresolved', () {
       for (final suffix in const [
         '',
         '@0.3',
-        '@0.3.2',
+        '@0.3.3',
         '@0.3.10',
         '@0.3.01',
         '@0.3.1-rc.1',

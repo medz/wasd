@@ -6,6 +6,7 @@ import '../../component/host.dart';
 import '../../component/resource_host.dart';
 import '../../component/resource_table.dart';
 import '../component/versioned_host.dart';
+import '../component/versions.dart';
 import '../../component/wit_adapter.dart';
 import '../../component/wit_document.dart';
 import '../preview2/component_host.dart';
@@ -203,28 +204,17 @@ final class WASIPreview3ComponentHost {
     }
   }
 
-  /// Standard Preview3 0.3.0/0.3.1 callbacks and Preview2 compatibility imports.
+  /// Standard Preview3 callbacks and Preview2 compatibility imports.
   late final Map<String, WASIComponentWitAdapterCallback> standardImports =
-      _buildStandardImports();
-
-  Map<String, WASIComponentWitAdapterCallback> _buildStandardImports() {
-    final preview3 = <String, WASIComponentWitAdapterCallback>{
-      ..._randomHost.imports,
-      ..._clocksHost.imports,
-      ..._cliHost.imports,
-      ..._filesystemHost.imports,
-      ..._socketsHost.imports,
-      ..._httpHost.imports,
-    };
-    return Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
-      ..._preview2CompatibilityHost.standardImports,
-      ...preview3,
-      for (final entry in preview3.entries)
-        if (!entry.key.startsWith('wasi:clocks/timezone@') &&
-            entry.key.contains('@0.3.0.'))
-          entry.key.replaceFirst('@0.3.0.', '@0.3.1.'): entry.value,
-    });
-  }
+      versionedImports(preview3Versions, {
+        ..._preview2CompatibilityHost.standardImports,
+        ..._randomHost.imports,
+        ..._clocksHost.imports,
+        ..._cliHost.imports,
+        ..._filesystemHost.imports,
+        ..._socketsHost.imports,
+        ..._httpHost.imports,
+      });
 
   /// Prepares [component] for Preview3 component-host binding.
   WASIComponentVersionedBindingPlan prepareComponent(
@@ -523,7 +513,7 @@ extension WASIPreview3ComponentResourceTypes on WASIPreview3ComponentHost {
     final separator = interfaceName.lastIndexOf('@');
     if (separator < 0) return null;
     final version = interfaceName.substring(separator + 1);
-    if (version != '0.3.0' && version != '0.3.1') {
+    if (!preview3Versions.contains(version)) {
       return _preview2CompatibilityHost.canonicalResourceType(
         interfaceName,
         resourceName,

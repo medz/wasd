@@ -1,5 +1,6 @@
 import '../../component/wit_adapter.dart';
 import '../../component/wit_document.dart';
+import 'versions.dart';
 
 part 'standard_wit_preview2.dart';
 part 'standard_wit_preview3.dart';
@@ -27,148 +28,27 @@ WASIComponentWitResolvedTarget? resolveWASIComponentStandardWitTarget(
       memberName: parsed.memberName,
     );
   }
-  if (parsed.packageName == 'wasi:random' &&
-      _isPreview2PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview2Document(
-        _wasiRandom020Source,
-        'wasi:random',
-        parsed.version!,
+  final version = parsed.version;
+  if (version == null) return null;
+  final package = parsed.packageName;
+  final preview3 = preview3Versions.contains(version);
+  if (!preview3 && !preview2Versions.contains(version)) return null;
+  final source = (preview3 ? _preview3Sources : _preview2Sources)[package];
+  if (source == null) return null;
+  final key = '$package@$version';
+  final baseline = (preview3 ? preview3Versions : preview2Versions).last;
+  return WASIComponentWitResolvedTarget(
+    document: _documents.putIfAbsent(
+      key,
+      () => WASIComponentWitDocument.parse(
+        version == baseline
+            ? source
+            : source.replaceAll('@$baseline', '@$version'),
+        sourceName: key,
       ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:clocks' &&
-      _isPreview2PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview2Document(
-        _wasiClocks020Source,
-        'wasi:clocks',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:io' &&
-      _isPreview2PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview2Document(_wasiIo020Source, 'wasi:io', parsed.version!),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:cli' &&
-      _isPreview2PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview2Document(
-        _hasStableCliExitWithCode(parsed.version!)
-            ? _wasiCli0212Source
-            : _wasiCli020Source,
-        'wasi:cli',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:filesystem' &&
-      _isPreview2PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview2Document(
-        _wasiFilesystem020Source,
-        'wasi:filesystem',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:sockets' &&
-      _isPreview2PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview2Document(
-        _wasiSockets020Source,
-        'wasi:sockets',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:http' &&
-      _isPreview2PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview2Document(
-        _wasiHttp020Source,
-        'wasi:http',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:random' &&
-      _isPreview3PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview3Document(
-        _wasiRandom030Source,
-        'wasi:random',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:clocks' &&
-      _isPreview3PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview3Document(
-        _wasiClocks030Source,
-        'wasi:clocks',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:cli' &&
-      _isPreview3PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview3Document(
-        _wasiCli030Source,
-        'wasi:cli',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:filesystem' &&
-      _isPreview3PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview3Document(
-        _wasiFilesystem030Source,
-        'wasi:filesystem',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:sockets' &&
-      _isPreview3PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview3Document(
-        _wasiSockets030Source,
-        'wasi:sockets',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  if (parsed.packageName == 'wasi:http' &&
-      _isPreview3PatchVersion(parsed.version)) {
-    return WASIComponentWitResolvedTarget(
-      document: _preview3Document(
-        _wasiHttp030Source,
-        'wasi:http',
-        parsed.version!,
-      ),
-      memberName: parsed.memberName,
-    );
-  }
-  return null;
+    ),
+    memberName: parsed.memberName,
+  );
 }
 
 /// Rejects feature names outside the supported standard WIT contracts.
@@ -180,41 +60,26 @@ void validateWASIComponentStandardWitFeatures(Set<String> features) {
   }
 }
 
-bool _isPreview3PatchVersion(String? version) =>
-    version == '0.3.0' || version == '0.3.1';
+final _documents = <String, WASIComponentWitDocument>{};
 
-bool _isPreview2PatchVersion(String? version) {
-  if (version == null) {
-    return false;
-  }
-  final match = RegExp(r'^0\.2\.(\d+)$').firstMatch(version);
-  if (match == null) {
-    return false;
-  }
-  final patch = int.tryParse(match.group(1)!);
-  return patch != null && patch >= 0 && patch <= 12;
-}
+const _preview2Sources = {
+  'wasi:random': _wasiRandom020Source,
+  'wasi:clocks': _wasiClocks020Source,
+  'wasi:io': _wasiIo020Source,
+  'wasi:cli': _wasiCli020Source,
+  'wasi:filesystem': _wasiFilesystem020Source,
+  'wasi:sockets': _wasiSockets020Source,
+  'wasi:http': _wasiHttp020Source,
+};
 
-bool _hasStableCliExitWithCode(String version) =>
-    int.parse(version.substring('0.2.'.length)) >= 12;
-
-final Map<String, WASIComponentWitDocument> _preview2Documents =
-    <String, WASIComponentWitDocument>{};
-
-WASIComponentWitDocument _preview2Document(
-  String source,
-  String packageName,
-  String version,
-) {
-  final key = '$packageName@$version';
-  return _preview2Documents.putIfAbsent(
-    key,
-    () => WASIComponentWitDocument.parse(
-      source.replaceAll('@0.2.0', '@$version'),
-      sourceName: key,
-    ),
-  );
-}
+const _preview3Sources = {
+  'wasi:random': _wasiRandom030Source,
+  'wasi:clocks': _wasiClocks030Source,
+  'wasi:cli': _wasiCli030Source,
+  'wasi:filesystem': _wasiFilesystem030Source,
+  'wasi:sockets': _wasiSockets030Source,
+  'wasi:http': _wasiHttp030Source,
+};
 
 ({String packageName, String memberName, String? version})?
 _parseQualifiedWitTarget(String target) {
@@ -435,22 +300,6 @@ world command {
   export run;
 }
 ''';
-
-const String _wasiCliExitSignature = '  exit: func(status: result);';
-
-final String _wasiCli0212Source = _replaceRequired(
-  _wasiCli020Source,
-  _wasiCliExitSignature,
-  '''$_wasiCliExitSignature
-  exit-with-code: func(status-code: u8);''',
-);
-
-String _replaceRequired(String source, String pattern, String replacement) {
-  if (!source.contains(pattern)) {
-    throw StateError('Required standard WIT declaration is missing: $pattern');
-  }
-  return source.replaceFirst(pattern, replacement);
-}
 
 const String _wasiSockets020Source = '''
 package wasi:sockets@0.2.0;
