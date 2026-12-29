@@ -1141,8 +1141,6 @@ void main() {
         final errors = WasmComponent.decode(
           _mapStartComponentBytes(
             [
-              [0x3f, 0x7f, 0],
-              [0x3f, 0x7f, 0],
               [0x69, 0],
               [0x69, resource],
               [0x63, 0x79, 2],
@@ -1150,6 +1148,7 @@ void main() {
             ],
             4,
             5,
+            resources: 2,
           ),
         ).validate();
         if (resource == 0) {
@@ -3529,8 +3528,14 @@ Uint8List _mapTypesComponentBytes(List<List<int>> types) =>
 Uint8List _mapStartComponentBytes(
   List<List<int>> types,
   int expected,
-  int actual,
-) => _componentBytes([
+  int actual, {
+  int resources = 0,
+}) => _componentBytes([
+  if (resources != 0)
+    _componentSection(0x0a, [
+      resources,
+      for (var i = 0; i < resources; i++) ...[0, 1, 0x61 + i, 3, 1],
+    ]),
   _mapTypeSection([
     ...types,
     [0x40, 1, 1, 0x78, expected, 1, 0],
@@ -3541,7 +3546,7 @@ Uint8List _mapStartComponentBytes(
     1,
     0x66,
     1,
-    types.length,
+    types.length + resources,
     0,
     1,
     0x76,

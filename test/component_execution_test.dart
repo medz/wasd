@@ -19,6 +19,26 @@ import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart' hide Exception;
 
 void main() {
+  test(
+    'ascriptions cannot change a function signature or invent a resource',
+    () async {
+      final component = await _encodeComponent(r'''
+(component
+  (import "f" (func $f (result u32)))
+  (export "wrong" (func $f) (func (result u64)))
+  (type $number u32)
+  (export "fake" (type $number) (type (sub resource))))
+''');
+      expect(
+        component
+            .validate()
+            .where((e) => e.message.contains('ascribed type'))
+            .map((e) => e.path),
+        ['export[0].descriptor', 'export[1].descriptor'],
+      );
+    },
+  );
+
   for (final callbackKey in ['demo.stream', 'demo.%stream']) {
     test('generic component accepts callback key $callbackKey', () async {
       final component = await _encodeComponent(r'''
@@ -29,7 +49,8 @@ void main() {
   (import "demo" (instance $demo (type $api)))
   (alias export $demo "stream" (func $stream))
   (export "run" (func $stream))
-  (export "api" (instance $demo)))
+  (export "api" (instance $demo))
+  (export "restricted" (instance $demo) (instance)))
 ''', validate: true);
       var calls = 0;
       final runtime = WasmComponentRuntime(
@@ -45,7 +66,7 @@ void main() {
         expect(await runtime.invokeExport('run', []), 42);
         expect(await runtime.invokeExport('stream', [], interface: 'api'), 42);
         await expectLater(
-          runtime.invokeExport('missing', [], interface: 'api'),
+          runtime.invokeExport('stream', [], interface: 'restricted'),
           throwsA(isA<WasmComponentExecutionException>()),
         );
         expect(calls, 2);
@@ -1578,19 +1599,33 @@ void main() {
   test(
     'canonical immediate async lowering failure releases its parameter loans',
     () async {
-      final component = await _encodeComponent(_canonicalBorrowCancellation);
+      final component = await _encodeComponent(
+        _canonicalBorrowCancellation,
+        validate: true,
+      );
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
+      final drops = <int>[];
+      final resource = host.canonicalHost.resourceHost.defineResourceType<int>(
+        0,
+        'r',
+        onDrop: drops.add,
+      );
       await host.table.runScoped(() async {
+        final owner = host.table.insert(resource, 100);
         final runtime = ComponentRuntime(
           component: component,
           host: host,
           imports: {'hold': (args) => 0},
         );
-        await expectLater(runtime.invokeExport('begin', []), throwsA(anything));
+        await expectLater(
+          runtime.invokeExport('begin', [owner]),
+          throwsA(anything),
+        );
         await expectLater(runtime.dispose(), throwsA(anything));
         expect(_hostIntOwners(host).map((entry) => entry.$2), [100]);
         expect(host.table.activeCount, 1);
+        expect(drops, isEmpty);
       });
       expect(host.table.activeCount, 0);
     },
@@ -1599,23 +1634,30 @@ void main() {
   test(
     'canonical borrow cancellation waits for the host callback to stop using its loan',
     () async {
-      final component = await _encodeComponent(_canonicalBorrowCancellation);
+      final component = await _encodeComponent(
+        _canonicalBorrowCancellation,
+        validate: true,
+      );
       expect(component.validate(), isEmpty);
       final host = WASIComponentHost();
       final hold = Completer<void>();
       var loan = 0;
       var liveAtHostReturn = false;
+      final drops = <int>[];
+      final resource = host.canonicalHost.resourceHost.defineResourceType<int>(
+        0,
+        'r',
+        onDrop: drops.add,
+      );
       await host.table.runScoped(() async {
-        late ComponentRuntime runtime;
-        runtime = ComponentRuntime(
+        final owner = host.table.insert(resource, 100);
+        final runtime = ComponentRuntime(
           component: component,
           host: host,
           imports: {
             'hold': (args) async {
               loan = args.single as int;
-              final abandonedOwner = await runtime.invokeExport('make-extra', [
-                7,
-              ]);
+              final abandonedOwner = host.table.insert(resource, 7);
               await hold.future;
               liveAtHostReturn = host.table.contains(loan);
               return abandonedOwner;
@@ -1623,7 +1665,7 @@ void main() {
           },
         );
         try {
-          expect(await runtime.invokeExport('begin', []), 33);
+          expect(await runtime.invokeExport('begin', [owner]), 33);
           expect(loan, greaterThan(0));
           expect(
             await runtime.invokeExport('cancel', []),
@@ -1650,15 +1692,13 @@ void main() {
           _expectHostOwnerLent(host, 100);
           expect(await runtime.invokeExport('poll', []), 1);
           expect(await runtime.invokeExport('event-state', []), 4);
-          expect(
-            await runtime.invokeExport('sum', []),
+          expect(drops, [
             7,
-            reason: 'cancelled owned result is discarded exactly once',
-          );
+          ], reason: 'cancelled owned result is discarded exactly once');
           expect(host.table.contains(loan), isFalse);
           await runtime.invokeExport('finish', []);
           await runtime.invokeExport('drop-owner', []);
-          expect(await runtime.invokeExport('sum', []), 107);
+          expect(drops, [7, 100]);
         } finally {
           if (!hold.isCompleted) hold.complete();
           await Future<void>.delayed(Duration.zero);
@@ -5695,30 +5735,24 @@ String _canonicalOwnedTuple(int width, {required bool asynchronous}) {
 
 const _canonicalBorrowCancellation = r'''
 (component
-  (core module $state
-    (global $sum (mut i32) (i32.const 0))
-    (func (export "dtor") (param i32) global.get $sum local.get 0 i32.add global.set $sum)
-    (func (export "sum") (result i32) global.get $sum))
-  (core instance $state (instantiate $state))
-  (type $r (resource (rep i32) (dtor (core func $state "dtor"))))
-  (export $exported "r" (type $r))
-  (import "hold" (func $hold async (param "loan" (borrow $exported)) (result (own $exported))))
+  (import "r" (type $r (sub resource)))
+  (import "hold" (func $hold async (param "loan" (borrow $r)) (result (own $r))))
   (core module $memory (memory (export "mem") 1)) (core instance $memory (instantiate $memory))
   (core func $hold (canon lower (func $hold) async (memory (core memory $memory "mem"))))
-  (core func $new (canon resource.new $r)) (core func $drop (canon resource.drop $r))
+  (core func $drop (canon resource.drop $r))
   (core func $cancel (canon subtask.cancel async)) (core func $subdrop (canon subtask.drop))
   (core func $setnew (canon waitable-set.new)) (core func $setdrop (canon waitable-set.drop))
   (core func $join (canon waitable.join)) (core func $poll (canon waitable-set.poll (memory (core memory $memory "mem"))))
   (core module $m
     (import "h" "mem" (memory 1))
     (import "h" "hold" (func $hold (param i32 i32) (result i32)))
-    (import "h" "new" (func $new (param i32) (result i32))) (import "h" "drop" (func $drop (param i32)))
+    (import "h" "drop" (func $drop (param i32)))
     (import "h" "cancel" (func $cancel (param i32) (result i32))) (import "h" "subdrop" (func $subdrop (param i32)))
     (import "h" "setnew" (func $setnew (result i32))) (import "h" "setdrop" (func $setdrop (param i32)))
     (import "h" "join" (func $join (param i32 i32))) (import "h" "poll" (func $poll (param i32 i32) (result i32)))
     (global $owner (mut i32) (i32.const 0)) (global $sub (mut i32) (i32.const 0)) (global $set (mut i32) (i32.const 0))
-    (func (export "begin") (result i32) (local $packed i32)
-      i32.const 100 call $new global.set $owner
+    (func (export "begin") (param i32) (result i32) (local $packed i32)
+      local.get 0 global.set $owner
       global.get $owner i32.const 64 call $hold local.tee $packed i32.const 4 i32.shr_u global.set $sub
       call $setnew global.set $set global.get $sub global.get $set call $join local.get $packed)
     (func (export "cancel") (result i32) global.get $sub call $cancel)
@@ -5726,17 +5760,15 @@ const _canonicalBorrowCancellation = r'''
     (func (export "poll") (result i32) global.get $set i32.const 32 call $poll)
     (func (export "event-state") (result i32) i32.const 36 i32.load)
     (func (export "finish") global.get $sub i32.const 0 call $join global.get $sub call $subdrop global.get $set call $setdrop))
-  (core instance $h (export "mem" (memory $memory "mem")) (export "hold" (func $hold)) (export "new" (func $new)) (export "drop" (func $drop))
+  (core instance $h (export "mem" (memory $memory "mem")) (export "hold" (func $hold)) (export "drop" (func $drop))
     (export "cancel" (func $cancel)) (export "subdrop" (func $subdrop)) (export "setnew" (func $setnew)) (export "setdrop" (func $setdrop)) (export "join" (func $join)) (export "poll" (func $poll)))
   (core instance $m (instantiate $m (with "h" (instance $h))))
-  (func (export "begin") (result u32) (canon lift (core func $m "begin")))
+  (func (export "begin") (param "owner" (own $r)) (result u32) (canon lift (core func $m "begin")))
   (func (export "cancel") (result u32) (canon lift (core func $m "cancel")))
   (func (export "drop-owner") (canon lift (core func $m "drop-owner")))
   (func (export "poll") (result u32) (canon lift (core func $m "poll")))
   (func (export "event-state") (result u32) (canon lift (core func $m "event-state")))
-  (func (export "finish") (canon lift (core func $m "finish")))
-  (func (export "make-extra") (param "rep" u32) (result (own $exported)) (canon lift (core func $new)))
-  (func (export "sum") (result u32) (canon lift (core func $state "sum"))))
+  (func (export "finish") (canon lift (core func $m "finish"))))
 ''';
 
 String _postTaskStreamCopy({required bool write, required bool immediate}) =>

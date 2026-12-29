@@ -51,6 +51,7 @@ const _verifiedPaths = {
   'test/validation/core-modules.wast',
   'test/validation/defined-types.wast',
   'test/validation/extern-names.wast',
+  'test/validation/external-visibility.wast',
   'test/validation/indicies.wast',
   'test/validation/instantiation.wast',
   'test/validation/kebab.wast',

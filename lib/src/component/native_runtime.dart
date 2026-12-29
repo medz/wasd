@@ -2326,7 +2326,12 @@ final class ComponentRuntime implements WasmComponentRuntime {
         _exportedFunctions[name] = function;
         _componentFunctions.add(function);
       case WasmComponentSortKind.instance:
-        final instance = _componentInstances[export.sort.index];
+        final actual = _componentInstances[export.sort.index];
+        final instance = export.descriptor == null
+            ? actual
+            : actual.project(
+                componentInstanceProjection(component, export.descriptor!),
+              );
         _exportedInstances[name] = instance;
         _componentInstances.add(instance);
       case WasmComponentSortKind.componentType:
@@ -2637,6 +2642,26 @@ final class _ComponentInstance {
   final Map<String, WasmComponentTypeDefinition> types;
   final Map<String, String> resourceTypeNames;
   final Map<String, WASIComponentCanonicalResourceIdentity> resources;
+
+  // Projection changes the public namespace, never the objects it points to.
+  _ComponentInstance project(ComponentInstanceProjection shape) {
+    Map<String, T> select<T>(Map<String, T> source) => {
+      for (final entry in source.entries)
+        if (shape.names.contains(entry.key)) entry.key: entry.value,
+    };
+    return _ComponentInstance(
+      functions: select(functions),
+      instances: {
+        for (final entry in shape.instances.entries)
+          entry.key: instances[entry.key]!.project(entry.value),
+      },
+      coreModules: select(coreModules),
+      components: select(components),
+      types: select(types),
+      resources: select(resources),
+      resourceTypeNames: select(resourceTypeNames),
+    );
+  }
 }
 
 final class _NestedComponentArguments {

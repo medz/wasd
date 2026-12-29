@@ -52,6 +52,29 @@ final class _ComponentTypeRelation {
     return reason == null ? null : 'type mismatch with result type: $reason';
   }
 
+  bool typeBound(
+    WasmComponentExternDescriptor descriptor,
+    WasmComponentTypeScope scope,
+    int actual,
+  ) {
+    final definition = scope.definitionAt(actual);
+    if (descriptor.boundKind == WasmComponentExternBoundKind.subtypeResource) {
+      return definition?.resource != null;
+    }
+    final expected = scope.definitionAt(descriptor.typeIndex);
+    if (expected == definition) return true;
+    if (expected?.definedValue == null || definition?.definedValue == null) {
+      return false;
+    }
+    return value(
+          WasmComponentValueType.typeIndex(descriptor.typeIndex),
+          WasmComponentValueType.typeIndex(actual),
+          scope,
+          scope,
+        ) ==
+        null;
+  }
+
   String? component(
     _WasmComponentSignature? expected,
     _WasmComponentSignature? actual,
