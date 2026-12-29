@@ -893,7 +893,7 @@ void main() {
       );
       expect(
         () => Preview1VirtualFileSystem(
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           sockets: {3: WASIPreview1Socket()},
         ),
         throwsArgumentError,
@@ -901,7 +901,7 @@ void main() {
       expect(
         () => Preview1VirtualFileSystem(
           stdinFd: 3,
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
         ),
         throwsArgumentError,
       );
@@ -1351,7 +1351,7 @@ void main() {
         wasi = WASI(
           args: ['app.wasm'],
           env: {'FOO': 'bar'},
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
         );
         final result = await WebAssembly.instantiate(
           _wasiBytes.buffer,
@@ -1774,10 +1774,47 @@ void main() {
         expect(result, 8);
       });
 
+      test('an explicit virtual preopen shadows a host directory', () {
+        final disk = createHostTemp('wasd_mount_');
+        addTearDown(() => disk?.delete());
+        disk?.createDirectory('sandbox');
+        disk?.writeFile('sandbox/host.txt', 'outside');
+        final host = WASI(
+          preopens: {if (disk != null) '/': disk.path, '/sandbox': null},
+          files: {
+            '/sandbox/guest': Uint8List.fromList([42]),
+          },
+        );
+        host.finalizeBindings(instance);
+        final buffer =
+            (instance.exports['memory']! as MemoryImportExportValue).ref.buffer;
+        final open =
+            (host.imports['wasi_snapshot_preview1']!['path_open']
+                    as FunctionImportExportValue)
+                .ref;
+        Object? lookup(String name) {
+          Uint8List.view(buffer).setAll(64, name.codeUnits);
+          return open([
+            disk == null ? 3 : 4,
+            0,
+            64,
+            name.length,
+            0,
+            _rightFdRead,
+            0,
+            0,
+            96,
+          ]);
+        }
+
+        expect(lookup('guest'), 0);
+        expect(lookup('host.txt'), _errnoNoent);
+      });
+
       test('read-only preopens bound inheriting rights before open', () {
         final host = WASI(
           canMutatePreopens: false,
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           files: {
             '/sandbox/a': Uint8List.fromList([42]),
           },
@@ -1805,7 +1842,7 @@ void main() {
         );
         final host = WASI(
           maxDescriptors: 6,
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           files: {
             '/sandbox/a': Uint8List.fromList([42]),
           },
@@ -1857,7 +1894,7 @@ void main() {
         'fd_close closes preopen descriptors without closing opened directories',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/assets/doom1.wad': Uint8List.fromList([7, 8, 9]),
             },
@@ -2363,7 +2400,7 @@ void main() {
             procRaiseHandler: raisedSignals.add,
             args: ['app.wasm'],
             env: {'FOO': 'bar'},
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
           );
           final signalResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
@@ -5204,7 +5241,7 @@ void main() {
         'path_open opens virtual file and fd_seek updates file offset',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/doom1.wad': Uint8List.fromList([1, 2, 3, 4]),
             },
@@ -5255,7 +5292,7 @@ void main() {
 
       test('fd_pread, fd_pwrite, and fd_write update virtual files', () async {
         final fileWasi = WASI(
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           files: {
             '/sandbox/data.txt': Uint8List.fromList(utf8.encode('abcdef')),
           },
@@ -6606,7 +6643,7 @@ void main() {
           const mutatedTargetPtr = 0x1650;
           const countPtr = 5824;
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/alias.txt': Uint8List.fromList([
                 mutatedTargetPtr & 0xff,
@@ -6675,7 +6712,7 @@ void main() {
         'fd_pwrite validates all iovs before mutating virtual files',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/preflight.txt': Uint8List.fromList(
                 utf8.encode('abcdef'),
@@ -6749,7 +6786,7 @@ void main() {
 
       test('fd read and write counts can target memory zero', () async {
         final fileWasi = WASI(
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           files: {
             '/sandbox/data.txt': Uint8List.fromList(utf8.encode('abcdef')),
           },
@@ -6835,7 +6872,7 @@ void main() {
         'path_open creates, exclusively opens, and truncates virtual files',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/existing.txt': Uint8List.fromList(
                 utf8.encode('abcdef'),
@@ -6945,7 +6982,7 @@ void main() {
 
       test('path_open create and truncate require directory rights', () async {
         final fileWasi = WASI(
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           files: {
             '/sandbox/existing.txt': Uint8List.fromList(utf8.encode('abcdef')),
           },
@@ -7039,7 +7076,7 @@ void main() {
 
       test('path_open rejects file descriptors as directory bases', () async {
         final fileWasi = WASI(
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
         );
         final fileResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
@@ -7101,7 +7138,7 @@ void main() {
         'fd_renumber moves virtual descriptors and requires an open target',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/source.txt': Uint8List.fromList(utf8.encode('abcd')),
               '/sandbox/target.txt': Uint8List.fromList(utf8.encode('WXYZ')),
@@ -7223,7 +7260,7 @@ void main() {
         'fd_fdstat_set_rights persists and enforces descriptor rights',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.txt': Uint8List.fromList(utf8.encode('abcdef')),
             },
@@ -7328,7 +7365,7 @@ void main() {
         'fd_tell, fd_filestat_set_size, and fd_allocate update file size',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.bin': Uint8List.fromList(utf8.encode('abcdef')),
             },
@@ -7424,7 +7461,7 @@ void main() {
         'fd_advise, fd_datasync, and fd_sync validate virtual descriptors',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.bin': Uint8List.fromList(utf8.encode('abcdef')),
             },
@@ -7481,7 +7518,7 @@ void main() {
         'fd_fdstat_set_flags persists descriptor flags and append mode',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.txt': Uint8List.fromList(utf8.encode('abcdef')),
             },
@@ -7562,7 +7599,7 @@ void main() {
         'fd_filestat_set_times and path_filestat_set_times persist virtual timestamps',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.bin': Uint8List.fromList(utf8.encode('abcdef')),
             },
@@ -7595,9 +7632,9 @@ void main() {
           const openedFdPtr = 2896;
           const filestatPtr = 2928;
           const atime = 123456789;
-          const mtime = 987654321;
-          const updatedAtime = 222222222;
-          const updatedMtime = 333333333;
+          final mtime = BigInt.parse('1700000000000000101');
+          final updatedAtime = mtime + BigInt.one;
+          const updatedMtime = -1;
 
           bytes.setAll(pathPtr, filePath);
           bytes.setAll(dirPathPtr, dirPath);
@@ -7620,7 +7657,7 @@ void main() {
           expect(fdFilestatSetTimes.ref([fd, atime, mtime, 1 | 4]), 0);
           expect(fdFilestatGet.ref([fd, filestatPtr]), 0);
           expect(_getUint64Le(data, filestatPtr + 40), atime);
-          expect(_getUint64Le(data, filestatPtr + 48), mtime);
+          expect(_getUint64LeBigInt(data, filestatPtr + 48), mtime);
 
           expect(
             pathFilestatSetTimes.ref([
@@ -7644,8 +7681,11 @@ void main() {
             ]),
             0,
           );
-          expect(_getUint64Le(data, filestatPtr + 40), updatedAtime);
-          expect(_getUint64Le(data, filestatPtr + 48), updatedMtime);
+          expect(_getUint64LeBigInt(data, filestatPtr + 40), updatedAtime);
+          expect(
+            _getUint64LeBigInt(data, filestatPtr + 48),
+            BigInt.from(updatedMtime).toUnsigned(64),
+          );
 
           expect(fdFilestatSetTimes.ref([fd, 1, 2, 1 | 2]), 28);
           expect(fdFilestatSetTimes.ref([999, 1, 2, 1 | 4]), 8);
@@ -7670,7 +7710,7 @@ void main() {
         'new virtual nodes start with non-zero filestat timestamps',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/existing.txt': Uint8List.fromList([1]),
             },
@@ -7743,7 +7783,7 @@ void main() {
         'path_open opens virtual directories and resolves nested files',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/assets/doom1.wad': Uint8List.fromList([7, 8, 9]),
             },
@@ -7880,7 +7920,7 @@ void main() {
         'path_open rejects absolute, escaping, nul, and file-slash paths',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/dir/nested/file': Uint8List.fromList(
                 utf8.encode('data'),
@@ -7950,7 +7990,7 @@ void main() {
 
       test('path_open does not grant fd_seek rights to directories', () async {
         final fileWasi = WASI(
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           files: {
             '/sandbox/assets/doom1.wad': Uint8List.fromList([7, 8, 9]),
           },
@@ -8007,7 +8047,7 @@ void main() {
         'path_open rejects directory read-write rights with O_DIRECTORY',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
           );
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
@@ -8065,7 +8105,7 @@ void main() {
         'fd_readdir reads virtual directory entries and respects cookies',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/assets/doom1.wad': Uint8List.fromList([7, 8, 9]),
               '/sandbox/assets/nested/map.wad': Uint8List.fromList([1]),
@@ -8169,7 +8209,7 @@ void main() {
         'filestat and readdir report stable virtual node identities',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/assets/a.txt': Uint8List.fromList([1]),
               '/sandbox/assets/b.txt': Uint8List.fromList([2]),
@@ -8307,7 +8347,7 @@ void main() {
         'fd_readdir keeps buffer full while directory entries remain',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               for (var index = 0; index < 100; index++)
                 '/sandbox/many/file.$index': Uint8List(0),
@@ -8383,7 +8423,7 @@ void main() {
         'path_create_directory, path_rename, path_unlink_file, and path_remove_directory update virtual paths',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/source.txt': Uint8List.fromList(utf8.encode('hello')),
             },
@@ -8521,7 +8561,7 @@ void main() {
         'path_rename replaces empty directories and rejects nonempty targets',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
           );
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
@@ -8667,7 +8707,7 @@ void main() {
         'path_rename treats virtual directory self-renames as no-ops',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
           );
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
@@ -8762,7 +8802,7 @@ void main() {
         'path_rename preserves open replaced virtual directory fds',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
           );
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
@@ -8946,7 +8986,7 @@ void main() {
 
       test('path_rename replaces virtual file and symlink entries', () async {
         final fileWasi = WASI(
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           files: {
             '/sandbox/file-source.txt': Uint8List.fromList(
               utf8.encode('source'),
@@ -9249,7 +9289,7 @@ void main() {
         'path_remove_directory preserves open virtual directory fds',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
           );
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
@@ -9326,7 +9366,7 @@ void main() {
 
       test('path mutation preserves trailing slash errors', () async {
         final fileWasi = WASI(
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           files: {
             '/sandbox/file.txt': Uint8List.fromList([1]),
             '/sandbox/target.txt': Uint8List.fromList([2]),
@@ -9454,7 +9494,7 @@ void main() {
 
       test('path_link creates hard links to virtual files', () async {
         final fileWasi = WASI(
-          preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+          preopens: {'/sandbox': null},
           files: {
             '/sandbox/source.txt': Uint8List.fromList(utf8.encode('hello')),
           },
@@ -9565,7 +9605,7 @@ void main() {
         'path_link handles directory, trailing slash, and symlink edges',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/source.txt': Uint8List.fromList(utf8.encode('hello')),
               '/sandbox/dir/existing.txt': Uint8List.fromList([1]),
@@ -9741,7 +9781,7 @@ void main() {
         'path_open rejects nofollow symlinks without resolving targets',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
           );
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
@@ -9943,7 +9983,7 @@ void main() {
         'path_symlink and path_readlink preserve virtual symlink targets',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/target.txt': Uint8List.fromList(utf8.encode('target')),
             },
@@ -10291,7 +10331,7 @@ void main() {
         'path_filestat_get reports file, directory, and missing paths',
         () async {
           final fileWasi = WASI(
-            preopens: {'/sandbox': '/__wasd_nonexistent_preopen__'},
+            preopens: {'/sandbox': null},
             files: {
               '/sandbox/doom1.wad': Uint8List.fromList([1, 2, 3, 4]),
             },

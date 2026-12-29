@@ -22,7 +22,7 @@ final class WASI implements wasi_iface.WASI {
   WASI({
     List<String> args = const [],
     Map<String, String> env = const {},
-    Map<String, String> preopens = const {},
+    Map<String, String?> preopens = const {},
     Map<String, Uint8List> files = const {},
     bool returnOnExit = true,
     int stdin = 0,
@@ -815,21 +815,17 @@ final class WASI implements wasi_iface.WASI {
         if (right != wasi_common.errnoSuccess) {
           return right;
         }
+        final update = resolveFilestatTimeUpdate(
+          args[1],
+          args[2],
+          platform.asInt(args[3]),
+        );
+        if (update == null) return wasi_common.errnoInval;
         final opened = _vfs.openFileForFd(fd);
         if (opened is platform.HostOpenFile) {
-          return _host.applyFileFilestatTimes(
-            opened,
-            accessTimeNanos: platform.asInt64(args[1]),
-            modificationTimeNanos: platform.asInt64(args[2]),
-            flags: platform.asInt(args[3]),
-          );
+          return _host.applyFileFilestatTimes(opened, update: update);
         }
-        return _applyFilestatTimes(
-          metadata: metadata,
-          accessTimeNanos: platform.asInt64(args[1]),
-          modificationTimeNanos: platform.asInt64(args[2]),
-          flags: platform.asInt(args[3]),
-        );
+        return _applyFilestatTimes(metadata, update);
       });
 
   wasm.FunctionImportExportValue get _fdCloseImport =>
@@ -1705,25 +1701,22 @@ final class WASI implements wasi_iface.WASI {
           resolved.path!,
           followSymlinks: followSymlinks,
         );
-        if (entry != null) {
-          return _applyFilestatTimes(
-            metadata: entry.metadata,
-            accessTimeNanos: platform.asInt64(args[4]),
-            modificationTimeNanos: platform.asInt64(args[5]),
-            flags: platform.asInt(args[6]),
-          );
-        }
-        final hostPreopen = _host.preopenForGuestPath(resolved.path!);
-        if (hostPreopen == null) {
-          return wasi_common.errnoNoent;
-        }
+        final hostPreopen = entry == null
+            ? _host.preopenForGuestPath(resolved.path!)
+            : null;
+        if (entry == null && hostPreopen == null) return wasi_common.errnoNoent;
+        final update = resolveFilestatTimeUpdate(
+          args[4],
+          args[5],
+          platform.asInt(args[6]),
+        );
+        if (update == null) return wasi_common.errnoInval;
+        if (entry != null) return _applyFilestatTimes(entry.metadata, update);
         return _host.applyPathFilestatTimes(
-          hostPath: hostPreopen.hostPath,
+          hostPath: hostPreopen!.hostPath,
           hostRoot: hostPreopen.hostRoot,
           followSymlinks: followSymlinks,
-          accessTimeNanos: platform.asInt64(args[4]),
-          modificationTimeNanos: platform.asInt64(args[5]),
-          flags: platform.asInt(args[6]),
+          update: update,
         );
       });
 
@@ -1794,37 +1787,15 @@ final class WASI implements wasi_iface.WASI {
     };
   }
 
-  int _applyFilestatTimes({
-    required wasi_vfs.Preview1VirtualNodeMetadata metadata,
-    required int accessTimeNanos,
-    required int modificationTimeNanos,
-    required int flags,
-  }) {
-    final update = resolveFilestatTimeUpdate(
-      accessTimeNanos: accessTimeNanos,
-      modificationTimeNanos: modificationTimeNanos,
-      flags: flags,
-    );
-    if (update.errno != wasi_common.errnoSuccess) {
-      return update.errno;
-    }
-    _applyResolvedFilestatTimes(metadata: metadata, update: update);
+  int _applyFilestatTimes(
+    wasi_vfs.Preview1VirtualNodeMetadata metadata,
+    FilestatTimes update,
+  ) {
+    metadata.accessTimeNanos =
+        update.accessTimeNanos ?? metadata.accessTimeNanos;
+    metadata.modificationTimeNanos =
+        update.modificationTimeNanos ?? metadata.modificationTimeNanos;
     return wasi_common.errnoSuccess;
-  }
-
-  void _applyResolvedFilestatTimes({
-    required wasi_vfs.Preview1VirtualNodeMetadata metadata,
-    required ({int errno, int? accessTimeNanos, int? modificationTimeNanos})
-    update,
-  }) {
-    final accessTimeNanos = update.accessTimeNanos;
-    final modificationTimeNanos = update.modificationTimeNanos;
-    if (accessTimeNanos != null) {
-      metadata.accessTimeNanos = accessTimeNanos;
-    }
-    if (modificationTimeNanos != null) {
-      metadata.modificationTimeNanos = modificationTimeNanos;
-    }
   }
 
   _ResolvedPath _resolvePath({

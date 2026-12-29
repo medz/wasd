@@ -251,9 +251,21 @@ Node uses capability-detected process/thread CPU APIs and preserves full u64
 nanosecond output. Missing, invalid or failed CPU APIs return `INVAL` without
 writing output; browsers do not substitute a wall clock. CPU subscriptions
 are explicitly unsupported and produce clock events with `INVAL`.
-Node and browser CI runs
-`test/wasi_test.dart` as in-repo regressions with explicit platform skips;
-neither profile executes these 72 official guests.
+
+The portable Preview1 gate uses an in-repo Dart harness and the same 72
+upstream guests. It checks the locked SHA-256 for each input, passes the
+configured arguments and environment, mounts a fresh virtual filesystem per
+case and checks exit status and specified byte outputs. It exercises the
+interpreter on VM, Node and Chrome and the host WebAssembly engines on Node
+and Chrome (360 cases). Host filesystem and socket behavior have separate
+regressions in `test/wasi_test.dart`. The portable run does not exercise the
+upstream Python runner or OS durability guarantees.
+
+```sh
+git clone --filter=blob:none --no-checkout https://github.com/WebAssembly/wasi-testsuite.git build/wasi-preview1
+git -C build/wasi-preview1 checkout c63d52e69316d1aa2c9e7db6251892775204e7e0 -- tests/assemblyscript/testsuite/wasm32-wasip1 tests/c/testsuite/wasm32-wasip1 tests/rust/testsuite/wasm32-wasip1
+dart test -p vm -p node -p chrome test/wasi_preview1_official.dart --file-reporter=json:build/preview1-portable.json
+```
 
 | Area | Implementation in 0.5.0 | Evidence and remaining work |
 | --- | --- | --- |

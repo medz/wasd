@@ -10,7 +10,7 @@ typedef _DirectoryChildrenByPath =
 
 final class Preview1VirtualFileSystem {
   Preview1VirtualFileSystem({
-    Map<String, String> preopens = const <String, String>{},
+    Map<String, String?> preopens = const <String, String>{},
     Map<String, Uint8List> files = const <String, Uint8List>{},
     int firstVirtualFd = 64,
     this.maxDescriptors,
@@ -1377,37 +1377,28 @@ final class Preview1DirectoryEntry {
   final int inode;
 }
 
+BigInt currentTimestampNanos() =>
+    BigInt.from(DateTime.now().microsecondsSinceEpoch) * BigInt.from(1000);
+
 final class Preview1VirtualNodeMetadata {
-  factory Preview1VirtualNodeMetadata({int? inode, int? timestampNanos}) {
+  factory Preview1VirtualNodeMetadata({int? inode}) {
     return Preview1VirtualNodeMetadata._(
       inode ?? _nextInode++,
-      timestampNanos ?? _allocateTimestampNanos(),
+      currentTimestampNanos(),
     );
   }
 
-  Preview1VirtualNodeMetadata._(this.inode, int timestampNanos)
+  Preview1VirtualNodeMetadata._(this.inode, BigInt timestampNanos)
     : accessTimeNanos = timestampNanos,
       modificationTimeNanos = timestampNanos;
 
   static int _nextInode = 1;
-  static int _nextTimestampNanos = _initialTimestampNanos();
 
   final int device = 1;
   final int inode;
   int linkCount = 1;
-  int accessTimeNanos;
-  int modificationTimeNanos;
-
-  static int _initialTimestampNanos() {
-    final nanos = DateTime.now().microsecondsSinceEpoch * 1000;
-    return nanos <= 0 ? 1 : nanos;
-  }
-
-  static int _allocateTimestampNanos() {
-    final timestamp = _nextTimestampNanos;
-    _nextTimestampNanos = timestamp + 1;
-    return timestamp;
-  }
+  BigInt accessTimeNanos;
+  BigInt modificationTimeNanos;
 
   void retainLink() {
     linkCount++;
@@ -1529,12 +1520,12 @@ void writeFilestatMetadata({
   _setUint64(data, filestatPtr + filestatDeviceOffset, metadata.device);
   _setUint64(data, filestatPtr + filestatInodeOffset, metadata.inode);
   _setUint64(data, filestatPtr + filestatLinkCountOffset, metadata.linkCount);
-  _setUint64(
+  _setBigUint64(
     data,
     filestatPtr + filestatAccessTimeOffset,
     metadata.accessTimeNanos,
   );
-  _setUint64(
+  _setBigUint64(
     data,
     filestatPtr + filestatModificationTimeOffset,
     metadata.modificationTimeNanos,
@@ -2862,7 +2853,10 @@ void _setUint64(ByteData data, int offset, int value) {
     data.setUint32(offset + 4, 0, Endian.little);
     return;
   }
-  final normalized = BigInt.from(value).toUnsigned(64);
+  _setBigUint64(data, offset, BigInt.from(value).toUnsigned(64));
+}
+
+void _setBigUint64(ByteData data, int offset, BigInt normalized) {
   data.setUint32(offset, (normalized & _u32Mask).toInt(), Endian.little);
   data.setUint32(
     offset + 4,

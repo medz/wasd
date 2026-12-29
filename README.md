@@ -76,9 +76,11 @@ export. WIT resolution checks all six stable packages and eight worlds.
 The official 45-case suite remains a
 `0.3.0` native compatibility gate. The Preview1 gate freezes all 72 selected
 official `wasm32-wasip1` cases and verifies every fixture and runner input.
-Native Linux/macOS results and Node/browser regressions remain separate
-acceptance profiles. These gates do not establish full Core, Component Model
-or WASI conformance; see the [standards and acceptance plan](doc/standards.md).
+The portable harness runs those same 72 guests with an in-memory filesystem
+on the VM, Node and Chrome interpreters and the Node and Chrome WebAssembly
+engines. The Linux and macOS native gates use the upstream test runner.
+These gates do not establish full Core, Component Model or WASI conformance, as
+described in the [standards and acceptance plan](doc/standards.md).
 
 Component callers can continue after `task.return` while the callee remains
 suspended in a synchronous stream copy. Synchronous composition supports
@@ -226,11 +228,14 @@ Future<void> main() async {
 Uint8List loadWasiModuleBytes() => throw UnimplementedError();
 ```
 
-Preview1 only exposes the directories in \`preopens\` and sockets in \`sockets\`.
-Pass \`canMutatePreopens: false\` to grant read-only rights to every preopen
+Preview1 exposes the directories in `preopens` and sockets in `sockets`.
+Use `preopens: {'/sandbox': null}` to mount only the in-memory filesystem
+at `/sandbox`, even inside a directory mapped to the host. Seed it with `files`.
+Virtual timestamps preserve unsigned 64-bit nanoseconds across all runtimes.
+Pass `canMutatePreopens: false` to grant read-only rights to every preopen
 and its descendants. Preview1 preserves writable preopens by default.
-\`maxDescriptors\` counts stdio, preopens, files, directories and sockets.
-At that limit, \`path_open\` and \`sock_accept\` return \`MFILE\` until a descriptor
+`maxDescriptors` counts stdio, preopens, files, directories and sockets.
+At that limit, `path_open` and `sock_accept` return `MFILE` until a descriptor
 is closed. Omitting the limit preserves the previous behavior.
 
 To capture guest output instead of forwarding it to the host process streams,
@@ -520,8 +525,8 @@ specification targets, implementation evidence, and remaining acceptance gates.
 | Runtime | Preview1 host | Preview2 runner | Preview3 runner | Filesystem model |
 | --- | --- | --- | --- | --- |
 | Dart VM | In-repo `wasi_snapshot_preview1`; 72 selected official `wasm32-wasip1` command modules | Stable WASI 0.2.12 command and HTTP proxy components | WASI 0.3.0–0.3.2 commands and HTTP services | Real host preopens plus portable in-memory VFS |
-| Node.js | In-repo `wasi_snapshot_preview1`, not `node:wasi` | 0.2.12 command and HTTP proxy, portable host | 0.3.0–0.3.2 command and HTTP service, portable host | Preview1 host preopens and in-memory VFS |
-| Browser JS | In-repo `wasi_snapshot_preview1` | 0.2.12 command and HTTP proxy, portable host | 0.3.0–0.3.2 command and HTTP service, portable host | Portable in-memory VFS |
+| Node.js | In-repo `wasi_snapshot_preview1`, 72 selected guests on both engines | 0.2.12 command and HTTP proxy, portable host | 0.3.0–0.3.2 command and HTTP service, portable host | Preview1 host preopens and in-memory VFS |
+| Browser JS | In-repo `wasi_snapshot_preview1`, 72 selected guests on both engines | 0.2.12 command and HTTP proxy, portable host | 0.3.0–0.3.2 command and HTTP service, portable host | Portable in-memory VFS |
 
 The Preview2 and Preview3 runners implement specific WASI worlds. Use
 `WasmComponentRuntime` for custom components. The Preview3 profile excludes

@@ -6,7 +6,7 @@ abstract base class Preview1Host {
   Preview1Host(this.vfs, this.preopens);
 
   final wasi_vfs.Preview1VirtualFileSystem vfs;
-  final Map<String, String> preopens;
+  final Map<String, String?> preopens;
 
   String? resolvePath(String root, String relative);
   String? pathForGuestPath(String guestPath) =>
@@ -32,7 +32,8 @@ abstract base class Preview1Host {
       return null;
     }
 
-    final hostRoot = preopens[matchedGuestRoot]!;
+    final hostRoot = preopens[matchedGuestRoot];
+    if (hostRoot == null) return null;
     final relative = matchedGuestRoot == '/'
         ? normalized.substring(1)
         : normalized == matchedGuestRoot
@@ -48,51 +49,43 @@ abstract base class Preview1Host {
   }
 }
 
-({int errno, int? accessTimeNanos, int? modificationTimeNanos})
-resolveFilestatTimeUpdate({
-  required int accessTimeNanos,
-  required int modificationTimeNanos,
-  required int flags,
-}) {
+typedef FilestatTimes = ({
+  BigInt? accessTimeNanos,
+  BigInt? modificationTimeNanos,
+});
+
+/// Decode the guest values before crossing into a platform's time units.
+/// A nanosecond timestamp cannot be represented exactly by a JS number.
+FilestatTimes? resolveFilestatTimeUpdate(
+  Object? access,
+  Object? modified,
+  int flags,
+) {
   if ((flags & ~_filestatTimeKnownFlags) != 0 ||
       (flags & _filestatSetAccessTime) != 0 &&
           (flags & _filestatSetAccessTimeNow) != 0 ||
       (flags & _filestatSetModificationTime) != 0 &&
           (flags & _filestatSetModificationTimeNow) != 0) {
-    return (
-      errno: wasi_common.errnoInval,
-      accessTimeNanos: null,
-      modificationTimeNanos: null,
-    );
+    return null;
   }
-  if ((flags & _filestatSetAccessTime) != 0 && accessTimeNanos < 0 ||
-      (flags & _filestatSetModificationTime) != 0 &&
-          modificationTimeNanos < 0) {
-    return (
-      errno: wasi_common.errnoInval,
-      accessTimeNanos: null,
-      modificationTimeNanos: null,
-    );
+  late final now = wasi_vfs.currentTimestampNanos();
+  BigInt? resolve(Object? value, int set, int setNow) {
+    if ((flags & setNow) != 0) return now;
+    if ((flags & set) == 0) return null;
+    return (value is BigInt ? value : BigInt.from(value as int)).toUnsigned(64);
   }
 
-  final now =
-      ((flags & _filestatSetAccessTimeNow) != 0 ||
-          (flags & _filestatSetModificationTimeNow) != 0)
-      ? DateTime.now().microsecondsSinceEpoch * 1000
-      : 0;
-  return (
-    errno: wasi_common.errnoSuccess,
-    accessTimeNanos: (flags & _filestatSetAccessTime) != 0
-        ? accessTimeNanos
-        : (flags & _filestatSetAccessTimeNow) != 0
-        ? now
-        : null,
-    modificationTimeNanos: (flags & _filestatSetModificationTime) != 0
-        ? modificationTimeNanos
-        : (flags & _filestatSetModificationTimeNow) != 0
-        ? now
-        : null,
+  final atime = resolve(
+    access,
+    _filestatSetAccessTime,
+    _filestatSetAccessTimeNow,
   );
+  final mtime = resolve(
+    modified,
+    _filestatSetModificationTime,
+    _filestatSetModificationTimeNow,
+  );
+  return (accessTimeNanos: atime, modificationTimeNanos: mtime);
 }
 
 const int _filestatSetAccessTime = 1;
@@ -104,6 +97,7 @@ const int _filestatTimeKnownFlags =
     _filestatSetAccessTimeNow |
     _filestatSetModificationTime |
     _filestatSetModificationTimeNow;
+
 wasi_vfs.Preview1PathMutationResult pathMutationResultFromErrno(
   int errno,
 ) => switch (errno) {

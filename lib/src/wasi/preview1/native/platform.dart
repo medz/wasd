@@ -12,7 +12,7 @@ import '../common/host.dart';
 import '../common/vfs.dart' as wasi_vfs;
 
 final class Host extends Preview1Host {
-  Host(wasi_vfs.Preview1VirtualFileSystem vfs, Map<String, String> preopens)
+  Host(wasi_vfs.Preview1VirtualFileSystem vfs, Map<String, String?> preopens)
     : super(vfs, _buildHostPreopens(preopens));
 
   final _secureRandom = math.Random.secure();
@@ -863,18 +863,8 @@ final class Host extends Preview1Host {
 
   int applyFileFilestatTimes(
     HostOpenFile opened, {
-    required int accessTimeNanos,
-    required int modificationTimeNanos,
-    required int flags,
+    required FilestatTimes update,
   }) {
-    final update = resolveFilestatTimeUpdate(
-      accessTimeNanos: accessTimeNanos,
-      modificationTimeNanos: modificationTimeNanos,
-      flags: flags,
-    );
-    if (update.errno != wasi_common.errnoSuccess) {
-      return update.errno;
-    }
     return _applyHostFileResolvedFilestatTimes(
       hostPath: opened.hostPath,
       metadata: opened.metadata,
@@ -886,18 +876,8 @@ final class Host extends Preview1Host {
     required String hostPath,
     required String hostRoot,
     required bool followSymlinks,
-    required int accessTimeNanos,
-    required int modificationTimeNanos,
-    required int flags,
+    required FilestatTimes update,
   }) {
-    final update = resolveFilestatTimeUpdate(
-      accessTimeNanos: accessTimeNanos,
-      modificationTimeNanos: modificationTimeNanos,
-      flags: flags,
-    );
-    if (update.errno != wasi_common.errnoSuccess) {
-      return update.errno;
-    }
     var targetHostPath = hostPath;
     var type = io.FileSystemEntity.typeSync(targetHostPath, followLinks: false);
     if (type == io.FileSystemEntityType.link) {
@@ -933,8 +913,7 @@ final class Host extends Preview1Host {
   int _applyHostFileResolvedFilestatTimes({
     required String hostPath,
     wasi_vfs.Preview1VirtualNodeMetadata? metadata,
-    required ({int errno, int? accessTimeNanos, int? modificationTimeNanos})
-    update,
+    required FilestatTimes update,
   }) {
     final hostResult = _hostSetPathTimes(
       hostPath: hostPath,
@@ -957,8 +936,11 @@ final class Host extends Preview1Host {
         break;
     }
 
-    DateTime dateTimeFromNanos(int nanos) {
-      return DateTime.fromMicrosecondsSinceEpoch(nanos ~/ 1000, isUtc: true);
+    DateTime dateTimeFromNanos(BigInt nanos) {
+      return DateTime.fromMicrosecondsSinceEpoch(
+        (nanos ~/ BigInt.from(1000)).toInt(),
+        isUtc: true,
+      );
     }
 
     try {
@@ -990,8 +972,7 @@ final class Host extends Preview1Host {
     required String hostPath,
     required io.FileSystemEntityType type,
     required bool noFollowSymlink,
-    required ({int errno, int? accessTimeNanos, int? modificationTimeNanos})
-    update,
+    required FilestatTimes update,
   }) {
     if (type == io.FileSystemEntityType.file && !noFollowSymlink) {
       return _applyHostFileResolvedFilestatTimes(
@@ -1097,10 +1078,15 @@ io.ProcessSignal? _hostProcessSignalFor(wasi_iface.WASIProcessSignal signal) =>
       wasi_iface.WASIProcessSignal.sys => io.ProcessSignal.sigsys,
     };
 
-Map<String, String> _buildHostPreopens(Map<String, String> preopens) {
-  final hostPreopens = <String, String>{};
+Map<String, String?> _buildHostPreopens(Map<String, String?> preopens) {
+  final hostPreopens = <String, String?>{};
   for (final entry in preopens.entries) {
-    final directory = io.Directory(entry.value).absolute;
+    final pathValue = entry.value;
+    if (pathValue == null) {
+      hostPreopens[wasi_vfs.normalizeGuestPath(entry.key)] = null;
+      continue;
+    }
+    final directory = io.Directory(pathValue).absolute;
     if (directory.existsSync()) {
       hostPreopens[wasi_vfs.normalizeGuestPath(entry.key)] = directory.path;
     }
@@ -1159,8 +1145,7 @@ bool _hostHardLink(String existingPath, String newPath) {
 
 _HostSetPathTimesResult _hostSetPathTimes({
   required String hostPath,
-  required ({int errno, int? accessTimeNanos, int? modificationTimeNanos})
-  update,
+  required FilestatTimes update,
   required bool noFollowSymlink,
 }) {
   if (io.Platform.isWindows) {
@@ -1175,8 +1160,7 @@ _HostSetPathTimesResult _hostSetPathTimes({
 
 _HostSetPathTimesResult _posixSetPathTimes({
   required String hostPath,
-  required ({int errno, int? accessTimeNanos, int? modificationTimeNanos})
-  update,
+  required FilestatTimes update,
   required bool noFollowSymlink,
 }) {
   final pathPointer = hostPath.toNativeUtf8();
@@ -1210,15 +1194,19 @@ _HostSetPathTimesResult _posixSetPathTimes({
   }
 }
 
-void _writeNativeTimespec(ffi.Pointer<_NativeTimespec> target, int? timeNanos) {
+void _writeNativeTimespec(
+  ffi.Pointer<_NativeTimespec> target,
+  BigInt? timeNanos,
+) {
   final ref = target.ref;
   if (timeNanos == null) {
     ref.tvSec = 0;
     ref.tvNsec = _posixUtimeOmit;
     return;
   }
-  ref.tvSec = timeNanos ~/ _nanosPerSecond;
-  ref.tvNsec = timeNanos.remainder(_nanosPerSecond);
+  final billion = BigInt.from(_nanosPerSecond);
+  ref.tvSec = (timeNanos ~/ billion).toInt();
+  ref.tvNsec = timeNanos.remainder(billion).toInt();
 }
 
 bool _posixCreateHardLink(String existingPath, String newPath) {
@@ -1404,10 +1392,10 @@ wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostStat(io.FileStat stat) {
   final accessed = stat.accessed.microsecondsSinceEpoch * 1000;
   final modified = stat.modified.microsecondsSinceEpoch * 1000;
   if (accessed > 0) {
-    metadata.accessTimeNanos = accessed;
+    metadata.accessTimeNanos = BigInt.from(accessed);
   }
   if (modified > 0) {
-    metadata.modificationTimeNanos = modified;
+    metadata.modificationTimeNanos = BigInt.from(modified);
   }
   return metadata;
 }
@@ -1458,10 +1446,10 @@ void _copyHostStatInfoToMetadata(
     metadata.linkCount = info.linkCount;
   }
   if (info.accessTimeNanos > 0) {
-    metadata.accessTimeNanos = info.accessTimeNanos;
+    metadata.accessTimeNanos = BigInt.from(info.accessTimeNanos);
   }
   if (info.modificationTimeNanos > 0) {
-    metadata.modificationTimeNanos = info.modificationTimeNanos;
+    metadata.modificationTimeNanos = BigInt.from(info.modificationTimeNanos);
   }
 }
 

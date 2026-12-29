@@ -149,6 +149,10 @@ enum WASIProcessSignal {
 abstract interface class WASI {
   /// Creates a WASI runtime with the given options.
   ///
+  /// Map a guest directory in [preopens] to `null` to keep it entirely
+  /// in memory, even when a parent path maps to a host directory. Seed
+  /// virtual files with [files] using their guest paths.
+  ///
   /// Set [canMutatePreopens] to false to restrict all preopened directories
   /// and descriptors opened through them to read-only rights. The default
   /// preserves write access for existing Preview1 callers.
@@ -160,7 +164,7 @@ abstract interface class WASI {
   factory WASI({
     List<String> args = const [],
     Map<String, String> env = const {},
-    Map<String, String> preopens = const {},
+    Map<String, String?> preopens = const {},
     Map<String, Uint8List> files = const {},
     bool returnOnExit = true,
     int? maxDescriptors,

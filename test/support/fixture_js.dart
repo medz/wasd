@@ -5,7 +5,11 @@ import 'runtime_environment.dart';
 
 Future<Uint8List> readFixture(String path) async {
   if (isNodeJsRuntime) {
-    return _require('node:fs'.toJS).readFileSync(path.toJS).toDart;
+    final bytes = _require('node:fs'.toJS).readFileSync(path.toJS).toDart;
+    // Small Node Buffers may occupy a slice of a larger pooled allocation.
+    return bytes.length == bytes.buffer.lengthInBytes
+        ? bytes
+        : Uint8List.fromList(bytes);
   }
   final response = await _fetch(
     Uri.base.resolve('../$path').toString().toJS,

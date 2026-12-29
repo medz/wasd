@@ -13,7 +13,7 @@ import '../common/host.dart';
 import '../common/vfs.dart' as wasi_vfs;
 
 final class Host extends Preview1Host {
-  Host(wasi_vfs.Preview1VirtualFileSystem vfs, Map<String, String> preopens)
+  Host(wasi_vfs.Preview1VirtualFileSystem vfs, Map<String, String?> preopens)
     : super(vfs, _buildHostPreopens(preopens));
 
   static const int _maxWebCryptoGetRandomValuesLength = 65536;
@@ -54,18 +54,8 @@ final class Host extends Preview1Host {
 
   int applyFileFilestatTimes(
     HostOpenFile opened, {
-    required int accessTimeNanos,
-    required int modificationTimeNanos,
-    required int flags,
+    required FilestatTimes update,
   }) {
-    final update = resolveFilestatTimeUpdate(
-      accessTimeNanos: accessTimeNanos,
-      modificationTimeNanos: modificationTimeNanos,
-      flags: flags,
-    );
-    if (update.errno != wasi_common.errnoSuccess) {
-      return update.errno;
-    }
     return _applyHostResolvedFilestatTimes(
       fs: opened._fs,
       fd: opened._fd,
@@ -78,19 +68,9 @@ final class Host extends Preview1Host {
     required String hostPath,
     required String hostRoot,
     required bool followSymlinks,
-    required int accessTimeNanos,
-    required int modificationTimeNanos,
-    required int flags,
+    required FilestatTimes update,
   }) {
     final fs = _fs;
-    final update = resolveFilestatTimeUpdate(
-      accessTimeNanos: accessTimeNanos,
-      modificationTimeNanos: modificationTimeNanos,
-      flags: flags,
-    );
-    if (update.errno != wasi_common.errnoSuccess) {
-      return update.errno;
-    }
 
     var targetHostPath = hostPath;
     var stat = _nodeLstat(fs, targetHostPath);
@@ -137,8 +117,7 @@ final class Host extends Preview1Host {
     String? hostPath,
     wasi_vfs.Preview1VirtualNodeMetadata? metadata,
     bool noFollowSymlink = false,
-    required ({int errno, int? accessTimeNanos, int? modificationTimeNanos})
-    update,
+    required FilestatTimes update,
   }) {
     assert(fd != null || hostPath != null);
     final stat = fd != null ? _nodeTryFstat(fs, fd) : _nodeLstat(fs, hostPath!);
@@ -188,11 +167,11 @@ final class Host extends Preview1Host {
     }
   }
 
-  double _nodeTimeSeconds(int nanos) => nanos / 1000000000;
+  double _nodeTimeSeconds(BigInt nanos) => nanos.toDouble() / 1000000000;
 
-  int? _nodeStatTimeNanos(JSObject stat, String property) {
+  BigInt? _nodeStatTimeNanos(JSObject stat, String property) {
     final value = _nodeStatDouble(stat, property);
-    return value == null ? null : (value * 1000000).toInt();
+    return value == null ? null : BigInt.from(value * 1000000);
   }
 
   void _copyNodeStatToMetadata(
@@ -1271,7 +1250,7 @@ void _writeConsoleStdio(
   }
 }
 
-Map<String, String> _buildHostPreopens(Map<String, String> preopens) {
+Map<String, String?> _buildHostPreopens(Map<String, String?> preopens) {
   if (!_isNodeJs()) {
     return const <String, String>{};
   }
@@ -1280,9 +1259,14 @@ Map<String, String> _buildHostPreopens(Map<String, String> preopens) {
   if (fs == null || path == null) {
     return const <String, String>{};
   }
-  final hostPreopens = <String, String>{};
+  final hostPreopens = <String, String?>{};
   for (final entry in preopens.entries) {
-    final resolved = _nodeResolvePathWith(path, entry.value);
+    final pathValue = entry.value;
+    if (pathValue == null) {
+      hostPreopens[wasi_vfs.normalizeGuestPath(entry.key)] = null;
+      continue;
+    }
+    final resolved = _nodeResolvePathWith(path, pathValue);
     final stat = _nodeLstat(fs, resolved);
     if (stat != null && _nodeStatMethod(stat, 'isDirectory')) {
       hostPreopens[wasi_vfs.normalizeGuestPath(entry.key)] = resolved;
@@ -1663,11 +1647,13 @@ void _copyNodeStatFieldsToMetadata(
   }
   final accessedMs = _nodeStatDouble(stat, 'atimeMs');
   if (accessedMs != null && accessedMs > 0) {
-    metadata.accessTimeNanos = (accessedMs * 1000000).toInt();
+    metadata.accessTimeNanos = BigInt.from((accessedMs * 1000000).toInt());
   }
   final modifiedMs = _nodeStatDouble(stat, 'mtimeMs');
   if (modifiedMs != null && modifiedMs > 0) {
-    metadata.modificationTimeNanos = (modifiedMs * 1000000).toInt();
+    metadata.modificationTimeNanos = BigInt.from(
+      (modifiedMs * 1000000).toInt(),
+    );
   }
 }
 

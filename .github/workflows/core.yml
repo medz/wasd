@@ -128,6 +128,40 @@ jobs:
           test/wasi_preview3_standard_wit_test.dart
           --name 'Preview3 (0[.]3[.][012] (executes|binds)|callback aliases|WIT plans reject)|resolves and caches the Preview3|keeps unsupported Preview3 version keys'
 
+  portable-preview1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: '3.13.4'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '26.11.1'
+      - run: dart pub get
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: WebAssembly/wasi-testsuite
+          ref: c63d52e69316d1aa2c9e7db6251892775204e7e0
+          path: build/wasi-preview1
+          sparse-checkout: |
+            tests/assemblyscript/testsuite/wasm32-wasip1
+            tests/c/testsuite/wasm32-wasip1
+            tests/rust/testsuite/wasm32-wasip1
+          persist-credentials: false
+      - name: Execute pinned Preview1 guests on all portable backends
+        run: >-
+          dart test -p vm -p node -p chrome test/wasi_preview1_official.dart
+          --file-reporter=json:build/preview1-portable.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: wasi-preview1-portable
+          path: build/preview1-portable.json
+
   native:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
