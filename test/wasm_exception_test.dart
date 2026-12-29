@@ -35,9 +35,8 @@ Object? _normalize(Object? value) => switch (value) {
   _ => value,
 };
 
-// Preserve explicit encodings for metadata compatibility controls. Current
-// backends also accept padded abstract heap types, which pinned wasm-tools
-// rejects; those cases do not establish valid frozen Core input coverage.
+// Abstract heap types have one-byte encodings. Some engines also accept
+// padding. Verify metadata on those engines and error translation elsewhere.
 Uint8List _explicitRefTagBytes(
   int heapType, {
   bool padded = false,
@@ -103,6 +102,12 @@ void main() {
     for (final padded in [false, true]) {
       test('explicit nullable $label tag padded=$padded', () {
         final bytes = _explicitRefTagBytes(heapType, padded: padded);
+        if (padded &&
+            !hasDartIoRuntime &&
+            !WebAssembly.validate(bytes.buffer)) {
+          expect(() => Module(bytes.buffer), throwsA(isA<CompileError>()));
+          return;
+        }
         final module = Module(
           bytes.buffer,
           features: hasDartIoRuntime ? {CoreFeature.exceptionHandling} : {},
