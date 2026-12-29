@@ -421,6 +421,27 @@ void main() {
   });
 
   group('WebAssembly.instantiate', () {
+    test('reuses code without sharing host callbacks or memory', () {
+      // run stores h.f() in byte zero of the instance's exported memory.
+      final module = Module(
+        base64Decode(
+          'AGFzbQEAAAABCAJgAAF/YAAAAgcBAWgBZgAAAwIBAQUDAQABBxACBm1lbW9yeQIAA3J1bgABCgsBCQBBABAAOgAACw==',
+        ).buffer,
+      );
+      Instance create(int result) => Instance(module, {
+        'h': {'f': ImportExportKind.function((_) => result)},
+      });
+      int byte(Instance instance) =>
+          (instance.exports['memory']! as MemoryImportExportValue).ref.buffer
+              .asUint8List()[0];
+      final first = create(11);
+      final second = create(22);
+      for (final instance in [first, second]) {
+        (instance.exports['run']! as FunctionImportExportValue).ref(const []);
+      }
+      expect([byte(first), byte(second)], [11, 22]);
+    });
+
     test('returns a WebAssembly result', () async {
       final result = await WebAssembly.instantiate(_wasmBytes.buffer);
       expect(result.module, isA<Module>());

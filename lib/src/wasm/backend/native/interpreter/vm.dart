@@ -1042,12 +1042,7 @@ final class WasmVm {
 
             case Opcodes.call:
               final targetIndex = instruction.immediate!;
-              var target = instruction.runtimeCachedObject as RuntimeFunction?;
-              if (target == null) {
-                _checkFunctionIndex(targetIndex);
-                target = _functions[targetIndex];
-                instruction.runtimeCachedObject = target;
-              }
+              final target = _functions[targetIndex];
               final callArgs = _popDirectCallArgs(stack, target.type.params);
               final callResults = _execute(
                 targetIndex,
@@ -1090,12 +1085,7 @@ final class WasmVm {
 
             case Opcodes.returnCall:
               final targetIndex = instruction.immediate!;
-              var target = instruction.runtimeCachedObject as RuntimeFunction?;
-              if (target == null) {
-                _checkFunctionIndex(targetIndex);
-                target = _functions[targetIndex];
-                instruction.runtimeCachedObject = target;
-              }
+              final target = _functions[targetIndex];
               final callArgs = _popDirectCallArgs(stack, target.type.params);
               currentFunctionIndex = targetIndex;
               currentArgs = callArgs;
@@ -4716,9 +4706,7 @@ final class WasmVm {
     if (memArg == null) {
       throw StateError('Missing memarg for opcode 0x${instruction.opcode}.');
     }
-    return instruction.runtimeCachedMemory ??= _requireMemory(
-      memArg.memoryIndex,
-    );
+    return _requireMemory(memArg.memoryIndex);
   }
 
   bool _functionTypeEquals(WasmFunctionType a, WasmFunctionType b) {
@@ -9683,13 +9671,8 @@ final class WasmVm {
   void _memoryCopy(Instruction instruction, List<WasmValue> stack) {
     final destinationMemoryIndex = instruction.immediate!;
     final sourceMemoryIndex = instruction.secondaryImmediate!;
-    final destinationMemory = instruction.runtimeCachedMemory ??=
-        _requireMemory(destinationMemoryIndex);
-    var sourceMemory = instruction.runtimeCachedObject as WasmMemory?;
-    if (sourceMemory == null) {
-      sourceMemory = _requireMemory(sourceMemoryIndex);
-      instruction.runtimeCachedObject = sourceMemory;
-    }
+    final destinationMemory = _requireMemory(destinationMemoryIndex);
+    final sourceMemory = _requireMemory(sourceMemoryIndex);
     final memory64 = instruction.runtimeCachedMemory64 ??= _memoryCopyIndexType(
       destinationMemoryIndex,
       sourceMemoryIndex,
@@ -9722,9 +9705,7 @@ final class WasmVm {
 
   void _memoryFill(Instruction instruction, List<WasmValue> stack) {
     final memoryIndex = instruction.immediate!;
-    final memory = instruction.runtimeCachedMemory ??= _requireMemory(
-      memoryIndex,
-    );
+    final memory = _requireMemory(memoryIndex);
     final memory64 = instruction.runtimeCachedMemory64 ??= _isMemory64(
       memoryIndex,
     );

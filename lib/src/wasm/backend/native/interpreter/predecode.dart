@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'byte_reader.dart';
 import 'features.dart';
-import 'memory.dart';
 import 'module.dart';
 import 'opcode.dart';
 import 'value.dart';
@@ -99,10 +98,10 @@ final class Instruction {
   int? delegateDepth;
   int? endIndex;
   int? elseIndex;
+  // Instructions are shared by every instance of a compiled module.
+  // Cache only constants and properties of the module itself.
   WasmValue? runtimeCachedValue;
-  WasmMemory? runtimeCachedMemory;
   bool? runtimeCachedMemory64;
-  Object? runtimeCachedObject;
 }
 
 final class GcRefTypeImmediate {
