@@ -255,7 +255,7 @@ neither profile executes these 72 official guests.
 | Numeric, control, memory, table, reference, tail-call, SIMD, GC, exception, memory64/multiple-memory instructions | Interpreter paths exist; feature availability depends on the entrypoint/profile | Same root-suite baseline; it does not prove cross-platform parity, every valid type combination, or proposals outside that suite. GC `v128` data initialization was an uncovered gap in synchronous and forced async execution |
 | Threads and shared memory | Atomic/thread-related interpreter paths exist | Sequential instruction tests do not prove concurrent shared-memory, scheduling, or wait/notify behavior. Freeze an explicit threading profile and run real concurrency tests |
 | WASI Preview1 | VM host, in-repo Node host, browser shim and virtual filesystem | Historical unit/regression coverage; the `0.6.0` pinned 72-case native gate above replaces the unpinned official report. Host syscall and platform boundaries remain open |
-| WASI Preview2 | VM command/proxy runners, synchronous Canonical ABI, WIT adapters and host interfaces for random, clocks, io, cli, filesystem, sockets, http | Focused conformance/toolchain tests exist. Audit all stable package exports and execution worlds. A command/proxy runner is not general Component Model execution |
+| WASI Preview2 | VM, Node and browser command/proxy runners, synchronous Canonical ABI, WIT adapters and host interfaces for random, clocks, io, cli, filesystem, sockets, http | Focused conformance/toolchain tests exist. Audit all stable package exports and execution worlds. A command/proxy runner is not general Component Model execution |
 | WASI Preview3 0.3.0 | VM command/service runners, async Canonical ABI, stream/future/task/resource support; six-package/eight-world lock | Historical published `0.5.0` / `0.6.0-dev.1` baseline: `39/45` fixtures passed, with six native TCP failures. The `0.6.0-dev.2` acceptance gate records `45/45` passed and zero failed, skipped, xfailed or xpassed for the Linux/macOS native AOT profile, including same-socket TCP bind/listen/connect and monotonic clock deadline checks. `tool/wasi_preview3_contract.lock.json` records this gate. Version `0.6.0` retains 0.3.1 contract/linking first published in `0.6.0-dev.3`; complete package/world/platform acceptance remains open |
 | Component Model binary/WIT | Strict decoder and component/WIT/adapter machinery exist | Frozen historical async gate: WASD decode `37/37`, wasm-tools validation `31/31`, Wasmtime reference execution `31/31`. Only the first executes WASD code, and it only decodes. Add WASD assertion execution for general synchronous and async components |
 | Component Model composition | WASI runners support particular compositions and host bindings | Cover nested components, imports/exports, aliasing, types, resource ownership, canonical lift/lower, instantiation and failure semantics independently of WASI-specific runners |
@@ -263,12 +263,11 @@ neither profile executes these 72 official guests.
 | Experimental WASI packages | Outside the current six/seven stable package contracts | Keep a separate tracked backlog for timezone, key-value, machine learning, runtime config, WebGPU and device APIs. Package names or proposal maturity alone do not establish portable host support |
 
 The pure Dart execution engine must remain free of a native Wasm-runtime
-dependency. Current public JS backends call the platform JavaScript
-`WebAssembly` engine; that is a separate adapter, not evidence that the Dart
-interpreter passed on Node or in a browser. Portable interpreter access and
-cross-target tests remain part of the 1.0 work. Preview2/3 currently require the
-Dart VM host. Browser permissions and missing host services must be represented
-explicitly rather than promised as identical OS capabilities.
+dependency. `Module.interpreted` selects that engine on the VM, Node and
+browser JS. Default JS modules use the platform `WebAssembly` engine.
+Preview2 tests run the same pinned command and proxy components on all
+three runtimes. Native filesystem and network tests exercise `dart:io`
+separately from the portable host operations.
 
 The `ffi` dependency provides native Preview1 OS facilities and Linux/macOS
 native Preview3 TCP host sockets. It does not implement

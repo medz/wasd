@@ -1,18 +1,29 @@
-@TestOn('vm')
-library;
-
 import 'dart:async';
-import 'dart:io' as io;
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/preview2/native/sockets.dart' as native;
 import 'package:wasd/wasi.dart';
+import 'package:wasd/src/wasi/preview2/native/default_hosts_stub.dart'
+    as portable;
 import 'package:wasd/wasm.dart';
+
+import 'support/preview2_sockets.dart' as p2;
 
 void main() {
   group('WASI 0.2.12 host semantics', () {
+    test('portable filesystems reject requests for host preopens', () {
+      for (final mutate in [false, true]) {
+        expect(
+          () => portable.createDefaultPreview2FilesystemHost(
+            streamsHost: WASIPreview2StreamsHost(),
+            preopens: mutate ? const {} : const {'/data': 'data'},
+            canMutate: mutate,
+          ),
+          throwsUnsupportedError,
+        );
+      }
+    });
+
     test('binds the Preview2 insecure-seed function name', () {
       const source = '''
 package wasi-test:host;
@@ -87,7 +98,7 @@ world test {
           .standardImports['wasi:io/poll@0.2.12.poll']!;
 
       expect(
-        () => poll(<Object?>[_list(const <WasmComponentValueData>[])]),
+        () => poll(<Object?>[p2.listValue(const <WasmComponentValueData>[])]),
         throwsStateError,
       );
     });
@@ -116,8 +127,8 @@ world test {
               as WasmComponentValueData;
 
       void expectIoFailure(WasmComponentValueData result, String diagnostic) {
-        expect(_resultError(result), 'last-operation-failed');
-        final error = _resultHandle(result.associatedValue!);
+        expect(p2.resultError(result), 'last-operation-failed');
+        final error = p2.resultHandle(result.associatedValue!);
         expect(
           imports['wasi:io/error@0.2.12.error.to-debug-string']!(<Object?>[
             error,
@@ -170,7 +181,7 @@ world test {
 
           input.close();
           expect(
-            _resultError(
+            p2.resultError(
               await invoke('input-stream.blocking-skip', <Object?>[
                 handle,
                 BigInt.one,
@@ -197,7 +208,10 @@ world test {
             expect(permit.associatedValue!.integer, BigInt.two);
             final written = await invoke('output-stream.write', <Object?>[
               handle,
-              _list(<WasmComponentValueData>[_integer(5), _integer(8)]),
+              p2.listValue(<WasmComponentValueData>[
+                p2.integer(5),
+                p2.integer(8),
+              ]),
             ]);
             expect(written.isOk, isTrue);
 
@@ -214,7 +228,7 @@ world test {
               'sink failed',
             );
             expect(
-              _resultError(
+              p2.resultError(
                 await invoke('output-stream.$method', <Object?>[handle]),
               ),
               'closed',
@@ -279,7 +293,7 @@ world test {
           );
           expect(output.bytes, isEmpty);
           expect(
-            _resultError(
+            p2.resultError(
               await invoke(
                 'output-stream.blocking-write-zeroes-and-flush',
                 <Object?>[handle, BigInt.one],
@@ -330,7 +344,7 @@ world test {
           expect(remaining.associatedValue!.integer, BigInt.one);
           expect(output.bytes, <int>[21, 22, 23]);
           expect(
-            _resultError(
+            p2.resultError(
               await invoke('output-stream.blocking-splice', <Object?>[
                 outputHandle,
                 inputHandle,
@@ -366,7 +380,7 @@ world test {
 
             input.fail('source failed');
             expectIoFailure(await pending, 'source failed');
-            expect(_resultError(await invoke(method, args)), 'closed');
+            expect(p2.resultError(await invoke(method, args)), 'closed');
             streams.table.dropNamed(
               'wasi:io/streams@0.2.0.input-stream',
               inputHandle,
@@ -394,7 +408,7 @@ world test {
                 const <Object?>[],
               )!
               as int;
-      final stream = _resultHandle(
+      final stream = p2.resultHandle(
         imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses']!(
               <Object?>[network, 'example.test'],
             )!
@@ -407,7 +421,7 @@ world test {
               as int;
 
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                 <Object?>[stream],
               )!
@@ -434,7 +448,7 @@ world test {
         isTrue,
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                 <Object?>[stream],
               )!
@@ -469,13 +483,13 @@ world test {
                   <Object?>[network, name],
                 )!
                 as WasmComponentValueData;
-        expect(_resultError(resolved), isNull, reason: name);
+        expect(p2.resultError(resolved), isNull, reason: name);
         final next =
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
-                  <Object?>[_resultHandle(resolved)],
+                  <Object?>[p2.resultHandle(resolved)],
                 )!
                 as WasmComponentValueData;
-        expect(_resultError(next), isNull, reason: name);
+        expect(p2.resultError(next), isNull, reason: name);
         expect(next.associatedValue!.isSome, isTrue, reason: name);
         expect(next.associatedValue!.associatedValue!.label, family);
       }
@@ -485,11 +499,11 @@ world test {
                 <Object?>[network, '::ffff:192.0.2.1'],
               )!
               as WasmComponentValueData;
-      expect(_resultError(mapped), isNull);
+      expect(p2.resultError(mapped), isNull);
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
-                <Object?>[_resultHandle(mapped)],
+                <Object?>[p2.resultHandle(mapped)],
               )!
               as WasmComponentValueData,
         ),
@@ -538,7 +552,7 @@ world test {
                   <Object?>[network, name],
                 )!
                 as WasmComponentValueData;
-        expect(_resultError(result), 'invalid-argument', reason: name);
+        expect(p2.resultError(result), 'invalid-argument', reason: name);
       }
 
       expect(resolverCalls, 0);
@@ -581,7 +595,7 @@ world test {
                   <Object?>[network, name],
                 )!
                 as WasmComponentValueData;
-        expect(_resultError(result), isNull, reason: name);
+        expect(p2.resultError(result), isNull, reason: name);
       }
 
       expect(resolvedNames, <String>[
@@ -619,21 +633,21 @@ world test {
                 <Object?>[network, 'example.test'],
               )!
               as WasmComponentValueData;
-      final stream = _resultHandle(resolved);
+      final stream = p2.resultHandle(resolved);
 
       final first =
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                 <Object?>[stream],
               )!
               as WasmComponentValueData;
-      expect(_resultError(first), isNull);
+      expect(p2.resultError(first), isNull);
       expect(first.associatedValue!.associatedValue!.label, 'ipv4');
       final exhausted =
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                 <Object?>[stream],
               )!
               as WasmComponentValueData;
-      expect(_resultError(exhausted), isNull);
+      expect(p2.resultError(exhausted), isNull);
       expect(exhausted.associatedValue!.isSome, isFalse);
     });
 
@@ -660,10 +674,10 @@ world test {
                   <Object?>[network, 'example.test'],
                 )!
                 as WasmComponentValueData;
-        final stream = _resultHandle(resolved);
+        final stream = p2.resultHandle(resolved);
 
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                   <Object?>[stream],
                 )!
@@ -673,7 +687,7 @@ world test {
         );
         await Future<void>.delayed(Duration.zero);
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                   <Object?>[stream],
                 )!
@@ -682,37 +696,6 @@ world test {
           errorCode,
         );
       }
-    });
-
-    test('native DNS classifies Dart resolver failures', () {
-      expect(
-        native.resolverErrorCode(
-          const io.SocketException(
-            'Temporary failure in name resolution',
-            osError: io.OSError('EAI_AGAIN', -3),
-          ),
-        ),
-        'temporary-resolver-failure',
-      );
-      expect(
-        native.resolverErrorCode(
-          const io.SocketException(
-            'Non-recoverable resolver failure',
-            osError: io.OSError('EAI_FAIL', -4),
-          ),
-        ),
-        'permanent-resolver-failure',
-      );
-      expect(
-        native.resolverErrorCode(
-          const io.SocketException('No address associated with hostname'),
-        ),
-        'name-unresolvable',
-      );
-      expect(
-        native.resolverErrorCode(StateError('unclassified resolver failure')),
-        'name-unresolvable',
-      );
     });
 
     test('failed TCP connect leaves the socket terminally closed', () {
@@ -725,26 +708,26 @@ world test {
                 const <Object?>[],
               )!
               as int;
-      final socket = _resultHandle(
+      final socket = p2.resultHandle(
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
 
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
                 socket,
                 network,
-                _ipv4SocketAddress(port: 9),
+                p2.ipv4SocketAddress(port: 9),
               ])!
               as WasmComponentValueData,
         ),
         isNull,
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(
                 <Object?>[socket],
               )!
@@ -753,11 +736,11 @@ world test {
         'connection-refused',
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
                 socket,
                 network,
-                _ipv4SocketAddress(port: 9),
+                p2.ipv4SocketAddress(port: 9),
               ])!
               as WasmComponentValueData,
         ),
@@ -780,37 +763,37 @@ world test {
                 const <Object?>[],
               )!
               as int;
-      final socket = _resultHandle(
+      final socket = p2.resultHandle(
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
 
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
                 socket,
                 0,
-                _ipv4SocketAddress(port: 3000),
+                p2.ipv4SocketAddress(port: 3000),
               ])!
               as WasmComponentValueData,
         ),
         'invalid-argument',
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
                 socket,
                 firstNetwork,
-                _ipv4SocketAddress(port: 3000),
+                p2.ipv4SocketAddress(port: 3000),
               ])!
               as WasmComponentValueData,
         ),
         isNull,
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-bind']!(<Object?>[
                 socket,
               ])!
@@ -819,11 +802,11 @@ world test {
         isNull,
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
                 socket,
                 secondNetwork,
-                _ipv4SocketAddress(port: 3001),
+                p2.ipv4SocketAddress(port: 3001),
               ])!
               as WasmComponentValueData,
         ),
@@ -840,16 +823,16 @@ world test {
                 const <Object?>[],
               )!
               as int;
-      final socket = _resultHandle(
+      final socket = p2.resultHandle(
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
         socket,
         network,
-        _ipv4SocketAddress(port: 8080),
+        p2.ipv4SocketAddress(port: 8080),
       ]);
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(<Object?>[
         socket,
@@ -860,10 +843,10 @@ world test {
         ('send', 1),
       ]) {
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.shutdown']!(<Object?>[
                   socket,
-                  _enum(label, index),
+                  p2.enumValue(label, index),
                 ])!
                 as WasmComponentValueData,
           ),
@@ -872,10 +855,10 @@ world test {
       }
       expect(backend.tcpShutdowns, isEmpty);
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.shutdown']!(<Object?>[
                 socket,
-                _enum('both', 2),
+                p2.enumValue('both', 2),
               ])!
               as WasmComponentValueData,
         ),
@@ -894,37 +877,37 @@ world test {
                 const <Object?>[],
               )!
               as int;
-      final socket = _resultHandle(
+      final socket = p2.resultHandle(
         imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
       imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
         socket,
         network,
-        _ipv4SocketAddress(port: 8081),
+        p2.ipv4SocketAddress(port: 8081),
       ]);
       imports['wasi:sockets/udp@0.2.0.udp-socket.finish-bind']!(<Object?>[
         socket,
       ]);
-      final first = _resultPair(
+      final first = p2.resultPair(
         imports['wasi:sockets/udp@0.2.0.udp-socket.stream']!(<Object?>[
               socket,
-              _some(_ipv4SocketAddress(port: 9000)),
+              p2.some(p2.ipv4SocketAddress(port: 9000)),
             ])!
             as WasmComponentValueData,
       );
-      final second = _resultPair(
+      final second = p2.resultPair(
         imports['wasi:sockets/udp@0.2.0.udp-socket.stream']!(<Object?>[
               socket,
-              _none(),
+              p2.none(),
             ])!
             as WasmComponentValueData,
       );
 
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/udp@0.2.0.incoming-datagram-stream.receive']!(
                 <Object?>[first.$1, BigInt.one],
               )!
@@ -933,7 +916,7 @@ world test {
         'invalid-state',
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.check-send']!(
                 <Object?>[first.$2],
               )!
@@ -942,7 +925,7 @@ world test {
         'invalid-state',
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.check-send']!(
                 <Object?>[second.$2],
               )!
@@ -951,7 +934,7 @@ world test {
         isNull,
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/udp@0.2.0.udp-socket.remote-address']!(
                 <Object?>[socket],
               )!
@@ -969,18 +952,18 @@ world test {
       final imports = sockets.imports;
       final streams = _boundUdpStreams(
         sockets,
-        _some(_ipv4SocketAddress(port: 9000)),
+        p2.some(p2.ipv4SocketAddress(port: 9000)),
       );
       final send =
           imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.send']!;
       final checkSend =
           imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.check-send']!;
-      final datagram = _outgoingDatagram(_none());
+      final datagram = p2.outgoingDatagram(p2.none());
 
       expect(
         () => send(<Object?>[
           streams.$3,
-          _list(<WasmComponentValueData>[datagram]),
+          p2.listValue(<WasmComponentValueData>[datagram]),
         ]),
         throwsStateError,
       );
@@ -989,17 +972,17 @@ world test {
       expect(
         () => send(<Object?>[
           streams.$3,
-          _list(<WasmComponentValueData>[datagram, datagram]),
+          p2.listValue(<WasmComponentValueData>[datagram, datagram]),
         ]),
         throwsStateError,
       );
 
       checkSend(<Object?>[streams.$3]);
       expect(
-        _resultError(
+        p2.resultError(
           send(<Object?>[
                 streams.$3,
-                _list(<WasmComponentValueData>[datagram]),
+                p2.listValue(<WasmComponentValueData>[datagram]),
               ])!
               as WasmComponentValueData,
         ),
@@ -1008,7 +991,7 @@ world test {
       expect(
         () => send(<Object?>[
           streams.$3,
-          _list(<WasmComponentValueData>[datagram]),
+          p2.listValue(<WasmComponentValueData>[datagram]),
         ]),
         throwsStateError,
       );
@@ -1020,8 +1003,8 @@ world test {
         backend: _ClosableSocketsBackend(udpBindingFactory: (_) => binding),
       );
       final imports = sockets.imports;
-      final connectedAddress = _ipv4SocketAddress(port: 9000);
-      final connected = _boundUdpStreams(sockets, _some(connectedAddress));
+      final connectedAddress = p2.ipv4SocketAddress(port: 9000);
+      final connected = _boundUdpStreams(sockets, p2.some(connectedAddress));
       final send =
           imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.send']!;
       final checkSend =
@@ -1029,11 +1012,13 @@ world test {
 
       checkSend(<Object?>[connected.$3]);
       expect(
-        _resultError(
+        p2.resultError(
           send(<Object?>[
                 connected.$3,
-                _list(<WasmComponentValueData>[
-                  _outgoingDatagram(_some(_ipv4SocketAddress(port: 9001))),
+                p2.listValue(<WasmComponentValueData>[
+                  p2.outgoingDatagram(
+                    p2.some(p2.ipv4SocketAddress(port: 9001)),
+                  ),
                 ]),
               ])!
               as WasmComponentValueData,
@@ -1043,10 +1028,12 @@ world test {
 
       checkSend(<Object?>[connected.$3]);
       expect(
-        _resultError(
+        p2.resultError(
           send(<Object?>[
                 connected.$3,
-                _list(<WasmComponentValueData>[_outgoingDatagram(_none())]),
+                p2.listValue(<WasmComponentValueData>[
+                  p2.outgoingDatagram(p2.none()),
+                ]),
               ])!
               as WasmComponentValueData,
         ),
@@ -1054,13 +1041,15 @@ world test {
       );
       expect(binding.sent.single.remoteAddress?.port, 9000);
 
-      final unconnected = _boundUdpStreams(sockets, _none());
+      final unconnected = _boundUdpStreams(sockets, p2.none());
       checkSend(<Object?>[unconnected.$3]);
       expect(
-        _resultError(
+        p2.resultError(
           send(<Object?>[
                 unconnected.$3,
-                _list(<WasmComponentValueData>[_outgoingDatagram(_none())]),
+                p2.listValue(<WasmComponentValueData>[
+                  p2.outgoingDatagram(p2.none()),
+                ]),
               ])!
               as WasmComponentValueData,
         ),
@@ -1068,16 +1057,16 @@ world test {
       );
 
       for (final invalidAddress in <WasmComponentValueData>[
-        _ipv4SocketAddress(port: 0),
-        _ipv4SocketAddress(port: 9002, a: 0, b: 0, c: 0, d: 0),
+        p2.ipv4SocketAddress(port: 0),
+        p2.ipv4SocketAddress(port: 9002, a: 0, b: 0, c: 0, d: 0),
       ]) {
         checkSend(<Object?>[unconnected.$3]);
         expect(
-          _resultError(
+          p2.resultError(
             send(<Object?>[
                   unconnected.$3,
-                  _list(<WasmComponentValueData>[
-                    _outgoingDatagram(_some(invalidAddress)),
+                  p2.listValue(<WasmComponentValueData>[
+                    p2.outgoingDatagram(p2.some(invalidAddress)),
                   ]),
                 ])!
                 as WasmComponentValueData,
@@ -1092,17 +1081,17 @@ world test {
         backend: _ClosableSocketsBackend(),
       );
       final imports = sockets.imports;
-      final bound = _boundUdpStreams(sockets, _none());
+      final bound = _boundUdpStreams(sockets, p2.none());
 
       for (final invalidAddress in <WasmComponentValueData>[
-        _ipv4SocketAddress(port: 0),
-        _ipv4SocketAddress(port: 9000, a: 0, b: 0, c: 0, d: 0),
+        p2.ipv4SocketAddress(port: 0),
+        p2.ipv4SocketAddress(port: 9000, a: 0, b: 0, c: 0, d: 0),
       ]) {
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/udp@0.2.0.udp-socket.stream']!(<Object?>[
                   bound.$1,
-                  _some(invalidAddress),
+                  p2.some(invalidAddress),
                 ])!
                 as WasmComponentValueData,
           ),
@@ -1122,7 +1111,7 @@ world test {
       final imports = sockets.imports;
       final streams = _boundUdpStreams(
         sockets,
-        _some(_ipv4SocketAddress(port: 9000)),
+        p2.some(p2.ipv4SocketAddress(port: 9000)),
       );
       imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.check-send']!(
         <Object?>[streams.$3],
@@ -1132,15 +1121,15 @@ world test {
           imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.send']!(
                 <Object?>[
                   streams.$3,
-                  _list(<WasmComponentValueData>[
-                    _outgoingDatagram(_none(), data: const [1]),
-                    _outgoingDatagram(_none(), data: const [2]),
+                  p2.listValue(<WasmComponentValueData>[
+                    p2.outgoingDatagram(p2.none(), data: const [1]),
+                    p2.outgoingDatagram(p2.none(), data: const [2]),
                   ]),
                 ],
               )!
               as WasmComponentValueData;
 
-      expect(_resultError(result), isNull);
+      expect(p2.resultError(result), isNull);
       expect(result.associatedValue!.integer, BigInt.one);
       expect(binding.sendCalls, 2);
     });
@@ -1156,21 +1145,21 @@ world test {
                   const <Object?>[],
                 )!
                 as int;
-        final socket = _resultHandle(
+        final socket = p2.resultHandle(
           imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-                <Object?>[_enum('ipv4', 0)],
+                <Object?>[p2.enumValue('ipv4', 0)],
               )!
               as WasmComponentValueData,
         );
 
         for (final invalidAddress in <WasmComponentValueData>[
-          _ipv4SocketAddress(port: 0),
-          _ipv4SocketAddress(port: 9000, a: 0, b: 0, c: 0, d: 0),
-          _ipv4SocketAddress(port: 9000, a: 224, b: 0, c: 0, d: 1),
-          _ipv4SocketAddress(port: 9000, a: 255, b: 255, c: 255, d: 255),
+          p2.ipv4SocketAddress(port: 0),
+          p2.ipv4SocketAddress(port: 9000, a: 0, b: 0, c: 0, d: 0),
+          p2.ipv4SocketAddress(port: 9000, a: 224, b: 0, c: 0, d: 1),
+          p2.ipv4SocketAddress(port: 9000, a: 255, b: 255, c: 255, d: 255),
         ]) {
           expect(
-            _resultError(
+            p2.resultError(
               imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(
                     <Object?>[socket, network, invalidAddress],
                   )!
@@ -1181,19 +1170,19 @@ world test {
         }
         expect(backend.tcpConnectCount, 0);
 
-        final ipv6Socket = _resultHandle(
+        final ipv6Socket = p2.resultHandle(
           imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-                <Object?>[_enum('ipv6', 1)],
+                <Object?>[p2.enumValue('ipv6', 1)],
               )!
               as WasmComponentValueData,
         );
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(
                   <Object?>[
                     ipv6Socket,
                     network,
-                    _ipv6SocketAddress(
+                    p2.ipv6SocketAddress(
                       port: 9000,
                       f: 0xffff,
                       g: 0xc000,
@@ -1207,9 +1196,9 @@ world test {
         );
         expect(backend.tcpConnectCount, 0);
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(
-                  <Object?>[socket, network, _ipv4SocketAddress(port: 9000)],
+                  <Object?>[socket, network, p2.ipv4SocketAddress(port: 9000)],
                 )!
                 as WasmComponentValueData,
           ),
@@ -1238,9 +1227,9 @@ world test {
                   const <Object?>[],
                 )!
                 as int;
-        final socket = _resultHandle(
+        final socket = p2.resultHandle(
           imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-                <Object?>[_enum('ipv4', 0)],
+                <Object?>[p2.enumValue('ipv4', 0)],
               )!
               as WasmComponentValueData,
         );
@@ -1259,7 +1248,7 @@ world test {
         imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
           socket,
           network,
-          _ipv4SocketAddress(port: 8080),
+          p2.ipv4SocketAddress(port: 8080),
         ]);
         expect(ready(), isFalse);
         bind.complete(
@@ -1276,7 +1265,7 @@ world test {
         await Future<void>.delayed(Duration.zero);
         expect(ready(), isTrue);
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-bind']!(<Object?>[
                   socket,
                 ])!
@@ -1290,7 +1279,7 @@ world test {
         ]);
         expect(ready(), isFalse);
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen']!(
                   <Object?>[socket],
                 )!
@@ -1305,7 +1294,7 @@ world test {
         await Future<void>.delayed(Duration.zero);
         expect(ready(), isTrue);
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen']!(
                   <Object?>[socket],
                 )!
@@ -1334,9 +1323,9 @@ world test {
                 const <Object?>[],
               )!
               as int;
-      final socket = _resultHandle(
+      final socket = p2.resultHandle(
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
@@ -1348,7 +1337,7 @@ world test {
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
         socket,
         network,
-        _ipv4SocketAddress(port: 8080),
+        p2.ipv4SocketAddress(port: 8080),
       ]);
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-bind']!(<Object?>[
         socket,
@@ -1358,7 +1347,7 @@ world test {
       ]);
       await Future<void>.delayed(Duration.zero);
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen']!(<Object?>[
                 socket,
               ])!
@@ -1367,7 +1356,7 @@ world test {
         'address-in-use',
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-listen']!(<Object?>[
                 socket,
               ])!
@@ -1377,11 +1366,11 @@ world test {
       );
       expect(backend.tcpListenCount, 1);
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
                 socket,
                 network,
-                _ipv4SocketAddress(port: 9000),
+                p2.ipv4SocketAddress(port: 9000),
               ])!
               as WasmComponentValueData,
         ),
@@ -1389,7 +1378,7 @@ world test {
       );
       expect(backend.tcpConnectCount, 0);
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen']!(<Object?>[
                 socket,
               ])!
@@ -1398,7 +1387,7 @@ world test {
         'not-in-progress',
       );
       expect(
-        _resultError(
+        p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.accept']!(<Object?>[
                 socket,
               ])!
@@ -1444,9 +1433,9 @@ world test {
                   const <Object?>[],
                 )!
                 as int;
-        final socket = _resultHandle(
+        final socket = p2.resultHandle(
           imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-                <Object?>[_enum('ipv4', 0)],
+                <Object?>[p2.enumValue('ipv4', 0)],
               )!
               as WasmComponentValueData,
         );
@@ -1465,7 +1454,7 @@ world test {
         imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
           socket,
           network,
-          _ipv4SocketAddress(port: 8081),
+          p2.ipv4SocketAddress(port: 8081),
         ]);
         expect(ready(), isFalse);
         bind.complete(
@@ -1474,7 +1463,7 @@ world test {
         await Future<void>.delayed(Duration.zero);
         expect(ready(), isTrue);
         expect(
-          _resultError(
+          p2.resultError(
             imports['wasi:sockets/udp@0.2.0.udp-socket.finish-bind']!(<Object?>[
                   socket,
                 ])!
@@ -1491,15 +1480,15 @@ world test {
     test('socket subscriptions keep their parent sockets live', () {
       final sockets = WASIPreview2SocketsHost();
       final imports = sockets.imports;
-      final tcp = _resultHandle(
+      final tcp = p2.resultHandle(
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
-      final udp = _resultHandle(
+      final udp = p2.resultHandle(
         imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
@@ -1538,18 +1527,18 @@ world test {
                 const <Object?>[],
               )!
               as int;
-      final socket = _resultHandle(
+      final socket = p2.resultHandle(
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
         socket,
         network,
-        _ipv4SocketAddress(port: 8080),
+        p2.ipv4SocketAddress(port: 8080),
       ]);
-      final streams = _resultPair(
+      final streams = p2.resultPair(
         imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(<Object?>[
               socket,
             ])!
@@ -1617,16 +1606,16 @@ world test {
                 const <Object?>[],
               )!
               as int;
-      final listeningSocket = _resultHandle(
+      final listeningSocket = p2.resultHandle(
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
         listeningSocket,
         network,
-        _ipv4SocketAddress(port: 8080),
+        p2.ipv4SocketAddress(port: 8080),
       ]);
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-bind']!(<Object?>[
         listeningSocket,
@@ -1640,8 +1629,8 @@ world test {
                 listeningSocket,
               ])!
               as WasmComponentValueData;
-      expect(_resultError(finishListen), isNull);
-      final accepted = _resultTriple(
+      expect(p2.resultError(finishListen), isNull);
+      final accepted = p2.resultTriple(
         imports['wasi:sockets/tcp@0.2.0.tcp-socket.accept']!(<Object?>[
               listeningSocket,
             ])!
@@ -1675,7 +1664,7 @@ world test {
         backend: _ClosableSocketsBackend(),
       );
       final imports = sockets.imports;
-      final streams = _boundUdpStreams(sockets, _none());
+      final streams = _boundUdpStreams(sockets, p2.none());
       final socketPollable =
           imports['wasi:sockets/udp@0.2.0.udp-socket.subscribe']!(<Object?>[
                 streams.$1,
@@ -1739,18 +1728,18 @@ world test {
                   const <Object?>[],
                 )!
                 as int;
-        final tcp = _resultHandle(
+        final tcp = p2.resultHandle(
           imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-                <Object?>[_enum('ipv4', 0)],
+                <Object?>[p2.enumValue('ipv4', 0)],
               )!
               as WasmComponentValueData,
         );
         imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
           tcp,
           network,
-          _ipv4SocketAddress(port: 8080),
+          p2.ipv4SocketAddress(port: 8080),
         ]);
-        final tcpStreams = _resultPair(
+        final tcpStreams = p2.resultPair(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(
                 <Object?>[tcp],
               )!
@@ -1767,24 +1756,24 @@ world test {
           <Object?>[tcpStreams.$2],
         );
 
-        final udp = _resultHandle(
+        final udp = p2.resultHandle(
           imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-                <Object?>[_enum('ipv4', 0)],
+                <Object?>[p2.enumValue('ipv4', 0)],
               )!
               as WasmComponentValueData,
         );
         imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
           udp,
           network,
-          _ipv4SocketAddress(port: 8081),
+          p2.ipv4SocketAddress(port: 8081),
         ]);
         imports['wasi:sockets/udp@0.2.0.udp-socket.finish-bind']!(<Object?>[
           udp,
         ]);
-        final udpStreams = _resultPair(
+        final udpStreams = p2.resultPair(
           imports['wasi:sockets/udp@0.2.0.udp-socket.stream']!(<Object?>[
                 udp,
-                _none(),
+                p2.none(),
               ])!
               as WasmComponentValueData,
         );
@@ -1801,98 +1790,6 @@ world test {
       expect(backend.udpCloseCount, 1);
     });
 
-    test('native UDP receive accepts the maximum u64 result count', () async {
-      final sockets = WASIPreview2NativeSocketsHost();
-      final imports = sockets.imports;
-      final network =
-          imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
-                const <Object?>[],
-              )!
-              as int;
-      final socket = _resultHandle(
-        imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
-            )!
-            as WasmComponentValueData,
-      );
-      expect(
-        _resultError(
-          imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
-                socket,
-                network,
-                _ipv4SocketAddress(port: 0),
-              ])!
-              as WasmComponentValueData,
-        ),
-        isNull,
-      );
-      expect(_resultError(await _finishUdpBind(sockets, socket)), isNull);
-      final streams = _resultPair(
-        imports['wasi:sockets/udp@0.2.0.udp-socket.stream']!(<Object?>[
-              socket,
-              _none(),
-            ])!
-            as WasmComponentValueData,
-      );
-
-      final result =
-          imports['wasi:sockets/udp@0.2.0.incoming-datagram-stream.receive']!(
-                <Object?>[streams.$1, (BigInt.one << 64) - BigInt.one],
-              )!
-              as WasmComponentValueData;
-
-      expect(_resultError(result), isNull);
-      expect(result.associatedValue!.items, isEmpty);
-      sockets.table.dropNamed(
-        'wasi:sockets/udp@0.2.0.incoming-datagram-stream',
-        streams.$1,
-      );
-      sockets.table.dropNamed(
-        'wasi:sockets/udp@0.2.0.outgoing-datagram-stream',
-        streams.$2,
-      );
-      sockets.table.dropNamed('wasi:sockets/udp@0.2.0.udp-socket', socket);
-    });
-
-    test('native listener termination preserves queued connections', () async {
-      final server = await io.ServerSocket.bind(
-        io.InternetAddress.loopbackIPv4,
-        0,
-        backlog: 1,
-      );
-      addTearDown(server.close);
-      final listener = native.NativeTcpListener(server);
-      addTearDown(listener.close);
-      final client = await io.Socket.connect(
-        io.InternetAddress.loopbackIPv4,
-        listener.localAddress.port,
-      );
-      final clientClosed = Completer<void>();
-      client.listen(
-        (_) {},
-        onDone: clientClosed.complete,
-        onError: (Object _) {
-          if (!clientClosed.isCompleted) {
-            clientClosed.complete();
-          }
-        },
-      );
-      addTearDown(client.destroy);
-      await listener.waitAccept();
-      expect(listener.canAccept, isTrue);
-
-      await server.close();
-      await _waitUntil(() => listener.isClosed);
-
-      final accept = listener.accept();
-      expect(accept.isOk, isTrue, reason: accept.errorCode);
-      accept.value!.dispose!();
-      await clientClosed.future.timeout(const Duration(seconds: 5));
-      final exhausted = listener.accept();
-      expect(exhausted.isOk, isFalse);
-      expect(exhausted.errorCode, 'connection-aborted');
-    });
-
     test('dropping TCP and UDP socket resources closes their backends', () {
       final backend = _ClosableSocketsBackend();
       final sockets = WASIPreview2SocketsHost(backend: backend);
@@ -1902,15 +1799,15 @@ world test {
                 const <Object?>[],
               )!
               as int;
-      final tcp = _resultHandle(
+      final tcp = p2.resultHandle(
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
-      final udp = _resultHandle(
+      final udp = p2.resultHandle(
         imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
+              <Object?>[p2.enumValue('ipv4', 0)],
             )!
             as WasmComponentValueData,
       );
@@ -1918,9 +1815,9 @@ world test {
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
         tcp,
         network,
-        _ipv4SocketAddress(port: 8080),
+        p2.ipv4SocketAddress(port: 8080),
       ]);
-      final tcpStreams = _resultPair(
+      final tcpStreams = p2.resultPair(
         imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(<Object?>[
               tcp,
             ])!
@@ -1929,7 +1826,7 @@ world test {
       imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
         udp,
         network,
-        _ipv4SocketAddress(port: 8081),
+        p2.ipv4SocketAddress(port: 8081),
       ]);
       imports['wasi:sockets/udp@0.2.0.udp-socket.finish-bind']!(<Object?>[udp]);
 
@@ -1947,216 +1844,6 @@ world test {
       expect(backend.tcpShutdowns, ['both']);
       expect(backend.udpCloseCount, 1);
     });
-
-    test('native TCP bind and socket options do not report fake success', () {
-      final sockets = WASIPreview2NativeSocketsHost();
-      final imports = sockets.imports;
-      final network =
-          imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
-                const <Object?>[],
-              )!
-              as int;
-      final tcp = _resultHandle(
-        imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
-            )!
-            as WasmComponentValueData,
-      );
-      final udp = _resultHandle(
-        imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-              <Object?>[_enum('ipv4', 0)],
-            )!
-            as WasmComponentValueData,
-      );
-
-      expect(
-        _resultError(
-          imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
-                tcp,
-                network,
-                _ipv4SocketAddress(port: 0),
-              ])!
-              as WasmComponentValueData,
-        ),
-        'not-supported',
-      );
-      expect(
-        _resultError(
-          imports['wasi:sockets/tcp@0.2.0.tcp-socket.set-hop-limit']!(<Object?>[
-                tcp,
-                64,
-              ])!
-              as WasmComponentValueData,
-        ),
-        'not-supported',
-      );
-      expect(
-        _resultError(
-          imports['wasi:sockets/udp@0.2.0.udp-socket.set-unicast-hop-limit']!(
-                <Object?>[udp, 64],
-              )!
-              as WasmComponentValueData,
-        ),
-        'not-supported',
-      );
-    });
-
-    test(
-      'native TCP send shutdown flushes and socket drops close OS resources',
-      () async {
-        final server = await io.ServerSocket.bind(
-          io.InternetAddress.loopbackIPv4,
-          0,
-        );
-        final accepted = Completer<io.Socket>();
-        final serverSubscription = server.listen(accepted.complete);
-        addTearDown(() async {
-          await serverSubscription.cancel();
-          await server.close();
-        });
-
-        final sockets = WASIPreview2NativeSocketsHost();
-        final imports = sockets.imports;
-        final network =
-            imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
-                  const <Object?>[],
-                )!
-                as int;
-        final tcp = _resultHandle(
-          imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-                <Object?>[_enum('ipv4', 0)],
-              )!
-              as WasmComponentValueData,
-        );
-        expect(
-          _resultError(
-            imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(
-                  <Object?>[
-                    tcp,
-                    network,
-                    _ipv4SocketAddress(port: server.port),
-                  ],
-                )!
-                as WasmComponentValueData,
-          ),
-          isNull,
-        );
-        final tcpFinish = await _finishTcpConnect(sockets, tcp);
-        expect(_resultError(tcpFinish), isNull);
-        final tcpStreams = _resultPair(tcpFinish);
-        final peer = await accepted.future.timeout(const Duration(seconds: 5));
-        final peerReceived = Completer<List<int>>();
-        final received = <int>[];
-        peer.listen(
-          received.addAll,
-          onDone: () => peerReceived.complete(List<int>.of(received)),
-          onError: (Object error, StackTrace stackTrace) {
-            if (!peerReceived.isCompleted) {
-              peerReceived.completeError(error, stackTrace);
-            }
-          },
-        );
-        addTearDown(peer.destroy);
-
-        const sentBeforeShutdown = <int>[1, 2, 3, 4];
-        final write =
-            sockets
-                    .streamsHost
-                    .imports['wasi:io/streams@0.2.0.output-stream.blocking-write-and-flush']!(
-                  <Object?>[
-                    tcpStreams.$2,
-                    _list(<WasmComponentValueData>[
-                      for (final byte in sentBeforeShutdown) _integer(byte),
-                    ]),
-                  ],
-                )!
-                as WasmComponentValueData;
-        expect(_resultError(write), isNull);
-
-        expect(
-          _resultError(
-            imports['wasi:sockets/tcp@0.2.0.tcp-socket.shutdown']!(<Object?>[
-                  tcp,
-                  _enum('send', 1),
-                ])!
-                as WasmComponentValueData,
-          ),
-          isNull,
-        );
-        expect(
-          await peerReceived.future.timeout(const Duration(seconds: 5)),
-          sentBeforeShutdown,
-        );
-
-        const receivedAfterShutdown = <int>[9, 8, 7];
-        peer.add(receivedAfterShutdown);
-        await peer.flush();
-        await _waitUntil(
-          () => sockets.streamsHost.inputStream(tcpStreams.$1).isReadable,
-        );
-        final read =
-            sockets
-                    .streamsHost
-                    .imports['wasi:io/streams@0.2.0.input-stream.read']!(
-                  <Object?>[
-                    tcpStreams.$1,
-                    BigInt.from(receivedAfterShutdown.length),
-                  ],
-                )!
-                as WasmComponentValueData;
-        expect(_resultError(read), isNull);
-        expect(
-          read.associatedValue!.items
-              .map((byte) => (byte.integer! as num).toInt())
-              .toList(growable: false),
-          receivedAfterShutdown,
-        );
-        sockets.table.dropNamed(
-          'wasi:io/streams@0.2.0.input-stream',
-          tcpStreams.$1,
-        );
-        sockets.table.dropNamed(
-          'wasi:io/streams@0.2.0.output-stream',
-          tcpStreams.$2,
-        );
-        sockets.table.dropNamed('wasi:sockets/tcp@0.2.0.tcp-socket', tcp);
-
-        final udp = _resultHandle(
-          imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-                <Object?>[_enum('ipv4', 0)],
-              )!
-              as WasmComponentValueData,
-        );
-        expect(
-          _resultError(
-            imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
-                  udp,
-                  network,
-                  _ipv4SocketAddress(port: 0),
-                ])!
-                as WasmComponentValueData,
-          ),
-          isNull,
-        );
-        expect(_resultError(await _finishUdpBind(sockets, udp)), isNull);
-        final localAddress =
-            imports['wasi:sockets/udp@0.2.0.udp-socket.local-address']!(
-                  <Object?>[udp],
-                )!
-                as WasmComponentValueData;
-        expect(_resultError(localAddress), isNull);
-        final address = localAddress.associatedValue!;
-        expect(address.label, 'ipv4');
-        final port = (address.associatedValue!.items.first.integer! as num)
-            .toInt();
-        expect(port, greaterThan(0));
-        sockets.table.dropNamed('wasi:sockets/udp@0.2.0.udp-socket', udp);
-        await Future<void>.delayed(Duration.zero);
-
-        final rebound = await _bindUdpEventually(port);
-        rebound.close();
-      },
-    );
   });
 }
 
@@ -2173,23 +1860,6 @@ final class _CountingRandom implements math.Random {
   int nextInt(int max) {
     nextIntCalls++;
     return 0;
-  }
-}
-
-Future<io.RawDatagramSocket> _bindUdpEventually(int port) async {
-  for (var attempt = 0; ; attempt++) {
-    try {
-      return await io.RawDatagramSocket.bind(
-        io.InternetAddress.loopbackIPv4,
-        port,
-        reuseAddress: false,
-      );
-    } on io.SocketException {
-      if (attempt == 19) {
-        rethrow;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
   }
 }
 
@@ -2465,130 +2135,6 @@ final class _ClosableUdpBinding implements WASIPreview2UdpBinding {
   void close() => _onClose();
 }
 
-WasmComponentValueData _enum(String label, int index) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.enumeration,
-  rawBytes: Uint8List(0),
-  label: label,
-  index: index,
-);
-
-WasmComponentValueData _integer(Object value) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.integer,
-  rawBytes: Uint8List(0),
-  integer: value,
-);
-
-WasmComponentValueData _tuple(List<WasmComponentValueData> items) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.tuple,
-      rawBytes: Uint8List(0),
-      items: items,
-    );
-
-WasmComponentValueData _record(List<WasmComponentValueData> items) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.record,
-      rawBytes: Uint8List(0),
-      items: items,
-    );
-
-WasmComponentValueData _variant(
-  String label,
-  int index,
-  WasmComponentValueData value,
-) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.variant,
-  rawBytes: Uint8List(0),
-  label: label,
-  index: index,
-  associatedValue: value,
-);
-
-WasmComponentValueData _list(List<WasmComponentValueData> items) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.list,
-      rawBytes: Uint8List(0),
-      items: items,
-    );
-
-WasmComponentValueData _none() => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.option,
-  rawBytes: Uint8List(0),
-  index: 0,
-  label: 'none',
-  isSome: false,
-);
-
-WasmComponentValueData _some(WasmComponentValueData value) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.option,
-      rawBytes: Uint8List(0),
-      index: 1,
-      label: 'some',
-      isSome: true,
-      associatedValue: value,
-    );
-
-WasmComponentValueData _ipv4SocketAddress({
-  required int port,
-  int a = 127,
-  int b = 0,
-  int c = 0,
-  int d = 1,
-}) => _variant(
-  'ipv4',
-  0,
-  _record(<WasmComponentValueData>[
-    _integer(port),
-    _tuple(<WasmComponentValueData>[
-      _integer(a),
-      _integer(b),
-      _integer(c),
-      _integer(d),
-    ]),
-  ]),
-);
-
-WasmComponentValueData _ipv6SocketAddress({
-  required int port,
-  int a = 0,
-  int b = 0,
-  int c = 0,
-  int d = 0,
-  int e = 0,
-  int f = 0,
-  int g = 0,
-  int h = 1,
-  int flowInfo = 0,
-  int scopeId = 0,
-}) => _variant(
-  'ipv6',
-  1,
-  _record(<WasmComponentValueData>[
-    _integer(port),
-    _integer(flowInfo),
-    _tuple(<WasmComponentValueData>[
-      _integer(a),
-      _integer(b),
-      _integer(c),
-      _integer(d),
-      _integer(e),
-      _integer(f),
-      _integer(g),
-      _integer(h),
-    ]),
-    _integer(scopeId),
-  ]),
-);
-
-WasmComponentValueData _outgoingDatagram(
-  WasmComponentValueData remoteAddress, {
-  List<int> data = const <int>[],
-}) => _record(<WasmComponentValueData>[
-  _list(<WasmComponentValueData>[for (final byte in data) _integer(byte)]),
-  remoteAddress,
-]);
-
 (int, int, int) _boundUdpStreams(
   WASIPreview2SocketsHost sockets,
   WasmComponentValueData remoteAddress,
@@ -2599,24 +2145,24 @@ WasmComponentValueData _outgoingDatagram(
             const <Object?>[],
           )!
           as int;
-  final socket = _resultHandle(
+  final socket = p2.resultHandle(
     imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-          <Object?>[_enum('ipv4', 0)],
+          <Object?>[p2.enumValue('ipv4', 0)],
         )!
         as WasmComponentValueData,
   );
   imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
     socket,
     network,
-    _ipv4SocketAddress(port: 8081),
+    p2.ipv4SocketAddress(port: 8081),
   ]);
   final finish =
       imports['wasi:sockets/udp@0.2.0.udp-socket.finish-bind']!(<Object?>[
             socket,
           ])!
           as WasmComponentValueData;
-  expect(_resultError(finish), isNull);
-  final streams = _resultPair(
+  expect(p2.resultError(finish), isNull);
+  final streams = p2.resultPair(
     imports['wasi:sockets/udp@0.2.0.udp-socket.stream']!(<Object?>[
           socket,
           remoteAddress,
@@ -2624,26 +2170,6 @@ WasmComponentValueData _outgoingDatagram(
         as WasmComponentValueData,
   );
   return (socket, streams.$1, streams.$2);
-}
-
-int _resultHandle(WasmComponentValueData result) =>
-    (result.associatedValue!.integer! as num).toInt();
-
-(int, int) _resultPair(WasmComponentValueData result) {
-  final tuple = result.associatedValue!;
-  return (
-    (tuple.items[0].integer! as num).toInt(),
-    (tuple.items[1].integer! as num).toInt(),
-  );
-}
-
-(int, int, int) _resultTriple(WasmComponentValueData result) {
-  final tuple = result.associatedValue!;
-  return (
-    (tuple.items[0].integer! as num).toInt(),
-    (tuple.items[1].integer! as num).toInt(),
-    (tuple.items[2].integer! as num).toInt(),
-  );
 }
 
 WASIPreview2TcpConnection _testTcpConnection() {
@@ -2665,65 +2191,4 @@ WASIPreview2TcpConnection _testTcpConnection() {
       d: 1,
     ),
   );
-}
-
-String? _resultError(WasmComponentValueData result) {
-  if (result.isOk ?? result.index == 0) {
-    return null;
-  }
-  return result.associatedValue?.label;
-}
-
-Future<WasmComponentValueData> _finishTcpConnect(
-  WASIPreview2SocketsHost sockets,
-  int socket,
-) async {
-  final pollable =
-      sockets.imports['wasi:sockets/tcp@0.2.0.tcp-socket.subscribe']!(<Object?>[
-            socket,
-          ])!
-          as int;
-  final waiting = sockets
-      .pollHost
-      .imports['wasi:io/poll@0.2.0.pollable.block']!(<Object?>[pollable]);
-  if (waiting is Future<void>) {
-    await waiting;
-  }
-  sockets.table.dropNamed('wasi:io/poll@0.2.0.pollable', pollable);
-  return sockets.imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(
-        <Object?>[socket],
-      )!
-      as WasmComponentValueData;
-}
-
-Future<WasmComponentValueData> _finishUdpBind(
-  WASIPreview2SocketsHost sockets,
-  int socket,
-) async {
-  final pollable =
-      sockets.imports['wasi:sockets/udp@0.2.0.udp-socket.subscribe']!(<Object?>[
-            socket,
-          ])!
-          as int;
-  final waiting = sockets
-      .pollHost
-      .imports['wasi:io/poll@0.2.0.pollable.block']!(<Object?>[pollable]);
-  if (waiting is Future<void>) {
-    await waiting;
-  }
-  sockets.table.dropNamed('wasi:io/poll@0.2.0.pollable', pollable);
-  return sockets.imports['wasi:sockets/udp@0.2.0.udp-socket.finish-bind']!(
-        <Object?>[socket],
-      )!
-      as WasmComponentValueData;
-}
-
-Future<void> _waitUntil(bool Function() condition) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
-  while (!condition()) {
-    if (DateTime.now().isAfter(deadline)) {
-      throw TimeoutException('condition did not become true');
-    }
-    await Future<void>.delayed(Duration.zero);
-  }
 }

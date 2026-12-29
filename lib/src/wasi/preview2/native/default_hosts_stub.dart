@@ -35,7 +35,14 @@ WASIPreview2FilesystemHost createDefaultPreview2FilesystemHost({
   required Map<String, String> preopens,
   required bool canMutate,
   required WASIPreview2StreamsHost streamsHost,
-}) => WASIPreview2FilesystemHost(streamsHost: streamsHost);
+}) {
+  if (preopens.isNotEmpty || canMutate) {
+    throw UnsupportedError(
+      'Default Preview2 filesystem preopens and mutation support require dart:io.',
+    );
+  }
+  return WASIPreview2FilesystemHost(streamsHost: streamsHost);
+}
 
 /// Creates the default portable Preview2 sockets host.
 WASIPreview2SocketsHost createDefaultPreview2SocketsHost({

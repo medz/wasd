@@ -1,10 +1,10 @@
-import 'dart:io';
-
 // Fixture provenance is verified by SHA-256 before execution.
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart';
+
+import 'support/fixture.dart';
 
 const _fixturePath =
     'test/fixtures/wasi_preview2/'
@@ -92,7 +92,7 @@ void main() {
 
   group('WASI HTTP 0.2.12 proxy component', () {
     test('fixture is fixed and valid', () async {
-      final bytes = await File(_fixturePath).readAsBytes();
+      final bytes = await readFixture(_fixturePath);
 
       expect(bytes, isNotEmpty);
       expect(sha256.convert(bytes).toString(), _fixtureSha256);
@@ -102,7 +102,7 @@ void main() {
     });
 
     test('returns a successful static response', () async {
-      final bytes = await File(_fixturePath).readAsBytes();
+      final bytes = await readFixture(_fixturePath);
       final component = WasmComponent.decode(bytes);
       final host = WASIPreview2ComponentHost();
       final incomingRequest = WASIPreview2HttpIncomingRequest(
@@ -134,7 +134,7 @@ void main() {
   group('WASI HTTP 0.2.12 complete proxy component', () {
     test('fixture retains all imports and handler type exports', () async {
       for (final artifact in _fullProxyArtifacts.entries) {
-        final bytes = await File(artifact.key).readAsBytes();
+        final bytes = await readFixture(artifact.key);
         expect(
           sha256.convert(bytes).toString(),
           artifact.value,
@@ -142,7 +142,7 @@ void main() {
         );
       }
       final component = WasmComponent.decode(
-        await File('$_fullProxyPrefix.wasm').readAsBytes(),
+        await readFixture('$_fullProxyPrefix.wasm'),
       );
       expect(component.validate(), isEmpty);
       expect(
@@ -181,7 +181,7 @@ void main() {
 
     test('sets a response and releases owned request resources', () async {
       final component = WasmComponent.decode(
-        await File('$_fullProxyPrefix.wasm').readAsBytes(),
+        await readFixture('$_fullProxyPrefix.wasm'),
       );
       final host = WASIPreview2ComponentHost();
       final baseline = host.componentHost.table.activeCount;

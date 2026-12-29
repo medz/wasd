@@ -197,10 +197,8 @@ abstract interface class WASI {
 
   /// Creates a WASI 0.2 / Preview2 component host.
   ///
-  /// Preview2 is a component-model host surface rather than a core-module
-  /// import object, so it is exposed as a component host instead of through
-  /// [imports]. Command and HTTP proxy runner execution is supported on the
-  /// Dart VM; other runtimes can construct portable host bindings only.
+  /// Command and HTTP proxy runners use the Dart interpreter on the VM,
+  /// Node.js and browser JS. Host filesystem preopens require `dart:io`.
   static WASIPreview2ComponentHost preview2({
     List<String> args = const <String>[],
     Map<String, String> env = const <String, String>{},

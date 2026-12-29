@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 // Fixture provenance is verified by SHA-256 before execution.
@@ -7,6 +6,9 @@ import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart';
+
+import 'support/fixture.dart';
+import 'support/runtime_environment.dart';
 
 const _fixturePath =
     'test/fixtures/wasi_preview2/wasmtime_v47_0_3_hello.component.wasm';
@@ -103,16 +105,18 @@ void main() {
 
   group('Wasmtime v47.0.3 WASI 0.2 command component', () {
     test('fixture is fixed and non-empty', () async {
-      final bytes = await File(_fixturePath).readAsBytes();
+      final bytes = await readFixture(_fixturePath);
 
       expect(bytes, isNotEmpty);
       expect(sha256.convert(bytes).toString(), _fixtureSha256);
     });
 
     test('executes with wasd', () async {
-      final bytes = await File(_fixturePath).readAsBytes();
+      final bytes = await readFixture(_fixturePath);
       final component = WasmComponent.decode(bytes);
-      final host = WASIPreview2ComponentHost.native(args: [_fixturePath]);
+      final host = hasDartIoRuntime
+          ? WASIPreview2ComponentHost.native(args: [_fixturePath])
+          : WASI.preview2(args: [_fixturePath]);
 
       final result = await WASIPreview2CommandRunner(host).run(component);
 
@@ -124,7 +128,7 @@ void main() {
     test(
       'executes across hosts sharing one component resource table',
       () async {
-        final bytes = await File(_fixturePath).readAsBytes();
+        final bytes = await readFixture(_fixturePath);
         final component = WasmComponent.decode(bytes);
         final componentHost = WASIComponentHost();
         final first = WASIPreview2ComponentHost(componentHost: componentHost);
@@ -145,7 +149,7 @@ void main() {
     );
 
     test('executes concurrently across one shared component host', () async {
-      final bytes = await File(_fixturePath).readAsBytes();
+      final bytes = await readFixture(_fixturePath);
       final component = WasmComponent.decode(bytes);
       final componentHost = WASIComponentHost();
       final first = WASIPreview2ComponentHost(componentHost: componentHost);
@@ -164,8 +168,8 @@ void main() {
 
   group('WASI CLI 0.2.12 exit-with-code command component', () {
     test('fixture is fixed and valid', () async {
-      final source = await File(_exitWithCodeSourcePath).readAsBytes();
-      final bytes = await File(_exitWithCodeFixturePath).readAsBytes();
+      final source = await readFixture(_exitWithCodeSourcePath);
+      final bytes = await readFixture(_exitWithCodeFixturePath);
 
       expect(source, hasLength(1068));
       expect(sha256.convert(source).toString(), _exitWithCodeSourceSha256);
@@ -175,9 +179,11 @@ void main() {
     });
 
     test('returns the requested process exit code', () async {
-      final bytes = await File(_exitWithCodeFixturePath).readAsBytes();
+      final bytes = await readFixture(_exitWithCodeFixturePath);
       final component = WasmComponent.decode(bytes);
-      final host = WASIPreview2ComponentHost.native();
+      final host = hasDartIoRuntime
+          ? WASIPreview2ComponentHost.native()
+          : WASI.preview2();
 
       final result = await WASIPreview2CommandRunner(host).run(component);
 
@@ -190,7 +196,7 @@ void main() {
   group('WASI CLI 0.2.12 complete command components', () {
     test('fixtures retain the fixed complete command surface', () async {
       for (final artifact in _fullCommandArtifacts.entries) {
-        final bytes = await File(artifact.key).readAsBytes();
+        final bytes = await readFixture(artifact.key);
         expect(
           sha256.convert(bytes).toString(),
           artifact.value,
@@ -206,7 +212,7 @@ void main() {
 
     test('returns exit-with-code through the complete command world', () async {
       final component = WasmComponent.decode(
-        await File('$_fullExitPrefix.wasm').readAsBytes(),
+        await readFixture('$_fullExitPrefix.wasm'),
       );
       final host = WASIPreview2ComponentHost();
       final baseline = host.componentHost.table.activeCount;
@@ -229,7 +235,7 @@ void main() {
             : 'copies binary stdin to stdout through the complete world',
         () async {
           final component = WasmComponent.decode(
-            await File('$_fullStdioPrefix.wasm').readAsBytes(),
+            await readFixture('$_fullStdioPrefix.wasm'),
           );
           final host = WASIPreview2ComponentHost(
             cliHost: WASIPreview2CliHost(stdinData: input),
