@@ -359,6 +359,24 @@ void main() {
     );
   }
 
+  test(
+    'checks lifted and canonical option signatures before a start',
+    () async {
+      final component = await _encodeComponent(r'''
+(component
+ (core module $m
+   (memory (export "mem") 1)
+   (func (export "f") (param i32))
+   (func (export "alloc") (param i32 i32 i32 i64) (result i32) unreachable))
+ (core instance $i (instantiate $m))
+ (func (canon lift (core func $i "f") (memory (core memory $i "mem"))
+   (realloc (core func $i "alloc")))))''');
+      final messages = component.validate().map((e) => e.message);
+      expect(messages, contains(contains('parameter types')));
+      expect(messages, contains(contains('realloc')));
+    },
+  );
+
   test('task.return requires memory for more than 16 flat results', () async {
     final tuple = List.filled(17, 'u32').join(' ');
     final component = await _encodeComponent(

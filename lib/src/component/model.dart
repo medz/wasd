@@ -4831,8 +4831,6 @@ final class _WasmComponentValidationContext {
     String path, {
     List<WasmComponentTypeDefinition>? visibleTypeDefinitions,
     WasmComponentTypeScope? visibleTypeScope,
-    List<WasmComponentFunctionType?>? functionTypes,
-    List<WasmComponentFunctionTypeContext?>? functionTypeContexts,
   }) {
     if (definition.kind == WasmComponentCanonicalKind.lift) {
       validateComponentTypeIndexInMaybeDefinitions(
@@ -4892,8 +4890,6 @@ final class _WasmComponentValidationContext {
       path,
       visibleTypeDefinitions: visibleTypeDefinitions,
       visibleTypeScope: visibleTypeScope,
-      functionTypes: functionTypes,
-      functionTypeContexts: functionTypeContexts,
     );
     validateComponentValueType(
       definition.result?.valueType,
@@ -5008,109 +5004,183 @@ final class _WasmComponentValidationContext {
         kind == WasmComponentCanonicalOptionKind.async;
   }
 
-  bool canonicalLowerParametersRequireMemory(
-    WasmComponentCanonicalDefinition definition, {
-    List<WasmComponentTypeDefinition>? visibleTypeDefinitions,
-    List<WasmComponentFunctionType?>? functionTypes,
-    WasmComponentTypeScope? typeScope,
-  }) {
-    if (definition.kind != WasmComponentCanonicalKind.lower ||
-        functionTypes == null) {
-      return false;
+  // Compute both sides from the same flattening. Only async lower uses the
+  // smaller parameter limit and passes a result pointer for every result.
+  _WasmComponentCoreFunctionType? validateCanonicalSignature(
+    WasmComponentCanonicalDefinition definition,
+    String path,
+    List<WasmComponentFunctionTypeContext?> functionTypes,
+    List<WasmComponentTypeDefinition> definitions,
+    WasmComponentTypeScope typeScope,
+    List<_WasmComponentCoreFunctionType?> coreFunctions,
+    List<int?> memories,
+  ) {
+    final options = {
+      for (final option in definition.options) option.kind: option.index,
+    };
+    final memory = options[WasmComponentCanonicalOptionKind.memory];
+    final address = _entryAt(memories, memory);
+    final realloc = options[WasmComponentCanonicalOptionKind.realloc];
+    final callback = options[WasmComponentCanonicalOptionKind.callback];
+    final isAsync = definition.isAsync;
+    final lift = definition.kind == WasmComponentCanonicalKind.lift;
+    final lower = definition.kind == WasmComponentCanonicalKind.lower;
+    void error(String field, String message) {
+      errors.add(
+        WasmComponentValidationError(
+          path: '$path.$field',
+          message: 'Wasm component $message.',
+        ),
+      );
     }
 
-    final functionType = componentFunctionTypeAt(
-      functionTypes,
-      definition.functionIndex,
-    );
-    if (functionType == null) {
-      return false;
+    void checkOption(
+      int? index,
+      String name,
+      List<int> parameters,
+      List<int> results,
+    ) {
+      final type = _entryAt(coreFunctions, index);
+      if (type != null &&
+          (!codesMatch(type.params, parameters) ||
+              !codesMatch(type.results, results))) {
+        error(
+          'options',
+          'canonical option `$name` uses a core function with an incorrect signature',
+        );
+      }
     }
 
-    return functionType.params.any(
-      (param) => valueTypeContainsListOrString(
-        param.type,
-        scopedTypeDefinitions: visibleTypeDefinitions,
-        typeScope: typeScope,
-      ),
+    if (realloc != null && address != null) {
+      checkOption(
+        realloc,
+        'realloc',
+        [address, address, address, address],
+        [address],
+      );
+    }
+    if (callback != null && lift) {
+      if (!isAsync) error('options', 'callback requires the async option');
+      checkOption(callback, 'callback', const [0x7f, 0x7f, 0x7f], const [0x7f]);
+    }
+    if (!lift && !lower) return null;
+    final context = lift
+        ? _componentFunctionTypeContextFromDefinitions(
+            definitions,
+            definition.typeIndex,
+            typeScope: typeScope,
+          )
+        : _entryAt(functionTypes, definition.functionIndex);
+    if (context == null) return null;
+    final type = context.functionType;
+    if (isAsync && !type.isAsync) {
+      error('options', 'async option requires an async function type');
+    }
+    bool dynamicValue(WasmComponentValueType? value) =>
+        valueTypeContainsListOrString(
+          value,
+          scopedTypeDefinitions: context.typeDefinitions,
+          typeScope: context.typeScope,
+        );
+    final dynamicParams = type.params.any((p) => dynamicValue(p.type));
+    final dynamicResult = dynamicValue(type.result);
+    final params = <int>[];
+    final paramLimit = lower && isAsync ? 4 : 16;
+    List<int>? flatten(WasmComponentValueType value) => flatCoreTypeCodes(
+      value,
+      context.typeScope,
+      definitions: context.typeDefinitions,
+      addressTypeCode: address ?? 0x7f,
     );
+    for (final param in type.params) {
+      final codes = flatten(param.type);
+      if (codes == null) return null;
+      params.addAll(codes);
+      if (params.length > paramLimit) break;
+    }
+    final results = type.result == null ? <int>[] : flatten(type.result!);
+    if (results == null) return null;
+    final indirectParams = params.length > paramLimit;
+    final indirectResults = results.length > (isAsync ? (lift ? 16 : 0) : 1);
+    final needsMemory =
+        indirectParams || indirectResults || dynamicParams || dynamicResult;
+    final needsAllocation = lift
+        ? (indirectParams || dynamicParams)
+        : dynamicResult;
+    if (needsMemory && memory == null && realloc == null) {
+      error(
+        'options',
+        lift && (dynamicResult || indirectResults)
+            ? 'canon lift result lowering requires a memory option'
+            : lower && (dynamicParams || indirectParams)
+            ? 'canon lower parameter lowering requires a memory option'
+            : 'canon ${definition.kind.name} requires a memory option',
+      );
+    }
+    if (needsAllocation && realloc == null) {
+      error(
+        'options',
+        lift
+            ? 'canon lift parameter lifting requires a realloc option'
+            : 'canon lower result lifting requires a realloc option',
+      );
+    }
+    if (needsMemory && address == null) return null;
+    final coreParams = indirectParams ? [address!] : params;
+    if (lower) {
+      if (indirectResults) coreParams.add(address!);
+      return (
+        params: coreParams,
+        results: isAsync
+            ? const [0x7f]
+            : indirectResults
+            ? const <int>[]
+            : results,
+      );
+    }
+    final coreResults = isAsync
+        ? (callback == null ? const <int>[] : const [0x7f])
+        : indirectResults
+        ? [address!]
+        : results;
+    checkOption(
+      options[WasmComponentCanonicalOptionKind.postReturn],
+      'post-return',
+      coreResults,
+      const [],
+    );
+    final target = _entryAt(coreFunctions, definition.coreFunctionIndex);
+    if (target != null) {
+      void match(String name, List<int> expected, List<int> actual) {
+        if (!codesMatch(expected, actual)) {
+          error(
+            'coreFunction',
+            'lowered $name types `${coreCodeNames(expected)}` do not match $name types `${coreCodeNames(actual)}`',
+          );
+        }
+      }
+
+      match('parameter', coreParams, target.params);
+      match('result', coreResults, target.results);
+    }
+    return (params: coreParams, results: coreResults);
   }
 
-  bool canonicalLowerResultRequiresRealloc(
-    WasmComponentCanonicalDefinition definition, {
-    List<WasmComponentTypeDefinition>? visibleTypeDefinitions,
-    List<WasmComponentFunctionType?>? functionTypes,
-    WasmComponentTypeScope? typeScope,
-  }) {
-    if (definition.kind != WasmComponentCanonicalKind.lower ||
-        functionTypes == null) {
-      return false;
-    }
+  bool codesMatch(List<int> a, List<int> b) =>
+      a.length == b.length &&
+      a.indexed.every((entry) => entry.$2 == b[entry.$1]);
 
-    final functionType = componentFunctionTypeAt(
-      functionTypes,
-      definition.functionIndex,
-    );
-    if (functionType == null) {
-      return false;
-    }
-
-    return valueTypeContainsListOrString(
-      functionType.result,
-      scopedTypeDefinitions: visibleTypeDefinitions,
-      typeScope: typeScope,
-    );
-  }
-
-  bool canonicalLiftParametersRequireRealloc(
-    WasmComponentCanonicalDefinition definition, {
-    List<WasmComponentTypeDefinition>? visibleTypeDefinitions,
-    WasmComponentTypeScope? typeScope,
-  }) {
-    if (definition.kind != WasmComponentCanonicalKind.lift) {
-      return false;
-    }
-
-    final functionType = componentFunctionType(
-      definition.typeIndex,
-      definitions: visibleTypeDefinitions,
-    );
-    if (functionType == null) {
-      return false;
-    }
-
-    return functionType.params.any(
-      (param) => valueTypeContainsListOrString(
-        param.type,
-        scopedTypeDefinitions: visibleTypeDefinitions,
-        typeScope: typeScope,
-      ),
-    );
-  }
-
-  bool canonicalLiftResultRequiresMemory(
-    WasmComponentCanonicalDefinition definition, {
-    List<WasmComponentTypeDefinition>? visibleTypeDefinitions,
-    WasmComponentTypeScope? typeScope,
-  }) {
-    if (definition.kind != WasmComponentCanonicalKind.lift) {
-      return false;
-    }
-
-    final functionType = componentFunctionType(
-      definition.typeIndex,
-      definitions: visibleTypeDefinitions,
-    );
-    if (functionType == null) {
-      return false;
-    }
-
-    return valueTypeContainsListOrString(
-      functionType.result,
-      scopedTypeDefinitions: visibleTypeDefinitions,
-      typeScope: typeScope,
-    );
-  }
+  List<String> coreCodeNames(List<int> types) => [
+    for (final t in types)
+      switch (t) {
+        0x7f => 'I32',
+        0x7e => 'I64',
+        0x7d => 'F32',
+        0x7c => 'F64',
+        0x7b => 'V128',
+        _ => '0x${t.toRadixString(16)}',
+      },
+  ];
 
   bool canonicalStreamOrFutureReadRequiresRealloc(
     WasmComponentCanonicalDefinition definition,
@@ -5140,21 +5210,7 @@ final class _WasmComponentValidationContext {
     String path, {
     List<WasmComponentTypeDefinition>? visibleTypeDefinitions,
     WasmComponentTypeScope? visibleTypeScope,
-    List<WasmComponentFunctionType?>? functionTypes,
-    List<WasmComponentFunctionTypeContext?>? functionTypeContexts,
   }) {
-    final functionTypeScope =
-        definition.kind == WasmComponentCanonicalKind.lower
-        ? _entryAt(
-                functionTypeContexts ??
-                    const <WasmComponentFunctionTypeContext?>[],
-                definition.functionIndex,
-              )?.typeScope ??
-              visibleTypeScope
-        : visibleTypeScope
-                  ?.definitionContextAt(definition.typeIndex)
-                  ?.typeScope ??
-              visibleTypeScope;
     final hasMemory = canonicalOptionsContain(
       definition.options,
       WasmComponentCanonicalOptionKind.memory,
@@ -5218,68 +5274,6 @@ final class _WasmComponentValidationContext {
       );
     }
 
-    if (!hasMemory &&
-        canonicalLiftResultRequiresMemory(
-          definition,
-          visibleTypeDefinitions: visibleTypeDefinitions,
-          typeScope: functionTypeScope,
-        )) {
-      errors.add(
-        WasmComponentValidationError(
-          path: '$path.options',
-          message:
-              'Wasm component canon lift result lowering requires a memory option.',
-        ),
-      );
-    }
-
-    if (!hasMemory &&
-        canonicalLowerParametersRequireMemory(
-          definition,
-          visibleTypeDefinitions: visibleTypeDefinitions,
-          functionTypes: functionTypes,
-          typeScope: functionTypeScope,
-        )) {
-      errors.add(
-        WasmComponentValidationError(
-          path: '$path.options',
-          message:
-              'Wasm component canon lower parameter lowering requires a memory option.',
-        ),
-      );
-    }
-
-    if (!hasRealloc &&
-        canonicalLiftParametersRequireRealloc(
-          definition,
-          visibleTypeDefinitions: visibleTypeDefinitions,
-          typeScope: functionTypeScope,
-        )) {
-      errors.add(
-        WasmComponentValidationError(
-          path: '$path.options',
-          message:
-              'Wasm component canon lift parameter lifting requires a realloc option.',
-        ),
-      );
-    }
-
-    if (!hasRealloc &&
-        canonicalLowerResultRequiresRealloc(
-          definition,
-          visibleTypeDefinitions: visibleTypeDefinitions,
-          functionTypes: functionTypes,
-          typeScope: functionTypeScope,
-        )) {
-      errors.add(
-        WasmComponentValidationError(
-          path: '$path.options',
-          message:
-              'Wasm component canon lower result lifting requires a realloc option.',
-        ),
-      );
-    }
-
     if (!hasRealloc &&
         visibleTypeDefinitions != null &&
         canonicalStreamOrFutureReadRequiresRealloc(
@@ -5317,26 +5311,6 @@ final class _WasmComponentValidationContext {
       );
     }
 
-    if (hasAsync) {
-      final type = switch (definition.kind) {
-        WasmComponentCanonicalKind.lift => componentFunctionType(
-          definition.typeIndex,
-          definitions: visibleTypeDefinitions,
-        ),
-        WasmComponentCanonicalKind.lower when functionTypes != null =>
-          componentFunctionTypeAt(functionTypes, definition.functionIndex),
-        _ => null,
-      };
-      if (type != null && !type.isAsync) {
-        errors.add(
-          WasmComponentValidationError(
-            path: '$path.options',
-            message:
-                'Wasm component async option requires an async function type.',
-          ),
-        );
-      }
-    }
     if (hasAsync && hasPostReturn) {
       errors.add(
         WasmComponentValidationError(
@@ -5441,9 +5415,11 @@ final class _WasmComponentValidationContext {
     required List<WasmComponentValueDefinition> valueDefinitions,
   }) {
     final functionTypes = <WasmComponentFunctionType?>[];
-    final collectCoreFunctionTypes = typeDefinitions.any(
-      _componentTypeDefinitionNeedsFunctionIndexValidation,
-    );
+    final collectCoreFunctionTypes =
+        canonicalDefinitions.isNotEmpty ||
+        typeDefinitions.any(
+          _componentTypeDefinitionNeedsFunctionIndexValidation,
+        );
     final coreFunctionTypes = <_WasmComponentCoreFunctionType?>[];
     final coreMemoryAddressTypeCodes = <int?>[];
     final visibleCoreTypes = <WasmComponentCoreType>[];
@@ -5952,8 +5928,6 @@ final class _WasmComponentValidationContext {
             'canonical[${event.index}]',
             visibleTypeDefinitions: visibleTypeDefinitions,
             visibleTypeScope: visibleTypeScope,
-            functionTypes: functionTypes,
-            functionTypeContexts: functionTypeContexts,
           );
           if (definition.kind == WasmComponentCanonicalKind.lift) {
             validateCoreSortIndex(
@@ -5986,15 +5960,24 @@ final class _WasmComponentValidationContext {
             'canonical[${event.index}]',
             visibleTypeDefinitions,
           );
+          final signature = validateCanonicalSignature(
+            definition,
+            'canonical[${event.index}]',
+            functionTypeContexts,
+            visibleTypeDefinitions,
+            visibleTypeScope,
+            coreFunctionTypes,
+            coreMemoryAddressTypeCodes,
+          );
           if (canonicalDefinitionIntroducesCoreFunction(definition.kind)) {
             if (collectCoreFunctionTypes) {
               coreFunctionTypes.add(
-                canonicalCoreFunctionType(
-                  definition,
-                  functionTypeContexts,
-                  visibleTypeDefinitions,
-                  coreMemoryAddressTypeCodes,
-                ),
+                signature ??
+                    canonicalCoreFunctionType(
+                      definition,
+                      visibleTypeDefinitions,
+                      coreMemoryAddressTypeCodes,
+                    ),
               );
             }
             coreCounts.add(WasmComponentCoreSortKind.function);
@@ -7361,7 +7344,6 @@ final class _WasmComponentValidationContext {
 
   _WasmComponentCoreFunctionType? canonicalCoreFunctionType(
     WasmComponentCanonicalDefinition definition,
-    List<WasmComponentFunctionTypeContext?> functionTypes,
     List<WasmComponentTypeDefinition> definitions,
     List<int?> memoryAddressTypeCodes,
   ) {
@@ -7373,46 +7355,6 @@ final class _WasmComponentValidationContext {
     }
     final addressTypeCode = _entryAt(memoryAddressTypeCodes, memoryIndex);
     switch (definition.kind) {
-      case WasmComponentCanonicalKind.lower:
-        final context = _entryAt(functionTypes, definition.functionIndex);
-        if (context == null) return null;
-        if (definition.options.any(
-          (option) => option.kind == WasmComponentCanonicalOptionKind.async,
-        )) {
-          // An async lower always returns a subtask status, so cannot be a
-          // synchronous destructor. Its complete parameter ABI is unrelated.
-          return (params: const [], results: const [0x7f]);
-        }
-        final params = <int>[];
-        for (final param in context.functionType.params) {
-          final flat = flatCoreTypeCodes(
-            param.type,
-            context.typeScope,
-            definitions: context.typeDefinitions,
-          );
-          if (flat == null) return null;
-          params.addAll(flat);
-        }
-        final resultType = context.functionType.result;
-        final results = resultType == null
-            ? <int>[]
-            : flatCoreTypeCodes(
-                resultType,
-                context.typeScope,
-                definitions: context.typeDefinitions,
-              );
-        if (results == null) return null;
-        // Indirect parameters/results depend on the selected memory's address
-        // width. Do not treat an unresolved address type as an i32 destructor.
-        if ((params.length > 16 || results.length > 1) &&
-            addressTypeCode == null) {
-          return null;
-        }
-        final coreParams = params.length > 16
-            ? <int>[addressTypeCode!]
-            : params;
-        if (results.length > 1) coreParams.add(addressTypeCode!);
-        return (params: coreParams, results: results.length > 1 ? [] : results);
       case WasmComponentCanonicalKind.resourceNew:
         return (
           params: [
@@ -7517,11 +7459,12 @@ final class _WasmComponentValidationContext {
     WasmComponentTypeScope? scope, {
     List<WasmComponentTypeDefinition>? definitions,
     Set<WasmComponentTypeDefinition>? visiting,
+    int addressTypeCode = 0x7f,
   }) {
     final primitive = type.primitive;
     if (primitive != null) {
       return primitive == WasmComponentPrimitiveValueType.string
-          ? [0x7f, 0x7f]
+          ? [addressTypeCode, addressTypeCode]
           : [primitiveCoreTypeCode(primitive)];
     }
     final context = scope?.definitionContextAt(type.typeIndex);
@@ -7537,6 +7480,7 @@ final class _WasmComponentValidationContext {
       context?.typeScope ?? scope,
       definitions: definitions,
       visiting: active,
+      addressTypeCode: addressTypeCode,
     );
     List<int>? concatenate(Iterable<WasmComponentValueType> values) {
       final codes = <int>[];
@@ -7555,6 +7499,7 @@ final class _WasmComponentValidationContext {
           return flatCoreTypeCodes(
             WasmComponentValueType.primitive(defined.primitive!),
             scope,
+            addressTypeCode: addressTypeCode,
           );
         case WasmComponentDefinedValueTypeKind.record:
           return concatenate(defined.fields.map((field) => field.type));
@@ -7569,7 +7514,7 @@ final class _WasmComponentValidationContext {
           );
         case WasmComponentDefinedValueTypeKind.list:
         case WasmComponentDefinedValueTypeKind.map:
-          return [0x7f, 0x7f];
+          return [addressTypeCode, addressTypeCode];
         case WasmComponentDefinedValueTypeKind.flags:
         case WasmComponentDefinedValueTypeKind.enumeration:
         case WasmComponentDefinedValueTypeKind.own:

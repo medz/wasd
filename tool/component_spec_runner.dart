@@ -13,6 +13,7 @@ import 'package:wasd/src/component/native_runtime.dart';
 import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/execution_error.dart';
 
+part 'src/component_diagnostics.dart';
 part 'src/component_values.dart';
 
 const _defaultManifest = 'test/fixtures/component_spec/manifest.json';
@@ -43,6 +44,7 @@ const _verifiedPaths = {
   'test/resources/borrows.wast',
   'test/resources/handle-table.wast',
   'test/resources/multiple-resources.wast',
+  'test/validation/abi.wast',
   'test/validation/indicies.wast',
   'test/values/alignment.wast',
   'test/values/concat.wast',
@@ -197,49 +199,6 @@ WasmComponent _decodeComponent(Uint8List bytes, Map<String, Object?> record) {
     }
     rethrow;
   }
-}
-
-String? _malformedDiagnostic(Object error) {
-  if (error is! FormatException) return null;
-  final message = error.message;
-  if (message.startsWith('Unexpected EOF while reading ')) {
-    return 'unexpected end-of-file';
-  }
-  return switch (message) {
-    'Invalid varuint32 encoding: integer too large.' => 'integer too large',
-    'Invalid varuint32 encoding: integer representation too long.' =>
-      'integer representation too long',
-    'Invalid Wasm component magic number.' => 'magic header not detected',
-    // Version/layer errors do not distinguish a nested Core header from an
-    // unknown Component version, which require different spec diagnostics.
-    _ => null,
-  };
-}
-
-bool? _matchesInvalidDiagnostic(
-  List<WasmComponentValidationError> errors,
-  String expected,
-) {
-  final diagnostic = switch (expected) {
-    'the `async` canonical option requires an async function type' =>
-      'Wasm component async option requires an async function type.',
-    '`task.return` result cannot contain a `borrow` type' =>
-      'Wasm component task.return result type cannot contain borrow.',
-    '`stream<char>` is not valid' =>
-      'Wasm component stream element type cannot be char.',
-    _ => null,
-  };
-  if (diagnostic != null) {
-    return errors.any((error) => error.message == diagnostic);
-  }
-  if (expected != '' && expected != 'type index out of bounds') return null;
-  return errors.any(
-    (error) =>
-        error.path.startsWith('type[') &&
-        RegExp(
-          r'^Unknown Wasm component value type index: [0-9]+\.$',
-        ).hasMatch(error.message),
-  );
 }
 
 void _checkFields(Map object, Set<String> allowed) {
