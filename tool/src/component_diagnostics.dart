@@ -88,7 +88,24 @@ bool? _matchesInvalidDiagnostic(
           'Missing Wasm component instantiation argument for import "${missing[1]}".',
     );
   }
+  final depth = RegExp(
+    r'^invalid outer alias count of ([0-9]+)$',
+  ).firstMatch(expected);
+  if (depth != null) {
+    return errors.any(
+      (e) =>
+          e.message == 'Unknown Wasm component outer alias scope: ${depth[1]}.',
+    );
+  }
   final pattern = switch (expected) {
+    'transitively refers to resources' =>
+      r'Wasm component (outer|type declaration) aliases cannot alias resource-containing types across component boundaries',
+    'may only refer to types or instances' =>
+      r'Unsupported Wasm component type declaration alias sort: (function|component|core|value)',
+    'invalid outer alias count' =>
+      r'Unknown Wasm component outer alias scope: [0-9]+',
+    'index out of bounds' =>
+      r'Unknown Wasm component outer alias (type|core type|core module|component) index: [0-9]+',
     'is not in kebab case' ||
     'not in kebab case' => r'Wasm component `[^`]*` is not in kebab case',
     'conflicts with previous name' =>

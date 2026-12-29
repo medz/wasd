@@ -793,6 +793,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
           break;
         case WasmComponentTypeDeclarationKind.alias:
           final alias = declaration.alias;
+          if (alias?.sort.coreKind == WasmComponentCoreSortKind.type) break;
           final aliasContext = typeScope.definitionContextAt(
             localResources.length,
           );
@@ -912,6 +913,8 @@ final class ComponentRuntime implements WasmComponentRuntime {
         }
         _addComponentSort(alias.sort, _componentInstances[instanceIndex], name);
       case WasmComponentAliasTargetKind.outer:
+        // Core types are fully resolved during validation.
+        if (alias.sort.coreKind == WasmComponentCoreSortKind.type) return;
         var outer = this;
         for (var depth = 0; depth < alias.target.componentDepth!; depth++) {
           outer =

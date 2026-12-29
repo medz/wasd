@@ -4221,6 +4221,26 @@ void main() {
       },
     );
 
+    test('retains Core type aliases across nested scopes', () async {
+      final component = await _encodeComponent(r'''
+(component $outer
+  (core type $t (module (export "step" (func))))
+  (component $child
+    (alias outer $outer $t (core type $inner))
+    (alias outer 0 $inner (core type $again))
+    (type (component (import "lib" (core module (type $again))))))
+  (instance (instantiate $child)))
+''', validate: true);
+      expect(component.validate(), isEmpty);
+      expect(component.nestedComponentInContext(0).validate(), isEmpty);
+      final runtime = WasmComponentRuntime(component: component);
+      try {
+        await runtime.initialize();
+      } finally {
+        await runtime.dispose();
+      }
+    });
+
     for (final (depth, index) in [(2, 0), (1, 8)]) {
       test('rejects invalid outer alias $depth/$index', () async {
         final component = await _encodeComponent('''
