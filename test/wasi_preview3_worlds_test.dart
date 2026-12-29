@@ -20,7 +20,7 @@ void main() {
     });
 
     test(
-      'Preview3 $version complete service sends, settles and releases resources',
+      'Preview3 $version service isolates overlapping requests and releases resources',
       () async {
         final guest = await load('http');
         final host = WASI.preview3();
@@ -29,7 +29,7 @@ void main() {
         addTearDown(runner.dispose);
         final baseline = host.componentHost.table.activeCount;
         var dropped = 0;
-        for (var call = 1; call <= 2; call++) {
+        Future<WASIPreview3HttpResponse> send(int call) async {
           final result = await runner.handle(
             guest,
             WASIPreview3HttpRequest.noTrailers(
@@ -42,18 +42,29 @@ void main() {
             ),
           );
           expect(result.isOk, isTrue);
-          final response = result.value!;
+          return result.value!;
+        }
+
+        // Share initialization. Cancel the second response first, then reuse
+        // the instance while the first transmission is still outstanding.
+        final responses = await Future.wait([send(1), send(2)]);
+        expect(responses[1].headers.values('x-test'), [
+          [2],
+        ]);
+        await responses[1].cancel();
+        final third = await send(3);
+        for (final (response, id) in [(third, 3), (responses[0], 1)]) {
           expect(response.statusCode, 204);
           expect(response.headers.values('x-test'), [
-            [call],
+            [id],
           ]);
           await response.completeTransmission(
             const WASIPreview3HttpResult<void>.ok(null),
           );
-          await runner.settle();
-          expect(dropped, call);
-          expect(host.componentHost.table.activeCount, baseline);
         }
+        await runner.settle();
+        expect(dropped, 3);
+        expect(host.componentHost.table.activeCount, baseline);
       },
     );
   }
