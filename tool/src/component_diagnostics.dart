@@ -97,7 +97,34 @@ bool? _matchesInvalidDiagnostic(
           e.message == 'Unknown Wasm component outer alias scope: ${depth[1]}.',
     );
   }
+  final duplicateImport = RegExp(
+    r'^duplicate import name `([^`]*)`$',
+  ).firstMatch(expected);
+  if (duplicateImport != null) {
+    return errors.any(
+      (e) =>
+          e.message ==
+          'Wasm component duplicate core module import name ${duplicateImport[1]}.',
+    );
+  }
+  final duplicateExport = RegExp(
+    r'^(?:export )?name `([^`]*)` already defined$',
+  ).firstMatch(expected);
+  if (duplicateExport != null) {
+    final name = duplicateExport[1];
+    return errors.any(
+      (e) =>
+          e.message ==
+              'Wasm component core module export name $name already defined.' ||
+          e.message ==
+              'Duplicate Wasm component core inline export name: "$name".',
+    );
+  }
   final pattern = switch (expected) {
+    'type mismatch' =>
+      r'Validation failed in function [0-9]+: Validation failed: type mismatch \(.+\)',
+    'memory size must be at most' =>
+      r'Wasm component memory size must be at most [0-9]+ pages',
     'transitively refers to resources' =>
       r'Wasm component (outer|type declaration) aliases cannot alias resource-containing types across component boundaries',
     'may only refer to types or instances' =>
@@ -117,7 +144,7 @@ bool? _matchesInvalidDiagnostic(
     'instance index out of bounds' =>
       r'Unknown Wasm component instance index: [0-9]+',
     'type index out of bounds' =>
-      r'Unknown Wasm component ((value|function|instance|component) )?type index: [0-9]+',
+      r'Unknown Wasm component ((value|function|instance|component|core function|core module) )?type index: [0-9]+',
     'canonical option `memory` is required' =>
       r'Wasm component canon (lift( result lowering)?|lower( parameter lowering)?) requires a memory option',
     'canonical option `realloc` is required' =>

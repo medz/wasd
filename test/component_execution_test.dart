@@ -4221,6 +4221,20 @@ void main() {
       },
     );
 
+    test('checks storage limits in Core module types', () async {
+      final component = await _encodeComponent(r'''
+(component (core type (module
+  (import "storage" "items" (table 5 4 funcref))
+  (export "memory" (memory 65537)))))''');
+      expect(
+        component.validate().map((e) => e.message),
+        unorderedMatches([
+          contains('table limits'),
+          contains('memory size must be at most'),
+        ]),
+      );
+    });
+
     test('retains Core type aliases across nested scopes', () async {
       final component = await _encodeComponent(r'''
 (component $outer

@@ -46,6 +46,7 @@ const _verifiedPaths = {
   'test/resources/multiple-resources.wast',
   'test/validation/abi.wast',
   'test/validation/attributes.wast',
+  'test/validation/core-modules.wast',
   'test/validation/defined-types.wast',
   'test/validation/extern-names.wast',
   'test/validation/indicies.wast',

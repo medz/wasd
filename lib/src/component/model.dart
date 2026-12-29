@@ -3028,8 +3028,9 @@ final class _WasmComponentValidationContext {
             localCoreTypeKinds.add(coreType.kind);
           }
         case WasmComponentCoreTypeDeclarationKind.import:
-          validateCoreModuleTypeImportName(
-            declaration,
+          validateCoreModuleImportName(
+            declaration.module!,
+            declaration.name!,
             '$path.declarations[$i].name',
             importNames ??= <String, Set<String>>{},
           );
@@ -3061,13 +3062,12 @@ final class _WasmComponentValidationContext {
     }
   }
 
-  void validateCoreModuleTypeImportName(
-    WasmComponentCoreTypeDeclaration declaration,
+  void validateCoreModuleImportName(
+    String module,
+    String name,
     String path,
     Map<String, Set<String>> seenImports,
   ) {
-    final module = declaration.module ?? '';
-    final name = declaration.name ?? '';
     final moduleImports = seenImports[module] ??= <String>{};
     if (!moduleImports.add(name)) {
       errors.add(
@@ -3149,6 +3149,23 @@ final class _WasmComponentValidationContext {
     String path,
     List<WasmComponentCoreTypeKind> localCoreTypeKinds,
   ) {
+    final limits = descriptor?.limits;
+    if (limits != null) {
+      try {
+        validateLimits(
+          limits,
+          memory: descriptor!.kind == WasmComponentCoreSortKind.memory,
+        );
+      } on FormatException catch (error) {
+        errors.add(
+          WasmComponentValidationError(
+            path: path,
+            message: 'Wasm component ${error.message}',
+          ),
+        );
+      }
+      return;
+    }
     if (descriptor?.kind != WasmComponentCoreSortKind.function) {
       return;
     }
@@ -5774,6 +5791,15 @@ final class _WasmComponentValidationContext {
         case _WasmComponentDefinitionEventKind.coreModule:
           final definition = coreModules[event.index];
           final path = 'coreModule[${event.index}]';
+          final importNames = <String, Set<String>>{};
+          for (final import in definition.module.imports) {
+            validateCoreModuleImportName(
+              import.module,
+              import.name,
+              path,
+              importNames,
+            );
+          }
           try {
             definition.compiled;
           } on FormatException catch (error) {
@@ -9646,12 +9672,13 @@ WasmComponentCoreExternDescriptor _readCoreExternDescriptor(ByteReader reader) {
         typeIndex: reader.readVarUint32(),
       );
     case 0x01:
-      _readCoreTableType(reader);
-      return const WasmComponentCoreExternDescriptor(
+      _readCoreReferenceType(reader);
+      return WasmComponentCoreExternDescriptor(
         kind: WasmComponentCoreSortKind.table,
+        limits: reader.readLimits(),
       );
     case 0x02:
-      final limits = _readCoreMemoryType(reader);
+      final limits = reader.readLimits();
       return WasmComponentCoreExternDescriptor(
         kind: WasmComponentCoreSortKind.memory,
         limits: limits,
@@ -9673,13 +9700,6 @@ WasmComponentCoreExternDescriptor _readCoreExternDescriptor(ByteReader reader) {
   }
 }
 
-void _readCoreTableType(ByteReader reader) {
-  _readCoreReferenceType(reader);
-  _readCoreLimits(reader);
-}
-
-WasmLimits _readCoreMemoryType(ByteReader reader) => _readCoreLimits(reader);
-
 void _readCoreGlobalType(ByteReader reader) {
   _readCoreValueType(reader);
   final mutability = reader.readByte();
@@ -9698,30 +9718,6 @@ void _readCoreTagType(ByteReader reader) {
     );
   }
   reader.readVarUint32();
-}
-
-WasmLimits _readCoreLimits(ByteReader reader) {
-  final flags = reader.readByte();
-  if ((flags & ~0x0f) != 0) {
-    throw FormatException(
-      'Unsupported Wasm component core limits flags: 0x${flags.toRadixString(16)}.',
-    );
-  }
-  final hasMax = (flags & 0x01) != 0;
-  final shared = (flags & 0x02) != 0;
-  final memory64 = (flags & 0x04) != 0;
-  final hasPageSize = (flags & 0x08) != 0;
-  final min = memory64 ? reader.readVarUint64() : reader.readVarUint32();
-  final max = hasMax
-      ? (memory64 ? reader.readVarUint64() : reader.readVarUint32())
-      : null;
-  return WasmLimits(
-    min: min,
-    max: max,
-    shared: shared,
-    memory64: memory64,
-    pageSizeLog2: hasPageSize ? reader.readVarUint32() : 16,
-  );
 }
 
 void _readCoreValueType(ByteReader reader) {

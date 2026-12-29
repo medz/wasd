@@ -159,6 +159,18 @@ void main() {
     },
   );
 
+  test('checks declared memory64 page limits against the address width', () {
+    // (memory i64 1 281474976710656): 2^48 pages of 64 KiB.
+    expect(
+      wasm.Module.imports(_module('AGFzbQEAAAAFCgEFAYCAgICAgEA=')),
+      isEmpty,
+    );
+    expect(
+      () => _module('AGFzbQEAAAAFCgEFAYGAgICAgEA='),
+      throwsA(isA<wasm.CompileError>()),
+    );
+  });
+
   test(
     'memory64 import matching uses the declaration, not the allocator cap',
     () {

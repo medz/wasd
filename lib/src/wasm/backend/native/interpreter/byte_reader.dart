@@ -3,6 +3,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../../limits.dart';
+
 final class ByteReader {
   ByteReader(Uint8List bytes) : _bytes = bytes, offset = 0;
 
@@ -92,6 +94,27 @@ final class ByteReader {
 
     throw const FormatException(
       'Invalid varuint32 encoding: integer representation too long.',
+    );
+  }
+
+  WasmLimits readLimits() {
+    final flags = readByte();
+    if (flags > 0x0f) {
+      throw FormatException(
+        'Invalid limits flags: 0x${flags.toRadixString(16)}.',
+      );
+    }
+    final wide = (flags & 4) != 0;
+    return WasmLimits(
+      min: wide ? readVarUint64() : readVarUint32(),
+      max: (flags & 1) == 0
+          ? null
+          : wide
+          ? readVarUint64()
+          : readVarUint32(),
+      shared: (flags & 2) != 0,
+      memory64: wide,
+      pageSizeLog2: (flags & 8) == 0 ? 16 : readVarUint32(),
     );
   }
 

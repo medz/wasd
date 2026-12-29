@@ -1941,13 +1941,8 @@ final class WasmModule {
       final refTypeSignature = _typeEncodingSignature(
         reader.bytes.sublist(refTypeStart, reader.offset),
       );
-      final limits = _readLimits(reader, allowExtendedMemoryFlags: true);
-      _validateLimits(limits, context: 'table');
-      if (limits.shared || limits.pageSizeLog2 != 16) {
-        throw const FormatException(
-          'Invalid table limits: unsupported flag combination.',
-        );
-      }
+      final limits = reader.readLimits();
+      validateLimits(limits, memory: false);
       return WasmTableType(
         refType: refType,
         min: limits.min,
@@ -1964,13 +1959,8 @@ final class WasmModule {
     final refTypeSignature = _typeEncodingSignature(
       reader.bytes.sublist(refTypeStart, reader.offset),
     );
-    final limits = _readLimits(reader, allowExtendedMemoryFlags: true);
-    _validateLimits(limits, context: 'table');
-    if (limits.shared || limits.pageSizeLog2 != 16) {
-      throw const FormatException(
-        'Invalid table limits: unsupported flag combination.',
-      );
-    }
+    final limits = reader.readLimits();
+    validateLimits(limits, memory: false);
     return WasmTableType(
       refType: refType,
       min: limits.min,
@@ -2061,31 +2051,8 @@ final class WasmModule {
   }
 
   static WasmMemoryType _readMemoryType(ByteReader reader) {
-    final limits = _readLimits(reader, allowExtendedMemoryFlags: true);
-    _validateLimits(limits, context: 'memory');
-
-    if (!limits.memory64) {
-      final pagesBitWidth = 32 - limits.pageSizeLog2;
-      if (pagesBitWidth < 0) {
-        throw FormatException(
-          'Invalid memory page size log2 ${limits.pageSizeLog2}: exceeds i32 memory address space.',
-        );
-      }
-      final maxAllowedPages = BigInt.one << pagesBitWidth;
-      final minPages = BigInt.from(limits.min);
-      if (minPages > maxAllowedPages) {
-        throw FormatException(
-          'Invalid memory min limit: ${limits.min} > $maxAllowedPages for page size log2 ${limits.pageSizeLog2}.',
-        );
-      }
-      final max = limits.max;
-      if (max != null && BigInt.from(max) > maxAllowedPages) {
-        throw FormatException(
-          'Invalid memory max limit: $max > $maxAllowedPages for page size log2 ${limits.pageSizeLog2}.',
-        );
-      }
-    }
-
+    final limits = reader.readLimits();
+    validateLimits(limits, memory: true);
     return WasmMemoryType(
       minPages: limits.min,
       maxPages: limits.max,
@@ -2122,90 +2089,6 @@ final class WasmModule {
       mutable: mutability == 1,
       valueTypeSignature: valueTypeSignature,
     );
-  }
-
-  static WasmLimits _readLimits(
-    ByteReader reader, {
-    bool allowExtendedMemoryFlags = false,
-  }) {
-    final flags = reader.readByte();
-    if (!allowExtendedMemoryFlags) {
-      switch (flags) {
-        case 0x00:
-          return WasmLimits(min: reader.readVarUint32());
-        case 0x01:
-          return WasmLimits(
-            min: reader.readVarUint32(),
-            max: reader.readVarUint32(),
-          );
-        default:
-          throw UnsupportedError(
-            'Unsupported limits flags: 0x${flags.toRadixString(16)}',
-          );
-      }
-    }
-
-    if ((flags & ~0x0f) != 0) {
-      throw UnsupportedError(
-        'Unsupported memory limits flags: 0x${flags.toRadixString(16)}',
-      );
-    }
-
-    final hasMax = (flags & 0x01) != 0;
-    final shared = (flags & 0x02) != 0;
-    final memory64 = (flags & 0x04) != 0;
-    final hasPageSize = (flags & 0x08) != 0;
-
-    final min = memory64 ? reader.readVarUint64() : reader.readVarUint32();
-    final max = hasMax
-        ? (memory64 ? reader.readVarUint64() : reader.readVarUint32())
-        : null;
-    final pageSizeLog2 = hasPageSize ? reader.readVarUint32() : 16;
-
-    return WasmLimits(
-      min: min,
-      max: max,
-      shared: shared,
-      memory64: memory64,
-      pageSizeLog2: pageSizeLog2,
-    );
-  }
-
-  static void _validateLimits(
-    WasmLimits limits, {
-    required String context,
-    int? maxAllowed,
-  }) {
-    final max = limits.max;
-    if (max != null && max < limits.min) {
-      throw FormatException(
-        'Invalid $context limits: max($max) < min(${limits.min}).',
-      );
-    }
-    if (context == 'memory') {
-      if (limits.shared && max == null) {
-        throw const FormatException(
-          'Invalid memory limits: shared memory requires a maximum.',
-        );
-      }
-      if (limits.pageSizeLog2 < 0 || limits.pageSizeLog2 > 16) {
-        throw FormatException(
-          'Invalid memory page size log2: ${limits.pageSizeLog2}.',
-        );
-      }
-    }
-    if (maxAllowed != null) {
-      if (limits.min > maxAllowed) {
-        throw FormatException(
-          'Invalid $context min limit: ${limits.min} > $maxAllowed.',
-        );
-      }
-      if (max != null && max > maxAllowed) {
-        throw FormatException(
-          'Invalid $context max limit: $max > $maxAllowed.',
-        );
-      }
-    }
   }
 
   static int _sectionOrder(int sectionId) {
