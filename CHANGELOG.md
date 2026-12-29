@@ -1,3 +1,43 @@
+## Unreleased
+
+### Migration
+
+- Native component hosts now start with system networking disabled. Pass
+  `network: const {WASINetworkAccess.http}` for outgoing HTTP or
+  `network: const {WASINetworkAccess.sockets}` for DNS, TCP and UDP.
+  Supply both for a guest that needs both transports. Injected hosts
+  retain their own access policies.
+- Preview1 `proc_raise` requires a `procRaiseHandler` or
+  `allowProcessSignals: true`. Without a grant it returns `NOTCAPABLE`.
+- Update exhaustive switches over `CoreFeature`, `ValueKind` and `TableKind`
+  for the added features and reference kinds. The interpreter accepts
+  `v128` as a 16-byte `ByteData` view and preserves typed function, GC and
+  exception references across imports.
+
+### Runtime
+
+- Reuse validated code across instances, snapshot custom-section bytes and
+  release unreachable instance graphs. Synchronous and asynchronous calls
+  share instruction dispatch and an explicit call stack.
+- Select the Dart interpreter with `Module.interpreted` on VM, Node.js and
+  browser JS. Use `WasmStore` to limit instruction fuel, call depth, linear
+  memory and table elements. Support 64-bit memory and table descriptors,
+  cooperative atomic waits and notification on shared memory.
+- Run custom components with `WasmComponentRuntime`. Validate composition,
+  canonical memory and ownership, support cancellation and cooperative guest
+  threads, and surface failures after `task.return` through `settle()`.
+
+### WASI
+
+- Add read-only Preview1 preopens, descriptor limits, explicit virtual mounts
+  and component handle limits. Keep native file operations bound to opened
+  files, reject stale directory handles and bound Preview2 file stream reads.
+- Run CLI commands and HTTP proxies against WASI 0.2.12 and commands and
+  HTTP services against 0.3.0, 0.3.1 and 0.3.2 on VM, Node.js and browsers.
+  Close host-owned HTTP clients without closing injected transports.
+- Check [pinned specification inputs and runtime profiles](https://github.com/medz/wasd/blob/main/doc/standards.md),
+  public API signatures, Windows host behavior and a separate package consumer.
+
 ## 0.6.2
 
 - Fix the Dart 3.14 analyzer crash caused by generic `TableKind` enum dot

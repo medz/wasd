@@ -5,30 +5,17 @@
 [![License](https://img.shields.io/github/license/medz/wasd)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/medz/wasd?style=social)](https://github.com/medz/wasd/stargazers)
 
-**A pure Dart WebAssembly runtime for Dart and Flutter ecosystems.**
+**Run WebAssembly modules and components from Dart and Flutter.**
 
-WASD provides Dart-native WebAssembly execution with a pure Dart core runtime layer, so you can embed and run Wasm modules directly from Dart code without relying on a native runtime dependency in the core library.
+WASD includes a pure Dart interpreter for the Dart VM, Node.js and browsers.
+On JavaScript targets the default Core backend uses the platform WebAssembly
+engine. Choose [the interpreter](#portable-dart-interpreter) for explicit
+feature selection, instruction budgets or the same backend on every target.
 
-## Overview
-
-WASD is a Dart package for:
-
-- Decoding and validating WebAssembly binaries
-- Compiling and instantiating modules from bytes or streams
-- Instantiating modules with host imports
-- Executing exported functions from Dart
-- Running WASI Preview1 command modules
-- Running stable WASI 0.2.12 command and HTTP proxy components on VM, Node and browser JS
-- Running WASI 0.3.0–0.3.2 command and HTTP service components on VM, Node and browser JS
-- Inspecting module imports/exports/custom sections
-
-## Why WASD
-
-- Pure Dart core runtime, aligned with Dart/Flutter embedding workflows
-- Public API that mirrors WebAssembly-style operations (`compile`, `instantiate`, `validate`)
-- Explicit host integration via import maps and typed wrappers
-- Built-in WASI Preview1 host plus Preview2 and Preview3 runners through `WASI`
-- Regression-oriented tests and conformance tooling in-repo
+- [Compile a module and call an export](#quick-start)
+- [Provide Dart imports](#host-function-imports) and [inspect a module](#module-metadata)
+- [Run a component](#component-model) with your own imports
+- Embed a WASI [Preview1 command](#wasi-preview1), [0.2.12 command or proxy](#wasi-preview2), or [0.3.0–0.3.2 command or service](#wasi-preview3)
 
 ## Installation
 
@@ -51,67 +38,11 @@ To select this version explicitly:
 dart pub add wasd:^0.6.2
 ```
 
-Version `0.6.2` fixes Dart 3.14 analysis and adds native reference bindings,
-Component composition and continuation improvements, and corrected stable
-WASI 0.2.12 contracts. It retains instance-local Component handles, typed
-ownership transfer and resource destructors. JavaScript backends support typed
-asynchronous host imports through JSPI. Original host errors and stacks are
-preserved on supported VM, Node and browser paths. It retains Dart VM
-[multi-memory opt-in](doc/core_features.md), [numeric host globals](doc/host_globals.md),
-[unambiguous import names](doc/import_identity.md), and floating-point/GC
-initialization fixes. [Public numeric tags and exceptions](doc/host_tags.md)
-propagate between host and guest on Dart VM and Dart2js on Node and Chrome;
-native modules require `CoreFeature.exceptionHandling`.
-
-It also includes [synchronous Component map adapters](doc/component_maps.md),
-Component name attributes and named WIT interfaces. The WASD execution gate
-retains the twelve-file Component suite (`352/352` commands) alongside a
-[growing set of complete files](doc/standards.md) from the pinned 74-file
-Component Model inventory. The Core 3.0 gate checks
-all `261` official source files and `65,336` commands. These are distinct internal
-execution gates; public API and other runtime coverage remain separate.
-
-WASI `0.3.2`, `0.3.1` and `0.3.0` share versioned host bindings. The interpreter
-executes command and HTTP service guests, preferring the newest supported
-export. WIT resolution checks all six stable packages and eight worlds.
-The official 45-case suite remains a
-`0.3.0` native compatibility gate. The Preview1 gate freezes all 72 selected
-official `wasm32-wasip1` cases and verifies every fixture and runner input.
-The portable harness runs those same 72 guests with an in-memory filesystem
-on the VM, Node and Chrome interpreters and the Node and Chrome WebAssembly
-engines. The Linux and macOS native gates use the upstream test runner.
-These gates do not establish full Core, Component Model or WASI conformance, as
-described in the [standards and acceptance plan](doc/standards.md).
-
-Component callers can continue after `task.return` while the callee remains
-suspended in a synchronous stream copy. Synchronous composition supports
-module/component forwarding, nested instance exports and ordered nested starts.
-Exported stream/future type aliases and equality-bound type imports retain
-their original type context and runtime resource identity.
-
-The interpreter shares [global](doc/host_globals.md) and table storage across
-instances. Functions, globals, tables and [exception tags](doc/host_tags.md)
-accept typed and non-nullable references. The guest declaration controls
-nullability and assignment, including across modules with different type
-indices. Function references preserve their signatures and asynchronous
-targets. Use `WasmGcRef` for opaque guest structs, arrays and boxed values,
-and `Exception` for `exnref`.
-
-Use `Module.interpreted` for these bindings on Node and browsers. The
-[JavaScript adapter](doc/host_globals.md) supports primitive externref
-conversion and limits access to guest function references.
-
-Use `MemoryDescriptor.i64` and `TableDescriptor.i64` to supply imports with
-64-bit guest addresses. Host methods still take Dart `int` counts and indices.
-The JS adapter converts them to `BigInt` on engines with memory64 support.
-The interpreter retains the declared maximum for linking and limits actual
-linear memory growth to 4 GiB or the store budget, whichever is smaller.
-
-The Dart interpreter accepts `v128` in functions, globals and exception tags.
-Pass a 16-byte `ByteData` view. Each transfer copies the selected bytes without
-interpreting the lanes. Use `Module.interpreted` and `WasmStore` for these
-bindings on Node and browsers. The JS engine adapter keeps its own conversion
-limits.
+> [!NOTE]
+> The examples and checks on `main` include [unreleased changes](CHANGELOG.md#unreleased).
+> For the published API, use the [0.6.2 documentation](https://pub.dev/documentation/wasd/0.6.2/).
+> Before upgrading a WASI host, review [network permissions](#component-host-permissions)
+> and [process signals](#wasi-preview1).
 
 ## Quick Start
 
@@ -160,10 +91,36 @@ final add = instance.exports['add'] as FunctionImportExportValue;
 print(add.ref([20, 22])); // 42
 ```
 
-[Interpreter options and limits](doc/core_features.md) include instruction
+[Interpreter options and limits](https://github.com/medz/wasd/blob/main/doc/core_features.md) include instruction
 fuel, call depth, total linear memory bytes and table elements. The same store
 can be passed to `WasmComponentRuntime` and the Preview2/3 runners. Component
 hosts can also cap live handles with `WASIComponentResourceTable(maxHandles: …)`.
+
+### Values and imports
+
+The interpreter shares [global](https://github.com/medz/wasd/blob/main/doc/host_globals.md) and table storage across
+instances. Functions, globals, tables and [exception tags](https://github.com/medz/wasd/blob/main/doc/host_tags.md)
+accept typed and non-nullable references. The guest declaration controls
+nullability and assignment, including across modules with different type
+indices. Function references preserve their signatures and asynchronous
+targets. Use `WasmGcRef` for opaque guest structs, arrays and boxed values,
+and `Exception` for `exnref`.
+
+Use `Module.interpreted` for these bindings on Node and browsers. The
+[JavaScript adapter](https://github.com/medz/wasd/blob/main/doc/host_globals.md) supports primitive externref
+conversion and limits access to guest function references.
+
+Use `MemoryDescriptor.i64` and `TableDescriptor.i64` to supply imports with
+64-bit guest addresses. Host methods still take Dart `int` counts and indices.
+The JS adapter converts them to `BigInt` on engines with memory64 support.
+The interpreter retains the declared maximum for linking and limits actual
+linear memory growth to 4 GiB or the store budget, whichever is smaller.
+
+The Dart interpreter accepts `v128` in functions, globals and exception tags.
+Pass a 16-byte `ByteData` view. Each transfer copies the selected bytes without
+interpreting the lanes. Use `Module.interpreted` and `WasmStore` for these
+bindings on Node and browsers. The JS engine adapter keeps its own conversion
+limits.
 
 ## Host Function Imports
 
@@ -482,8 +439,13 @@ Uint8List loadYourModuleBytes() => throw UnimplementedError();
 
 ## Verification
 
+Run these checks from a clone of the [source repository](https://github.com/medz/wasd).
+The published package omits test fixtures and development tools.
+
 ```bash
 dart analyze
+dart run tool/public_api.dart
+tool/test_package_consumer.sh
 dart test test/wasi_test.dart test/wasm_test.dart
 dart test test/wasi_preview2_conformance_test.dart test/wasi_preview2_http_proxy_toolchain_test.dart
 dart test test/wasi_preview3_async_runtime_test.dart test/wasi_preview3_service_runner_test.dart test/wasi_preview3_standard_wit_test.dart test/wasi_preview3_sockets_test.dart
@@ -493,30 +455,17 @@ dart run tool/wasi_testsuite_preview3_runner.dart \
   --python=/path/to/venv/bin/python
 ```
 
-The historical `0.5.0` and `0.6.0-dev.1` `wasm32-wasip3` baseline
-passes `39/45` fixtures. The six failures
-(`sockets-tcp-bind`, `sockets-tcp-listen`, `sockets-echo`,
-`sockets-tcp-connect`, `sockets-tcp-receive`, and `sockets-tcp-send`) require
-the explicit native TCP bind/listen split that `dart:io` cannot represent; they
-fail with `not-supported`. There are no skips, expected failures, or unexpected
-passes.
+The [standards matrix](https://github.com/medz/wasd/blob/main/doc/standards.md) records the pinned sources, checks
+and limitations. The VM Core runner passes 261 files and 65,336 commands.
+The threads proposal adds 619 commands in a separate check.
 
-Version `0.6.0` retains the `45/45` frozen official `0.3.0` fixture gate first
-qualified in `0.6.0-dev.2` through the native AOT runner, with zero failures, skips, expected failures or
-unexpected passes. The fixed input revisions and counts are recorded in
-`tool/wasi_preview3_contract.lock.json`.
+The Preview1 harness exercises the same 72 selected official guests on the
+VM, Node and Chrome interpreters and the Node and Chrome WebAssembly engines.
+The Linux and macOS native AOT jobs run the upstream Preview1 harness and
+the official `0.3.0` suite with 45/45 passing fixtures. Separate command and
+service guests cover each of `0.3.0`, `0.3.1` and `0.3.2` on all three runtimes.
 
-Version `0.6.0` includes native Preview3 TCP bind/listen on Linux and macOS using
-the same OS socket through bind, listen or connect. Bind assigns
-a local address without starting a listener; address reuse follows the WASI
-contract and platform semantics. Monotonic waits recheck their deadlines after
-timer wakeups so they cannot complete early. These changes were absent from
-`0.6.0-dev.1`. Native CI runs the fixed official set through one
-compiled AOT runtime per Linux/macOS job and runs host unit regressions on the
-JIT VM. Other native platforms still report `not-supported` for explicit TCP
-bind.
-
-The [Component Model execution suite](doc/standards.md) runs 74 complete
+The [Component Model execution suite](https://github.com/medz/wasd/blob/main/doc/standards.md) runs 74 complete
 WAST files at revision `0220da84209397d9067c19cac83dae969aa85a7b`.
 All 1,747 commands pass. WASD handles 1,742 binary commands, including
 validation, linking, cooperative threads, cancellation and cross-ABI calls.
@@ -530,14 +479,9 @@ uses the removed `cancellable` option, so the check keeps its original validator
 
 ## Compatibility Snapshot
 
-See [Standards coverage and the road to 1.0](https://github.com/medz/wasd/blob/main/doc/standards.md) for the fixed
-specification targets, implementation evidence, and remaining acceptance gates.
-
-### WebAssembly Implementation Version
-
-| Item | Version | Status |
-| --- | --- | --- |
-| Core Wasm module binary | `0x01 0x00 0x00 0x00` | Supported |
+Core modules use binary version `0x01 0x00 0x00 0x00`. The
+[Core feature guide](https://github.com/medz/wasd/blob/main/doc/core_features.md) lists interpreter options,
+host limits and public API checks.
 
 ### WASI Version
 
@@ -559,47 +503,52 @@ The Preview2 and Preview3 runners implement specific WASI worlds. Use
 `WasmComponentRuntime` for custom components. The Preview3 profile excludes
 the unstable `wasi:clocks/timezone` interface.
 
-Preview1 CPU-clock queries in `0.6.0` use host process/current OS thread CPU
+Preview1 CPU-clock queries use host process/current OS thread CPU
 time on 64-bit Linux/macOS and the corresponding Node CPU API when available.
 Unsupported CPU clocks return `INVAL` without modifying guest output. These
-are host counters; they do not isolate CPU consumption per guest. CPU-clock
+host counters include time spent outside the guest. CPU-clock
 `poll_oneoff` subscriptions return an event with `INVAL`, since CPU timers are
 not implemented. Realtime and monotonic timers retain their existing behavior.
 
-Native Preview3 filesystem preopens reject guest absolute paths, `..`
-traversal, and symlink escapes at resolution time. Dart exposes path-based
-filesystem APIs rather than descriptor-relative traversal, so WASD cannot
-close a time-of-check/time-of-use race if another process can concurrently
-replace a preopen path component. Use preopen directories that untrusted
-actors cannot modify when filesystem isolation is required.
+Use trusted roots for host filesystem preopens. WASD checks guest paths and
+rejects replaced directories between calls on hosts that expose stable file
+identities. Path operations still have a race if another process changes a
+path component between checking it and using it. Do not give an untrusted
+writer access to the same directory tree.
+
+On supported 64-bit Linux and macOS hosts, Preview1 and Preview2 file
+descriptors keep the original file open through rename and unlink. Preview2
+file streams retain that object after the descriptor is dropped. Reads can
+return short chunks of up to 64 KiB. Drop unused streams to release the file.
+On Windows, close handles before deleting or renaming an open file.
 
 When `dart:io` cannot faithfully implement a Preview2 socket operation, the
 native adapter returns `not-supported` instead of reporting simulated success.
-Preview2 native TCP bind/listen is currently unsupported; Preview2 native TCP
-connect and UDP bind/connect remain available.
+Preview2 native TCP bind and listen are unavailable. Preview2 native TCP
+connect and UDP bind and connect remain available.
 
-Preview3 synchronous socket imports may return pending Dart callbacks; the
-component runner waits for them before returning to the guest. The development
-Linux/macOS backend uses native sockets for explicitly bound TCP endpoints;
-unbound TCP listen and connect continue to use `dart:io`. These operations wait
+Preview3 synchronous socket imports may return pending Dart callbacks. The
+component runner waits for them before returning to the guest. The
+Linux/macOS backend uses native sockets for explicitly bound TCP endpoints.
+Unbound TCP listen and connect continue to use `dart:io`. These operations wait
 for real OS endpoints before reporting success. Native UDP bind and implicit UDP
 connect likewise wait for a real `RawDatagramSocket`. TCP and UDP option values
 are applied through native raw socket options when an active endpoint exists.
 `RawDatagramSocket` has no IPv6-only bind option, so an IPv6 wildcard UDP socket
-may also reserve the matching IPv4 port; IPv4 and IPv4-mapped datagrams are
+may also reserve the matching IPv4 port. IPv4 and IPv4-mapped datagrams are
 discarded before they reach that IPv6 guest socket. Native addresses with
 nonzero IPv6 flow info or numeric scope IDs return `not-supported` because
 `dart:io` cannot preserve those fields.
 
 Dart `HttpClient` does not expose HTTP trailers. Native outgoing-handler
 requests with trailers and incoming responses that declare trailers therefore
-report `HTTP-protocol-error`; proxy response trailers remain available to the
+report `HTTP-protocol-error`. Proxy response trailers remain available to the
 host caller. The Preview3 native client likewise reports
 `HTTP-protocol-error` for outgoing request trailers and declared incoming
 response trailers.
 
-Native outgoing HTTP preserves encoded response bodies and redirect responses;
-it does not transparently decompress content or follow redirects.
+Native outgoing HTTP preserves encoded response bodies and redirect responses.
+It does not transparently decompress content or follow redirects.
 
 The socket resolver performs dependency-free IDNA ToASCII conversion for a
 conservative canonical Unicode subset and validates existing A-labels.

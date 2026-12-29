@@ -1,5 +1,5 @@
 name: wasd
-description: A pure Dart WebAssembly runtime for Dart and Flutter, with WASI Preview1 and VM runners for WASI 0.2.12 command/proxy and 0.3.0–0.3.2 command/service.
+description: A pure Dart WebAssembly interpreter for Dart and Flutter with the Component Model, WASI Preview1, WASI 0.2.12 and WASI 0.3.0–0.3.2.
 version: 0.6.2
 repository: https://github.com/medz/wasd
 

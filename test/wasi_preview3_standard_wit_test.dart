@@ -279,7 +279,7 @@ void main() {
       ).firstMatch(pubspec)!.group(1)!;
       final changelog = File('CHANGELOG.md').readAsStringSync();
       final readme = File('README.md').readAsStringSync();
-      final support = File('doc/wasm_wasi_todo.md').readAsStringSync();
+      final support = File('doc/standards.md').readAsStringSync();
       final changelogVersions = RegExp(
         r'^## (.+)$',
         multiLine: true,
