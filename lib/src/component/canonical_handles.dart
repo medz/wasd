@@ -18,9 +18,6 @@ import 'resource_trap.dart';
 import 'waitable_set.dart';
 
 final _errorCarrierKey = Object();
-final _ownedReadableEndpoints = Expando<bool>(
-  'canonical readable endpoint owner',
-);
 
 /// Runtime resource provenance. Aliases forward this object; instances create it.
 final class WASIComponentCanonicalResourceIdentity {
@@ -457,7 +454,7 @@ final class WASIComponentCanonicalHandles
 
   void _releaseEndpoint(int host) {
     final endpoint = _endpointByHost.remove(host);
-    if (endpoint != null) _ownedReadableEndpoints[endpoint] = null;
+    if (endpoint != null) canonicalReadableOwners[endpoint] = null;
   }
 
   int add(int host, WASIComponentCanonicalHandleKind kind) {
@@ -466,7 +463,7 @@ final class WASIComponentCanonicalHandles
             kind == WASIComponentCanonicalHandleKind.futureReadable
         ? table.canonicalValueOf(host)
         : null;
-    if (endpoint != null && _ownedReadableEndpoints[endpoint] == true) {
+    if (endpoint != null && canonicalReadableOwners[endpoint] == true) {
       throw StateError(
         'Readable endpoint is already owned by a component instance.',
       );
@@ -476,7 +473,7 @@ final class WASIComponentCanonicalHandles
       final guest = _handles.add(_Handle(host, kind));
       _hostToGuest[host] = guest;
       if (endpoint != null) {
-        _ownedReadableEndpoints[endpoint] = true;
+        canonicalReadableOwners[endpoint] = true;
         _endpointByHost[host] = endpoint;
       }
       return guest;
@@ -651,7 +648,7 @@ final class WASIComponentCanonicalHandles
       WASIComponentFuture() => endpoint.readable,
       _ => endpoint,
     };
-    if (_ownedReadableEndpoints[readable] == true) {
+    if (canonicalReadableOwners[readable] == true) {
       throw StateError(
         'Readable endpoint is already owned by a component instance.',
       );
@@ -962,7 +959,7 @@ final class _PayloadHandleBindings
         WASIComponentReadableFuture() => endpoint,
         _ => throw StateError('Expected an owned readable endpoint argument.'),
       };
-      if (_ownedReadableEndpoints[readable] == true) {
+      if (canonicalReadableOwners[readable] == true) {
         throw StateError(
           'Readable endpoint is already owned by a component instance.',
         );
@@ -990,7 +987,7 @@ final class _PayloadHandleBindings
         WASIComponentReadableFuture() => endpoint,
         _ => throw StateError('Expected an owned readable endpoint result.'),
       };
-      if (_ownedReadableEndpoints[readable] == true) {
+      if (canonicalReadableOwners[readable] == true) {
         throw StateError(
           'Readable endpoint is already owned by a component instance.',
         );

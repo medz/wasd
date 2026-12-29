@@ -1,5 +1,10 @@
 part of 'async_host.dart';
 
+/// Canonical ownership follows a readable through guest and forwarded handles.
+final canonicalReadableOwners = Expando<bool>(
+  'canonical readable endpoint owner',
+);
+
 // A canonical buffer remains guest-owned until its progress event is taken.
 // A unit copy only needs the count, even for a very large stream.
 final class _Buffer {
@@ -51,6 +56,10 @@ final class _GuestEnd implements ComponentGuestInput<Object?> {
   final bool reader;
   final bool future;
   _GuestEnd? other;
+  // Only the final reader retains a forwarded host producer. No task, queue
+  // or intermediate handle is needed when the guest forwards it again.
+  Object? _source;
+  Future<void>? _hostRead;
   _Buffer? buffer;
   _EndState state = _EndState.idle;
   WASIComponentWaitable? _waitable;
@@ -92,9 +101,37 @@ final class _GuestEnd implements ComponentGuestInput<Object?> {
     }
   }
 
+  static void _releaseHost(Object source) {
+    canonicalReadableOwners[source] = null;
+    switch (source) {
+      case WASIComponentReadableStream():
+        source.dispose();
+      case WASIComponentReadableFuture():
+        source.dispose();
+    }
+  }
+
+  void forwardFromHost(Object source) {
+    final read = other;
+    if (read == null) return _releaseHost(source);
+    other = read.other = null;
+    canonicalReadableOwners[source] = true;
+    read._source = source;
+    final pending = read.buffer;
+    if (pending != null) {
+      read.buffer = null;
+      read._readHost(source, pending);
+    }
+  }
+
   void forward(_GuestEnd dst) {
     requireIdle('forward');
-    dst.requireIdle('forward');
+    final source = _source;
+    if (source != null) {
+      _source = null;
+      dst.forwardFromHost(source);
+      return;
+    }
     final write = other;
     final read = dst.other;
     if (write == dst || write == null || read == null) {
@@ -130,6 +167,8 @@ final class _GuestEnd implements ComponentGuestInput<Object?> {
 
   @override
   void drop() {
+    final source = _source;
+    _source = null;
     final peer = other;
     if (peer != null) {
       other = peer.other = null;
@@ -142,10 +181,12 @@ final class _GuestEnd implements ComponentGuestInput<Object?> {
     if (_handle == 0 && busy) _notify(0);
     _clear();
     unbind();
+    if (source != null) _releaseHost(source);
   }
 
   void _clear() {
     buffer = null;
+    _hostRead = null;
     _releaseScope();
   }
 
@@ -163,7 +204,7 @@ final class _GuestEnd implements ComponentGuestInput<Object?> {
     }
   }
 
-  int cancel(bool asynchronous) {
+  FutureOr<int> cancel(bool asynchronous) {
     _checkSync(asynchronous);
     final waitable = _waitable!;
     if (state != _EndState.copying || waitable.hasSyncWaiter) {
@@ -172,7 +213,26 @@ final class _GuestEnd implements ComponentGuestInput<Object?> {
       );
     }
     state = _EndState.cancelling;
-    if (!waitable.hasPendingEvent) _notify(0);
+    if (!waitable.hasPendingEvent) {
+      final pending = _hostRead;
+      if (pending != null) {
+        final source = _source;
+        switch (source) {
+          case WASIComponentReadableStream():
+            source.cancelRequestedCopy();
+          case WASIComponentReadableFuture():
+            source.cancelRequestedCopy();
+        }
+        // Cancellation removes the local waiter immediately. Only the
+        // completion microtask remains, so no guest task needs to run.
+        if (asynchronous) return wasiComponentAsyncBlocked;
+        return waitable.withSyncWaiter(() async {
+          await pending;
+          return waitable.takePendingEvent().payload2;
+        });
+      }
+      _notify(0);
+    }
     return waitable.takePendingEvent().payload2;
   }
 
@@ -222,6 +282,11 @@ final class _GuestEnd implements ComponentGuestInput<Object?> {
 
   void _copy(_Buffer data) {
     state = _EndState.copying;
+    final source = _source;
+    if (source != null) {
+      _readHost(source, data);
+      return;
+    }
     final peer = other;
     if (peer == null) return;
     final pending = peer.buffer;
@@ -243,6 +308,59 @@ final class _GuestEnd implements ComponentGuestInput<Object?> {
     } else {
       _notify(0);
     }
+  }
+
+  void _readHost(Object source, _Buffer data) {
+    final Future<int> pending;
+    switch (source) {
+      case WASIComponentReadableStream<Object?>():
+        final target =
+            data.target ??
+            WASIComponentAsyncCopyTarget<Object?>(
+              length: data.length,
+              writePrefix: (_) {},
+            );
+        if (target.length == 0 || source.canReadImmediatelyForCopy) {
+          _notify(source.readIntoForCopy(target));
+          return;
+        }
+        pending = source.readIntoWhenAvailableForCopy(target);
+      case WASIComponentReadableFuture<Object?>():
+        int accept(Object? value) {
+          if (_source == null) return 0;
+          data.target?.writePrefix([value]);
+          return 1;
+        }
+        final owner = data.target?.owner;
+        if (source.isReady) {
+          _notify(accept(source.readForCanonicalCopy(owner: owner)));
+          return;
+        }
+        pending = source
+            .readWhenReadyForCanonicalCopy(owner: owner)
+            .then(accept);
+      default:
+        throw StateError('Expected a readable endpoint.');
+    }
+    final execution = WASIComponentGuestCall.current;
+    _hostRead = pending.then<void>(
+      (count) {
+        if (_source != null) _notify(count);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (_source == null) return;
+        if (error is WASIComponentAsyncEndpointStateError &&
+            (state == _EndState.cancelling || closed)) {
+          _notify(0);
+          return;
+        }
+        _waitable!.setPendingEvent(
+          () => Error.throwWithStackTrace(error, stack),
+        );
+        _releaseScope();
+        execution?.store.fail(error, stack);
+      },
+    );
   }
 
   void _notify(int progress) {
@@ -279,10 +397,20 @@ final class _GuestEnd implements ComponentGuestInput<Object?> {
   }
 
   @override
-  bool get available => (other?.buffer?.remaining ?? 0) > 0;
+  bool get available => switch (_source) {
+    WASIComponentReadableStream source =>
+      !source.isEndOfStream && source.canReadImmediatelyForCopy,
+    WASIComponentReadableFuture source =>
+      state != _EndState.done && source.isReady,
+    _ => (other?.buffer?.remaining ?? 0) > 0,
+  };
 
   @override
-  bool get closed => other == null;
+  bool get closed => switch (_source) {
+    WASIComponentReadableStream source => source.isEndOfStream,
+    WASIComponentReadableFuture() => false,
+    _ => other == null,
+  };
 
   _Buffer _hostBuffer(int count, List<Object?> values) {
     RangeError.checkNotNegative(count, 'count');
@@ -349,8 +477,10 @@ extension on WASIComponentCanonicalAsyncOperation {
     final table = type.table;
     final handle = args.first as int;
     final end = _GuestEnd.of[table.canonicalValueOf(handle)];
-    if (end == null) return null;
-    final future = end.future;
+    final forward =
+        kind == WasmComponentCanonicalKind.streamForward ||
+        kind == WasmComponentCanonicalKind.futureForward;
+    final future = type.kind == _WASIComponentAsyncValueKind.future;
     void check(int index, bool read) {
       final expected = future
           ? read
@@ -367,18 +497,26 @@ extension on WASIComponentCanonicalAsyncOperation {
       }
     }
 
+    if (forward) {
+      final dst = args.last as int;
+      check(handle, true);
+      check(dst, false);
+      final writer = _GuestEnd.of[table.canonicalValueOf(dst)]!;
+      writer.requireIdle('forward');
+      if (end == null) {
+        writer.forwardFromHost(type.liftReadableEndpoint(handle));
+      } else {
+        end.forward(writer);
+        table.take(table.canonicalTypeOf(handle), handle);
+        type.endpointWaitables.dropHandle(handle);
+      }
+      table.take(table.canonicalTypeOf(dst), dst);
+      type.endpointWaitables.dropHandle(dst);
+      return (result: null);
+    }
+    if (end == null) return null;
     check(handle, end.reader);
     switch (kind) {
-      case WasmComponentCanonicalKind.streamForward:
-      case WasmComponentCanonicalKind.futureForward:
-        final dst = args.last as int;
-        check(dst, false);
-        end.forward(_GuestEnd.of[table.canonicalValueOf(dst)]!);
-        for (final index in [handle, dst]) {
-          table.take(table.canonicalTypeOf(index), index);
-          type.endpointWaitables.dropHandle(index);
-        }
-        return (result: null);
       case WasmComponentCanonicalKind.streamDropReadable:
       case WasmComponentCanonicalKind.streamDropWritable:
       case WasmComponentCanonicalKind.futureDropReadable:

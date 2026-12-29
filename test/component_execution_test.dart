@@ -146,6 +146,121 @@ void main() {
       }
     });
   }
+  for (final kind in ['stream', 'future']) {
+    test('canonical $kind.forward keeps the host producer connected', () async {
+      final component = await _encodeComponent('''
+(component
+  (type \$t ($kind u8))
+  (canon $kind.new \$t (core func \$new))
+  (canon $kind.forward \$t (core func \$forward))
+  (core module \$m
+    (import "" "new" (func \$new (result i64)))
+    (import "" "forward" (func \$forward (param i32 i32)))
+    (func (export "pipe") (param i32) (result i32) (local \$p i64)
+      (local.set \$p (call \$new))
+      (call \$forward (local.get 0) (i32.wrap_i64 (i64.shr_u (local.get \$p) (i64.const 32))))
+      (i32.wrap_i64 (local.get \$p))))
+  (core instance \$i (instantiate \$m (with "" (instance
+    (export "new" (func \$new))
+    (export "forward" (func \$forward))))))
+  (func (export "pipe") (param "src" \$t) (result \$t) (canon lift (core func \$i "pipe"))))
+''', validate: true);
+      final runtime = WasmComponentRuntime(component: component);
+      addTearDown(runtime.dispose);
+      if (kind == 'stream') {
+        final source = WASIComponentStream<int>(
+          'source',
+          maxBufferedElements: 0,
+        );
+        final output =
+            await runtime.invokeExport('pipe', [source.readable])
+                as WASIComponentReadableStream<Object?>;
+        final other = WasmComponentRuntime(component: component);
+        addTearDown(other.dispose);
+        await expectLater(
+          other.invokeExport('pipe', [source.readable]),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('already owned'),
+            ),
+          ),
+        );
+        final next =
+            await runtime.invokeExport('pipe', [output])
+                as WASIComponentReadableStream<Object?>;
+        final pending = next.readWhenAvailable(2);
+        expect(await source.writable.writeWhenAvailable([41, 42]), 2);
+        expect(await pending, [41, 42]);
+        final last = next.readWhenAvailable(1);
+        source.writable.drop();
+        expect(await last, isEmpty);
+        expect(next.isEndOfStream, isTrue);
+        next.drop();
+        expect(source.isDropped, isTrue);
+      } else {
+        final source = WASIComponentFuture<int>('source');
+        source.writable.complete(42);
+        final output =
+            await runtime.invokeExport('pipe', [source.readable])
+                as WASIComponentReadableFuture<Object?>;
+        expect(output.read(), 42);
+        expect(output.isReady, isFalse);
+        output.drop();
+        expect(source.readable.isDropped, isTrue);
+        source.writable.drop();
+      }
+      await runtime.settle();
+    });
+  }
+
+  test('a blocked guest read can be cancelled after host forwarding', () async {
+    final component = await _encodeComponent(r'''
+(component
+  (core module $storage (memory (export "mem") 1))
+  (core instance $s (instantiate $storage))
+  (type $t (stream u8))
+  (canon stream.new $t (core func $new))
+  (canon stream.read $t async (memory (core memory $s "mem")) (core func $read))
+  (canon stream.cancel-read $t (core func $cancel))
+  (canon stream.forward $t (core func $forward))
+  (core module $m
+    (import "" "new" (func $new (result i64)))
+    (import "" "read" (func $read (param i32 i32 i32) (result i32)))
+    (import "" "cancel" (func $cancel (param i32) (result i32)))
+    (import "" "forward" (func $forward (param i32 i32)))
+    (func (export "connect") (param i32) (result i32) (local $p i64) (local $r i32)
+      (local.set $p (call $new))
+      (local.set $r (i32.wrap_i64 (local.get $p)))
+      (if (i32.ne (call $read (local.get $r) (i32.const 0) (i32.const 1)) (i32.const -1))
+        (then unreachable))
+      (call $forward (local.get 0) (i32.wrap_i64 (i64.shr_u (local.get $p) (i64.const 32))))
+      (if (i32.ne (call $cancel (local.get $r)) (i32.const 2)) (then unreachable))
+      (local.get $r)))
+  (core instance $i (instantiate $m (with "" (instance
+    (export "new" (func $new))
+    (export "read" (func $read))
+    (export "cancel" (func $cancel))
+    (export "forward" (func $forward))))))
+  (func (export "connect") (param "src" $t) (result $t) (canon lift (core func $i "connect"))))
+''', validate: true);
+    final runtime = WasmComponentRuntime(component: component);
+    addTearDown(runtime.dispose);
+    final source = WASIComponentStream<int>('source');
+    final output =
+        await runtime.invokeExport('connect', [source.readable])
+            as WASIComponentReadableStream<Object?>;
+    source.writable.write(23);
+    source.writable.close();
+    expect(output.read(1), [23]);
+    expect(output.isEndOfStream, isTrue);
+    expect(output.hasQueuedValues, isFalse);
+    output.drop();
+    source.writable.drop();
+    await runtime.settle();
+  });
+
   test(
     'forwarded guest bytes keep their buffer until Dart accepts the last prefix',
     () async {
