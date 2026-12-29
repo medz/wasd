@@ -11,6 +11,7 @@ import '../../component/wit_adapter.dart';
 import '../../component/wit_document.dart';
 import '../preview2/component_host.dart';
 import '../preview2/io.dart';
+import '../network.dart';
 import '../version.dart';
 import '../../component/model.dart';
 import 'cli.dart';
@@ -30,12 +31,12 @@ import 'native/default_hosts_stub.dart'
 final class WASIPreview3ComponentHost {
   /// Creates a Preview3 component host over [componentHost] or a new host.
   ///
-  /// On the Dart VM, default filesystem, sockets, and HTTP clients use
-  /// `dart:io`. Other runtimes receive portable hosts that report unsupported
-  /// operations explicitly. Preview2 compatibility imports are included for
-  /// the adapters embedded in official Preview3 components.
+  /// The built-in socket and outbound HTTP transports require [network]
+  /// access. Preview2 compatibility imports share the grants. Explicit hosts,
+  /// address resolvers and handler callbacks retain their own policies.
   factory WASIPreview3ComponentHost({
     WASIComponentHost? componentHost,
+    Set<WASINetworkAccess> network = const {},
     WASIPreview2ComponentHost? preview2CompatibilityHost,
     WASIPreview3CliHost? cliHost,
     WASIPreview3ClocksHost? clocksHost,
@@ -57,31 +58,90 @@ final class WASIPreview3ComponentHost {
     bool? terminalStderr,
     WASIPreview3AddressResolver? resolveAddresses,
     WASIPreview3HttpBackend? handlerBackend,
-  }) => _createPreview3ComponentHost(
-    native: false,
-    componentHost: componentHost,
-    preview2CompatibilityHost: preview2CompatibilityHost,
-    cliHost: cliHost,
-    clocksHost: clocksHost,
-    filesystemHost: filesystemHost,
-    httpHost: httpHost,
-    randomHost: randomHost,
-    socketsHost: socketsHost,
-    args: args,
-    env: env,
-    initialCwd: initialCwd,
-    stdinData: stdinData,
-    stdin: stdin,
-    stdout: stdout,
-    stderr: stderr,
-    preopens: preopens,
-    canMutatePreopens: canMutatePreopens,
-    terminalStdin: terminalStdin,
-    terminalStdout: terminalStdout,
-    terminalStderr: terminalStderr,
-    resolveAddresses: resolveAddresses,
-    handlerBackend: handlerBackend,
-  );
+  }) {
+    final host = _resolvePreview3ComponentHost(
+      componentHost: componentHost,
+      preview2CompatibilityHost: preview2CompatibilityHost,
+      cliHost: cliHost,
+      filesystemHost: filesystemHost,
+      httpHost: httpHost,
+      socketsHost: socketsHost,
+    );
+    final compatibilityStdout = _preview2OutputStream(stdout);
+    final compatibilityStderr = _preview2OutputStream(stderr);
+    final compatibilityHost =
+        preview2CompatibilityHost ??
+        WASIPreview2ComponentHost(
+          componentHost: host,
+          network: network,
+          args: args,
+          env: env,
+          initialCwd: initialCwd,
+          stdinData: stdinData,
+          stdout: compatibilityStdout,
+          stderr: compatibilityStderr,
+          preopens: preopens,
+          canMutatePreopens: canMutatePreopens,
+          terminalStdin: terminalStdin,
+          terminalStdout: terminalStdout,
+          terminalStderr: terminalStderr,
+        );
+    final resolvedFilesystemHost =
+        filesystemHost ??
+        native_defaults.createDefaultPreview3FilesystemHost(
+          preopens: preopens,
+          canMutate: canMutatePreopens,
+          table: host.table,
+        );
+    final resolvedSocketsHost =
+        socketsHost ??
+        (network.contains(WASINetworkAccess.sockets)
+            ? native_defaults.createDefaultPreview3SocketsHost
+            : WASIPreview3SocketsHost.new)(
+          table: host.table,
+          resolveAddresses: resolveAddresses,
+        );
+    final resolvedHttpHost =
+        httpHost ??
+        (network.contains(WASINetworkAccess.http)
+            ? native_defaults.createDefaultPreview3HttpHost
+            : WASIPreview3HttpHost.new)(
+          table: host.table,
+          handlerBackend: handlerBackend,
+        );
+
+    return WASIPreview3ComponentHost._(
+      versionedHost: WASIComponentVersionedHost(
+        version: WASIVersion.preview3,
+        componentHost: host,
+      ),
+      preview2CompatibilityHost: compatibilityHost,
+      randomHost: randomHost ?? WASIPreview3RandomHost(),
+      clocksHost: clocksHost ?? WASIPreview3ClocksHost(),
+      cliHost:
+          cliHost ??
+          WASIPreview3CliHost(
+            table: host.table,
+            args: args,
+            env: env,
+            initialCwd: initialCwd,
+            stdinData: stdinData,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            terminalStdin:
+                terminalStdin ?? compatibilityHost.cliHost.isStdinTerminal,
+            terminalStdout:
+                terminalStdout ?? compatibilityHost.cliHost.isStdoutTerminal,
+            terminalStderr:
+                terminalStderr ?? compatibilityHost.cliHost.isStderrTerminal,
+          ),
+      filesystemHost: resolvedFilesystemHost,
+      socketsHost: resolvedSocketsHost,
+      httpHost: resolvedHttpHost,
+      ownsHttpHost: httpHost == null,
+    );
+  }
 
   /// Creates a Dart VM-native Preview3 component host.
   ///
@@ -89,6 +149,7 @@ final class WASIPreview3ComponentHost {
   /// the Preview2 compatibility adapters through one component resource table.
   factory WASIPreview3ComponentHost.native({
     WASIComponentHost? componentHost,
+    Set<WASINetworkAccess> network = const {},
     WASIPreview2ComponentHost? preview2CompatibilityHost,
     WASIPreview3CliHost? cliHost,
     WASIPreview3ClocksHost? clocksHost,
@@ -110,31 +171,38 @@ final class WASIPreview3ComponentHost {
     bool? terminalStderr,
     WASIPreview3AddressResolver? resolveAddresses,
     WASIPreview3HttpBackend? handlerBackend,
-  }) => _createPreview3ComponentHost(
-    native: true,
-    componentHost: componentHost,
-    preview2CompatibilityHost: preview2CompatibilityHost,
-    cliHost: cliHost,
-    clocksHost: clocksHost,
-    filesystemHost: filesystemHost,
-    httpHost: httpHost,
-    randomHost: randomHost,
-    socketsHost: socketsHost,
-    args: args,
-    env: env,
-    initialCwd: initialCwd,
-    stdinData: stdinData,
-    stdin: stdin,
-    stdout: stdout,
-    stderr: stderr,
-    preopens: preopens,
-    canMutatePreopens: canMutatePreopens,
-    terminalStdin: terminalStdin,
-    terminalStdout: terminalStdout,
-    terminalStderr: terminalStderr,
-    resolveAddresses: resolveAddresses,
-    handlerBackend: handlerBackend,
-  );
+  }) {
+    if (!const bool.fromEnvironment('dart.library.io')) {
+      throw UnsupportedError(
+        'WASIPreview3ComponentHost.native requires dart:io.',
+      );
+    }
+    return WASIPreview3ComponentHost(
+      componentHost: componentHost,
+      network: network,
+      preview2CompatibilityHost: preview2CompatibilityHost,
+      cliHost: cliHost,
+      clocksHost: clocksHost,
+      filesystemHost: filesystemHost,
+      httpHost: httpHost,
+      randomHost: randomHost,
+      socketsHost: socketsHost,
+      args: args,
+      env: env,
+      initialCwd: initialCwd,
+      stdinData: stdinData,
+      stdin: stdin,
+      stdout: stdout,
+      stderr: stderr,
+      preopens: preopens,
+      canMutatePreopens: canMutatePreopens,
+      terminalStdin: terminalStdin,
+      terminalStdout: terminalStdout,
+      terminalStderr: terminalStderr,
+      resolveAddresses: resolveAddresses,
+      handlerBackend: handlerBackend,
+    );
+  }
 
   WASIPreview3ComponentHost._({
     required this.versionedHost,
@@ -301,141 +369,6 @@ final class WASIPreview3ComponentHost {
       onAsyncValueDrop: onAsyncValueDrop,
     );
   }
-}
-
-WASIPreview3ComponentHost _createPreview3ComponentHost({
-  required bool native,
-  required WASIComponentHost? componentHost,
-  required WASIPreview2ComponentHost? preview2CompatibilityHost,
-  required WASIPreview3CliHost? cliHost,
-  required WASIPreview3ClocksHost? clocksHost,
-  required WASIPreview3FilesystemHost? filesystemHost,
-  required WASIPreview3HttpHost? httpHost,
-  required WASIPreview3RandomHost? randomHost,
-  required WASIPreview3SocketsHost? socketsHost,
-  required List<String> args,
-  required Map<String, String> env,
-  required String? initialCwd,
-  required List<int> stdinData,
-  required WASIComponentReadableStream<int>? stdin,
-  required WASIPreview3CliOutputHandler? stdout,
-  required WASIPreview3CliOutputHandler? stderr,
-  required Map<String, String> preopens,
-  required bool canMutatePreopens,
-  required bool? terminalStdin,
-  required bool? terminalStdout,
-  required bool? terminalStderr,
-  required WASIPreview3AddressResolver? resolveAddresses,
-  required WASIPreview3HttpBackend? handlerBackend,
-}) {
-  final host = _resolvePreview3ComponentHost(
-    componentHost: componentHost,
-    preview2CompatibilityHost: preview2CompatibilityHost,
-    cliHost: cliHost,
-    filesystemHost: filesystemHost,
-    httpHost: httpHost,
-    socketsHost: socketsHost,
-  );
-  final compatibilityStdout = _preview2OutputStream(stdout);
-  final compatibilityStderr = _preview2OutputStream(stderr);
-  final compatibilityHost =
-      preview2CompatibilityHost ??
-      (native
-          ? WASIPreview2ComponentHost.native(
-              componentHost: host,
-              args: args,
-              env: env,
-              initialCwd: initialCwd,
-              stdinData: stdinData,
-              stdout: compatibilityStdout,
-              stderr: compatibilityStderr,
-              preopens: preopens,
-              canMutatePreopens: canMutatePreopens,
-              terminalStdin: terminalStdin,
-              terminalStdout: terminalStdout,
-              terminalStderr: terminalStderr,
-            )
-          : WASIPreview2ComponentHost(
-              componentHost: host,
-              args: args,
-              env: env,
-              initialCwd: initialCwd,
-              stdinData: stdinData,
-              stdout: compatibilityStdout,
-              stderr: compatibilityStderr,
-              preopens: preopens,
-              canMutatePreopens: canMutatePreopens,
-              terminalStdin: terminalStdin,
-              terminalStdout: terminalStdout,
-              terminalStderr: terminalStderr,
-            ));
-  final resolvedFilesystemHost =
-      filesystemHost ??
-      (native
-          ? native_defaults.createNativePreview3FilesystemHost(
-              preopens: preopens,
-              canMutate: canMutatePreopens,
-              table: host.table,
-            )
-          : native_defaults.createDefaultPreview3FilesystemHost(
-              preopens: preopens,
-              canMutate: canMutatePreopens,
-              table: host.table,
-            ));
-  final resolvedSocketsHost =
-      socketsHost ??
-      (native
-          ? native_defaults.createNativePreview3SocketsHost(
-              table: host.table,
-              resolveAddresses: resolveAddresses,
-            )
-          : native_defaults.createDefaultPreview3SocketsHost(
-              table: host.table,
-              resolveAddresses: resolveAddresses,
-            ));
-  final resolvedHttpHost =
-      httpHost ??
-      (native
-          ? native_defaults.createNativePreview3HttpHost(
-              table: host.table,
-              handlerBackend: handlerBackend,
-            )
-          : native_defaults.createDefaultPreview3HttpHost(
-              table: host.table,
-              handlerBackend: handlerBackend,
-            ));
-
-  return WASIPreview3ComponentHost._(
-    versionedHost: WASIComponentVersionedHost(
-      version: WASIVersion.preview3,
-      componentHost: host,
-    ),
-    preview2CompatibilityHost: compatibilityHost,
-    randomHost: randomHost ?? WASIPreview3RandomHost(),
-    clocksHost: clocksHost ?? WASIPreview3ClocksHost(),
-    cliHost:
-        cliHost ??
-        WASIPreview3CliHost(
-          table: host.table,
-          args: args,
-          env: env,
-          initialCwd: initialCwd,
-          stdinData: stdinData,
-          stdin: stdin,
-          stdout: stdout,
-          stderr: stderr,
-          terminalStdin:
-              terminalStdin ?? compatibilityHost.cliHost.isStdinTerminal,
-          terminalStdout:
-              terminalStdout ?? compatibilityHost.cliHost.isStdoutTerminal,
-          terminalStderr:
-              terminalStderr ?? compatibilityHost.cliHost.isStderrTerminal,
-        ),
-    filesystemHost: resolvedFilesystemHost,
-    socketsHost: resolvedSocketsHost,
-    httpHost: resolvedHttpHost,
-    ownsHttpHost: httpHost == null,
-  );
 }
 
 WASIPreview2OutputStream? _preview2OutputStream(

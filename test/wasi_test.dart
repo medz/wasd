@@ -17,9 +17,6 @@ import 'support/web_crypto_spy.dart';
 
 final _wasiBytes = wasiStartModuleBytes();
 
-Object? _skipUnlessBrowser(String reason) =>
-    isBrowserJsRuntime ? false : reason;
-
 Object? _skipUnlessNode(String reason) => isNodeJsRuntime ? false : reason;
 
 Object? _skipUnlessNative(String reason) =>
@@ -2653,50 +2650,24 @@ void main() {
         ),
       );
 
-      test(
-        'proc_raise returns nosys in browsers without a handler',
-        () async {
-          final browserWasi = WASI();
-          final browserResult = await WebAssembly.instantiate(
-            _wasiBytes.buffer,
-            browserWasi.imports,
-          );
-          final browserInstance = browserResult.instance;
-          final procRaise =
-              browserWasi.imports['wasi_snapshot_preview1']!['proc_raise']
-                  as FunctionImportExportValue;
-          final memory =
-              (browserInstance.exports['memory'] as MemoryImportExportValue)
-                  .ref;
-          browserWasi.finalizeBindings(browserInstance, memory: memory);
+      test('proc_raise requires explicit access to process signals', () {
+        final procRaise =
+            WASI().imports['wasi_snapshot_preview1']!['proc_raise']
+                as FunctionImportExportValue;
+        expect(procRaise.ref([0]), preview1_constants.errnoInval);
+        expect(procRaise.ref([27]), preview1_constants.errnoNotcapable);
+      });
 
-          expect(procRaise.ref([15]), 52);
-        },
-        skip: _skipUnlessBrowser(
-          'Skipping outside browser JS runtimes; native proc_raise can signal.',
-        ),
-      );
-
-      test(
-        'node proc_raise sends host signals without a handler',
-        () async {
-          final nodeWasi = WASI();
-          final nodeResult = await WebAssembly.instantiate(
-            _wasiBytes.buffer,
-            nodeWasi.imports,
-          );
-          final nodeInstance = nodeResult.instance;
-          final procRaise =
-              nodeWasi.imports['wasi_snapshot_preview1']!['proc_raise']
-                  as FunctionImportExportValue;
-          final memory =
-              (nodeInstance.exports['memory'] as MemoryImportExportValue).ref;
-          nodeWasi.finalizeBindings(nodeInstance, memory: memory);
-
-          expect(procRaise.ref([27]), 0);
-        },
-        skip: _skipUnlessNode('requires node:process signal support'),
-      );
+      test('proc_raise respects the platform after an explicit grant', () {
+        final host = WASI(allowProcessSignals: true);
+        final procRaise =
+            host.imports['wasi_snapshot_preview1']!['proc_raise']
+                as FunctionImportExportValue;
+        expect(
+          procRaise.ref([WASIProcessSignal.winch.code]),
+          isBrowserJsRuntime ? preview1_constants.errnoNosys : 0,
+        );
+      });
 
       test(
         'poll_oneoff reports preview1 socket read readiness and hangup',

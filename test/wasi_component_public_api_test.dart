@@ -79,8 +79,30 @@ void main() {
       );
     });
 
+    test('network access is opt-in across both component profiles', () {
+      final preview3 = WASI.preview3(maxHandles: 1);
+      addTearDown(preview3.close);
+      expect(preview3.componentHost.table.maxHandles, 1);
+      expect(
+        preview3.preview2CompatibilityHost.componentHost.table,
+        same(preview3.componentHost.table),
+      );
+      for (final host in [
+        WASI.preview2(),
+        preview3.preview2CompatibilityHost,
+      ]) {
+        expect(host.socketsHost, isNot(isA<WASIPreview2NativeSocketsHost>()));
+        expect(host.httpHost, isNot(isA<WASIPreview2NativeHttpHost>()));
+        expect(host.socketsHost.table, same(host.componentHost.table));
+        expect(host.httpHost.table, same(host.componentHost.table));
+      }
+      expect(preview3.socketsHost, isNot(isA<WASIPreview3NativeSocketsHost>()));
+      expect(preview3.httpHost, isNot(isA<WASIPreview3NativeHttpHost>()));
+    });
+
     test('creates a complete Preview3 host through the WASI facade', () {
       final host = WASI.preview3(
+        network: const {WASINetworkAccess.sockets, WASINetworkAccess.http},
         args: const <String>['command.wasm', 'arg'],
         env: const <String, String>{'mode': 'test'},
         terminalStdin: true,
@@ -589,8 +611,29 @@ world http-test {
       );
     });
 
-    test('creates default Preview2 native backends on Dart VM', () {
-      final host = WASIPreview2ComponentHost();
+    test('grants socket and HTTP access independently', () {
+      final grants = {WASINetworkAccess.sockets};
+      final host = WASI.preview2(network: grants, maxHandles: 2);
+      grants.clear();
+      expect(host.componentHost.table.maxHandles, 2);
+      final preview3 = WASI.preview3(network: const {WASINetworkAccess.http});
+      addTearDown(preview3.close);
+      final compat = preview3.preview2CompatibilityHost;
+      expect(host.httpHost, isNot(isA<WASIPreview2NativeHttpHost>()));
+      expect(preview3.socketsHost, isNot(isA<WASIPreview3NativeSocketsHost>()));
+      expect(compat.socketsHost, isNot(isA<WASIPreview2NativeSocketsHost>()));
+      expect(
+        host.socketsHost is WASIPreview2NativeSocketsHost,
+        hasDartIoRuntime,
+      );
+      expect(preview3.httpHost is WASIPreview3NativeHttpHost, hasDartIoRuntime);
+      expect(compat.httpHost is WASIPreview2NativeHttpHost, hasDartIoRuntime);
+    });
+
+    test('creates authorized Preview2 native backends on Dart VM', () {
+      final host = WASIPreview2ComponentHost(
+        network: const {WASINetworkAccess.sockets, WASINetworkAccess.http},
+      );
       if (!hasDartIoRuntime) {
         expect(host.filesystemHost, isA<WASIPreview2FilesystemHost>());
         expect(host.socketsHost, isA<WASIPreview2SocketsHost>());
@@ -635,6 +678,7 @@ world native-host-test {
 ''';
       final document = WASIComponentWitDocument.parse(source);
       final host = WASIPreview2ComponentHost.native(
+        network: const {WASINetworkAccess.sockets, WASINetworkAccess.http},
         args: const <String>['component.wasm'],
         env: const <String, String>{'mode': 'native'},
         preopens: {'/': temp.path},

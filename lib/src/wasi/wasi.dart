@@ -1,12 +1,16 @@
 import 'dart:typed_data';
 
+import '../component/async_values.dart';
+import '../component/canonical_host.dart';
+import '../component/host.dart';
+import '../component/resource_table.dart';
 import '../wasm/instance.dart';
 import '../wasm/memory.dart';
 import '../wasm/module.dart';
+import 'network.dart';
 import 'preview1/socket.dart';
 import 'preview2/component_host.dart';
 import 'preview2/sockets.dart';
-import '../component/async_values.dart';
 import 'preview3/cli.dart';
 import 'preview3/component_host.dart';
 import 'preview3/http.dart';
@@ -25,8 +29,8 @@ export 'version.dart';
 
 /// Handles a WASI Preview1 `proc_raise` signal.
 ///
-/// When provided to [WASI], the handler is called instead of the default host
-/// signal behavior. Returning normally reports success to the guest.
+/// The handler takes precedence over system delivery. Returning normally
+/// reports success to the guest.
 typedef WASIProcRaiseHandler = void Function(WASIProcessSignal signal);
 
 /// Receives a byte chunk written by a WASI Preview1 stdout or stderr stream.
@@ -161,6 +165,10 @@ abstract interface class WASI {
   /// preopens and supplied sockets. When full, path_open and sock_accept
   /// return MFILE without creating a file or consuming a queued connection.
   /// Omit it for no additional limit.
+  ///
+  /// `proc_raise` reports NOTCAPABLE by default. Supply [procRaiseHandler]
+  /// to handle guest signals, or set [allowProcessSignals] to let the guest
+  /// signal the host process directly on supported platforms.
   factory WASI({
     List<String> args = const [],
     Map<String, String> env = const {},
@@ -177,6 +185,7 @@ abstract interface class WASI {
     WASIOutputSink? stdoutSink,
     WASIOutputSink? stderrSink,
     WASIProcRaiseHandler? procRaiseHandler,
+    bool allowProcessSignals = false,
     WASIVersion version = WASIVersion.preview1,
   }) {
     _requireSupportedVersion(version);
@@ -194,6 +203,7 @@ abstract interface class WASI {
       stdoutSink: stdoutSink,
       stderrSink: stderrSink,
       procRaiseHandler: procRaiseHandler,
+      allowProcessSignals: allowProcessSignals,
       maxDescriptors: maxDescriptors,
       canMutatePreopens: canMutatePreopens,
     );
@@ -203,7 +213,12 @@ abstract interface class WASI {
   ///
   /// Command and HTTP proxy runners use the Dart interpreter on the VM,
   /// Node.js and browser JS. Host filesystem preopens require `dart:io`.
+  ///
+  /// [network] grants system sockets or outbound HTTP explicitly.
+  /// [maxHandles] limits live handles across all imports and guest exports.
   static WASIPreview2ComponentHost preview2({
+    Set<WASINetworkAccess> network = const {},
+    int? maxHandles,
     List<String> args = const <String>[],
     Map<String, String> env = const <String, String>{},
     String? initialCwd,
@@ -216,6 +231,8 @@ abstract interface class WASI {
     WASIPreview2AddressResolver? resolveAddresses,
   }) {
     return WASIPreview2ComponentHost(
+      componentHost: _componentHost(maxHandles),
+      network: network,
       args: args,
       env: env,
       initialCwd: initialCwd,
@@ -234,7 +251,12 @@ abstract interface class WASI {
   /// Preview3 components use the async Component Model execution boundary.
   /// Standard Preview3 packages and the Preview2 adapter imports embedded by
   /// current toolchains share one component resource table.
+  ///
+  /// [network] grants system sockets or outbound HTTP explicitly.
+  /// [maxHandles] limits live handles across all imports and guest exports.
   static WASIPreview3ComponentHost preview3({
+    Set<WASINetworkAccess> network = const {},
+    int? maxHandles,
     List<String> args = const <String>[],
     Map<String, String> env = const <String, String>{},
     String? initialCwd,
@@ -251,6 +273,8 @@ abstract interface class WASI {
     WASIPreview3HttpBackend? handlerBackend,
   }) {
     return WASIPreview3ComponentHost(
+      componentHost: _componentHost(maxHandles),
+      network: network,
       args: args,
       env: env,
       initialCwd: initialCwd,
@@ -303,3 +327,9 @@ String _wasiVersionLabel(WASIVersion version) => switch (version) {
   WASIVersion.preview2 => 'WASI 0.2 / Preview2',
   WASIVersion.preview3 => 'WASI 0.3 / Preview3',
 };
+
+WASIComponentHost _componentHost(int? maxHandles) => WASIComponentHost(
+  canonicalHost: WASIComponentCanonicalHost(
+    table: WASIComponentResourceTable(maxHandles: maxHandles),
+  ),
+);

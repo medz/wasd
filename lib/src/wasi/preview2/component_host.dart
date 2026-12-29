@@ -8,6 +8,7 @@ import '../component/versioned_host.dart';
 import '../component/versions.dart';
 import '../../component/wit_adapter.dart';
 import '../../component/wit_document.dart';
+import '../network.dart';
 import '../version.dart';
 import '../../component/model.dart';
 import 'cli.dart';
@@ -29,13 +30,11 @@ import 'native/default_hosts_stub.dart'
 final class WASIPreview2ComponentHost {
   /// Creates a Dart VM-native Preview2 component host.
   ///
-  /// The default constructor can still construct portable host bindings on
-  /// JS/browser runtimes, but command/proxy runner execution is supported only
-  /// on the Dart VM. This factory wires filesystem, sockets, HTTP, CLI,
-  /// streams, pollables, and errors through one shared component resource
-  /// table on `dart:io` runtimes.
+  /// This factory requires `dart:io`. The [network] grants control the
+  /// system sockets and HTTP client just as in the default constructor.
   factory WASIPreview2ComponentHost.native({
     WASIComponentHost? componentHost,
+    Set<WASINetworkAccess> network = const {},
     List<String> args = const <String>[],
     Map<String, String> env = const <String, String>{},
     String? initialCwd,
@@ -49,57 +48,36 @@ final class WASIPreview2ComponentHost {
     bool? terminalStderr,
     WASIPreview2AddressResolver? resolveAddresses,
   }) {
-    final host = componentHost ?? WASIComponentHost();
-    final pollHost = WASIPreview2PollHost(table: host.table);
-    final errorHost = WASIPreview2IoErrorHost(table: host.table);
-    final streamsHost = WASIPreview2StreamsHost(
-      table: host.table,
-      pollHost: pollHost,
-      errorHost: errorHost,
-    );
-    final cliHost = WASIPreview2CliHost(
-      streamsHost: streamsHost,
+    if (!const bool.fromEnvironment('dart.library.io')) {
+      throw UnsupportedError(
+        'WASIPreview2ComponentHost.native requires dart:io.',
+      );
+    }
+    return WASIPreview2ComponentHost(
+      componentHost: componentHost,
+      network: network,
       args: args,
       env: env,
       initialCwd: initialCwd,
       stdinData: stdinData,
       stdout: stdout,
       stderr: stderr,
-      terminalStdin: terminalStdin ?? native_defaults.isNativeStdinTerminal(),
-      terminalStdout:
-          terminalStdout ?? native_defaults.isNativeStdoutTerminal(),
-      terminalStderr:
-          terminalStderr ?? native_defaults.isNativeStderrTerminal(),
-    );
-
-    return WASIPreview2ComponentHost(
-      componentHost: host,
-      pollHost: pollHost,
-      errorHost: errorHost,
-      streamsHost: streamsHost,
-      clocksHost: WASIPreview2ClocksHost(pollHost: pollHost),
-      cliHost: cliHost,
-      filesystemHost: native_defaults.createNativePreview2FilesystemHost(
-        preopens: preopens,
-        canMutate: canMutatePreopens,
-        streamsHost: streamsHost,
-      ),
-      socketsHost: native_defaults.createNativePreview2SocketsHost(
-        pollHost: pollHost,
-        streamsHost: streamsHost,
-        resolveAddresses: resolveAddresses,
-      ),
-      httpHost: native_defaults.createNativePreview2HttpHost(
-        pollHost: pollHost,
-        streamsHost: streamsHost,
-      ),
-      randomHost: WASIPreview2RandomHost(),
+      preopens: preopens,
+      canMutatePreopens: canMutatePreopens,
+      terminalStdin: terminalStdin,
+      terminalStdout: terminalStdout,
+      terminalStderr: terminalStderr,
+      resolveAddresses: resolveAddresses,
     );
   }
 
   /// Creates a Preview2 component host over [componentHost] or a new host.
+  ///
+  /// Grant [network] access explicitly. Injected hosts and [resolveAddresses]
+  /// are independent capabilities supplied by the embedder.
   WASIPreview2ComponentHost({
     WASIComponentHost? componentHost,
+    Set<WASINetworkAccess> network = const {},
     WASIPreview2CliHost? cliHost,
     WASIPreview2ClocksHost? clocksHost,
     WASIPreview2IoErrorHost? errorHost,
@@ -147,6 +125,7 @@ final class WASIPreview2ComponentHost {
        _cliTerminalStderr = terminalStderr,
        _filesystemPreopens = Map<String, String>.unmodifiable(preopens),
        _filesystemCanMutatePreopens = canMutatePreopens,
+       _network = Set.unmodifiable(network),
        _resolveAddresses = resolveAddresses,
        _clocksHostOverride = clocksHost,
        _errorHostOverride = errorHost,
@@ -177,6 +156,7 @@ final class WASIPreview2ComponentHost {
   final bool? _cliTerminalStderr;
   final Map<String, String> _filesystemPreopens;
   final bool _filesystemCanMutatePreopens;
+  final Set<WASINetworkAccess> _network;
   final WASIPreview2AddressResolver? _resolveAddresses;
   final WASIPreview2ClocksHost? _clocksHostOverride;
   final WASIPreview2IoErrorHost? _errorHostOverride;
@@ -234,14 +214,18 @@ final class WASIPreview2ComponentHost {
       );
   late final WASIPreview2SocketsHost _socketsHost =
       _socketsHostOverride ??
-      native_defaults.createDefaultPreview2SocketsHost(
+      (_network.contains(WASINetworkAccess.sockets)
+          ? native_defaults.createDefaultPreview2SocketsHost
+          : WASIPreview2SocketsHost.new)(
         pollHost: _pollHost,
         streamsHost: _streamsHost,
         resolveAddresses: _resolveAddresses,
       );
   late final WASIPreview2HttpHost _httpHost =
       _httpHostOverride ??
-      native_defaults.createDefaultPreview2HttpHost(
+      (_network.contains(WASINetworkAccess.http)
+          ? native_defaults.createDefaultPreview2HttpHost
+          : WASIPreview2HttpHost.new)(
         pollHost: _pollHost,
         streamsHost: _streamsHost,
       );

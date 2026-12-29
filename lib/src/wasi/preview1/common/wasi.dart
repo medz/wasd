@@ -33,10 +33,12 @@ final class WASI implements wasi_iface.WASI {
     wasi_iface.WASIOutputSink? stdoutSink,
     wasi_iface.WASIOutputSink? stderrSink,
     wasi_iface.WASIProcRaiseHandler? procRaiseHandler,
+    bool allowProcessSignals = false,
     int? maxDescriptors,
     bool canMutatePreopens = true,
   }) : _returnOnExit = returnOnExit,
        _procRaiseHandler = procRaiseHandler,
+       _allowProcessSignals = allowProcessSignals,
        _stdoutSink = stdoutSink,
        _stderrSink = stderrSink,
        _argsData = [for (final arg in args) wasi_vfs.nulTerminated(arg)],
@@ -63,6 +65,7 @@ final class WASI implements wasi_iface.WASI {
   late final platform.Host _host;
   final bool _returnOnExit;
   final wasi_iface.WASIProcRaiseHandler? _procRaiseHandler;
+  final bool _allowProcessSignals;
   final wasi_iface.WASIOutputSink? _stdoutSink;
   final wasi_iface.WASIOutputSink? _stderrSink;
   final List<Uint8List> _argsData;
@@ -152,6 +155,7 @@ final class WASI implements wasi_iface.WASI {
           handler(signal);
           return wasi_common.errnoSuccess;
         }
+        if (!_allowProcessSignals) return wasi_common.errnoNotcapable;
         return platform.raiseProcessSignal(signal);
       });
 

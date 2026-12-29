@@ -239,6 +239,11 @@ and its descendants. Preview1 preserves writable preopens by default.
 At that limit, `path_open` and `sock_accept` return `MFILE` until a descriptor
 is closed. Omitting the limit preserves the previous behavior.
 
+A valid `proc_raise` returns `NOTCAPABLE` by default. Pass a
+`procRaiseHandler` to receive guest requests in Dart. Use
+`allowProcessSignals: true` only for trusted guests that may signal the
+host process. The handler takes precedence when both are supplied.
+
 To capture guest output instead of forwarding it to the host process streams,
 provide per-instance byte sinks. Sinks receive raw bytes synchronously, so the
 host chooses whether to buffer, stream, or limit the output.
@@ -287,6 +292,26 @@ Use `'api.source'` to supply an import in interface `api` and
 `invokeExport('call', const [], interface: 'api')` for an interface export.
 Initialization runs once, on the first call. Consume guest streams before
 calling `settle()`. A Core module start cannot call an asynchronous import.
+
+## Component host permissions
+
+`WASI.preview2()` and `WASI.preview3()` start with no system network access.
+This also applies to the `.native` constructors and to Preview3's built-in
+Preview2 compatibility imports. To migrate a host that requires the previous
+network behavior, grant only the transports the guest uses.
+
+| Option | Access on the Dart VM |
+| --- | --- |
+| `network: const {WASINetworkAccess.http}` | Outbound HTTP and HTTPS, including the client's own DNS lookups |
+| `network: const {WASINetworkAccess.sockets}` | System name resolution, TCP and UDP, including listening |
+| `preopens: {'/data': hostPath}` | Read access to the mapped directory |
+| `canMutatePreopens: true` | Write access within the mapped directories |
+| `maxHandles: 256` | Up to 256 live component resource handles shared across the host |
+
+An HTTP service can accept requests supplied by Dart without outbound access.
+Explicitly supplied hosts, resolvers and callbacks keep their own policies.
+The JS profiles have no built-in OS network transports. An access grant alone
+cannot enable a missing transport.
 
 ## WASI Preview2
 

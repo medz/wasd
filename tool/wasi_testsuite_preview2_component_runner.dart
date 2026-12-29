@@ -51,6 +51,7 @@ Future<void> main(List<String> args) async {
     }
 
     final host = WASIPreview2ComponentHost.native(
+      network: const {WASINetworkAccess.http, WASINetworkAccess.sockets},
       args: <String>[componentPath, ...options.programArgs],
       env: options.env,
       preopens: preopens,
