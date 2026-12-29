@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'canonical_trap.dart';
 import 'model.dart';
 import '../wasm/backend/native/interpreter/validator.dart' show ValidatedModule;
 import '../wasm/backend/native/interpreter/imports.dart' as ir_imports;
@@ -310,6 +311,9 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   /// Internal command token associated with the originating store failure.
   Object? get failureOwner => _store.failureOwner;
+
+  /// Existing execution failure, retained by the store across invocations.
+  Object? get failure => _store.failure;
 
   /// Aborts pending guest waits and releases retained execution scopes.
   ///
@@ -1206,6 +1210,15 @@ final class ComponentRuntime implements WasmComponentRuntime {
           required bool immediate,
         }) {
           _store.check();
+          switch (definition.kind) {
+            case WasmComponentCanonicalKind.contextGet ||
+                WasmComponentCanonicalKind.contextSet ||
+                WasmComponentCanonicalKind.backpressureInc ||
+                WasmComponentCanonicalKind.backpressureDec:
+              break;
+            default:
+              _requireMayLeave(canonicalIndex);
+          }
           if (definition.kind == WasmComponentCanonicalKind.threadIndex) {
             return _handles.currentThread;
           }
@@ -1597,8 +1610,10 @@ final class ComponentRuntime implements WasmComponentRuntime {
   }
 
   Object? _invokeResourceBuiltin(int canonicalIndex, List<Object?> args) {
-    _requireMayLeave(canonicalIndex);
     final definition = component.canonicalDefinitions[canonicalIndex];
+    if (definition.kind != WasmComponentCanonicalKind.resourceRep) {
+      _requireMayLeave(canonicalIndex);
+    }
     if (args.length != 1 || args.single is! int) {
       throw StateError('Resource operation expects one i32.');
     }
@@ -1621,7 +1636,6 @@ final class ComponentRuntime implements WasmComponentRuntime {
     int canonicalIndex,
     WasmComponentCanonicalDefinition definition,
   ) {
-    _requireMayLeave(canonicalIndex);
     final active =
         Zone.current[_liftDefinitionKey]
             as ({
@@ -1804,7 +1818,8 @@ final class ComponentRuntime implements WasmComponentRuntime {
                         cancellable: true,
                       );
                     default:
-                      throw WasmComponentExecutionException(
+                      throw ComponentTrap(
+                        'unsupported callback code',
                         'Canonical async lift $canonicalIndex returned unsupported callback code $code.',
                       );
                   }

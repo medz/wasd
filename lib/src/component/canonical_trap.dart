@@ -31,5 +31,8 @@ final class ComponentInvalidDiscriminant extends StateError {
 /// A violated Canonical ABI execution precondition.
 final class ComponentTrap extends StateError {
   /// Reports the particular operation and constraint that trapped.
-  ComponentTrap(super.message);
+  ComponentTrap(this.condition, [String? detail]) : super(detail ?? condition);
+
+  /// Stable condition, independent of instance-specific diagnostics.
+  final String condition;
 }

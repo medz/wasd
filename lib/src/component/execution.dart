@@ -112,6 +112,7 @@ final class WASIComponentGuestStore {
 
   Object? get _currentOwner =>
       WASIComponentGuestCall.current?._owner ?? Zone.current[_ownerKey];
+  Object? get failure => _failure?.error;
   Object? get failureOwner => _failure?.owner ?? _controlFlow?.owner;
   bool get stopped => _disposed || _failure != null || _controlFlow != null;
   bool get canRunDestructors =>

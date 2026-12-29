@@ -2956,7 +2956,33 @@ void main() {
     }
 
     for (final trigger in ['post-return', 'realloc']) {
-      for (final operation in ['new', 'rep', 'drop']) {
+      test(
+        'resource.rep reads the local representation during $trigger',
+        () async {
+          final component = await _encodeComponent(
+            _resourceMayLeaveSource(trigger, 'rep'),
+            validate: true,
+          );
+          final host = WASIComponentHost();
+          final runtime = ComponentRuntime(component: component, host: host);
+          await host.table.runScoped(() async {
+            if (trigger == 'realloc') {
+              await runtime.invokeExport('seed', [11]);
+              await runtime.invokeExport('accept', ['abc']);
+            } else {
+              expect(await runtime.invokeExport('run', []), 0);
+            }
+            expect(
+              _hostIntOwners(host).single.$2,
+              trigger == 'realloc' ? 11 : 7,
+            );
+            await runtime.dispose();
+          });
+          expect(host.table.activeCount, 0);
+        },
+      );
+
+      for (final operation in ['new', 'drop']) {
         for (final nested in operation == 'drop' ? [false, true] : [false]) {
           test(
             'blocks resource.$operation during $trigger before side effects (nested: $nested)',

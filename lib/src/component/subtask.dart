@@ -1,3 +1,4 @@
+import 'canonical_trap.dart';
 import 'model.dart';
 import 'resource_table.dart';
 import 'waitable_set.dart';
@@ -218,7 +219,8 @@ final class WASIComponentSubtask {
 
   void _drop() {
     if (!_resolveDelivered) {
-      throw StateError(
+      throw ComponentTrap(
+        'cannot drop a subtask which has not yet resolved',
         'WASI component subtask $name has not delivered its final state.',
       );
     }

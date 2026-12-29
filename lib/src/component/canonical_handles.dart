@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'canonical_trap.dart';
 import 'model.dart';
 
 import 'adapter_host.dart';
@@ -261,7 +262,8 @@ final class WASIComponentCanonicalHandles
     final scope =
         Zone.current[_callKey] as WASIComponentCanonicalBorrowCallScope?;
     if (scope != null && scope.activeBorrows != 0) {
-      throw StateError(
+      throw ComponentTrap(
+        'borrow handles still remain at the end of the call',
         'Component task cannot resolve with active canonical borrows.',
       );
     }

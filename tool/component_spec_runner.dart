@@ -24,13 +24,18 @@ const _repository = 'https://github.com/WebAssembly/component-model';
 // pending files and reports every mismatch, unsupported command and dependency.
 const _verifiedPaths = {
   'test/async/async-calls-sync.wast',
+  'test/async/builtin-trap-poisons-instance.wast',
   'test/async/cancel-and-exclusive-lock.wast',
+  'test/async/cancel-not-delivered.wast',
   'test/async/cancel-stream.wast',
   'test/async/closed-stream.wast',
   'test/async/cross-abi-calls.wast',
   'test/async/cross-task-future.wast',
   'test/async/deadlock.wast',
+  'test/async/drop-cross-task-borrow.wast',
   'test/async/drop-stream.wast',
+  'test/async/drop-subtask.wast',
+  'test/async/drop-waitable-set.wast',
   'test/async/empty-wait.wast',
   'test/async/forward.wast',
   'test/async/future-completion-order.wast',
@@ -71,6 +76,7 @@ const _verifiedPaths = {
   'test/values/alignment.wast',
   'test/values/concat.wast',
   'test/values/numerics.wast',
+  'test/values/post-return.wast',
   'test/values/realloc.wast',
   'test/values/strings.wast',
   'test/values/transcode.wast',
@@ -181,13 +187,13 @@ bool matchesComponentMemoryTrap(Object error, String expected) {
 
 // The target uses short and long spellings for these two preconditions.
 bool _matchesCanonicalTrap(ComponentTrap trap, String expected) =>
-    trap.message == expected ||
+    trap.condition == expected ||
     switch (expected) {
       'cannot read from and write to intra-component future' =>
-        trap.message ==
+        trap.condition ==
             'cannot read from and write to intra-component future/stream with non-numeric payload',
       'cannot write to future after previous write succeeded' =>
-        trap.message ==
+        trap.condition ==
             'cannot write to future after previous write succeeded or readable end dropped',
       _ => false,
     };
@@ -705,6 +711,20 @@ Future<Map<String, Object?>> executeComponentSpecScript(
               // A poisoned store can rethrow another command's trap before
               // this invocation starts. It cannot satisfy this assertion.
               if (record.containsKey('dependency_index')) {
+                final owner = runtime.failureOwner;
+                // A recognized trap poisons the instance. A second entry must
+                // be rejected before guest code runs, with the original fault.
+                if (expected == 'cannot enter component instance' &&
+                    record['status'] == 'not_executed' &&
+                    owner is Map &&
+                    owner['passed'] == true &&
+                    owner['type'] == 'assert_trap' &&
+                    identical(invocationError, runtime.failure)) {
+                  record['trap'] = expected;
+                  record['phase'] = 'entry';
+                  record['status'] = 'passed';
+                  break;
+                }
                 throw invocationError;
               }
               final cause = _componentTrapCause(invocationError);

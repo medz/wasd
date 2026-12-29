@@ -1683,9 +1683,10 @@ final class _WASIComponentCanonicalCallState {
     if (_leavingBlockedDepth == 0) {
       return;
     }
-    throw StateError(
+    throw ComponentTrap(
+      'cannot leave component instance',
       'WASI component canonical adapter index $canonicalIndex cannot leave '
-      'the component instance during post-return or realloc.',
+          'the component instance during post-return or realloc.',
     );
   }
 

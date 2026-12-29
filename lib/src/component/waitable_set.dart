@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'canonical_trap.dart';
 import 'model.dart';
 import '../wasm/memory.dart' as wasm;
 import 'current.dart';
@@ -411,7 +412,10 @@ final class WASIComponentWaitableSet {
       );
     }
     if (_waiters.isNotEmpty) {
-      throw StateError('WASI component waitable set $name has active waiters.');
+      throw ComponentTrap(
+        'cannot drop waitable set with waiters',
+        'WASI component waitable set $name has active waiters.',
+      );
     }
   }
 

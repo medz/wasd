@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'canonical_trap.dart';
 import 'model.dart';
 import '../wasm/memory.dart' as wasm;
 import 'adapter_plan.dart';
@@ -201,7 +202,8 @@ final class WASIComponentTask
   void cancel() {
     _requireNotResolved();
     if (_cancellationState != WASIComponentTaskCancellationState.delivered) {
-      throw StateError(
+      throw ComponentTrap(
+        '`task.cancel` called by task which has not been cancelled',
         'WASI component task $name cannot cancel before cancellation was delivered.',
       );
     }
