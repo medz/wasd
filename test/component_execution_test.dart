@@ -4221,6 +4221,24 @@ void main() {
       },
     );
 
+    test(
+      'counts padding and indirect fields before expanding fixed lists',
+      () async {
+        final component = await _encodeComponent(r'''
+(component
+  (type $large (list u8 268435448))
+  (type (tuple $large u8 u32))
+  (type (variant (case "large" $large) (case "tiny" u64)))
+  (type (list $large))
+  (type (list string 16777216)))''');
+        expect(component.validate().map((e) => e.path), [
+          'type[1]',
+          'type[2]',
+          'type[4]',
+        ]);
+      },
+    );
+
     test('checks storage limits in Core module types', () async {
       final component = await _encodeComponent(r'''
 (component (core type (module

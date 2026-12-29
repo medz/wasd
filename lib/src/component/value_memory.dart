@@ -562,6 +562,7 @@ abstract final class _CanonicalValueLayout {
 
   int get byteLength;
   int get alignment;
+  CanonicalLayout get size => CanonicalLayout(byteLength, alignment);
   WasmComponentPrimitiveValueType? get primitive => null;
   bool get requiresRealloc => false;
 
@@ -806,17 +807,17 @@ final class _FieldLayout {
 
 final class _RecordLayout extends _CanonicalValueLayout {
   _RecordLayout(this.kind, this.fields)
-    : alignment = _maxAlignment(fields.map((field) => field.layout)),
-      byteLength = _recordByteLength(fields);
+    : _size = CanonicalLayout.record(fields.map((field) => field.layout.size));
 
   final WasmComponentValueDataKind kind;
   final List<_FieldLayout> fields;
+  final CanonicalLayout _size;
 
   @override
-  final int byteLength;
+  int get byteLength => _size.byteLength;
 
   @override
-  final int alignment;
+  int get alignment => _size.alignment;
 
   @override
   bool get requiresRealloc =>
@@ -844,7 +845,7 @@ final class _RecordLayout extends _CanonicalValueLayout {
     var cursor = pointer;
     final items = List<WasmComponentValueData>.generate(fields.length, (index) {
       final field = fields[index];
-      cursor = _alignTo(cursor, field.layout.alignment);
+      cursor = CanonicalLayout.align(cursor, field.layout.alignment);
       final item = field.layout.loadData(
         memory,
         data,
@@ -898,7 +899,7 @@ final class _RecordLayout extends _CanonicalValueLayout {
     var cursor = pointer;
     for (var i = 0; i < fields.length; i++) {
       final field = fields[i];
-      cursor = _alignTo(cursor, field.layout.alignment);
+      cursor = CanonicalLayout.align(cursor, field.layout.alignment);
       field.layout.store(
         memory,
         data,
@@ -1264,7 +1265,8 @@ int _listPayloadByteLength(_CanonicalValueLayout elementLayout, int length) {
 }
 
 final class _FlagsLayout extends _CanonicalValueLayout {
-  _FlagsLayout(this.labels) : byteLength = _flagsByteLength(labels.length);
+  _FlagsLayout(this.labels)
+    : byteLength = CanonicalLayout.flagsWidth(labels.length);
 
   final List<String> labels;
 
@@ -1374,32 +1376,26 @@ final class _CaseLayout {
 
 final class _VariantLayout extends _CanonicalValueLayout {
   _VariantLayout(this.kind, this.cases)
-    : _discriminantByteLength = _discriminantByteLengthFor(cases.length),
-      _maxCaseAlignment = _maxNullableAlignment(
-        cases.map((case_) => case_.layout),
-      ),
-      _maxCaseByteLength = _maxNullableByteLength(
-        cases.map((case_) => case_.layout),
+    : _discriminantByteLength = CanonicalLayout.tagWidth(cases.length),
+      _size = CanonicalLayout.variant(
+        cases.length,
+        cases.map((c) => c.layout?.size),
       );
 
   final WasmComponentValueDataKind kind;
   final List<_CaseLayout> cases;
   final int _discriminantByteLength;
-  final int _maxCaseAlignment;
-  final int _maxCaseByteLength;
+  final CanonicalLayout _size;
 
   @override
   bool get requiresRealloc =>
       cases.any((case_) => case_.layout?.requiresRealloc ?? false);
 
   @override
-  int get alignment => _max(_discriminantByteLength, _maxCaseAlignment);
+  int get alignment => _size.alignment;
 
   @override
-  int get byteLength {
-    final payloadOffset = _alignTo(_discriminantByteLength, _maxCaseAlignment);
-    return _alignTo(payloadOffset + _maxCaseByteLength, alignment);
-  }
+  int get byteLength => _size.byteLength;
 
   @override
   Object load(
@@ -1427,10 +1423,7 @@ final class _VariantLayout extends _CanonicalValueLayout {
       );
     }
     final case_ = cases[index];
-    final payloadOffset = _alignTo(
-      pointer + _discriminantByteLength,
-      _maxCaseAlignment,
-    );
+    final payloadOffset = pointer + _size.payloadOffset;
     final associated = case_.layout?.loadData(
       memory,
       data,
@@ -1502,10 +1495,7 @@ final class _VariantLayout extends _CanonicalValueLayout {
     }
     layout.validate('${kind.name}.${cases[index].label}', payload);
     _writeUnsigned(data, pointer, _discriminantByteLength, index);
-    final payloadOffset = _alignTo(
-      pointer + _discriminantByteLength,
-      _maxCaseAlignment,
-    );
+    final payloadOffset = pointer + _size.payloadOffset;
     layout.storeData(
       memory,
       data,
@@ -1578,93 +1568,14 @@ final class _VariantLayout extends _CanonicalValueLayout {
   }
 }
 
-_CanonicalValueLayout? _primitiveLayout(
+_CanonicalValueLayout _primitiveLayout(
   WasmComponentPrimitiveValueType primitive,
 ) {
-  switch (primitive) {
-    case WasmComponentPrimitiveValueType.boolean:
-    case WasmComponentPrimitiveValueType.s8:
-    case WasmComponentPrimitiveValueType.u8:
-      return _PrimitiveLayout(primitive, 1, 1);
-    case WasmComponentPrimitiveValueType.s16:
-    case WasmComponentPrimitiveValueType.u16:
-      return _PrimitiveLayout(primitive, 2, 2);
-    case WasmComponentPrimitiveValueType.s32:
-    case WasmComponentPrimitiveValueType.u32:
-    case WasmComponentPrimitiveValueType.f32:
-    case WasmComponentPrimitiveValueType.char:
-    case WasmComponentPrimitiveValueType.errorContext:
-      return _PrimitiveLayout(primitive, 4, 4);
-    case WasmComponentPrimitiveValueType.s64:
-    case WasmComponentPrimitiveValueType.u64:
-    case WasmComponentPrimitiveValueType.f64:
-      return _PrimitiveLayout(primitive, 8, 8);
-    case WasmComponentPrimitiveValueType.string:
-      return const _StringLayout();
+  if (primitive == WasmComponentPrimitiveValueType.string) {
+    return const _StringLayout();
   }
-}
-
-int _recordByteLength(List<_FieldLayout> fields) {
-  var size = 0;
-  for (final field in fields) {
-    size = _alignTo(size, field.layout.alignment);
-    size += field.layout.byteLength;
-  }
-  return _alignTo(size, _maxAlignment(fields.map((field) => field.layout)));
-}
-
-int _maxAlignment(Iterable<_CanonicalValueLayout> layouts) {
-  var result = 1;
-  for (final layout in layouts) {
-    result = _max(result, layout.alignment);
-  }
-  return result;
-}
-
-int _maxNullableAlignment(Iterable<_CanonicalValueLayout?> layouts) {
-  var result = 1;
-  for (final layout in layouts) {
-    if (layout != null) {
-      result = _max(result, layout.alignment);
-    }
-  }
-  return result;
-}
-
-int _maxNullableByteLength(Iterable<_CanonicalValueLayout?> layouts) {
-  var result = 0;
-  for (final layout in layouts) {
-    if (layout != null) {
-      result = _max(result, layout.byteLength);
-    }
-  }
-  return result;
-}
-
-int _discriminantByteLengthFor(int caseCount) {
-  if (caseCount <= 0) {
-    throw StateError('WASI component variants need at least one case.');
-  }
-  if (caseCount <= 0x100) {
-    return 1;
-  }
-  if (caseCount <= 0x10000) {
-    return 2;
-  }
-  return 4;
-}
-
-int _flagsByteLength(int labelCount) {
-  if (labelCount <= 0) {
-    throw StateError('WASI component flags need at least one label.');
-  }
-  if (labelCount <= 8) {
-    return 1;
-  }
-  if (labelCount <= 16) {
-    return 2;
-  }
-  return 4;
+  final size = CanonicalLayout.scalar(primitive);
+  return _PrimitiveLayout(primitive, size.byteLength, size.alignment);
 }
 
 // Dart's JS backend cannot use ByteData.getInt64. Split into exact u32
@@ -2008,9 +1919,3 @@ WASIComponentCanonicalRealloc _requireRealloc(
 Uint8List _copyRawBytes(Uint8List bytes, int pointer, int byteLength) {
   return Uint8List(byteLength)..setRange(0, byteLength, bytes, pointer);
 }
-
-int _alignTo(int value, int alignment) {
-  return ((value + alignment - 1) ~/ alignment) * alignment;
-}
-
-int _max(int a, int b) => a > b ? a : b;

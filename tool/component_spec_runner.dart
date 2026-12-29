@@ -51,6 +51,7 @@ const _verifiedPaths = {
   'test/validation/extern-names.wast',
   'test/validation/indicies.wast',
   'test/validation/kebab.wast',
+  'test/validation/max-value-size.wast',
   'test/validation/outer-alias.wast',
   'test/values/alignment.wast',
   'test/values/concat.wast',

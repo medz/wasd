@@ -163,6 +163,8 @@ bool? _matchesInvalidDiagnostic(
     return errors.any((e) => regex.hasMatch(e.message));
   }
   final diagnostic = switch (expected) {
+    'exceeds maximum byte size' =>
+      'Wasm component value type exceeds maximum byte size.',
     'only instances' || 'only instances can have an `implements`' =>
       'Wasm component only instances can have an `implements` attribute.',
     'not a valid name' =>

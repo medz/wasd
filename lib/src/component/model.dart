@@ -12,6 +12,7 @@ import '../wasm/features.dart';
 import '../wasm/limits.dart';
 import '../wasm/module.dart' show Module;
 
+part 'layout.dart';
 part 'names.dart';
 
 final class WasmComponentSection {
@@ -1738,13 +1739,20 @@ final class WasmComponent {
   ///
   /// Set [allowNestedNames] to false for the base Component Model grammar,
   /// which permits one namespace and one interface projection.
-  List<WasmComponentValidationError> validate({bool allowNestedNames = true}) {
+  List<WasmComponentValidationError> validate({bool allowNestedNames = true}) =>
+      _validate(allowNestedNames, _ElementSizes());
+
+  List<WasmComponentValidationError> _validate(
+    bool allowNestedNames,
+    _ElementSizes sizes,
+  ) {
     final errors = <WasmComponentValidationError>[];
     final context = _WasmComponentValidationContext(
       typeDefinitions: typeDefinitions,
       coreTypes: coreTypes,
       outerAliasScopes: _outerAliasScopes,
       allowNestedNames: allowNestedNames,
+      sizes: sizes,
       errors: errors,
     );
     context.validateDefinitionEvents(
@@ -2888,8 +2896,10 @@ final class _WasmComponentValidationContext {
     required this.outerAliasScopes,
     required this.errors,
     this.allowNestedNames = true,
-  });
+    _ElementSizes? sizes,
+  }) : sizes = sizes ?? _ElementSizes();
 
+  final _ElementSizes sizes;
   final bool allowNestedNames;
   final List<WasmComponentTypeDefinition> typeDefinitions;
   final List<WasmComponentCoreType> coreTypes;
@@ -2912,6 +2922,18 @@ final class _WasmComponentValidationContext {
     final definedValue = type.definedValue;
     if (type.kind == WasmComponentTypeKind.definedValue &&
         definedValue != null) {
+      final size = sizes.define(
+        definedValue,
+        scopedTypeDefinitions ?? typeDefinitions,
+      );
+      if (size.byteLength >= _ElementSizes.maxSize) {
+        errors.add(
+          WasmComponentValidationError(
+            path: path,
+            message: 'Wasm component value type exceeds maximum byte size.',
+          ),
+        );
+      }
       validateDefinedValueType(
         definedValue,
         path,
@@ -3302,6 +3324,11 @@ final class _WasmComponentValidationContext {
           );
         }
       case WasmComponentDefinedValueTypeKind.fixedList:
+        validateNonEmptyDefinedValueType(
+          type.fixedLength!,
+          '$path.length',
+          'Wasm component fixed list length must be positive.',
+        );
         validateComponentValueType(
           type.elementType,
           '$path.element',
@@ -5880,9 +5907,7 @@ final class _WasmComponentValidationContext {
           final child = components[event.index]._withOuterAliasScopes(
             childOuterAliasScopes,
           );
-          for (final error in child.validate(
-            allowNestedNames: allowNestedNames,
-          )) {
+          for (final error in child._validate(allowNestedNames, sizes)) {
             errors.add(
               WasmComponentValidationError(
                 path: 'component[${event.index}].${error.path}',
