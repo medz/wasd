@@ -80,6 +80,7 @@ enum _GcRefKind { i31, struct, array, extern, anyExtern }
 final class _GcRefObject implements WasmReference {
   _GcRefObject.i31(this.i31Value)
     : kind = _GcRefKind.i31,
+      types = const [],
       typeIndex = null,
       descriptorRef = null,
       fields = null,
@@ -87,6 +88,7 @@ final class _GcRefObject implements WasmReference {
       externValue = null;
 
   _GcRefObject.struct({
+    required this.types,
     required this.typeIndex,
     this.descriptorRef,
     required this.fields,
@@ -95,15 +97,19 @@ final class _GcRefObject implements WasmReference {
        elements = null,
        externValue = null;
 
-  _GcRefObject.array({required this.typeIndex, required this.elements})
-    : kind = _GcRefKind.array,
-      i31Value = null,
-      descriptorRef = null,
-      fields = null,
-      externValue = null;
+  _GcRefObject.array({
+    required this.types,
+    required this.typeIndex,
+    required this.elements,
+  }) : kind = _GcRefKind.array,
+       i31Value = null,
+       descriptorRef = null,
+       fields = null,
+       externValue = null;
 
   _GcRefObject.extern(this.externValue)
     : kind = _GcRefKind.extern,
+      types = const [],
       i31Value = null,
       typeIndex = null,
       descriptorRef = null,
@@ -112,12 +118,14 @@ final class _GcRefObject implements WasmReference {
 
   _GcRefObject.anyExtern(this.externValue)
     : kind = _GcRefKind.anyExtern,
+      types = const [],
       i31Value = null,
       typeIndex = null,
       descriptorRef = null,
       fields = null,
       elements = null;
 
+  final List<WasmFunctionType> types;
   final _GcRefKind kind;
   final int? i31Value;
   final int? typeIndex;
@@ -148,6 +156,15 @@ final class WasmFunctionReference implements WasmReference {
   final WasmFunctionSpace _space;
   final int functionIndex;
   WasmVm get vm => _space.vm;
+  bool matchesType(
+    List<WasmFunctionType> types,
+    int index, {
+    bool exact = false,
+  }) => TypeRelation(
+    vm._types,
+    types,
+  ).subtype(function.declaredTypeIndex, index, exact: exact);
+
   RuntimeFunction get function => vm._functions[functionIndex];
 
   FutureOr<List<WasmValue>> invoke(List<WasmValue> args) => vm._execute(
@@ -345,16 +362,6 @@ final class WasmVm {
   int get maxCallDepth => store?.maxCallDepth ?? 1024;
   final bool hasAsyncOnlyHostImports;
   static const int _nullRef = -1;
-  static const int _heapAny = -18;
-  static const int _heapEq = -19;
-  static const int _heapI31 = -20;
-  static const int _heapStruct = -21;
-  static const int _heapArray = -22;
-  static const int _heapFunc = -16;
-  static const int _heapExtern = -17;
-  static const int _heapNone = -15;
-  static const int _heapNofunc = -13;
-  static const int _heapNoextern = -14;
   static final BigInt _u32MaskBigInt = BigInt.from(0xffffffff);
   static final BigInt _u64MaskBigInt = (BigInt.one << 64) - BigInt.one;
 
@@ -381,19 +388,26 @@ final class WasmVm {
   }
 
   static WasmReference allocateConstStructRef({
+    required List<WasmFunctionType> types,
     required int typeIndex,
     Object? descriptorRef,
     required List<WasmValue> fields,
   }) => _GcRefObject.struct(
+    types: types,
     typeIndex: typeIndex,
     descriptorRef: descriptorRef,
     fields: fields,
   );
 
   static WasmReference allocateConstArrayRef({
+    required List<WasmFunctionType> types,
     required int typeIndex,
     required List<WasmValue> elements,
-  }) => _GcRefObject.array(typeIndex: typeIndex, elements: elements);
+  }) => _GcRefObject.array(
+    types: types,
+    typeIndex: typeIndex,
+    elements: elements,
+  );
 
   static WasmReference allocateConstI31Ref(int value) =>
       _GcRefObject.i31(value & 0x7fffffff);
@@ -4243,11 +4257,10 @@ final class WasmVm {
         return _i31RefMatches(targetHeapType, exact: refType.exact);
       case _GcRefKind.struct:
       case _GcRefKind.array:
-        return _typedGcRefMatches(
-          object.typeIndex!,
-          targetHeapType,
-          exact: refType.exact,
-        );
+        return TypeRelation(
+          object.types,
+          _types,
+        ).subtype(object.typeIndex!, targetHeapType, exact: refType.exact);
       case _GcRefKind.extern:
         return _externRefMatches(targetHeapType, exact: refType.exact);
       case _GcRefKind.anyExtern:
@@ -4259,7 +4272,7 @@ final class WasmVm {
     if (exact) {
       return false;
     }
-    return heapType == _heapFunc;
+    return heapType == HeapType.func;
   }
 
   bool _i31RefMatches(int heapType, {required bool exact}) {
@@ -4267,293 +4280,25 @@ final class WasmVm {
       return false;
     }
     if (exact) {
-      return heapType == _heapI31;
+      return heapType == HeapType.i31;
     }
-    return heapType == _heapI31 || heapType == _heapEq || heapType == _heapAny;
-  }
-
-  bool _typedGcRefMatches(
-    int actualTypeIndex,
-    int targetHeapType, {
-    required bool exact,
-  }) {
-    if (targetHeapType >= 0) {
-      if (exact) {
-        return actualTypeIndex == targetHeapType;
-      }
-      return _isTypeSubtype(actualTypeIndex, targetHeapType) ||
-          _areTypesEquivalent(actualTypeIndex, targetHeapType, <String>{});
-    }
-    if (actualTypeIndex < 0 || actualTypeIndex >= _types.length) {
-      return false;
-    }
-    final actualType = _types[actualTypeIndex];
-    if (exact) {
-      switch (targetHeapType) {
-        case _heapStruct:
-          return actualType.kind == WasmCompositeTypeKind.struct;
-        case _heapArray:
-          return actualType.kind == WasmCompositeTypeKind.array;
-        default:
-          return false;
-      }
-    }
-    switch (targetHeapType) {
-      case _heapAny:
-        return actualType.kind == WasmCompositeTypeKind.struct ||
-            actualType.kind == WasmCompositeTypeKind.array;
-      case _heapEq:
-        return actualType.kind == WasmCompositeTypeKind.struct ||
-            actualType.kind == WasmCompositeTypeKind.array;
-      case _heapStruct:
-        return actualType.kind == WasmCompositeTypeKind.struct;
-      case _heapArray:
-        return actualType.kind == WasmCompositeTypeKind.array;
-      default:
-        return false;
-    }
+    return heapType == HeapType.i31 ||
+        heapType == HeapType.eq ||
+        heapType == HeapType.any;
   }
 
   bool _externRefMatches(int heapType, {required bool exact}) {
     if (heapType >= 0 || exact) {
       return false;
     }
-    return heapType == _heapExtern;
+    return heapType == HeapType.extern;
   }
 
   bool _anyRefMatches(int heapType, {required bool exact}) {
     if (heapType >= 0 || exact) {
       return false;
     }
-    return heapType == _heapAny;
-  }
-
-  bool _isTypeSubtype(int subTypeIndex, int superTypeIndex) {
-    if (subTypeIndex == superTypeIndex) {
-      return true;
-    }
-    if (subTypeIndex < 0 ||
-        subTypeIndex >= _types.length ||
-        superTypeIndex < 0 ||
-        superTypeIndex >= _types.length) {
-      return false;
-    }
-    final visited = <int>{subTypeIndex};
-    final pending = <int>[subTypeIndex];
-    while (pending.isNotEmpty) {
-      final current = pending.removeLast();
-      if (current == superTypeIndex ||
-          _areTypesEquivalent(current, superTypeIndex, <String>{})) {
-        return true;
-      }
-      for (final parent in _types[current].superTypeIndices) {
-        if (parent == superTypeIndex ||
-            _areTypesEquivalent(parent, superTypeIndex, <String>{})) {
-          return true;
-        }
-        if (parent < 0 || parent >= _types.length) {
-          continue;
-        }
-        if (visited.add(parent)) {
-          pending.add(parent);
-        }
-      }
-    }
-    return false;
-  }
-
-  bool _areTypesEquivalent(int lhs, int rhs, Set<String> seenPairs) {
-    if (lhs == rhs) {
-      return true;
-    }
-    if (lhs < 0 || lhs >= _types.length || rhs < 0 || rhs >= _types.length) {
-      return false;
-    }
-    final pairKey = lhs < rhs ? '$lhs:$rhs' : '$rhs:$lhs';
-    if (!seenPairs.add(pairKey)) {
-      return true;
-    }
-    final left = _types[lhs];
-    final right = _types[rhs];
-    if (left.recGroupSize != right.recGroupSize ||
-        left.recGroupPosition != right.recGroupPosition) {
-      return false;
-    }
-    final leftGroupStart = lhs - left.recGroupPosition;
-    final rightGroupStart = rhs - right.recGroupPosition;
-    final recGroupSize = left.recGroupSize;
-    if (leftGroupStart < 0 ||
-        rightGroupStart < 0 ||
-        leftGroupStart + recGroupSize > _types.length ||
-        rightGroupStart + recGroupSize > _types.length) {
-      return false;
-    }
-    if (left.kind != right.kind ||
-        left.isFunctionType != right.isFunctionType) {
-      return false;
-    }
-    if (left.declaresSubtype != right.declaresSubtype ||
-        left.subtypeFinal != right.subtypeFinal) {
-      return false;
-    }
-    if (recGroupSize > 1) {
-      for (var i = 0; i < recGroupSize; i++) {
-        final leftPeer = leftGroupStart + i;
-        final rightPeer = rightGroupStart + i;
-        if (leftPeer == lhs && rightPeer == rhs) {
-          continue;
-        }
-        if (!_areTypesEquivalent(leftPeer, rightPeer, seenPairs)) {
-          return false;
-        }
-      }
-    }
-    if (left.superTypeIndices.length != right.superTypeIndices.length) {
-      return false;
-    }
-    for (var i = 0; i < left.superTypeIndices.length; i++) {
-      final leftSuper = left.superTypeIndices[i];
-      final rightSuper = right.superTypeIndices[i];
-      final leftSuperInGroup =
-          leftSuper >= leftGroupStart &&
-          leftSuper < leftGroupStart + recGroupSize;
-      final rightSuperInGroup =
-          rightSuper >= rightGroupStart &&
-          rightSuper < rightGroupStart + recGroupSize;
-      if (leftSuperInGroup || rightSuperInGroup) {
-        if (!leftSuperInGroup || !rightSuperInGroup) {
-          return false;
-        }
-        if ((leftSuper - leftGroupStart) != (rightSuper - rightGroupStart)) {
-          return false;
-        }
-        continue;
-      }
-      if (!_areTypesEquivalent(leftSuper, rightSuper, seenPairs)) {
-        return false;
-      }
-    }
-    final leftDescriptor = left.descriptorTypeIndex;
-    final rightDescriptor = right.descriptorTypeIndex;
-    if ((leftDescriptor == null) != (rightDescriptor == null)) {
-      return false;
-    }
-    if (leftDescriptor != null &&
-        !_areTypesEquivalent(leftDescriptor, rightDescriptor!, seenPairs)) {
-      return false;
-    }
-    final leftDescribes = left.describesTypeIndex;
-    final rightDescribes = right.describesTypeIndex;
-    if ((leftDescribes == null) != (rightDescribes == null)) {
-      return false;
-    }
-    if (leftDescribes != null &&
-        !_areTypesEquivalent(leftDescribes, rightDescribes!, seenPairs)) {
-      return false;
-    }
-    if (left.isFunctionType) {
-      if (left.paramTypeSignatures.length != right.paramTypeSignatures.length ||
-          left.resultTypeSignatures.length !=
-              right.resultTypeSignatures.length) {
-        return false;
-      }
-      for (var i = 0; i < left.paramTypeSignatures.length; i++) {
-        if (!_areValueTypeSignaturesEquivalent(
-          left.paramTypeSignatures[i],
-          right.paramTypeSignatures[i],
-          seenPairs,
-          leftGroupStart: leftGroupStart,
-          rightGroupStart: rightGroupStart,
-          recGroupSize: recGroupSize,
-        )) {
-          return false;
-        }
-      }
-      for (var i = 0; i < left.resultTypeSignatures.length; i++) {
-        if (!_areValueTypeSignaturesEquivalent(
-          left.resultTypeSignatures[i],
-          right.resultTypeSignatures[i],
-          seenPairs,
-          leftGroupStart: leftGroupStart,
-          rightGroupStart: rightGroupStart,
-          recGroupSize: recGroupSize,
-        )) {
-          return false;
-        }
-      }
-      return true;
-    }
-    if (left.fieldSignatures.length != right.fieldSignatures.length) {
-      return false;
-    }
-    for (var i = 0; i < left.fieldSignatures.length; i++) {
-      final leftField = _parseFieldTypeForEquivalence(left.fieldSignatures[i]);
-      final rightField = _parseFieldTypeForEquivalence(
-        right.fieldSignatures[i],
-      );
-      if (leftField == null || rightField == null) {
-        return false;
-      }
-      if (leftField.mutability != rightField.mutability ||
-          !_areValueTypeSignaturesEquivalent(
-            leftField.valueSignature,
-            rightField.valueSignature,
-            seenPairs,
-            leftGroupStart: leftGroupStart,
-            rightGroupStart: rightGroupStart,
-            recGroupSize: recGroupSize,
-          )) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  bool _areValueTypeSignaturesEquivalent(
-    String lhs,
-    String rhs,
-    Set<String> seenPairs, {
-    int? leftGroupStart,
-    int? rightGroupStart,
-    int? recGroupSize,
-  }) {
-    final leftRef = _parseRefSignature(lhs);
-    final rightRef = _parseRefSignature(rhs);
-    if (leftRef == null || rightRef == null) {
-      return lhs == rhs;
-    }
-    if (leftRef.nullable != rightRef.nullable ||
-        leftRef.exact != rightRef.exact) {
-      return false;
-    }
-    final leftHeap = leftRef.heapType;
-    final rightHeap = rightRef.heapType;
-    if (leftHeap < 0 || rightHeap < 0) {
-      return leftHeap == rightHeap;
-    }
-    if (leftGroupStart != null &&
-        rightGroupStart != null &&
-        recGroupSize != null) {
-      final leftInGroup =
-          leftHeap >= leftGroupStart &&
-          leftHeap < leftGroupStart + recGroupSize;
-      final rightInGroup =
-          rightHeap >= rightGroupStart &&
-          rightHeap < rightGroupStart + recGroupSize;
-      if (leftInGroup || rightInGroup) {
-        if (!leftInGroup || !rightInGroup) {
-          return false;
-        }
-        if ((leftHeap - leftGroupStart) != (rightHeap - rightGroupStart)) {
-          return false;
-        }
-        return true;
-      }
-    }
-    if (leftHeap == rightHeap) {
-      return true;
-    }
-    return _areTypesEquivalent(leftHeap, rightHeap, seenPairs);
+    return heapType == HeapType.any;
   }
 
   ({String valueSignature, int mutability})? _parseFieldTypeForEquivalence(
@@ -4571,108 +4316,6 @@ final class WasmVm {
       valueSignature: _bytesToSignature(bytes.sublist(0, bytes.length - 1)),
       mutability: mutability,
     );
-  }
-
-  ({bool nullable, bool exact, int heapType})? _parseRefSignature(
-    String signature,
-  ) {
-    final bytes = _signatureToBytes(signature);
-    if (bytes.isEmpty) {
-      return null;
-    }
-    if (bytes.length == 1) {
-      final legacyHeap = _legacyHeapTypeFromRefTypeCode(bytes.single);
-      if (legacyHeap != null) {
-        return (nullable: true, exact: false, heapType: legacyHeap);
-      }
-      final decoded = _readSignedLeb33FromBytes(bytes, 0);
-      if (decoded == null || decoded.$2 != bytes.length) {
-        return null;
-      }
-      return (nullable: true, exact: false, heapType: decoded.$1);
-    }
-    if (bytes.length < 2) {
-      return null;
-    }
-    final prefix = bytes[0];
-    if (prefix != 0x63 && prefix != 0x64) {
-      final decoded = _readSignedLeb33FromBytes(bytes, 0);
-      if (decoded == null || decoded.$2 != bytes.length) {
-        return null;
-      }
-      return (nullable: true, exact: false, heapType: decoded.$1);
-    }
-    var offset = 1;
-    var exact = false;
-    if (bytes[offset] == 0x62 || bytes[offset] == 0x61) {
-      exact = bytes[offset] == 0x62;
-      offset++;
-      if (offset >= bytes.length) {
-        return null;
-      }
-    }
-    final decoded = _readSignedLeb33FromBytes(bytes, offset);
-    if (decoded == null || decoded.$2 != bytes.length) {
-      return null;
-    }
-    return (nullable: prefix == 0x63, exact: exact, heapType: decoded.$1);
-  }
-
-  (int, int)? _readSignedLeb33FromBytes(List<int> bytes, int offset) {
-    if (offset >= bytes.length) {
-      return null;
-    }
-    final firstByte = bytes[offset];
-    var result = firstByte & 0x7f;
-    var shift = 7;
-    var byte = firstByte;
-    var multiplier = 128;
-    var index = offset + 1;
-    while ((byte & 0x80) != 0) {
-      if (index >= bytes.length) {
-        return null;
-      }
-      byte = bytes[index++];
-      result += (byte & 0x7f) * multiplier;
-      multiplier *= 128;
-      shift += 7;
-      if (shift > 35) {
-        return null;
-      }
-    }
-    if (shift < 33 && (byte & 0x40) != 0) {
-      result -= multiplier;
-    }
-    return (_normalizeSignedLeb33(result), index);
-  }
-
-  int _normalizeSignedLeb33(int value) {
-    const signBit33 = 0x100000000;
-    const width33 = 0x200000000;
-    var normalized = value % width33;
-    if (normalized < 0) {
-      normalized += width33;
-    }
-    if (normalized >= signBit33) {
-      normalized -= width33;
-    }
-    return normalized;
-  }
-
-  int? _legacyHeapTypeFromRefTypeCode(int code) {
-    return switch (code & 0xff) {
-      0x70 => _heapFunc,
-      0x6f => _heapExtern,
-      0x6e => _heapAny,
-      0x6d => _heapEq,
-      0x6b => _heapStruct,
-      0x6a => _heapArray,
-      0x69 => _heapI31,
-      0x71 => _heapNone,
-      0x72 => _heapNoextern,
-      0x73 => _heapNofunc,
-      _ => null,
-    };
   }
 
   List<int> _signatureToBytes(String signature) {
@@ -4716,7 +4359,10 @@ final class WasmVm {
     for (var i = type.fieldSignatures.length - 1; i >= 0; i--) {
       fields[i] = _coerceFieldValue(type.fieldSignatures[i], _pop(stack));
     }
-    _pushRef(stack, _GcRefObject.struct(typeIndex: typeIndex, fields: fields));
+    _pushRef(
+      stack,
+      _GcRefObject.struct(types: _types, typeIndex: typeIndex, fields: fields),
+    );
   }
 
   void _gcStructNewDefault(List<WasmValue> stack, Instruction instruction) {
@@ -4731,7 +4377,10 @@ final class WasmVm {
     final fields = type.fieldSignatures
         .map(WasmValue.defaultForSignature)
         .toList(growable: false);
-    _pushRef(stack, _GcRefObject.struct(typeIndex: typeIndex, fields: fields));
+    _pushRef(
+      stack,
+      _GcRefObject.struct(types: _types, typeIndex: typeIndex, fields: fields),
+    );
   }
 
   void _gcStructNewDesc(List<WasmValue> stack, Instruction instruction) {
@@ -4760,6 +4409,7 @@ final class WasmVm {
     _pushRef(
       stack,
       _GcRefObject.struct(
+        types: _types,
         typeIndex: typeIndex,
         descriptorRef: descriptor,
         fields: fields,
@@ -4788,6 +4438,7 @@ final class WasmVm {
     _pushRef(
       stack,
       _GcRefObject.struct(
+        types: _types,
         typeIndex: typeIndex,
         descriptorRef: descriptor,
         fields: fields,
@@ -4809,7 +4460,10 @@ final class WasmVm {
     }
     final object = _requireGcObject(reference);
     if (object.kind != _GcRefKind.struct ||
-        !_isTypeSubtype(object.typeIndex!, expectedTypeIndex)) {
+        !TypeRelation(
+          object.types,
+          _types,
+        ).subtype(object.typeIndex!, expectedTypeIndex)) {
       throw StateError('struct.get on incompatible reference.');
     }
     final fields = object.fields!;
@@ -4817,7 +4471,7 @@ final class WasmVm {
       throw StateError('Invalid struct field index: $fieldIndex');
     }
     final fieldSignature =
-        _types[object.typeIndex!].fieldSignatures[fieldIndex];
+        object.types[object.typeIndex!].fieldSignatures[fieldIndex];
     if (!allowPacked && _isPackedStorageSignature(fieldSignature)) {
       throw StateError('struct.get requires unpacked field.');
     }
@@ -4835,7 +4489,10 @@ final class WasmVm {
     }
     final object = _requireGcObject(reference);
     if (object.kind != _GcRefKind.struct ||
-        !_isTypeSubtype(object.typeIndex!, expectedTypeIndex)) {
+        !TypeRelation(
+          object.types,
+          _types,
+        ).subtype(object.typeIndex!, expectedTypeIndex)) {
       throw StateError('struct.set on incompatible reference.');
     }
     final fields = object.fields!;
@@ -4843,7 +4500,7 @@ final class WasmVm {
       throw StateError('Invalid struct field index: $fieldIndex');
     }
     final fieldSignature =
-        _types[object.typeIndex!].fieldSignatures[fieldIndex];
+        object.types[object.typeIndex!].fieldSignatures[fieldIndex];
     final parsedField = _parseFieldTypeForEquivalence(fieldSignature);
     if (parsedField == null) {
       throw StateError('Invalid struct field signature: $fieldSignature');
@@ -4869,7 +4526,11 @@ final class WasmVm {
     );
     _pushRef(
       stack,
-      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
+      _GcRefObject.array(
+        types: _types,
+        typeIndex: typeIndex,
+        elements: elements,
+      ),
     );
   }
 
@@ -4884,7 +4545,11 @@ final class WasmVm {
     final elements = List<WasmValue>.filled(length, seed, growable: false);
     _pushRef(
       stack,
-      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
+      _GcRefObject.array(
+        types: _types,
+        typeIndex: typeIndex,
+        elements: elements,
+      ),
     );
   }
 
@@ -4908,7 +4573,11 @@ final class WasmVm {
     }
     _pushRef(
       stack,
-      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
+      _GcRefObject.array(
+        types: _types,
+        typeIndex: typeIndex,
+        elements: elements,
+      ),
     );
   }
 
@@ -4930,7 +4599,11 @@ final class WasmVm {
       if (length == 0) {
         _pushRef(
           stack,
-          _GcRefObject.array(typeIndex: typeIndex, elements: const []),
+          _GcRefObject.array(
+            types: _types,
+            typeIndex: typeIndex,
+            elements: const [],
+          ),
         );
         return;
       }
@@ -4945,7 +4618,11 @@ final class WasmVm {
     );
     _pushRef(
       stack,
-      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
+      _GcRefObject.array(
+        types: _types,
+        typeIndex: typeIndex,
+        elements: elements,
+      ),
     );
   }
 
@@ -4962,7 +4639,8 @@ final class WasmVm {
     final valueSignature = _parseFieldTypeForEquivalence(
       fieldSignature,
     )?.valueSignature;
-    if (valueSignature == null || _parseRefSignature(valueSignature) == null) {
+    if (valueSignature == null ||
+        WasmModule.parseReferenceSignature(valueSignature) == null) {
       throw StateError('type mismatch');
     }
 
@@ -4984,7 +4662,11 @@ final class WasmVm {
     );
     _pushRef(
       stack,
-      _GcRefObject.array(typeIndex: typeIndex, elements: elements),
+      _GcRefObject.array(
+        types: _types,
+        typeIndex: typeIndex,
+        elements: elements,
+      ),
     );
   }
 
@@ -5015,7 +4697,10 @@ final class WasmVm {
     }
     final object = _requireGcObject(reference);
     if (object.kind != _GcRefKind.array ||
-        !_isTypeSubtype(object.typeIndex!, typeIndex)) {
+        !TypeRelation(
+          object.types,
+          _types,
+        ).subtype(object.typeIndex!, typeIndex)) {
       throw StateError('array.init_data on incompatible reference.');
     }
 
@@ -5058,7 +4743,8 @@ final class WasmVm {
     if (parsedField == null || parsedField.mutability == 0) {
       throw StateError('immutable array');
     }
-    if (_parseRefSignature(parsedField.valueSignature) == null) {
+    if (WasmModule.parseReferenceSignature(parsedField.valueSignature) ==
+        null) {
       throw StateError('type mismatch');
     }
 
@@ -5071,7 +4757,10 @@ final class WasmVm {
     }
     final object = _requireGcObject(reference);
     if (object.kind != _GcRefKind.array ||
-        !_isTypeSubtype(object.typeIndex!, typeIndex)) {
+        !TypeRelation(
+          object.types,
+          _types,
+        ).subtype(object.typeIndex!, typeIndex)) {
       throw StateError('array.init_elem on incompatible reference.');
     }
     final elements = object.elements!;
@@ -5111,11 +4800,17 @@ final class WasmVm {
     final destinationObject = _requireGcObject(destinationReference);
     final sourceObject = _requireGcObject(sourceReference);
     if (destinationObject.kind != _GcRefKind.array ||
-        !_isTypeSubtype(destinationObject.typeIndex!, destinationTypeIndex)) {
+        !TypeRelation(
+          destinationObject.types,
+          _types,
+        ).subtype(destinationObject.typeIndex!, destinationTypeIndex)) {
       throw StateError('array.copy destination type mismatch');
     }
     if (sourceObject.kind != _GcRefKind.array ||
-        !_isTypeSubtype(sourceObject.typeIndex!, sourceTypeIndex)) {
+        !TypeRelation(
+          sourceObject.types,
+          _types,
+        ).subtype(sourceObject.typeIndex!, sourceTypeIndex)) {
       throw StateError('array.copy source type mismatch');
     }
 
@@ -5173,7 +4868,10 @@ final class WasmVm {
     }
     final object = _requireGcObject(reference);
     if (object.kind != _GcRefKind.array ||
-        !_isTypeSubtype(object.typeIndex!, typeIndex)) {
+        !TypeRelation(
+          object.types,
+          _types,
+        ).subtype(object.typeIndex!, typeIndex)) {
       throw StateError('array.fill on incompatible reference.');
     }
     final elements = object.elements!;
@@ -5295,14 +4993,18 @@ final class WasmVm {
     }
     final object = _requireGcObject(reference);
     if (object.kind != _GcRefKind.array ||
-        !_isTypeSubtype(object.typeIndex!, expectedTypeIndex)) {
+        !TypeRelation(
+          object.types,
+          _types,
+        ).subtype(object.typeIndex!, expectedTypeIndex)) {
       throw StateError('array.get on incompatible reference.');
     }
     final elements = object.elements!;
     if (index < 0 || index >= elements.length) {
       throw RangeError('Array index out of bounds: $index');
     }
-    final fieldSignature = _types[object.typeIndex!].fieldSignatures.single;
+    final fieldSignature =
+        object.types[object.typeIndex!].fieldSignatures.single;
     stack.add(
       _coerceLoadedFieldValue(fieldSignature, elements[index], signed: signed),
     );
@@ -5318,10 +5020,13 @@ final class WasmVm {
     }
     final object = _requireGcObject(reference);
     if (object.kind != _GcRefKind.array ||
-        !_isTypeSubtype(object.typeIndex!, expectedTypeIndex)) {
+        !TypeRelation(
+          object.types,
+          _types,
+        ).subtype(object.typeIndex!, expectedTypeIndex)) {
       throw StateError('array.set on incompatible reference.');
     }
-    final type = _types[object.typeIndex!];
+    final type = object.types[object.typeIndex!];
     final parsedField = _parseFieldTypeForEquivalence(
       type.fieldSignatures.single,
     );
@@ -5472,17 +5177,7 @@ final class WasmVm {
     }
 
     final function = target.function;
-    if (target.vm == this) {
-      if (!function.isHost) {
-        if (exact) {
-          return _areTypesEquivalent(
-            function.declaredTypeIndex,
-            targetTypeIndex,
-            <String>{},
-          );
-        }
-        return _isTypeSubtype(function.declaredTypeIndex, targetTypeIndex);
-      }
+    if (target.vm == this && function.isHost) {
       return _functionTypeMatchesByDepth(
         actualTypeIndex: function.declaredTypeIndex,
         targetTypeIndex: targetTypeIndex,
@@ -5491,7 +5186,7 @@ final class WasmVm {
       );
     }
 
-    return _functionTypeEquals(function.type, targetType);
+    return target.matchesType(_types, targetTypeIndex, exact: exact);
   }
 
   int _typeDepth(int typeIndex, Set<int> seen) {

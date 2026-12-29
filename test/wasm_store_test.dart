@@ -182,6 +182,46 @@ void main() {
     },
   );
 
+  for (final (name, provider, moved, conflict, expected) in [
+    // (ref 0) points to a struct with i32 field. The matching consumer
+    // moves it to index 1. The other reuses index 0 for an i64 struct.
+    (
+      'read',
+      'AGFzbQEAAAABCwJfAX8AYAFkAAF/AwIBAQcIAQRyZWFkAAAKCgEIACAA+wIAAAs=',
+      'AGFzbQEAAAABEgRgAABfAX8AYAFkAQF/YAABfwIKAQFwBHJlYWQAAgMCAQMHBwEDcnVuAAEKCwEJAEEq+wABEAAL',
+      'AGFzbQEAAAABCwJfAX4AYAFkAAF/AgoBAXAEcmVhZAAB',
+      42,
+    ),
+    // Both members of a recursive group must match, including array storage.
+    (
+      'get',
+      'AGFzbQEAAAABEAJOAl8BYwEAXn8BYAABZAADAgECBwcBA2dldAAACgkBBwDQAfsAAAs=',
+      'AGFzbQEAAAABFwRgAABOAl8BYwIAXn8BYAABZAFgAAF/AgkBAXADZ2V0AAMDAgEEBwcBA3J1bgABCgsBCQAQAPsCAQDRCw==',
+      'AGFzbQEAAAABEAJOAl8BYwEAXn4BYAABZAACCQEBcANnZXQAAg==',
+      1,
+    ),
+  ]) {
+    test(
+      'linked $name compares referenced types across module index spaces',
+      () {
+        wasm.Module decode(String bytes) => wasm.Module.interpreted(
+          base64Decode(bytes).buffer,
+          features: {wasm.CoreFeature.gc},
+        );
+        final function = _function(wasm.Instance(decode(provider)), name);
+        final imports = {
+          'p': {name: wasm.ImportExportKind.function(function)},
+        };
+        expect(
+          () => wasm.Instance(decode(conflict), imports),
+          throwsA(isA<wasm.LinkError>()),
+        );
+        final linked = wasm.Instance(decode(moved), imports);
+        expect(_function(linked, 'run')([]), expected);
+      },
+    );
+  }
+
   test('interpreter imports retain tag identity across an exception', () {
     final module = wasm.Module.interpreted(
       base64Decode(

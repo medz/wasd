@@ -152,10 +152,18 @@ final class WasmInstance {
             final expectedFunctionType = module.types[typeIndex];
 
             final importedReference = imports.functionReferences[import.key];
-            final importedFunctionType =
-                importedReference?.function.type ??
-                imports.functionTypes[import.key];
-            if (importedFunctionType != null) {
+            final importedFunctionType = imports.functionTypes[import.key];
+            if (importedReference != null &&
+                !importedReference.matchesType(
+                  module.types,
+                  typeIndex,
+                  exact: import.kind == WasmImportKind.exactFunction,
+                )) {
+              throw StateError(
+                'Imported function `${import.key}` has incompatible import type.',
+              );
+            }
+            if (importedReference == null && importedFunctionType != null) {
               final mismatch = _typedFunctionImportTypeMismatch(
                 expected: expectedFunctionType,
                 actual: importedFunctionType,
@@ -1263,6 +1271,7 @@ final class WasmInstance {
                   stack.add(
                     WasmValue.reference(
                       WasmVm.allocateConstStructRef(
+                        types: types,
                         typeIndex: typeIndex,
                         fields: fields,
                       ),
@@ -1281,6 +1290,7 @@ final class WasmInstance {
                   stack.add(
                     WasmValue.reference(
                       WasmVm.allocateConstStructRef(
+                        types: types,
                         typeIndex: typeIndex,
                         fields: fields,
                       ),
@@ -1310,6 +1320,7 @@ final class WasmInstance {
                   stack.add(
                     WasmValue.reference(
                       WasmVm.allocateConstStructRef(
+                        types: types,
                         typeIndex: typeIndex,
                         descriptorRef: descriptor,
                         fields: fields,
@@ -1331,6 +1342,7 @@ final class WasmInstance {
                   stack.add(
                     WasmValue.reference(
                       WasmVm.allocateConstStructRef(
+                        types: types,
                         typeIndex: typeIndex,
                         descriptorRef: descriptor,
                         fields: fields,
@@ -1354,6 +1366,7 @@ final class WasmInstance {
                   stack.add(
                     WasmValue.reference(
                       WasmVm.allocateConstArrayRef(
+                        types: types,
                         typeIndex: typeIndex,
                         elements: elements,
                       ),
@@ -1378,6 +1391,7 @@ final class WasmInstance {
                   stack.add(
                     WasmValue.reference(
                       WasmVm.allocateConstArrayRef(
+                        types: types,
                         typeIndex: typeIndex,
                         elements: elements,
                       ),
@@ -1403,6 +1417,7 @@ final class WasmInstance {
                   stack.add(
                     WasmValue.reference(
                       WasmVm.allocateConstArrayRef(
+                        types: types,
                         typeIndex: typeIndex,
                         elements: elements,
                       ),

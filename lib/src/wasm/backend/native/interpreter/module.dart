@@ -8,6 +8,8 @@ import '../../../limits.dart';
 import 'import_key.dart';
 import 'opcode.dart';
 
+part 'type_relation.dart';
+
 enum WasmValueType { i32, i64, f32, f64 }
 
 enum WasmRefType { funcref, externref }
@@ -431,10 +433,10 @@ final class WasmModule {
   }
 
   static String canonicalTagSignature(String value) {
-    final ref = _parseRefSignatureForShapeCheck(value);
+    final ref = parseReferenceSignature(value);
     if (ref?.nullable ?? false) {
-      if (ref!.heapType == _shapeHeapExtern) return '6f';
-      if (ref.heapType == _shapeHeapFunc) return '70';
+      if (ref!.heapType == HeapType.extern) return '6f';
+      if (ref.heapType == HeapType.func) return '70';
     }
     return value;
   }
@@ -1028,8 +1030,7 @@ final class WasmModule {
     }
     // Function subtyping is contravariant in params and covariant in results.
     for (var i = 0; i < subType.paramTypeSignatures.length; i++) {
-      if (!_isSubtypeValueSignatureForShapeCheck(
-        types,
+      if (!TypeRelation.within(types).matchesValue(
         superType.paramTypeSignatures[i],
         subType.paramTypeSignatures[i],
       )) {
@@ -1037,8 +1038,7 @@ final class WasmModule {
       }
     }
     for (var i = 0; i < subType.resultTypeSignatures.length; i++) {
-      if (!_isSubtypeValueSignatureForShapeCheck(
-        types,
+      if (!TypeRelation.within(types).matchesValue(
         subType.resultTypeSignatures[i],
         superType.resultTypeSignatures[i],
       )) {
@@ -1062,88 +1062,18 @@ final class WasmModule {
       if (subField.mutability != superField.mutability) {
         return false;
       }
-      return _isEquivalentValueSignatureForShapeCheck(
-        types,
+      return TypeRelation.within(types).matchesValue(
         subField.valueSignature,
         superField.valueSignature,
+        invariant: true,
       );
     }
-    return _isSubtypeValueSignatureForShapeCheck(
+    return TypeRelation.within(
       types,
-      subField.valueSignature,
-      superField.valueSignature,
-    );
+    ).matchesValue(subField.valueSignature, superField.valueSignature);
   }
 
-  static bool _isEquivalentValueSignatureForShapeCheck(
-    List<WasmFunctionType> types,
-    String lhs,
-    String rhs,
-  ) {
-    return _isSubtypeValueSignatureForShapeCheck(types, lhs, rhs) &&
-        _isSubtypeValueSignatureForShapeCheck(types, rhs, lhs);
-  }
-
-  static bool _isSubtypeValueSignatureForShapeCheck(
-    List<WasmFunctionType> types,
-    String sourceSignature,
-    String targetSignature,
-  ) {
-    if (sourceSignature == targetSignature) {
-      return true;
-    }
-
-    // Keep declaration-time checks permissive for concrete recursive refs.
-    // Runtime/validator paths enforce the full relation.
-    if (_concreteHeapTypeFromSignature(sourceSignature) != null ||
-        _concreteHeapTypeFromSignature(targetSignature) != null) {
-      return true;
-    }
-
-    final sourceRef = _parseRefSignatureForShapeCheck(sourceSignature);
-    final targetRef = _parseRefSignatureForShapeCheck(targetSignature);
-    if (sourceRef == null || targetRef == null) {
-      return false;
-    }
-    if (sourceRef.nullable && !targetRef.nullable) {
-      return false;
-    }
-    return _isAbstractHeapSubtypeForShapeCheck(
-      sourceRef.heapType,
-      targetRef.heapType,
-    );
-  }
-
-  static bool _isAbstractHeapSubtypeForShapeCheck(int subHeap, int superHeap) {
-    if (subHeap == superHeap) {
-      return true;
-    }
-    if (subHeap >= 0 || superHeap >= 0) {
-      return false;
-    }
-    switch (subHeap) {
-      case _shapeHeapNone:
-        return superHeap == _shapeHeapStruct ||
-            superHeap == _shapeHeapArray ||
-            superHeap == _shapeHeapEq ||
-            superHeap == _shapeHeapAny;
-      case _shapeHeapStruct:
-      case _shapeHeapArray:
-      case _shapeHeapI31:
-      case _shapeHeapEq:
-        return superHeap == _shapeHeapEq || superHeap == _shapeHeapAny;
-      case _shapeHeapNofunc:
-        return superHeap == _shapeHeapFunc;
-      case _shapeHeapNoextern:
-        return superHeap == _shapeHeapExtern;
-      case _shapeHeapNoexn:
-        return superHeap == _shapeHeapExn;
-      default:
-        return false;
-    }
-  }
-
-  static ({bool nullable, int heapType})? _parseRefSignatureForShapeCheck(
+  static ({bool nullable, bool exact, int heapType})? parseReferenceSignature(
     String signature,
   ) {
     if (signature.isEmpty || signature.length.isOdd) {
@@ -1157,11 +1087,11 @@ final class WasmModule {
       return null;
     }
     if (bytes.length == 1) {
-      final heap = _shapeLegacyHeapTypeFromRefTypeCode(bytes.single);
+      final heap = legacyHeapType(bytes.single);
       if (heap == null) {
         return null;
       }
-      return (nullable: true, heapType: heap);
+      return (nullable: true, exact: false, heapType: heap);
     }
     final prefix = bytes.first;
     if (prefix != 0x63 && prefix != 0x64) {
@@ -1176,7 +1106,11 @@ final class WasmModule {
     if (decoded == null || decoded.$2 != bytes.length) {
       return null;
     }
-    return (nullable: prefix == 0x63, heapType: decoded.$1);
+    return (
+      nullable: prefix == 0x63,
+      exact: bytes[1] == 0x62,
+      heapType: HeapType.canonical(decoded.$1),
+    );
   }
 
   static ({String valueSignature, int mutability})? _parseFieldSignature(
@@ -1204,38 +1138,25 @@ final class WasmModule {
     );
   }
 
-  static int? _shapeLegacyHeapTypeFromRefTypeCode(int code) {
+  static int? legacyHeapType(int code) {
     return switch (code & 0xff) {
-      0x70 => _shapeHeapFunc, // funcref
-      0x6f => _shapeHeapExtern, // externref
-      0x6e => _shapeHeapAny, // anyref
-      0x6d => _shapeHeapEq, // eqref
-      0x6c => _shapeHeapI31, // i31ref
-      0x6b => _shapeHeapStruct, // structref
-      0x6a => _shapeHeapArray, // arrayref
-      0x69 => _shapeHeapExn, // exnref legacy alias
-      0x68 => _shapeHeapNoexn, // noexn legacy alias
-      0x74 => _shapeHeapExn, // exnref
-      0x75 => _shapeHeapNoexn, // noexn
-      0x71 => _shapeHeapNone, // nullref
-      0x72 => _shapeHeapNoextern, // nullexternref
-      0x73 => _shapeHeapNofunc, // nullfuncref
+      0x70 => HeapType.func, // funcref
+      0x6f => HeapType.extern, // externref
+      0x6e => HeapType.any, // anyref
+      0x6d => HeapType.eq, // eqref
+      0x6c => HeapType.i31, // i31ref
+      0x6b => HeapType.struct, // structref
+      0x6a => HeapType.array, // arrayref
+      0x69 => HeapType.exn, // exnref legacy alias
+      0x68 => HeapType.noexn, // noexn legacy alias
+      0x74 => HeapType.exn, // exnref
+      0x75 => HeapType.noexn, // noexn
+      0x71 => HeapType.none, // nullref
+      0x72 => HeapType.noextern, // nullexternref
+      0x73 => HeapType.nofunc, // nullfuncref
       _ => null,
     };
   }
-
-  static const int _shapeHeapAny = -18;
-  static const int _shapeHeapEq = -19;
-  static const int _shapeHeapI31 = -21;
-  static const int _shapeHeapStruct = -20;
-  static const int _shapeHeapArray = -14;
-  static const int _shapeHeapFunc = -16;
-  static const int _shapeHeapExtern = -17;
-  static const int _shapeHeapExn = -22;
-  static const int _shapeHeapNone = -23;
-  static const int _shapeHeapNoexn = -24;
-  static const int _shapeHeapNofunc = -13;
-  static const int _shapeHeapNoextern = -15;
 
   static bool _isSubType(
     List<WasmFunctionType> types,
