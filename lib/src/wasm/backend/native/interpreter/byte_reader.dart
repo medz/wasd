@@ -143,6 +143,36 @@ final class ByteReader {
     }
   }
 
+  // Block and heap types share s33 so all u32 type indices fit alongside
+  // the negative abstract types. Multiplication also preserves bit 32 on JS.
+  int readVarInt33(int first) {
+    var byte = first;
+    var result = 0;
+    var scale = 1;
+    while (true) {
+      if (scale == 0x10000000 &&
+          (byte > 0x7f || (byte > 0x0f && byte < 0x70))) {
+        throw const FormatException('Invalid signed LEB33 encoding.');
+      }
+      result += (byte & 0x7f) * scale;
+      scale *= 128;
+      if (byte < 0x80) return byte < 0x40 ? result : result - scale;
+      byte = readByte();
+    }
+  }
+
+  ({int value, bool exact}) readHeapType() {
+    final lead = readByte();
+    if (lead != 0x62 && lead != 0x61) {
+      return (value: readVarInt33(lead), exact: false);
+    }
+    final index = readVarInt33(readByte());
+    if (index < 0) {
+      throw const FormatException('Expected a concrete heap type index.');
+    }
+    return (value: index, exact: lead == 0x62);
+  }
+
   int readVarInt32() {
     var result = 0;
     var multiplier = 1;

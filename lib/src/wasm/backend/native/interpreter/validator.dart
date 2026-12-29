@@ -53,6 +53,72 @@ final class ValidatedModule {
   final List<PredecodedFunction> functions;
 }
 
+// A module has one index space per kind, with imports preceding definitions.
+// Table initializers see only imported globals. Global initializers see earlier
+// definitions as well, and segment expressions see every global.
+final class _ValidationContext {
+  _ValidationContext(this.module) {
+    for (final entry in module.imports) {
+      switch (entry.kind) {
+        case WasmImportKind.function:
+        case WasmImportKind.exactFunction:
+          declaredFunctions.add(importedFunctions.length);
+          importedFunctions.add(entry);
+        case WasmImportKind.global:
+          globals.add(entry.globalType!);
+        case WasmImportKind.table:
+          tables.add(entry.tableType!);
+        case WasmImportKind.memory:
+          memory64.add(entry.memoryType!.isMemory64);
+        case WasmImportKind.tag:
+          tags.add(module.types[entry.tagType!.typeIndex]);
+      }
+    }
+    tables.addAll(module.tables);
+    memory64.addAll(module.memories.map((m) => m.isMemory64));
+    tags.addAll(module.tags.map((t) => module.types[t.typeIndex]));
+    for (final entry in module.exports) {
+      if (entry.kind == WasmExportKind.function) {
+        declaredFunctions.add(entry.index);
+      }
+    }
+    for (final index in module.functionTypeIndices) {
+      WasmValidator._checkIndex(index, module.types.length, 'function type');
+      if (!module.types[index].isFunctionType) {
+        throw FormatException(
+          'Validation failed: type index $index is not a function type.',
+        );
+      }
+    }
+  }
+
+  final WasmModule module;
+  final importedFunctions = <WasmImport>[];
+  final declaredFunctions = <int>{};
+  final globals = <WasmGlobalType>[];
+  final tables = <WasmTableType>[];
+  final memory64 = <bool>[];
+  final tags = <WasmFunctionType>[];
+
+  int get functionCount =>
+      importedFunctions.length + module.functionTypeIndices.length;
+
+  int _typeIndex(int function) => function < importedFunctions.length
+      ? importedFunctions[function].functionTypeIndex!
+      : module.functionTypeIndices[function - importedFunctions.length];
+
+  WasmFunctionType functionType(int function) =>
+      module.types[_typeIndex(function)];
+
+  String functionReference(int function) => WasmValidator._encodeRefSignature(
+    nullable: false,
+    exact:
+        function >= importedFunctions.length ||
+        importedFunctions[function].isExactFunction,
+    heapType: _typeIndex(function),
+  );
+}
+
 abstract final class WasmValidator {
   static const String _stackBottomSignature = '*';
 
@@ -65,14 +131,12 @@ abstract final class WasmValidator {
     _validateMemoryArity(module, features: features);
     _validateImportTypes(module);
     _validateExportBindings(module);
-    _validateStartFunction(module);
-    _validateGlobals(module);
-    _validateTableInitializers(module);
-    _validateElements(module);
-    _validateDataSegments(module);
+    final context = _ValidationContext(module);
+    _validateStartFunction(context);
+    _validateInitializers(context);
     final functions = <PredecodedFunction>[];
     _validateFunctions(
-      module,
+      context,
       features: features,
       predecodedFunctions: functions,
     );
@@ -431,12 +495,11 @@ abstract final class WasmValidator {
     }
   }
 
-  static void _validateStartFunction(WasmModule module) {
-    final start = module.startFunctionIndex;
-    if (start == null) {
-      return;
-    }
-    final functionType = _functionTypeForIndex(module, start);
+  static void _validateStartFunction(_ValidationContext context) {
+    final start = context.module.startFunctionIndex;
+    if (start == null) return;
+    _checkIndex(start, context.functionCount, 'start function');
+    final functionType = context.functionType(start);
     if (functionType.params.isNotEmpty || functionType.results.isNotEmpty) {
       throw const FormatException(
         'Validation failed: start function must have signature [] -> [].',
@@ -444,138 +507,134 @@ abstract final class WasmValidator {
     }
   }
 
-  static void _validateGlobals(WasmModule module) {
-    final importedGlobals = module.imports
-        .where((i) => i.kind == WasmImportKind.global)
-        .map((i) => i.globalType!)
-        .toList(growable: false);
-
-    final availableGlobals = <WasmGlobalType>[...importedGlobals];
+  static void _validateInitializers(_ValidationContext context) {
+    final module = context.module;
+    for (final table in module.tables) {
+      final expr = table.initExpr;
+      final signature = _tableValueSignature(table);
+      if (expr != null) {
+        _validateConstExpr(context, expr, signature);
+      } else {
+        _requireDefaultable(signature);
+      }
+    }
     for (final global in module.globals) {
-      final exprType = _validateConstExpr(
-        module: module,
-        expr: global.initExpr,
-        availableGlobals: availableGlobals,
-        allowGlobalGet: (index, available) {
-          if (index < 0 || index >= available.length) {
-            return false;
-          }
-          return !available[index].mutable;
-        },
+      _validateConstExpr(
+        context,
+        global.initExpr,
+        _globalSignature(global.type),
       );
-      if (exprType != global.type.valueType) {
-        throw FormatException(
-          'Validation failed: global init type mismatch. expected=${global.type.valueType} actual=$exprType',
+      context.globals.add(global.type);
+    }
+    for (final element in module.elements) {
+      for (final function in element.functionIndices) {
+        _checkIndex(function, context.functionCount, 'element function');
+        context.declaredFunctions.add(function);
+      }
+      for (final expr in element.expressions) {
+        _validateConstExpr(
+          context,
+          expr,
+          element.refTypeSignature ??
+              element.refTypeCode.toRadixString(16).padLeft(2, '0'),
         );
       }
-      _validateGlobalRefFuncInitialization(module, global);
-      availableGlobals.add(global.type);
-    }
-  }
-
-  static void _validateGlobalRefFuncInitialization(
-    WasmModule module,
-    WasmGlobalDef global,
-  ) {
-    final signature = global.type.valueTypeSignature;
-    if (signature == null || signature.isEmpty) {
-      return;
-    }
-    final expectedRef = WasmModule.parseReferenceSignature(signature);
-    if (expectedRef == null || expectedRef.heapType < 0) {
-      return;
-    }
-    final reader = ByteReader(global.initExpr);
-    if (reader.isEOF || reader.readByte() != Opcodes.refFunc) {
-      return;
-    }
-    final functionIndex = reader.readVarUint32();
-    if (reader.isEOF || reader.readByte() != Opcodes.end || !reader.isEOF) {
-      return;
-    }
-    final functionTypeIndex = _functionTypeIndexForFunction(
-      module,
-      functionIndex,
-    );
-    final typeMatches = TypeRelation.within(module.types).subtype(
-      functionTypeIndex,
-      expectedRef.heapType,
-      exact: expectedRef.exact,
-    );
-    if (!typeMatches) {
-      throw const FormatException('Validation failed: type mismatch.');
-    }
-  }
-
-  static void _validateTableInitializers(WasmModule module) {
-    final importedGlobals = module.imports
-        .where((i) => i.kind == WasmImportKind.global)
-        .map((i) => i.globalType!)
-        .toList(growable: false);
-    for (final table in module.tables) {
-      final initExpr = table.initExpr;
-      final expectedSignature = _tableValueSignature(table);
-      final expectedRef = WasmModule.parseReferenceSignature(expectedSignature);
-      if (initExpr == null) {
-        if (expectedRef != null && !expectedRef.nullable) {
+      if (element.isActive) {
+        _checkIndex(element.tableIndex, context.tables.length, 'element table');
+        final table = context.tables[element.tableIndex];
+        if (!_isElementSegmentRefCompatible(
+          module: module,
+          segmentRefTypeCode: element.refTypeCode,
+          segmentRefTypeSignature: element.refTypeSignature,
+          segmentUsesLegacyFunctionIndices: element.usesLegacyFunctionIndices,
+          targetValueSignature: _tableValueSignature(table),
+        )) {
           throw const FormatException('Validation failed: type mismatch.');
         }
-        continue;
+        _validateConstExpr(
+          context,
+          element.offsetExpr!,
+          table.isTable64 ? '7e' : '7f',
+        );
       }
+    }
+    for (final data in module.dataSegments) {
+      if (data.isPassive) continue;
+      _checkIndex(data.memoryIndex, context.memory64.length, 'data memory');
       _validateConstExpr(
-        module: module,
-        expr: initExpr,
-        availableGlobals: importedGlobals,
-        allowGlobalGet: (index, available) {
-          if (index < 0 || index >= available.length) {
-            return false;
-          }
-          return !available[index].mutable;
-        },
+        context,
+        data.offsetExpr!,
+        context.memory64[data.memoryIndex] ? '7e' : '7f',
       );
-      final initSignature = _constExprResultSignatureForTableInit(
-        module: module,
-        expr: initExpr,
-        availableGlobals: importedGlobals,
-      );
-      if (!_isValueSignatureSubtype(module, initSignature, expectedSignature)) {
-        throw const FormatException('Validation failed: type mismatch.');
-      }
     }
   }
 
-  static String _constExprResultSignatureForTableInit({
-    required WasmModule module,
-    required Uint8List expr,
-    required List<WasmGlobalType> availableGlobals,
-  }) {
+  static String _globalSignature(WasmGlobalType type) =>
+      type.valueTypeSignature ?? _signatureForValueType(type.valueType);
+
+  static void _requireDefaultable(String signature) {
+    final reference = WasmModule.parseReferenceSignature(signature);
+    if (reference != null && !reference.nullable) {
+      throw const FormatException(
+        'Validation failed: non-defaultable reference.',
+      );
+    }
+  }
+
+  static String _fieldStackSignature(String signature) {
+    final field = _parseFieldSignature(signature);
+    if (field == null) throw const FormatException('Invalid field signature.');
+    final value = field.valueSignature;
+    return _isPackedStorageSignature(value) ? '7f' : value;
+  }
+
+  static void _validateHeapType(WasmModule module, int heapType) {
+    if (heapType >= 0) {
+      _checkIndex(heapType, module.types.length, 'heap type');
+    } else if (!_isKnownAbstractHeapType(HeapType.canonical(heapType))) {
+      throw const FormatException('Validation failed: invalid heap type.');
+    }
+  }
+
+  static void _validateConstExpr(
+    _ValidationContext context,
+    Uint8List expr,
+    String expectedResult,
+  ) {
+    final module = context.module;
     final reader = ByteReader(expr);
     final stack = <String>[];
 
-    String globalSignature(int index) {
-      if (index < 0 || index >= availableGlobals.length) {
-        return '7f';
-      }
-      final global = availableGlobals[index];
-      final explicit = global.valueTypeSignature;
-      if (explicit != null && explicit.isNotEmpty) {
-        return explicit;
-      }
-      return _signatureForValueType(global.valueType);
+    Never mismatch() => throw const FormatException(
+      'Validation failed: constant expression type mismatch.',
+    );
+
+    String pop(String expected) {
+      if (stack.isEmpty) mismatch();
+      final actual = stack.removeLast();
+      if (!_isValueSignatureSubtype(module, actual, expected)) mismatch();
+      return actual;
     }
 
-    bool popTwoAndPush(String signature) {
-      if (stack.length < 2) {
-        return false;
-      }
-      stack.removeLast();
-      stack.removeLast();
+    void binary(String signature) {
+      pop(signature);
+      pop(signature);
       stack.add(signature);
-      return true;
+    }
+
+    (int, WasmFunctionType) readType(WasmCompositeTypeKind kind) {
+      final index = reader.readVarUint32();
+      _checkIndex(index, module.types.length, 'type');
+      final type = module.types[index];
+      if (type.kind != kind) mismatch();
+      return (index, type);
     }
 
     while (!reader.isEOF) {
-      final opcode = reader.readByte();
+      final lead = reader.readByte();
+      final opcode = lead == 0xfb || lead == 0xfd
+          ? Opcodes.prefixed(lead, reader.readVarUint32())
+          : lead;
       switch (opcode) {
         case Opcodes.i32Const:
           reader.readVarInt32();
@@ -584,409 +643,161 @@ abstract final class WasmValidator {
           reader.readVarInt64();
           stack.add('7e');
         case Opcodes.f32Const:
-          reader.readBytes(4);
+          reader.readBytesView(4);
           stack.add('7d');
         case Opcodes.f64Const:
-          reader.readBytes(8);
+          reader.readBytesView(8);
           stack.add('7c');
-        case Opcodes.globalGet:
-          stack.add(globalSignature(reader.readVarUint32()));
-        case Opcodes.refNull:
-          final heapType = _readHeapTypeForValidation(reader);
-          if (heapType == null) {
-            return '7f';
-          }
-          stack.add(
-            _encodeRefSignature(
-              nullable: true,
-              exact: false,
-              heapType: heapType,
-            ),
-          );
-        case Opcodes.refFunc:
-          final functionIndex = reader.readVarUint32();
-          final functionCount =
-              module.importedFunctionCount + module.functionTypeIndices.length;
-          if (functionIndex < 0 || functionIndex >= functionCount) {
-            return '7f';
-          }
-          final typeIndex = _functionTypeIndexForFunction(
-            module,
-            functionIndex,
-          );
-          stack.add(
-            _encodeRefSignature(
-              nullable: false,
-              exact: true,
-              heapType: typeIndex,
-            ),
-          );
-        case 0xfb:
-          final subOpcode = reader.readVarUint32();
-          final pseudoOpcode = Opcodes.prefixed(0xfb, subOpcode);
-          switch (pseudoOpcode) {
-            case Opcodes.refI31:
-              if (stack.isEmpty) {
-                return '7f';
-              }
-              stack.removeLast();
-              stack.add(
-                _encodeRefSignature(
-                  nullable: false,
-                  exact: false,
-                  heapType: HeapType.i31,
-                ),
-              );
-            case Opcodes.anyConvertExtern:
-              if (stack.isEmpty) {
-                return '7f';
-              }
-              stack.removeLast();
-              stack.add(
-                _encodeRefSignature(
-                  nullable: true,
-                  exact: false,
-                  heapType: HeapType.any,
-                ),
-              );
-            case Opcodes.externConvertAny:
-              if (stack.isEmpty) {
-                return '7f';
-              }
-              stack.removeLast();
-              stack.add(
-                _encodeRefSignature(
-                  nullable: true,
-                  exact: false,
-                  heapType: HeapType.extern,
-                ),
-              );
-            default:
-              return '7f';
-          }
+        case Opcodes.v128Const:
+          reader.readBytesView(16);
+          stack.add('7b');
         case Opcodes.i32Add:
         case Opcodes.i32Sub:
         case Opcodes.i32Mul:
-          if (!popTwoAndPush('7f')) {
-            return '7f';
-          }
+          binary('7f');
         case Opcodes.i64Add:
         case Opcodes.i64Sub:
         case Opcodes.i64Mul:
-          if (!popTwoAndPush('7e')) {
-            return '7f';
-          }
+          binary('7e');
         case Opcodes.f32Add:
         case Opcodes.f32Sub:
         case Opcodes.f32Mul:
         case Opcodes.f32Div:
-          if (!popTwoAndPush('7d')) {
-            return '7f';
-          }
+          binary('7d');
         case Opcodes.f64Add:
         case Opcodes.f64Sub:
         case Opcodes.f64Mul:
         case Opcodes.f64Div:
-          if (!popTwoAndPush('7c')) {
-            return '7f';
-          }
-        case Opcodes.end:
-          if (!reader.isEOF || stack.length != 1) {
-            return '7f';
-          }
-          return stack.single;
-        default:
-          return '7f';
-      }
-    }
-
-    return '7f';
-  }
-
-  static void _validateElements(WasmModule module) {
-    final functionCount =
-        module.importedFunctionCount + module.functionTypeIndices.length;
-    final tableCount = module.importedTableCount + module.tables.length;
-    final table64ByIndex = _table64ByIndex(module);
-    final tableTypes = <WasmTableType>[
-      ...module.imports
-          .where((i) => i.kind == WasmImportKind.table)
-          .map((i) => i.tableType!),
-      ...module.tables,
-    ];
-    final availableGlobals = <WasmGlobalType>[
-      ...module.imports
-          .where((i) => i.kind == WasmImportKind.global)
-          .map((i) => i.globalType!),
-      ...module.globals.map((global) => global.type),
-    ];
-
-    for (final element in module.elements) {
-      for (final expr in element.expressions) {
-        _validateElementExpr(
-          module,
-          expr,
-          availableGlobals,
-          element.refTypeSignature ??
-              element.refTypeCode.toRadixString(16).padLeft(2, '0'),
-        );
-      }
-      if (element.isActive) {
-        _checkIndex(element.tableIndex, tableCount, 'element table');
-        final tableSignature = _tableValueSignature(
-          tableTypes[element.tableIndex],
-        );
-        if (!_isElementSegmentRefCompatible(
-          module: module,
-          segmentRefTypeCode: element.refTypeCode,
-          segmentRefTypeSignature: element.refTypeSignature,
-          segmentUsesLegacyFunctionIndices: element.usesLegacyFunctionIndices,
-          targetValueSignature: tableSignature,
-        )) {
-          throw const FormatException('Validation failed: type mismatch.');
-        }
-        final exprType = _validateConstExpr(
-          module: module,
-          expr: element.offsetExpr!,
-          availableGlobals: availableGlobals,
-          allowGlobalGet: (index, available) {
-            if (index < 0 || index >= available.length) {
-              return false;
-            }
-            return !available[index].mutable;
-          },
-        );
-        final isTable64 =
-            element.tableIndex >= 0 &&
-            element.tableIndex < table64ByIndex.length &&
-            table64ByIndex[element.tableIndex];
-        final expectedType = isTable64 ? WasmValueType.i64 : WasmValueType.i32;
-        if (exprType != expectedType) {
-          throw FormatException(
-            'Validation failed: element offset expr must produce '
-            '$expectedType, got $exprType.',
-          );
-        }
-      }
-      for (final index in element.functionIndices) {
-        _checkIndex(index, functionCount, 'element function');
-      }
-    }
-  }
-
-  static void _validateElementExpr(
-    WasmModule module,
-    Uint8List expr,
-    List<WasmGlobalType> globals,
-    String expectedResult,
-  ) {
-    final reader = ByteReader(expr);
-    final stack = <String>[];
-
-    Never mismatch() => throw const FormatException(
-      'Validation failed: element type mismatch.',
-    );
-
-    void pop(String expected) {
-      if (stack.isEmpty ||
-          !_isValueSignatureSubtype(module, stack.removeLast(), expected)) {
-        mismatch();
-      }
-    }
-
-    while (!reader.isEOF) {
-      switch (reader.readByte()) {
-        case Opcodes.i32Const:
-          reader.readVarInt32();
-          stack.add('7f');
-        case Opcodes.f32Const:
-          reader.readBytes(4);
-          stack.add('7d');
-        case Opcodes.f64Const:
-          reader.readBytes(8);
-          stack.add('7c');
+          binary('7c');
         case Opcodes.globalGet:
           final index = reader.readVarUint32();
-          _checkIndex(index, globals.length, 'element global');
-          final global = globals[index];
+          _checkIndex(index, context.globals.length, 'constant global');
+          final global = context.globals[index];
           if (global.mutable) {
             throw const FormatException(
-              'Validation failed: element global.get must be immutable.',
+              'Validation failed: mutable global in constant expression.',
             );
           }
-          stack.add(
-            global.valueTypeSignature ??
-                _signatureForValueType(global.valueType),
-          );
+          stack.add(_globalSignature(global));
         case Opcodes.refNull:
-          final heapType = _readHeapTypeForValidation(reader);
-          if (heapType == null) mismatch();
-          if (heapType >= 0) {
-            _checkIndex(heapType, module.types.length, 'element heap type');
-          } else if (!_isKnownAbstractHeapType(heapType)) {
-            mismatch();
-          }
+          final heap = reader.readHeapType();
+          _validateHeapType(module, heap.value);
           stack.add(
             _encodeRefSignature(
               nullable: true,
-              exact: false,
-              heapType: heapType,
+              exact: heap.exact,
+              heapType: HeapType.canonical(heap.value),
             ),
           );
         case Opcodes.refFunc:
           final index = reader.readVarUint32();
-          _checkIndex(
-            index,
-            module.importedFunctionCount + module.functionTypeIndices.length,
-            'element function',
-          );
+          _checkIndex(index, context.functionCount, 'constant function');
+          context.declaredFunctions.add(index);
+          stack.add(context.functionReference(index));
+        case Opcodes.refI31:
+          pop('7f');
           stack.add(
             _encodeRefSignature(
               nullable: false,
-              exact: true,
-              heapType: _functionTypeIndexForFunction(module, index),
+              exact: false,
+              heapType: HeapType.i31,
             ),
           );
-        case 0xfb:
-          final opcode = Opcodes.prefixed(0xfb, reader.readVarUint32());
-          if (opcode == Opcodes.refI31) {
-            pop('7f');
-            stack.add(
+        case Opcodes.anyConvertExtern:
+        case Opcodes.externConvertAny:
+          final toAny = opcode == Opcodes.anyConvertExtern;
+          final input = pop(toAny ? '6f' : '6e');
+          stack.add(
+            _encodeRefSignature(
+              nullable: WasmModule.parseReferenceSignature(input)!.nullable,
+              exact: false,
+              heapType: toAny ? HeapType.any : HeapType.extern,
+            ),
+          );
+        case Opcodes.structNew:
+        case Opcodes.structNewDefault:
+        case Opcodes.structNewDesc:
+        case Opcodes.structNewDefaultDesc:
+          final (index, type) = readType(WasmCompositeTypeKind.struct);
+          final descriptor = type.descriptorTypeIndex;
+          final hasDescriptor =
+              opcode == Opcodes.structNewDesc ||
+              opcode == Opcodes.structNewDefaultDesc;
+          if (hasDescriptor != (descriptor != null)) mismatch();
+          if (descriptor != null) {
+            pop(
               _encodeRefSignature(
-                nullable: false,
-                exact: false,
-                heapType: HeapType.i31,
+                nullable: true,
+                exact: true,
+                heapType: descriptor,
               ),
             );
-            continue;
           }
-          if (opcode != Opcodes.arrayNew &&
-              opcode != Opcodes.arrayNewDefault &&
-              opcode != Opcodes.arrayNewFixed) {
-            mismatch();
-          }
-          final index = reader.readVarUint32();
-          _checkIndex(index, module.types.length, 'element array type');
-          final type = module.types[index];
-          if (type.kind != WasmCompositeTypeKind.array) mismatch();
-          final field = _parseFieldSignature(type.fieldSignatures.single);
-          if (field == null) mismatch();
-          final valueSignature = field.valueSignature;
-          final stackSignature =
-              valueSignature == '77' || valueSignature == '78'
-              ? '7f'
-              : valueSignature;
-          if (opcode == Opcodes.arrayNew) {
-            pop('7f');
-            pop(stackSignature);
-          } else if (opcode == Opcodes.arrayNewDefault) {
-            pop('7f');
-            final reference = WasmModule.parseReferenceSignature(
-              valueSignature,
-            );
-            if (reference != null && !reference.nullable) mismatch();
-          } else {
-            final count = reader.readVarUint32();
-            if (count > stack.length) mismatch();
-            for (var i = 0; i < count; i++) {
-              pop(stackSignature);
+          for (final field in type.fieldSignatures.reversed) {
+            final value = _fieldStackSignature(field);
+            if (opcode == Opcodes.structNew ||
+                opcode == Opcodes.structNewDesc) {
+              pop(value);
+            } else {
+              _requireDefaultable(value);
             }
           }
           stack.add(
-            _encodeRefSignature(nullable: false, exact: false, heapType: index),
+            _encodeRefSignature(nullable: false, exact: true, heapType: index),
+          );
+        case Opcodes.arrayNew:
+        case Opcodes.arrayNewDefault:
+        case Opcodes.arrayNewFixed:
+          final (index, type) = readType(WasmCompositeTypeKind.array);
+          final field = _fieldStackSignature(type.fieldSignatures.single);
+          if (opcode == Opcodes.arrayNewFixed) {
+            final count = reader.readVarUint32();
+            for (var i = 0; i < count; i++) {
+              pop(field);
+            }
+          } else {
+            pop('7f');
+            if (opcode == Opcodes.arrayNew) {
+              pop(field);
+            } else {
+              _requireDefaultable(field);
+            }
+          }
+          stack.add(
+            _encodeRefSignature(nullable: false, exact: true, heapType: index),
           );
         case Opcodes.end:
           if (!reader.isEOF || stack.length != 1) mismatch();
           pop(expectedResult);
           return;
         default:
-          mismatch();
+          throw const FormatException(
+            'Invalid constant expression instruction.',
+          );
       }
     }
-    mismatch();
-  }
-
-  static void _validateDataSegments(WasmModule module) {
-    final memoryCount = module.importedMemoryCount + module.memories.length;
-    final memory64ByIndex = _memory64ByIndex(module);
-    final availableGlobals = <WasmGlobalType>[
-      ...module.imports
-          .where((i) => i.kind == WasmImportKind.global)
-          .map((i) => i.globalType!),
-      ...module.globals.map((global) => global.type),
-    ];
-
-    for (final data in module.dataSegments) {
-      if (data.isPassive) {
-        continue;
-      }
-      _checkIndex(data.memoryIndex, memoryCount, 'data memory');
-      final isMemory64 =
-          data.memoryIndex >= 0 &&
-          data.memoryIndex < memory64ByIndex.length &&
-          memory64ByIndex[data.memoryIndex];
-      final expectedType = isMemory64 ? WasmValueType.i64 : WasmValueType.i32;
-      final exprType = _validateConstExpr(
-        module: module,
-        expr: data.offsetExpr!,
-        availableGlobals: availableGlobals,
-        allowGlobalGet: (index, available) {
-          if (index < 0 || index >= available.length) {
-            return false;
-          }
-          return !available[index].mutable;
-        },
-      );
-      if (exprType != expectedType) {
-        throw FormatException(
-          'Validation failed: data offset expr must produce $expectedType, got $exprType.',
-        );
-      }
-    }
+    throw const FormatException('Validation failed: const expr missing end.');
   }
 
   static void _validateFunctions(
-    WasmModule module, {
+    _ValidationContext context, {
     required WasmFeatureSet features,
     required List<PredecodedFunction> predecodedFunctions,
   }) {
-    final functionCount =
-        module.importedFunctionCount + module.functionTypeIndices.length;
-    final tableCount = module.importedTableCount + module.tables.length;
-    final memoryCount = module.importedMemoryCount + module.memories.length;
-    final globalCount = module.importedGlobalCount + module.globals.length;
-    final memory64ByIndex = _memory64ByIndex(module);
-    final table64ByIndex = _table64ByIndex(module);
-    final tableTypes = <WasmTableType>[
-      ...module.imports
-          .where((i) => i.kind == WasmImportKind.table)
-          .map((i) => i.tableType!),
-      ...module.tables,
-    ];
-    final tagTypes = <WasmFunctionType>[
-      ...module.imports
-          .where((i) => i.kind == WasmImportKind.tag)
-          .map((i) => module.types[i.tagType!.typeIndex]),
-      ...module.tags.map((tag) => module.types[tag.typeIndex]),
-    ];
-    final availableGlobals = <WasmGlobalType>[
-      ...module.imports
-          .where((i) => i.kind == WasmImportKind.global)
-          .map((i) => i.globalType!),
-      ...module.globals.map((global) => global.type),
-    ];
-    final declaredFunctionRefs = _declaredFunctionReferences(module);
+    final module = context.module;
+    final functionCount = context.functionCount;
+    final tableTypes = context.tables;
+    final tableCount = tableTypes.length;
+    final memory64ByIndex = context.memory64;
+    final memoryCount = memory64ByIndex.length;
+    final tagTypes = context.tags;
+    final globalCount = context.globals.length;
+    final declaredFunctionRefs = context.declaredFunctions;
     var requiresDataCount = false;
 
     for (var i = 0; i < module.functionTypeIndices.length; i++) {
       final typeIndex = module.functionTypeIndices[i];
       final functionIndex = module.importedFunctionCount + i;
-      _checkIndex(typeIndex, module.types.length, 'function type');
-      if (!module.types[typeIndex].isFunctionType) {
-        throw FormatException(
-          'Validation failed: type index $typeIndex is not a function type.',
-        );
-      }
       final functionType = module.types[typeIndex];
       final body = module.codes[i];
       for (final local in body.locals) {
@@ -1002,55 +813,6 @@ abstract final class WasmValidator {
         features: features,
         memory64ByIndex: memory64ByIndex,
       );
-      _validateBrOnCastTyping(
-        module: module,
-        functionType: functionType,
-        body: body,
-        instructions: predecoded.instructions,
-        customDescriptors: features.isEnabled('custom-descriptors'),
-      );
-      _validateSimpleReferenceReturnCompatibility(
-        module: module,
-        functionType: functionType,
-        instructions: predecoded.instructions,
-      );
-      _validateNonDefaultableLocalInitialization(
-        functionType: functionType,
-        body: body,
-        instructions: predecoded.instructions,
-      );
-      try {
-        _validateSimpleStackDiscipline(
-          module: module,
-          functionType: functionType,
-          body: body,
-          instructions: predecoded.instructions,
-          memory64ByIndex: memory64ByIndex,
-          table64ByIndex: table64ByIndex,
-          tableTypes: tableTypes,
-          tagTypes: tagTypes,
-          availableGlobals: availableGlobals,
-        );
-      } on FormatException catch (error) {
-        throw FormatException(
-          'Validation failed in function $functionIndex: ${error.message}',
-        );
-      }
-      _validateArrayInstructionTyping(
-        module: module,
-        functionType: functionType,
-        body: body,
-        instructions: predecoded.instructions,
-      );
-      if (_containsWideArithmetic(predecoded.instructions)) {
-        _validateWideArithmeticStack(
-          functionType: functionType,
-          body: body,
-          instructions: predecoded.instructions,
-        );
-      }
-      predecodedFunctions.add(predecoded);
-
       final controlStack = <int>[];
       for (var pc = 0; pc < predecoded.instructions.length; pc++) {
         final instruction = predecoded.instructions[pc];
@@ -1182,6 +944,8 @@ abstract final class WasmValidator {
                 'Validation failed: rethrow depth out of range: $depth.',
               );
             }
+          case Opcodes.refNull:
+            _validateHeapType(module, instruction.gcRefType!.heapType);
           case Opcodes.refFunc:
             final functionIndex = instruction.immediate!;
             _checkIndex(functionIndex, functionCount, 'function ref');
@@ -1512,6 +1276,50 @@ abstract final class WasmValidator {
             break;
         }
       }
+
+      _validateBrOnCastTyping(
+        context: context,
+        functionType: functionType,
+        body: body,
+        instructions: predecoded.instructions,
+        customDescriptors: features.isEnabled('custom-descriptors'),
+      );
+      _validateSimpleReferenceReturnCompatibility(
+        module: module,
+        functionType: functionType,
+        instructions: predecoded.instructions,
+      );
+      _validateNonDefaultableLocalInitialization(
+        functionType: functionType,
+        body: body,
+        instructions: predecoded.instructions,
+      );
+      try {
+        _validateSimpleStackDiscipline(
+          context: context,
+          functionType: functionType,
+          body: body,
+          instructions: predecoded.instructions,
+        );
+      } on FormatException catch (error) {
+        throw FormatException(
+          'Validation failed in function $functionIndex: ${error.message}',
+        );
+      }
+      _validateArrayInstructionTyping(
+        module: module,
+        functionType: functionType,
+        body: body,
+        instructions: predecoded.instructions,
+      );
+      if (_containsWideArithmetic(predecoded.instructions)) {
+        _validateWideArithmeticStack(
+          functionType: functionType,
+          body: body,
+          instructions: predecoded.instructions,
+        );
+      }
+      predecodedFunctions.add(predecoded);
     }
 
     if (requiresDataCount && module.dataCount == null) {
@@ -1519,95 +1327,6 @@ abstract final class WasmValidator {
         'Validation failed: data_count section required when using memory.init/data.drop.',
       );
     }
-  }
-
-  static WasmFunctionType _functionTypeForIndex(WasmModule module, int index) {
-    if (index < 0) {
-      throw FormatException(
-        'Validation failed: invalid function index $index.',
-      );
-    }
-
-    var importFuncOrdinal = 0;
-    for (final import in module.imports) {
-      if (import.kind != WasmImportKind.function &&
-          import.kind != WasmImportKind.exactFunction) {
-        continue;
-      }
-      if (importFuncOrdinal == index) {
-        final type = module.types[import.functionTypeIndex!];
-        if (!type.isFunctionType) {
-          throw FormatException(
-            'Validation failed: type ${import.functionTypeIndex} is not a function type.',
-          );
-        }
-        return type;
-      }
-      importFuncOrdinal++;
-    }
-
-    final definedIndex = index - module.importedFunctionCount;
-    if (definedIndex < 0 || definedIndex >= module.functionTypeIndices.length) {
-      throw FormatException(
-        'Validation failed: invalid function index $index.',
-      );
-    }
-    final typeIndex = module.functionTypeIndices[definedIndex];
-    _checkIndex(typeIndex, module.types.length, 'function type');
-    final type = module.types[typeIndex];
-    if (!type.isFunctionType) {
-      throw FormatException(
-        'Validation failed: type index $typeIndex is not a function type.',
-      );
-    }
-    return type;
-  }
-
-  static int _functionTypeIndexForFunction(WasmModule module, int index) {
-    if (index < 0) {
-      throw FormatException(
-        'Validation failed: invalid function index $index.',
-      );
-    }
-
-    var importFuncOrdinal = 0;
-    for (final import in module.imports) {
-      if (import.kind != WasmImportKind.function &&
-          import.kind != WasmImportKind.exactFunction) {
-        continue;
-      }
-      if (importFuncOrdinal == index) {
-        final typeIndex = import.functionTypeIndex;
-        if (typeIndex == null) {
-          throw const FormatException(
-            'Validation failed: function import missing type index.',
-          );
-        }
-        _checkIndex(typeIndex, module.types.length, 'function type');
-        if (!module.types[typeIndex].isFunctionType) {
-          throw FormatException(
-            'Validation failed: type index $typeIndex is not a function type.',
-          );
-        }
-        return typeIndex;
-      }
-      importFuncOrdinal++;
-    }
-
-    final definedIndex = index - module.importedFunctionCount;
-    if (definedIndex < 0 || definedIndex >= module.functionTypeIndices.length) {
-      throw FormatException(
-        'Validation failed: invalid function index $index.',
-      );
-    }
-    final typeIndex = module.functionTypeIndices[definedIndex];
-    _checkIndex(typeIndex, module.types.length, 'function type');
-    if (!module.types[typeIndex].isFunctionType) {
-      throw FormatException(
-        'Validation failed: type index $typeIndex is not a function type.',
-      );
-    }
-    return typeIndex;
   }
 
   static int _validatedLocalsCount(
@@ -1623,240 +1342,6 @@ abstract final class WasmValidator {
       }
     }
     return total.toInt();
-  }
-
-  static WasmValueType _validateConstExpr({
-    required WasmModule module,
-    required List<WasmGlobalType> availableGlobals,
-    required Uint8List expr,
-    required bool Function(int index, List<WasmGlobalType> globals)
-    allowGlobalGet,
-  }) {
-    final reader = ByteReader(expr);
-    final stack = <WasmValueType>[];
-
-    void requireTopTwo(WasmValueType type, int opcode) {
-      if (stack.length < 2) {
-        throw FormatException(
-          'Validation failed: const expr stack underflow at 0x${opcode.toRadixString(16)}.',
-        );
-      }
-      final rhs = stack.removeLast();
-      final lhs = stack.removeLast();
-      if (lhs != type || rhs != type) {
-        throw FormatException(
-          'Validation failed: const expr type mismatch at 0x${opcode.toRadixString(16)}.',
-        );
-      }
-      stack.add(type);
-    }
-
-    void popAny(int count, int opcode) {
-      if (stack.length < count) {
-        throw FormatException(
-          'Validation failed: const expr stack underflow at 0x${opcode.toRadixString(16)}.',
-        );
-      }
-      stack.removeRange(stack.length - count, stack.length);
-    }
-
-    while (!reader.isEOF) {
-      final opcode = reader.readByte();
-      switch (opcode) {
-        case Opcodes.i32Const:
-          reader.readVarInt32();
-          stack.add(WasmValueType.i32);
-        case Opcodes.i64Const:
-          reader.readVarInt64();
-          stack.add(WasmValueType.i64);
-        case Opcodes.f32Const:
-          reader.readBytes(4);
-          stack.add(WasmValueType.f32);
-        case Opcodes.f64Const:
-          reader.readBytes(8);
-          stack.add(WasmValueType.f64);
-        case Opcodes.globalGet:
-          final index = reader.readVarUint32();
-          if (!allowGlobalGet(index, availableGlobals)) {
-            throw FormatException(
-              'Validation failed: illegal const expr global.get $index.',
-            );
-          }
-          stack.add(availableGlobals[index].valueType);
-        case Opcodes.refNull:
-          final heapType = _readHeapTypeForValidation(reader);
-          if (heapType != null) {
-            if (heapType >= 0) {
-              _checkIndex(heapType, module.types.length, 'type');
-            } else if (!_isKnownAbstractHeapType(heapType)) {
-              // Keep const-expr validation forward-compatible with new abstract
-              // heap codes that are not yet wired into the local lattice.
-            }
-          }
-          stack.add(WasmValueType.i32);
-        case Opcodes.refFunc:
-          final functionIndex = reader.readVarUint32();
-          final functionCount =
-              module.importedFunctionCount + module.functionTypeIndices.length;
-          _checkIndex(functionIndex, functionCount, 'const expr ref.func');
-          stack.add(WasmValueType.i32);
-        case 0xfd:
-          final subOpcode = reader.readVarUint32();
-          final pseudoOpcode = Opcodes.prefixed(0xfd, subOpcode);
-          switch (pseudoOpcode) {
-            case Opcodes.v128Const:
-              reader.readBytes(16);
-              stack.add(WasmValueType.i32);
-            default:
-              throw UnsupportedError(
-                'Validation failed: unsupported const expr opcode 0x${pseudoOpcode.toRadixString(16)}',
-              );
-          }
-        case 0xfb:
-          final subOpcode = reader.readVarUint32();
-          final pseudoOpcode = Opcodes.prefixed(0xfb, subOpcode);
-          switch (pseudoOpcode) {
-            case Opcodes.structNew:
-            case Opcodes.structNewDefault:
-            case Opcodes.structNewDesc:
-            case Opcodes.structNewDefaultDesc:
-            case Opcodes.arrayNew:
-            case Opcodes.arrayNewDefault:
-            case Opcodes.arrayNewFixed:
-              final typeIndex = reader.readVarUint32();
-              _checkIndex(typeIndex, module.types.length, 'const expr type');
-              final type = module.types[typeIndex];
-              switch (pseudoOpcode) {
-                case Opcodes.structNew:
-                  if (type.kind != WasmCompositeTypeKind.struct) {
-                    throw const FormatException(
-                      'Validation failed: type mismatch.',
-                    );
-                  }
-                  if (type.descriptorTypeIndex != null) {
-                    throw const FormatException(
-                      'Validation failed: type mismatch.',
-                    );
-                  }
-                  popAny(type.fieldSignatures.length, pseudoOpcode);
-                case Opcodes.structNewDefault:
-                  if (type.kind != WasmCompositeTypeKind.struct) {
-                    throw const FormatException(
-                      'Validation failed: type mismatch.',
-                    );
-                  }
-                  if (type.descriptorTypeIndex != null) {
-                    throw const FormatException(
-                      'Validation failed: type mismatch.',
-                    );
-                  }
-                case Opcodes.structNewDesc:
-                  if (type.kind != WasmCompositeTypeKind.struct ||
-                      type.descriptorTypeIndex == null) {
-                    throw const FormatException(
-                      'Validation failed: type mismatch.',
-                    );
-                  }
-                  popAny(1, pseudoOpcode);
-                  popAny(type.fieldSignatures.length, pseudoOpcode);
-                case Opcodes.structNewDefaultDesc:
-                  if (type.kind != WasmCompositeTypeKind.struct ||
-                      type.descriptorTypeIndex == null) {
-                    throw const FormatException(
-                      'Validation failed: type mismatch.',
-                    );
-                  }
-                  popAny(1, pseudoOpcode);
-                case Opcodes.arrayNew:
-                  if (type.kind != WasmCompositeTypeKind.array) {
-                    throw const FormatException(
-                      'Validation failed: type mismatch.',
-                    );
-                  }
-                  popAny(2, pseudoOpcode);
-                case Opcodes.arrayNewDefault:
-                  if (type.kind != WasmCompositeTypeKind.array) {
-                    throw const FormatException(
-                      'Validation failed: type mismatch.',
-                    );
-                  }
-                  popAny(1, pseudoOpcode);
-                case Opcodes.arrayNewFixed:
-                  if (type.kind != WasmCompositeTypeKind.array) {
-                    throw const FormatException(
-                      'Validation failed: type mismatch.',
-                    );
-                  }
-                  final count = reader.readVarUint32();
-                  popAny(count, pseudoOpcode);
-                default:
-                  throw UnsupportedError(
-                    'Validation failed: unsupported const expr opcode 0x${pseudoOpcode.toRadixString(16)}',
-                  );
-              }
-              stack.add(WasmValueType.i32);
-            case Opcodes.refI31:
-              if (stack.isEmpty || stack.last != WasmValueType.i32) {
-                throw FormatException(
-                  'Validation failed: const expr type mismatch at 0x${pseudoOpcode.toRadixString(16)}.',
-                );
-              }
-              stack
-                ..removeLast()
-                ..add(WasmValueType.i32);
-            case Opcodes.anyConvertExtern:
-            case Opcodes.externConvertAny:
-              if (stack.isEmpty || stack.last != WasmValueType.i32) {
-                throw FormatException(
-                  'Validation failed: const expr type mismatch at 0x${pseudoOpcode.toRadixString(16)}.',
-                );
-              }
-              stack
-                ..removeLast()
-                ..add(WasmValueType.i32);
-            default:
-              throw UnsupportedError(
-                'Validation failed: unsupported const expr opcode 0x${pseudoOpcode.toRadixString(16)}',
-              );
-          }
-        case Opcodes.i32Add:
-        case Opcodes.i32Sub:
-        case Opcodes.i32Mul:
-          requireTopTwo(WasmValueType.i32, opcode);
-        case Opcodes.i64Add:
-        case Opcodes.i64Sub:
-        case Opcodes.i64Mul:
-          requireTopTwo(WasmValueType.i64, opcode);
-        case Opcodes.f32Add:
-        case Opcodes.f32Sub:
-        case Opcodes.f32Mul:
-        case Opcodes.f32Div:
-          requireTopTwo(WasmValueType.f32, opcode);
-        case Opcodes.f64Add:
-        case Opcodes.f64Sub:
-        case Opcodes.f64Mul:
-        case Opcodes.f64Div:
-          requireTopTwo(WasmValueType.f64, opcode);
-        case Opcodes.end:
-          if (!reader.isEOF) {
-            throw const FormatException(
-              'Validation failed: const expr has trailing bytes.',
-            );
-          }
-          if (stack.length != 1) {
-            throw FormatException(
-              'Validation failed: const expr must leave one value, got ${stack.length}.',
-            );
-          }
-          return stack.single;
-        default:
-          throw UnsupportedError(
-            'Validation failed: unsupported const expr opcode 0x${opcode.toRadixString(16)}',
-          );
-      }
-    }
-
-    throw const FormatException('Validation failed: const expr missing end.');
   }
 
   static bool _containsWideArithmetic(List<Instruction> instructions) {
@@ -1966,16 +1451,16 @@ abstract final class WasmValidator {
   }
 
   static void _validateSimpleStackDiscipline({
-    required WasmModule module,
+    required _ValidationContext context,
     required WasmFunctionType functionType,
     required WasmCodeBody body,
     required List<Instruction> instructions,
-    required List<bool> memory64ByIndex,
-    required List<bool> table64ByIndex,
-    required List<WasmTableType> tableTypes,
-    required List<WasmFunctionType> tagTypes,
-    required List<WasmGlobalType> availableGlobals,
   }) {
+    final module = context.module;
+    final memory64ByIndex = context.memory64;
+    final tableTypes = context.tables;
+    final tagTypes = context.tags;
+    final availableGlobals = context.globals;
     Never mismatch([String? reason]) {
       assert(reason == null || reason.isNotEmpty);
       if (reason == null || reason.isEmpty) {
@@ -2009,13 +1494,8 @@ abstract final class WasmValidator {
     String copyLengthSignature(String destination, String source) =>
         destination == '7e' && source == '7e' ? '7e' : '7f';
 
-    String tableIndexSignature(int tableIndex) {
-      final isTable64 =
-          tableIndex >= 0 &&
-          tableIndex < table64ByIndex.length &&
-          table64ByIndex[tableIndex];
-      return isTable64 ? '7e' : '7f';
-    }
+    String tableIndexSignature(int tableIndex) =>
+        tableTypes[tableIndex].isTable64 ? '7e' : '7f';
 
     String tableElementSignature(int tableIndex) {
       if (tableIndex < 0 || tableIndex >= tableTypes.length) {
@@ -2036,13 +1516,6 @@ abstract final class WasmValidator {
         mismatch('$label index out of range: $globalIndex');
       }
       return availableGlobals[globalIndex];
-    }
-
-    String globalValueSignature(WasmGlobalType type) {
-      final signature = type.valueTypeSignature;
-      return signature != null && signature.isNotEmpty
-          ? signature
-          : _signatureForValueType(type.valueType);
     }
 
     List<String> blockParamSignatures(Instruction instruction) {
@@ -2723,13 +2196,13 @@ abstract final class WasmValidator {
 
         case Opcodes.call:
           final functionIndex = instruction.immediate!;
-          final targetType = _functionTypeForIndex(module, functionIndex);
+          final targetType = context.functionType(functionIndex);
           popCallArgs(targetType, 'call');
           pushCallResults(targetType);
 
         case Opcodes.returnCall:
           final functionIndex = instruction.immediate!;
-          final targetType = _functionTypeForIndex(module, functionIndex);
+          final targetType = context.functionType(functionIndex);
           popCallArgs(targetType, 'return_call');
           requireReturnCompatibility(targetType, 'return_call');
           markPolymorphic();
@@ -2794,7 +2267,7 @@ abstract final class WasmValidator {
         case Opcodes.globalGet:
           final globalIndex = instruction.immediate!;
           final type = globalTypeForIndex(globalIndex, 'global.get');
-          stack.add(globalValueSignature(type));
+          stack.add(_globalSignature(type));
 
         case Opcodes.globalSet:
           final globalIndex = instruction.immediate!;
@@ -2802,7 +2275,7 @@ abstract final class WasmValidator {
           if (!type.mutable) {
             mismatch('global.set requires mutable global');
           }
-          popExpected(globalValueSignature(type), 'global.set value');
+          popExpected(_globalSignature(type), 'global.set value');
 
         case Opcodes.structGet:
         case Opcodes.structGetS:
@@ -2883,26 +2356,11 @@ abstract final class WasmValidator {
           );
 
         case Opcodes.refNull:
-          final gcRefType = instruction.gcRefType;
-          if (gcRefType != null) {
-            stack.add(_gcRefTypeToSignature(gcRefType));
-          } else {
-            stack.add(_refNullSignature(instruction.immediate!));
-          }
+          stack.add(_gcRefTypeToSignature(instruction.gcRefType!));
 
         case Opcodes.refFunc:
           final functionIndex = instruction.immediate!;
-          final typeIndex = _functionTypeIndexForFunction(
-            module,
-            functionIndex,
-          );
-          stack.add(
-            _encodeRefSignature(
-              nullable: false,
-              exact: false,
-              heapType: typeIndex,
-            ),
-          );
+          stack.add(context.functionReference(functionIndex));
 
         case Opcodes.refIsNull:
           popReference('ref.is_null input');
@@ -3756,18 +3214,6 @@ abstract final class WasmValidator {
       );
     }
 
-    String fieldValueStackSignature(String fieldSignature) {
-      final parsed = _parseFieldSignature(fieldSignature);
-      if (parsed == null) {
-        mismatch('invalid field signature: $fieldSignature');
-      }
-      final value = parsed.valueSignature;
-      if (value == '78' || value == '77') {
-        return '7f';
-      }
-      return value;
-    }
-
     void requirePopSubtype(List<String> stack, String expected, String label) {
       if (stack.isEmpty) {
         mismatch('$label stack underflow');
@@ -3813,12 +3259,7 @@ abstract final class WasmValidator {
           stack.add('7c');
 
         case Opcodes.refNull:
-          final gcRefType = instruction.gcRefType;
-          if (gcRefType != null) {
-            stack.add(_gcRefTypeToSignature(gcRefType));
-          } else {
-            stack.add(_refNullSignature(instruction.immediate!));
-          }
+          stack.add(_gcRefTypeToSignature(instruction.gcRefType!));
 
         case Opcodes.drop:
           if (stack.isEmpty) {
@@ -3831,7 +3272,7 @@ abstract final class WasmValidator {
           final type = module.types[typeIndex];
           requirePopSubtype(
             stack,
-            fieldValueStackSignature(type.fieldSignatures.single),
+            _fieldStackSignature(type.fieldSignatures.single),
             'array.new value',
           );
           requirePopSubtype(stack, '7f', 'array.new length');
@@ -3845,9 +3286,7 @@ abstract final class WasmValidator {
         case Opcodes.arrayNewFixed:
           final typeIndex = instruction.immediate!;
           final type = module.types[typeIndex];
-          final fieldSig = fieldValueStackSignature(
-            type.fieldSignatures.single,
-          );
+          final fieldSig = _fieldStackSignature(type.fieldSignatures.single);
           final count = instruction.secondaryImmediate!;
           for (var i = 0; i < count; i++) {
             requirePopSubtype(stack, fieldSig, 'array.new_fixed value[$i]');
@@ -3897,7 +3336,7 @@ abstract final class WasmValidator {
           final type = module.types[typeIndex];
           requirePopSubtype(
             stack,
-            fieldValueStackSignature(type.fieldSignatures.single),
+            _fieldStackSignature(type.fieldSignatures.single),
             'array.set value',
           );
           requirePopSubtype(stack, '7f', 'array.set index');
@@ -3952,7 +3391,7 @@ abstract final class WasmValidator {
           requirePopSubtype(stack, '7f', 'array.fill length');
           requirePopSubtype(
             stack,
-            fieldValueStackSignature(type.fieldSignatures.single),
+            _fieldStackSignature(type.fieldSignatures.single),
             'array.fill value',
           );
           requirePopSubtype(stack, '7f', 'array.fill destination offset');
@@ -4064,12 +3503,13 @@ abstract final class WasmValidator {
   }
 
   static void _validateBrOnCastTyping({
-    required WasmModule module,
+    required _ValidationContext context,
     required WasmFunctionType functionType,
     required WasmCodeBody body,
     required List<Instruction> instructions,
     required bool customDescriptors,
   }) {
+    final module = context.module;
     var hasReferenceTypingOps = false;
     for (final instruction in instructions) {
       switch (instruction.opcode) {
@@ -4102,18 +3542,6 @@ abstract final class WasmValidator {
         throw const FormatException('Validation failed: type mismatch.');
       }
       throw FormatException('Validation failed: type mismatch ($reason).');
-    }
-
-    String fieldValueStackSignature(String fieldSignature) {
-      final parsed = _parseFieldSignature(fieldSignature);
-      if (parsed == null) {
-        mismatch('invalid field signature: $fieldSignature');
-      }
-      final value = parsed.valueSignature;
-      if (value == '78' || value == '77') {
-        return '7f';
-      }
-      return value;
     }
 
     ({int typeIndex, int descriptorTypeIndex}) requireDescriptorTargetHeap(
@@ -4178,12 +3606,7 @@ abstract final class WasmValidator {
           if (inPolymorphicContext) {
             break;
           }
-          final gcRefType = instruction.gcRefType;
-          if (gcRefType != null) {
-            stack.add(_gcRefTypeToSignature(gcRefType));
-          } else {
-            stack.add(_refNullSignature(instruction.immediate!));
-          }
+          stack.add(_gcRefTypeToSignature(instruction.gcRefType!));
 
         case Opcodes.i32Const:
           if (inPolymorphicContext) {
@@ -4490,7 +3913,7 @@ abstract final class WasmValidator {
               if (stack.isEmpty) {
                 mismatch('struct.new field underflow');
               }
-              final expectedField = fieldValueStackSignature(
+              final expectedField = _fieldStackSignature(
                 type.fieldSignatures[fieldIndex],
               );
               final actualField = stack.removeLast();
@@ -4649,7 +4072,7 @@ abstract final class WasmValidator {
           if (functionIndex == null) {
             mismatch('missing call immediate');
           }
-          final targetType = _functionTypeForIndex(module, functionIndex);
+          final targetType = context.functionType(functionIndex);
           final params = _functionParamSignatures(targetType);
           for (var i = params.length - 1; i >= 0; i--) {
             if (stack.isEmpty) {
@@ -4807,18 +4230,6 @@ abstract final class WasmValidator {
       WasmValueType.f32 => '7d',
       WasmValueType.f64 => '7c',
     };
-  }
-
-  static String _refNullSignature(int encodedHeapTypeLead) {
-    final heapType = WasmModule.legacyHeapType(encodedHeapTypeLead);
-    if (heapType != null) {
-      return _encodeRefSignature(
-        nullable: true,
-        exact: false,
-        heapType: heapType,
-      );
-    }
-    return _bytesToSignature(<int>[encodedHeapTypeLead & 0xff]);
   }
 
   static String _gcRefTypeToSignature(GcRefTypeImmediate refType) {
@@ -5199,91 +4610,12 @@ abstract final class WasmValidator {
     return buffer.toString();
   }
 
-  static Set<int> _declaredFunctionReferences(WasmModule module) {
-    final declared = <int>{};
-    for (var i = 0; i < module.importedFunctionCount; i++) {
-      declared.add(i);
-    }
-    for (final export in module.exports) {
-      if (export.kind == WasmExportKind.function) {
-        declared.add(export.index);
-      }
-    }
-    for (final element in module.elements) {
-      declared.addAll(element.functionIndices);
-      if (element.expressions.isNotEmpty) {
-        for (final expr in element.expressions) {
-          declared.addAll(_constExprFunctionRefs(expr));
-        }
-      }
-    }
-    for (final global in module.globals) {
-      declared.addAll(_constExprFunctionRefs(global.initExpr));
-    }
-    return declared;
-  }
-
-  static Iterable<int> _constExprFunctionRefs(Uint8List expr) {
-    final reader = ByteReader(expr);
-    final refs = <int>[];
-    while (!reader.isEOF) {
-      final opcode = reader.readByte();
-      switch (opcode) {
-        case Opcodes.i32Const:
-          reader.readVarInt32();
-        case Opcodes.i64Const:
-          reader.readVarInt64();
-        case Opcodes.f32Const:
-          reader.readBytes(4);
-        case Opcodes.f64Const:
-          reader.readBytes(8);
-        case Opcodes.globalGet:
-          reader.readVarUint32();
-        case Opcodes.refNull:
-          _consumeHeapType(reader);
-        case Opcodes.refFunc:
-          refs.add(reader.readVarUint32());
-        case Opcodes.end:
-          return refs;
-        default:
-          return refs;
-      }
-    }
-    return refs;
-  }
-
   static void _checkIndex(int index, int count, String what) {
     if (index < 0 || index >= count) {
       throw FormatException(
         'Validation failed: invalid $what index $index (count=$count).',
       );
     }
-  }
-
-  static List<bool> _memory64ByIndex(WasmModule module) {
-    final list = <bool>[];
-    for (final import in module.imports) {
-      if (import.kind == WasmImportKind.memory) {
-        list.add(import.memoryType?.isMemory64 ?? false);
-      }
-    }
-    for (final memory in module.memories) {
-      list.add(memory.isMemory64);
-    }
-    return List<bool>.unmodifiable(list);
-  }
-
-  static List<bool> _table64ByIndex(WasmModule module) {
-    final list = <bool>[];
-    for (final import in module.imports) {
-      if (import.kind == WasmImportKind.table) {
-        list.add(import.tableType?.isTable64 ?? false);
-      }
-    }
-    for (final table in module.tables) {
-      list.add(table.isTable64);
-    }
-    return List<bool>.unmodifiable(list);
   }
 
   static void _validateMemArgAlignment(Instruction instruction) {
@@ -5341,71 +4673,5 @@ abstract final class WasmValidator {
       default:
         return null;
     }
-  }
-
-  static int? _readHeapTypeForValidation(ByteReader reader) {
-    return _readHeapTypeForValidationWithLead(reader, reader.readByte());
-  }
-
-  static int? _readHeapTypeForValidationWithLead(ByteReader reader, int lead) {
-    if (lead == 0x62 || lead == 0x61) {
-      return _readHeapTypeForValidation(reader);
-    }
-    final legacyHeap = WasmModule.legacyHeapType(lead);
-    if (legacyHeap != null) {
-      return legacyHeap;
-    }
-    if (lead >= 0x65 && lead <= 0x71) {
-      return null;
-    }
-    return HeapType.canonical(_readSignedLeb33WithFirst(reader, lead));
-  }
-
-  static void _consumeHeapType(ByteReader reader) {
-    _consumeHeapTypeWithLeadingByte(reader, reader.readByte());
-  }
-
-  static void _consumeHeapTypeWithLeadingByte(ByteReader reader, int lead) {
-    if (lead == 0x62 || lead == 0x61) {
-      _consumeHeapType(reader);
-      return;
-    }
-    if (lead >= 0x65 && lead <= 0x71) {
-      return;
-    }
-    _readSignedLeb33WithFirst(reader, lead);
-  }
-
-  static int _readSignedLeb33WithFirst(ByteReader reader, int firstByte) {
-    var result = firstByte & 0x7f;
-    var shift = 7;
-    var byte = firstByte;
-    var multiplier = 128;
-    while ((byte & 0x80) != 0) {
-      byte = reader.readByte();
-      result += (byte & 0x7f) * multiplier;
-      multiplier *= 128;
-      shift += 7;
-      if (shift > 35) {
-        throw const FormatException('Invalid signed LEB33 encoding.');
-      }
-    }
-    if (shift < 33 && (byte & 0x40) != 0) {
-      result -= multiplier;
-    }
-    return _normalizeSignedLeb33(result);
-  }
-
-  static int _normalizeSignedLeb33(int value) {
-    const signBit33 = 0x100000000;
-    const width33 = 0x200000000;
-    var normalized = value % width33;
-    if (normalized < 0) {
-      normalized += width33;
-    }
-    if (normalized >= signBit33) {
-      normalized -= width33;
-    }
-    return normalized;
   }
 }

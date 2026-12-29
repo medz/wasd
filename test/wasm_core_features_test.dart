@@ -10,6 +10,54 @@ import 'support/runtime_environment.dart';
 import 'support/wasm_fixtures.dart';
 
 void main() {
+  test('constant expressions use Wasm types before linking', () {
+    for (final entry in const {
+      'data offset ref.null': 'AGFzbQEAAAAFAwEAAQsHAQDQcAsBYQ==',
+      'element offset ref.null': 'AGFzbQEAAAAEBAFwAAEJBgEA0HALAA==',
+      'externref as funcref global': 'AGFzbQEAAAACBgEAAANvAAYGAXAAIwAL',
+      'v128 as i32 global': 'AGFzbQEAAAAGFgF/AP0MAAAAAAAAAAAAAAAAAAAAAAs=',
+      'ref.null as i32 struct field': 'AGFzbQEAAAABBQFfAX8ABgkBawDQcPsAAAs=',
+    }.entries) {
+      expect(
+        () => Module.interpreted(base64Decode(entry.value).buffer),
+        throwsA(isA<CompileError>()),
+        reason: entry.key,
+      );
+    }
+  });
+
+  test('ref.null requires a valid signed 33-bit heap type', () {
+    for (final entry in const {
+      'unknown ref.null type': 'AGFzbQEAAAABBAFgAAADAgEACgcBBQDQARoL',
+      'overflowing s33 heap type':
+          'AGFzbQEAAAABBAFgAAADAgEACgsBCQDQgICAgCAaCw==',
+    }.entries) {
+      expect(
+        () => Module.interpreted(base64Decode(entry.value).buffer),
+        throwsA(isA<CompileError>()),
+        reason: entry.key,
+      );
+    }
+  });
+
+  test('indirect calls reject unknown types during validation', () {
+    for (final module in [
+      'AGFzbQEAAAABBAFgAAADAgEABAQBcAABCgkBBwBBABEBAAs=', // call_indirect
+      'AGFzbQEAAAABBAFgAAADAgEABAQBcAABCgkBBwBBABMBAAs=', // return_call_indirect
+    ]) {
+      expect(
+        () => Module.interpreted(base64Decode(module).buffer),
+        throwsA(
+          isA<CompileError>().having(
+            (e) => e.cause,
+            'cause',
+            isA<FormatException>(),
+          ),
+        ),
+      );
+    }
+  });
+
   test(
     '64-bit memory and table exports preserve their address type on reimport',
     () async {

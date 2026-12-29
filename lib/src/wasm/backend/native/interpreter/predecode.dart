@@ -615,14 +615,14 @@ abstract final class WasmPredecoder {
           instructions.add(Instruction(opcode: opcode, constant: constant));
 
         case Opcodes.refNull:
-          final heapType = _readHeapType(reader);
+          final heapType = reader.readHeapType();
           instructions.add(
             Instruction(
               opcode: opcode,
               gcRefType: GcRefTypeImmediate(
                 nullable: true,
-                exact: heapType.$2,
-                heapType: heapType.$1,
+                exact: heapType.exact,
+                heapType: heapType.value,
               ),
             ),
           );
@@ -1437,11 +1437,11 @@ abstract final class WasmPredecoder {
       case 0x63:
       case 0x64:
         final nullable = lead == 0x63;
-        final heapType = _readHeapType(reader);
+        final heapType = reader.readHeapType();
         return GcRefTypeImmediate(
           nullable: nullable,
-          exact: heapType.$2,
-          heapType: heapType.$1,
+          exact: heapType.exact,
+          heapType: heapType.value,
         );
       case 0x62:
       case 0x61:
@@ -1449,27 +1449,15 @@ abstract final class WasmPredecoder {
         return GcRefTypeImmediate(
           nullable: false,
           exact: lead == 0x62,
-          heapType: _readSignedLeb33WithFirst(reader, nested),
+          heapType: reader.readVarInt33(nested),
         );
       default:
-        final heapType = _readSignedLeb33WithFirst(reader, lead);
+        final heapType = reader.readVarInt33(lead);
         return GcRefTypeImmediate(
           nullable: true,
           exact: false,
           heapType: heapType,
         );
-    }
-  }
-
-  static (int, bool) _readHeapType(ByteReader reader) {
-    final lead = reader.readByte();
-    switch (lead) {
-      case 0x62:
-      case 0x61:
-        final nested = reader.readByte();
-        return (_readSignedLeb33WithFirst(reader, nested), lead == 0x62);
-      default:
-        return (_readSignedLeb33WithFirst(reader, lead), false);
     }
   }
 
@@ -1526,7 +1514,7 @@ abstract final class WasmPredecoder {
       );
     }
 
-    final typeIndex = _readSignedLeb33WithFirst(reader, first);
+    final typeIndex = reader.readVarInt33(first);
     if (typeIndex < 0 || typeIndex >= moduleTypes.length) {
       throw FormatException('Invalid block type index: $typeIndex');
     }
@@ -1566,7 +1554,7 @@ abstract final class WasmPredecoder {
   ) {
     final typeByte = reader.readByte();
     if (typeByte == 0x63 || typeByte == 0x64) {
-      final heapType = _readHeapTypeWithBytes(reader).value;
+      final heapType = reader.readHeapType().value;
       if (heapType >= moduleTypes.length) {
         throw FormatException('Invalid select type index: $heapType');
       }
@@ -1628,10 +1616,13 @@ abstract final class WasmPredecoder {
         return (type: WasmValueType.f64, signature: '7c');
       case 0x63:
       case 0x64:
-        final heap = _readHeapTypeWithBytes(reader);
+        final start = reader.offset - 1;
+        reader.readHeapType();
         return (
           type: WasmValueType.i32,
-          signature: _bytesToSignature(<int>[first, ...heap.bytes]),
+          signature: _bytesToSignature(
+            Uint8List.sublistView(reader.bytes, start, reader.offset),
+          ),
         );
       case 0x7b:
       case 0x70:
@@ -1664,50 +1655,6 @@ abstract final class WasmPredecoder {
     }
   }
 
-  static ({int value, bool exact, List<int> bytes}) _readHeapTypeWithBytes(
-    ByteReader reader,
-  ) {
-    final lead = reader.readByte();
-    if (lead == 0x62 || lead == 0x61) {
-      final nested = reader.readByte();
-      final decoded = _readSignedLeb33WithFirstAndBytes(reader, nested);
-      return (
-        value: decoded.value,
-        exact: lead == 0x62,
-        bytes: <int>[lead, ...decoded.bytes],
-      );
-    }
-    final decoded = _readSignedLeb33WithFirstAndBytes(reader, lead);
-    return (value: decoded.value, exact: false, bytes: decoded.bytes);
-  }
-
-  static ({int value, List<int> bytes}) _readSignedLeb33WithFirstAndBytes(
-    ByteReader reader,
-    int firstByte,
-  ) {
-    final bytes = <int>[firstByte];
-    var result = firstByte & 0x7f;
-    var shift = 7;
-    var byte = firstByte;
-    var multiplier = 128;
-
-    while ((byte & 0x80) != 0) {
-      byte = reader.readByte();
-      bytes.add(byte);
-      result += (byte & 0x7f) * multiplier;
-      multiplier *= 128;
-      shift += 7;
-      if (shift > 35) {
-        throw const FormatException('Invalid blocktype LEB encoding.');
-      }
-    }
-
-    if (shift < 33 && (byte & 0x40) != 0) {
-      result -= multiplier;
-    }
-    return (value: _normalizeSignedLeb33(result), bytes: bytes);
-  }
-
   static String _signatureForValueType(WasmValueType type) {
     return switch (type) {
       WasmValueType.i32 => '7f',
@@ -1723,41 +1670,6 @@ abstract final class WasmPredecoder {
       buffer.write((byte & 0xff).toRadixString(16).padLeft(2, '0'));
     }
     return buffer.toString();
-  }
-
-  static int _readSignedLeb33WithFirst(ByteReader reader, int firstByte) {
-    var result = firstByte & 0x7f;
-    var shift = 7;
-    var byte = firstByte;
-    var multiplier = 128;
-
-    while ((byte & 0x80) != 0) {
-      byte = reader.readByte();
-      result += (byte & 0x7f) * multiplier;
-      multiplier *= 128;
-      shift += 7;
-      if (shift > 35) {
-        throw const FormatException('Invalid blocktype LEB encoding.');
-      }
-    }
-
-    if (shift < 33 && (byte & 0x40) != 0) {
-      result -= multiplier;
-    }
-    return _normalizeSignedLeb33(result);
-  }
-
-  static int _normalizeSignedLeb33(int value) {
-    const signBit33 = 0x100000000;
-    const width33 = 0x200000000;
-    var normalized = value % width33;
-    if (normalized < 0) {
-      normalized += width33;
-    }
-    if (normalized >= signBit33) {
-      normalized -= width33;
-    }
-    return normalized;
   }
 
   static Instruction _pureInstruction(int opcode) =>

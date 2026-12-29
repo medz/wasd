@@ -1534,7 +1534,7 @@ final class WasmModule {
         case Opcodes.globalGet:
           reader.readVarUint32();
         case Opcodes.refNull:
-          _consumeHeapType(reader);
+          reader.readHeapType();
         case Opcodes.refFunc:
           reader.readVarUint32();
         case 0xfd:
@@ -1669,7 +1669,7 @@ final class WasmModule {
         );
       case 0x63:
       case 0x64:
-        _consumeHeapType(reader);
+        reader.readHeapType();
         return _DecodedValueType(
           valueType: WasmValueType.i32,
           runtimeSupported: false,
@@ -1744,61 +1744,6 @@ final class WasmModule {
     return bytes;
   }
 
-  static void _consumeHeapType(ByteReader reader) {
-    _consumeHeapTypeWithLeadingByte(reader, reader.readByte());
-  }
-
-  static void _consumeHeapTypeWithLeadingByte(ByteReader reader, int lead) {
-    if (lead == 0x62 || lead == 0x61) {
-      final nested = reader.readByte();
-      if (nested == 0x62 || nested == 0x61) {
-        throw const FormatException('Malformed storage type.');
-      }
-      if (nested >= 0x65 && nested <= 0x71) {
-        throw const FormatException('Malformed storage type.');
-      }
-      _readSignedLeb33WithFirst(reader, nested);
-      return;
-    }
-    if (lead >= 0x65 && lead <= 0x71) {
-      return;
-    }
-    _readSignedLeb33WithFirst(reader, lead);
-  }
-
-  static int _readSignedLeb33WithFirst(ByteReader reader, int firstByte) {
-    var result = firstByte & 0x7f;
-    var shift = 7;
-    var byte = firstByte;
-    var multiplier = 128;
-    while ((byte & 0x80) != 0) {
-      byte = reader.readByte();
-      result += (byte & 0x7f) * multiplier;
-      multiplier *= 128;
-      shift += 7;
-      if (shift > 35) {
-        throw const FormatException('Invalid signed LEB33 encoding.');
-      }
-    }
-    if (shift < 33 && (byte & 0x40) != 0) {
-      result -= multiplier;
-    }
-    return _normalizeSignedLeb33(result);
-  }
-
-  static int _normalizeSignedLeb33(int value) {
-    const signBit33 = 0x100000000;
-    const width33 = 0x200000000;
-    var normalized = value % width33;
-    if (normalized < 0) {
-      normalized += width33;
-    }
-    if (normalized >= signBit33) {
-      normalized -= width33;
-    }
-    return normalized;
-  }
-
   static int? _concreteHeapTypeFromSignature(String signature) {
     if (signature.isEmpty || signature.length.isOdd) {
       return null;
@@ -1864,10 +1809,8 @@ final class WasmModule {
         return null;
       }
     }
-    if (shift < 33 && (byte & 0x40) != 0) {
-      result -= multiplier;
-    }
-    return (_normalizeSignedLeb33(result), index);
+    if (shift == 35 && byte > 0x0f && byte < 0x70) return null;
+    return (byte < 0x40 ? result : result - multiplier, index);
   }
 
   static WasmTableType _readTableType(
@@ -1963,11 +1906,11 @@ final class WasmModule {
       if (_isLegacyHeapTypeCode(heapLead)) {
         return heapLead;
       }
-      _readSignedLeb33WithFirst(reader, heapLead);
+      reader.readVarInt33(heapLead);
       return lead;
     }
     if (lead <= 0x60 || lead >= 0x80) {
-      _readSignedLeb33WithFirst(reader, lead);
+      reader.readVarInt33(lead);
       return lead;
     }
     throw UnsupportedError('Unsupported ref type: 0x${lead.toRadixString(16)}');
