@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/open_file.dart';
 import '../../native/posix_file.dart';
 import '../../native/stat.dart';
 import '../../native/windows_file.dart';
@@ -135,21 +136,21 @@ WASIPreview2FilesystemDirectoryEntry? _nativeEntryForPath(
         metadata: () => _nativeMetadata(path),
       );
     case io.FileSystemEntityType.file:
-      return WASIPreview2FilesystemDirectoryEntry.regularFile(
+      final stat = nativeLstat(path);
+      return hostFileEntry(
         name,
         canMutate: canMutate,
-        currentSize: () => BigInt.from(io.File(path).lengthSync()),
         metadata: () => _nativeMetadata(path),
-        readBytes: (offset) => _readNativeFileFrom(path, offset),
-        writeBytes: canMutate
-            ? (offset, bytes) => _writeNativeFileAt(path, offset, bytes)
-            : null,
-        setSize: canMutate ? (size) => _setNativeFileSize(path, size) : null,
-        syncData: () => _syncNativeFile(path),
-        sync: () => _syncNativeFile(path),
         setTimes: canMutate
             ? (update) => _setNativePathTimes(path, update)
             : null,
+        open: (writable) => _openNativeFile(
+          name,
+          path,
+          stat?.objectIdentity,
+          writable: writable,
+          canMutate: canMutate,
+        ),
       );
     case io.FileSystemEntityType.link:
       final target = io.Link(path).targetSync();
@@ -213,19 +214,109 @@ WASIPreview2FilesystemMetadata? _metadataFromStat(NativeStat? stat) {
 BigInt _dateTimeNanos(DateTime value) =>
     BigInt.from(value.toUtc().microsecondsSinceEpoch) * BigInt.from(1000);
 
-Uint8List _readNativeFileFrom(String path, BigInt offset) {
-  final file = io.File(path).openSync(mode: io.FileMode.read);
+Preview2OpenFile? _openNativeFile(
+  String name,
+  String path,
+  String? identity, {
+  required bool writable,
+  required bool canMutate,
+}) {
+  final NativeOpenFile file;
   try {
-    final length = file.lengthSync();
-    if (offset <= BigInt.zero) {
-      file.setPositionSync(0);
-      return file.readSync(length);
+    file = NativeOpenFile.open(path, writable: writable);
+  } on io.FileSystemException {
+    return null;
+  }
+  final original = file.stat;
+  if (identity != null && original?.objectIdentity != identity) {
+    file.close();
+    return null;
+  }
+  final bound = _BoundFile(file);
+  return Preview2OpenFile(
+    WASIPreview2FilesystemDirectoryEntry.regularFile(
+      name,
+      canMutate: canMutate,
+      size: original?.size,
+      currentSize: () => BigInt.from(file.length),
+      metadata: () =>
+          _metadataFromStat(file.stat ?? original) ??
+          WASIPreview2FilesystemMetadata(size: BigInt.from(file.length)),
+      writeBytes: writable ? bound.write : null,
+      setSize: writable ? bound.setSize : null,
+      sync: bound.sync,
+      syncData: bound.sync,
+      setTimes: canMutate ? bound.setTimes : null,
+    ),
+    bound.read,
+    file.close,
+  );
+}
+
+final class _BoundFile {
+  const _BoundFile(this.file);
+  final NativeOpenFile file;
+
+  static const ok = WASIPreview2FilesystemMutationResult.ok();
+  static const invalid = WASIPreview2FilesystemMutationResult.error(
+    WASIPreview2FilesystemMutationError.invalid,
+  );
+  static const ioError = WASIPreview2FilesystemMutationResult.error(
+    WASIPreview2FilesystemMutationError.io,
+  );
+
+  Uint8List? read(BigInt offset, int length) {
+    if (length == 0 || offset > _maxI64) return Uint8List(0);
+    final target = Uint8List(length);
+    try {
+      final n = file.read(target, 0, length, offset.toInt());
+      return Uint8List.sublistView(target, 0, n);
+    } on io.FileSystemException {
+      return null;
     }
-    final start = offset > BigInt.from(length) ? length : offset.toInt();
-    file.setPositionSync(start);
-    return file.readSync(length - start);
-  } finally {
-    file.closeSync();
+  }
+
+  WASIPreview2FilesystemMutationResult write(BigInt offset, Uint8List data) {
+    if (offset > _maxI64 - BigInt.from(data.length)) return invalid;
+    var start = 0;
+    try {
+      while (start < data.length) {
+        final n = file.write(data, start, data.length, offset.toInt() + start);
+        if (n == 0) return ioError;
+        start += n;
+      }
+      return ok;
+    } on io.FileSystemException {
+      return ioError;
+    }
+  }
+
+  WASIPreview2FilesystemMutationResult setSize(BigInt size) {
+    if (size > _maxI64) return invalid;
+    try {
+      file.truncate(size.toInt());
+      return ok;
+    } on io.FileSystemException {
+      return ioError;
+    }
+  }
+
+  WASIPreview2FilesystemMutationResult sync() {
+    try {
+      file.flush();
+      return ok;
+    } on io.FileSystemException {
+      return ioError;
+    }
+  }
+
+  WASIPreview2FilesystemMutationResult setTimes(
+    WASIPreview2FilesystemTimestampUpdate update,
+  ) {
+    if (!_validTimes(update)) return invalid;
+    return file.setTimes(update.accessTimeNanos, update.modificationTimeNanos)
+        ? ok
+        : ioError;
   }
 }
 
@@ -243,7 +334,7 @@ WASIPreview2FilesystemDirectoryEntry? _createNativeFileChild(
     return null;
   }
   try {
-    io.File(path).createSync();
+    io.File(path).createSync(exclusive: true);
   } on io.FileSystemException {
     return null;
   }
@@ -490,162 +581,10 @@ WASIPreview2FilesystemMutationResult _unlinkNativeFileChild(
   }
 }
 
-WASIPreview2FilesystemMutationResult _writeNativeFileAt(
-  String path,
-  BigInt offset,
-  Uint8List bytes,
-) {
-  if (offset < BigInt.zero || offset > _maxI64) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.invalid,
-    );
-  }
-  final type = io.FileSystemEntity.typeSync(path, followLinks: false);
-  if (type == io.FileSystemEntityType.notFound) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.noEntry,
-    );
-  }
-  if (type == io.FileSystemEntityType.directory) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.isDirectory,
-    );
-  }
-  if (bytes.isEmpty) {
-    return const WASIPreview2FilesystemMutationResult.ok();
-  }
-  if (!io.Platform.isWindows) {
-    return _posixWriteNativeFileAt(path, offset.toInt(), bytes);
-  }
-  return _rewriteNativeFileAt(path, offset.toInt(), bytes);
-}
-
-WASIPreview2FilesystemMutationResult _posixWriteNativeFileAt(
-  String path,
-  int offset,
-  Uint8List bytes,
-) {
-  final pathPointer = path.toNativeUtf8();
-  final dataPointer = malloc<ffi.Uint8>(bytes.length);
-  try {
-    dataPointer.asTypedList(bytes.length).setAll(0, bytes);
-    final fd = openPosixFile(pathPointer, _posixOpenWriteOnly);
-    if (fd < 0) {
-      return _nativeMutationFailure(path);
-    }
-    try {
-      var writtenTotal = 0;
-      while (writtenTotal < bytes.length) {
-        final written = pwritePosixFile(
-          fd,
-          (dataPointer + writtenTotal).cast<ffi.Void>(),
-          bytes.length - writtenTotal,
-          offset + writtenTotal,
-        );
-        if (written <= 0) {
-          return const WASIPreview2FilesystemMutationResult.error(
-            WASIPreview2FilesystemMutationError.io,
-          );
-        }
-        writtenTotal += written;
-      }
-      return const WASIPreview2FilesystemMutationResult.ok();
-    } finally {
-      closePosixFile(fd);
-    }
-  } catch (_) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.io,
-    );
-  } finally {
-    malloc.free(dataPointer);
-    malloc.free(pathPointer);
-  }
-}
-
-WASIPreview2FilesystemMutationResult _setNativeFileSize(
-  String path,
-  BigInt size,
-) {
-  if (size < BigInt.zero || size > _maxI64) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.invalid,
-    );
-  }
-  final type = io.FileSystemEntity.typeSync(path, followLinks: false);
-  if (type == io.FileSystemEntityType.notFound) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.noEntry,
-    );
-  }
-  if (type == io.FileSystemEntityType.directory) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.isDirectory,
-    );
-  }
-  if (!io.Platform.isWindows) {
-    return _posixSetNativeFileSize(path, size.toInt());
-  }
-  return _rewriteNativeFileSize(path, size.toInt());
-}
-
-WASIPreview2FilesystemMutationResult _syncNativeFile(String path) {
-  final type = io.FileSystemEntity.typeSync(path, followLinks: false);
-  if (type == io.FileSystemEntityType.notFound) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.noEntry,
-    );
-  }
-  if (type != io.FileSystemEntityType.file) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.unsupported,
-    );
-  }
-  io.RandomAccessFile? file;
-  try {
-    file = io.File(path).openSync(mode: io.FileMode.append);
-    file.flushSync();
-    file.closeSync();
-    file = null;
-    return const WASIPreview2FilesystemMutationResult.ok();
-  } on io.FileSystemException {
-    return _nativeMutationFailure(path);
-  } finally {
-    try {
-      file?.closeSync();
-    } on io.FileSystemException {
-      // Preserve the flush/open error result above.
-    }
-  }
-}
-
-WASIPreview2FilesystemMutationResult _posixSetNativeFileSize(
-  String path,
-  int size,
-) {
-  final pathPointer = path.toNativeUtf8();
-  try {
-    final fd = openPosixFile(pathPointer, _posixOpenWriteOnly);
-    if (fd < 0) {
-      return _nativeMutationFailure(path);
-    }
-    try {
-      if (truncatePosixFile(fd, size) != 0) {
-        return const WASIPreview2FilesystemMutationResult.error(
-          WASIPreview2FilesystemMutationError.io,
-        );
-      }
-      return const WASIPreview2FilesystemMutationResult.ok();
-    } finally {
-      closePosixFile(fd);
-    }
-  } catch (_) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.io,
-    );
-  } finally {
-    malloc.free(pathPointer);
-  }
+bool _validTimes(WASIPreview2FilesystemTimestampUpdate update) {
+  bool valid(BigInt? value) =>
+      value == null || value >= BigInt.zero && value <= _maxI64;
+  return valid(update.accessTimeNanos) && valid(update.modificationTimeNanos);
 }
 
 WASIPreview2FilesystemMutationResult _setNativePathTimes(
@@ -655,10 +594,7 @@ WASIPreview2FilesystemMutationResult _setNativePathTimes(
   if (!update.hasChanges) {
     return const WASIPreview2FilesystemMutationResult.ok();
   }
-  final accessTime = _dateTimeFromWasiNanos(update.accessTimeNanos);
-  final modificationTime = _dateTimeFromWasiNanos(update.modificationTimeNanos);
-  if ((update.accessTimeNanos != null && accessTime == null) ||
-      (update.modificationTimeNanos != null && modificationTime == null)) {
+  if (!_validTimes(update)) {
     return const WASIPreview2FilesystemMutationResult.error(
       WASIPreview2FilesystemMutationError.invalid,
     );
@@ -669,7 +605,14 @@ WASIPreview2FilesystemMutationResult _setNativePathTimes(
       case io.FileSystemEntityType.file:
       case io.FileSystemEntityType.directory:
         if (!io.Platform.isWindows) {
-          return _posixSetNativePathTimes(path, accessTime, modificationTime);
+          return setPosixPathTimes(
+                    path,
+                    update.accessTimeNanos,
+                    update.modificationTimeNanos,
+                  ) ==
+                  0
+              ? const WASIPreview2FilesystemMutationResult.ok()
+              : _nativeMutationFailure(path);
         }
         if (!windowsSetTimes(
           path,
@@ -702,89 +645,6 @@ WASIPreview2FilesystemMutationResult _setNativePathTimes(
   }
 }
 
-WASIPreview2FilesystemMutationResult _posixSetNativePathTimes(
-  String path,
-  DateTime? accessTime,
-  DateTime? modificationTime,
-) {
-  final stat = io.FileStat.statSync(path);
-  final effectiveAccessTime = accessTime ?? stat.accessed;
-  final effectiveModificationTime = modificationTime ?? stat.modified;
-  final pathPointer = path.toNativeUtf8();
-  final times = calloc<_PosixTimeval>(2);
-  try {
-    _writePosixTimeval(times, 0, effectiveAccessTime);
-    _writePosixTimeval(times, 1, effectiveModificationTime);
-    if (_posixUtimesFunction()(pathPointer, times) != 0) {
-      if (io.FileSystemEntity.typeSync(path, followLinks: false) ==
-          io.FileSystemEntityType.notFound) {
-        return const WASIPreview2FilesystemMutationResult.error(
-          WASIPreview2FilesystemMutationError.noEntry,
-        );
-      }
-      return const WASIPreview2FilesystemMutationResult.error(
-        WASIPreview2FilesystemMutationError.io,
-      );
-    }
-    return const WASIPreview2FilesystemMutationResult.ok();
-  } catch (_) {
-    return const WASIPreview2FilesystemMutationResult.error(
-      WASIPreview2FilesystemMutationError.io,
-    );
-  } finally {
-    calloc.free(times);
-    malloc.free(pathPointer);
-  }
-}
-
-void _writePosixTimeval(
-  ffi.Pointer<_PosixTimeval> times,
-  int index,
-  DateTime value,
-) {
-  final microseconds = value.toUtc().microsecondsSinceEpoch;
-  times[index].tvSec = microseconds ~/ 1000000;
-  times[index].tvUsec = microseconds.remainder(1000000);
-}
-
-WASIPreview2FilesystemMutationResult _rewriteNativeFileAt(
-  String path,
-  int offset,
-  Uint8List bytes,
-) {
-  try {
-    final file = io.File(path);
-    final existing = file.existsSync() ? file.readAsBytesSync() : Uint8List(0);
-    final nextLength = offset + bytes.length > existing.length
-        ? offset + bytes.length
-        : existing.length;
-    final next = Uint8List(nextLength);
-    next.setAll(0, existing);
-    next.setRange(offset, offset + bytes.length, bytes);
-    file.writeAsBytesSync(next, flush: true);
-    return const WASIPreview2FilesystemMutationResult.ok();
-  } on io.FileSystemException {
-    return _nativeMutationFailure(path);
-  }
-}
-
-WASIPreview2FilesystemMutationResult _rewriteNativeFileSize(
-  String path,
-  int size,
-) {
-  try {
-    final file = io.File(path);
-    final existing = file.existsSync() ? file.readAsBytesSync() : Uint8List(0);
-    final next = Uint8List(size);
-    final preserved = size < existing.length ? size : existing.length;
-    next.setRange(0, preserved, existing);
-    file.writeAsBytesSync(next, flush: true);
-    return const WASIPreview2FilesystemMutationResult.ok();
-  } on io.FileSystemException {
-    return _nativeMutationFailure(path);
-  }
-}
-
 WASIPreview2FilesystemMutationResult _nativeMutationFailure(String path) {
   final type = io.FileSystemEntity.typeSync(path, followLinks: false);
   return switch (type) {
@@ -800,23 +660,6 @@ WASIPreview2FilesystemMutationResult _nativeMutationFailure(String path) {
       WASIPreview2FilesystemMutationError.io,
     ),
   };
-}
-
-DateTime? _dateTimeFromWasiNanos(BigInt? nanos) {
-  if (nanos == null) {
-    return null;
-  }
-  if (nanos < BigInt.zero || nanos > _maxI64) {
-    return null;
-  }
-  try {
-    final microseconds = (nanos ~/ BigInt.from(1000)).toInt();
-    return DateTime.fromMicrosecondsSinceEpoch(microseconds, isUtc: true);
-  } on ArgumentError {
-    return null;
-  } on UnsupportedError {
-    return null;
-  }
 }
 
 _NativeDirectoryContext? _nativeDirectoryContext(
@@ -845,32 +688,13 @@ bool _posixCreateHardLink(String existingPath, String newPath) {
 }
 
 _PosixLinkDart? _cachedPosixLink;
-_PosixUtimesDart? _cachedPosixUtimes;
 
 _PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= posixLibC
     .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
 
-_PosixUtimesDart _posixUtimesFunction() => _cachedPosixUtimes ??= posixLibC
-    .lookupFunction<_PosixUtimesNative, _PosixUtimesDart>('utimes');
-
 typedef _PosixLinkNative =
     ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);
 typedef _PosixLinkDart = int Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);
-
-typedef _PosixUtimesNative =
-    ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<_PosixTimeval>);
-typedef _PosixUtimesDart =
-    int Function(ffi.Pointer<Utf8>, ffi.Pointer<_PosixTimeval>);
-
-const int _posixOpenWriteOnly = 1;
-
-final class _PosixTimeval extends ffi.Struct {
-  @ffi.IntPtr()
-  external int tvSec;
-
-  @ffi.IntPtr()
-  external int tvUsec;
-}
 
 String _joinNative(String directoryPath, String name) {
   if (directoryPath.endsWith(io.Platform.pathSeparator)) {

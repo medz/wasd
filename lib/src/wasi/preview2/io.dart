@@ -53,6 +53,20 @@ final class WASIPreview2IoErrorHost {
   }
 }
 
+/// Creates a demand-driven file stream without buffering the remaining file.
+WASIPreview2InputStream fileInputStream(
+  Uint8List? Function(int length) read,
+  void Function() release,
+) => WASIPreview2InputStream()
+  .._fileReader = read
+  .._release = release;
+
+/// Creates a file sink without collecting a second copy of written bytes.
+WASIPreview2OutputStream fileOutputStream(
+  String? Function(Uint8List bytes) write,
+  void Function() release,
+) => WASIPreview2OutputStream(onWrite: write).._release = release;
+
 /// Host-owned WASI 0.2 `input-stream`.
 final class WASIPreview2InputStream {
   /// Creates an input byte stream.
@@ -66,6 +80,8 @@ final class WASIPreview2InputStream {
     }
   }
 
+  Uint8List? Function(int)? _fileReader;
+  void Function()? _release;
   final List<int> _bytes;
   final List<Completer<void>> _readableWaiters = <Completer<void>>[];
   final Completer<String?> _done = Completer<String?>();
@@ -74,7 +90,8 @@ final class WASIPreview2InputStream {
   String? _completionError;
 
   /// Whether this stream is ready for a non-empty read or terminal state.
-  bool get isReadable => _bytes.isNotEmpty || _closed || _failed != null;
+  bool get isReadable =>
+      _fileReader != null || _bytes.isNotEmpty || _closed || _failed != null;
 
   /// Completes with null on clean end-of-stream or the terminal error text.
   Future<String?> get done => _done.future;
@@ -137,6 +154,21 @@ final class WASIPreview2InputStream {
       _bytes.clear();
       return _StreamOutcome<List<int>>.failed(error);
     }
+    final reader = _fileReader;
+    if (reader != null && !_closed) {
+      if (maxLength == BigInt.zero) {
+        return _StreamOutcome<List<int>>.ok(const []);
+      }
+      final bytes = reader(_boundedLength(maxLength, 65536));
+      if (bytes == null) {
+        _closed = true;
+        _completionError = 'File read failed.';
+        _done.complete(_completionError);
+        return _StreamOutcome<List<int>>.failed(_completionError!);
+      }
+      if (bytes.isNotEmpty) return _StreamOutcome<List<int>>.ok(bytes);
+      close();
+    }
     if (_bytes.isEmpty && _closed) {
       return _StreamOutcome<List<int>>.closed();
     }
@@ -177,6 +209,7 @@ final class WASIPreview2OutputStream {
   }) : _maxWriteSize = _validMaxWriteSize(maxWriteSize),
        _onWrite = onWrite;
 
+  void Function()? _release;
   final int _maxWriteSize;
   final String? Function(Uint8List bytes)? _onWrite;
   final List<int> _bytes = <int>[];
@@ -234,7 +267,7 @@ final class WASIPreview2OutputStream {
       _closed = true;
       return _StreamOutcome<void>.failed(writeError);
     }
-    _bytes.addAll(bytes);
+    if (_release == null) _bytes.addAll(bytes);
     return _StreamOutcome<void>.ok(null);
   }
 
@@ -327,11 +360,27 @@ final class WASIPreview2StreamsHost {
   late final WASIComponentResourceType<WASIPreview2InputStream>
   _inputStreamType = table.defineType<WASIPreview2InputStream>(
     'wasi:io/streams@0.2.0.input-stream',
+    onDrop: (stream) {
+      final release = stream._release;
+      if (release != null) {
+        stream.close();
+        stream._release = null;
+        release();
+      }
+    },
   );
 
   late final WASIComponentResourceType<WASIPreview2OutputStream>
   _outputStreamType = table.defineType<WASIPreview2OutputStream>(
     'wasi:io/streams@0.2.0.output-stream',
+    onDrop: (stream) {
+      final release = stream._release;
+      if (release != null) {
+        stream.close();
+        stream._release = null;
+        release();
+      }
+    },
   );
 
   /// Standard `wasi:io/streams@0.2.0` import callbacks.

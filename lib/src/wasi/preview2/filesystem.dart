@@ -670,6 +670,43 @@ final class WASIPreview2FilesystemDirectory {
   }
 }
 
+/// Private adapter between a native directory entry and a guest open call.
+///
+/// The path is resolved during lookup. Acquiring a descriptor is deferred
+/// until the host has checked rights and open flags.
+WASIPreview2FilesystemDirectoryEntry hostFileEntry(
+  String name, {
+  required bool canMutate,
+  required WASIPreview2FilesystemMetadataProvider metadata,
+  required WASIPreview2FilesystemSetTimesCallback? setTimes,
+  required Preview2OpenFile? Function(bool writable) open,
+}) => WASIPreview2FilesystemDirectoryEntry.regularFile(
+  name,
+  canMutate: canMutate,
+  metadata: metadata,
+  setTimes: setTimes,
+).._openFile = open;
+
+/// File callbacks that share one open object across descriptors and streams.
+final class Preview2OpenFile {
+  /// Binds reads and mutations to a file acquired by the host.
+  Preview2OpenFile(this.entry, this.read, this._close);
+
+  /// Metadata and mutation callbacks for this open file.
+  final WASIPreview2FilesystemDirectoryEntry entry;
+
+  /// Reads at most the requested number of bytes, or null on I/O error.
+  final Uint8List? Function(BigInt offset, int length) read;
+
+  final void Function() _close;
+  int _owners = 1;
+
+  void _retain() => _owners++;
+  void _release() {
+    if (--_owners == 0) _close();
+  }
+}
+
 /// One directory entry exposed by [WASIPreview2FilesystemDirectory].
 final class WASIPreview2FilesystemDirectoryEntry {
   /// Creates a directory entry.
@@ -768,6 +805,7 @@ final class WASIPreview2FilesystemDirectoryEntry {
   final WASIPreview2FilesystemFileSyncCallback? _sync;
   final WASIPreview2FilesystemSetTimesCallback? _setTimes;
   final String? _linkTarget;
+  Preview2OpenFile? Function(bool)? _openFile;
 
   BigInt get _size =>
       _currentSize?.call() ??
@@ -1022,6 +1060,7 @@ base class WASIPreview2FilesystemHost {
   late final WASIComponentResourceType<_WASIPreview2FilesystemDescriptor>
   _descriptorType = table.defineType<_WASIPreview2FilesystemDescriptor>(
     'wasi:filesystem/types@0.2.0.descriptor',
+    onDrop: (descriptor) => descriptor.file?._release(),
   );
 
   late final WASIComponentResourceType<_WASIPreview2DirectoryEntryStream>
@@ -1158,9 +1197,21 @@ base class WASIPreview2FilesystemHost {
     if (error != null) {
       return _errorResult(error);
     }
+    final file = descriptor!.file;
+    if (file != null) {
+      final input = streamsHost.insertInputStream(
+        fileInputStream((length) {
+          final bytes = file.read(offset, length);
+          if (bytes != null) offset += BigInt.from(bytes.length);
+          return bytes;
+        }, file._release),
+      );
+      file._retain();
+      return _ok(_integerData(input));
+    }
     final input = streamsHost.insertInputStream(
       WASIPreview2InputStream(
-        bytes: descriptor!.bytesFrom(offset),
+        bytes: descriptor.bytesFrom(offset),
         closed: true,
       ),
     );
@@ -1177,19 +1228,23 @@ base class WASIPreview2FilesystemHost {
     if (error != null) {
       return _errorResult(error);
     }
-    var writeOffset = append ? descriptor!.currentSize : offset;
+    final file = descriptor!.file;
+    String? write(Uint8List bytes) {
+      final mutation = descriptor.writeAt(
+        append ? descriptor.currentSize : offset,
+        bytes,
+      );
+      if (!mutation.isOk) return mutation.error!.errorCode;
+      if (!append) offset += BigInt.from(bytes.length);
+      return null;
+    }
+
     final output = streamsHost.insertOutputStream(
-      WASIPreview2OutputStream(
-        onWrite: (bytes) {
-          final mutation = descriptor!.writeAt(writeOffset, bytes);
-          if (!mutation.isOk) {
-            return mutation.error!.errorCode;
-          }
-          writeOffset += BigInt.from(bytes.length);
-          return null;
-        },
-      ),
+      file == null
+          ? WASIPreview2OutputStream(onWrite: write)
+          : fileOutputStream(write, file._release),
     );
+    file?._retain();
     return _ok(_integerData(output));
   }
 
@@ -1336,10 +1391,21 @@ base class WASIPreview2FilesystemHost {
     if (error != null) {
       return _errorResult(error);
     }
-    final bytes = descriptor!.bytesFrom(offset);
-    final count = _boundedLength(length, bytes.length);
-    final chunk = bytes.sublist(0, count);
-    final eof = offset + BigInt.from(count) >= descriptor.currentSize;
+    final file = descriptor!.file;
+    final Uint8List chunk;
+    if (file != null) {
+      final bytes = file.read(offset, _boundedLength(length, 65536));
+      if (bytes == null) return _errorResult('io');
+      chunk = bytes;
+    } else {
+      final bytes = descriptor.bytesFrom(offset);
+      chunk = Uint8List.sublistView(
+        bytes,
+        0,
+        _boundedLength(length, bytes.length),
+      );
+    }
+    final eof = offset + BigInt.from(chunk.length) >= descriptor.currentSize;
     return _ok(
       _tuple(<WasmComponentValueData>[_u8ListData(chunk), _bool(eof)]),
     );
@@ -1676,17 +1742,35 @@ base class WASIPreview2FilesystemHost {
         !descriptor.supportsSyncData) {
       return _errorResult('unsupported');
     }
-    final openedDescriptor = descriptor.withFlags(flags.labels);
-    if (openFlags.labels.contains('truncate')) {
-      if (!descriptor.canMutate) {
-        return _errorResult('read-only');
+    return _openDescriptor(
+      descriptor,
+      flags.labels,
+      truncate: openFlags.labels.contains('truncate'),
+    );
+  }
+
+  WasmComponentValueData _openDescriptor(
+    _WASIPreview2FilesystemDescriptor descriptor,
+    Iterable<String> flags, {
+    bool truncate = false,
+  }) {
+    if (truncate && !descriptor.canMutate) return _errorResult('read-only');
+    final open = descriptor.entry?._openFile;
+    final file = open?.call(flags.contains('write'));
+    if (open != null && file == null) return _errorResult('access');
+    final opened = descriptor.withFlags(flags, file);
+    var inserted = false;
+    try {
+      if (truncate) {
+        final mutation = opened.setSize(BigInt.zero);
+        if (!mutation.isOk) return _mutationResult(mutation);
       }
-      final mutation = openedDescriptor.setSize(BigInt.zero);
-      if (!mutation.isOk) {
-        return _mutationResult(mutation);
-      }
+      final handle = _insertDescriptor(opened);
+      inserted = true;
+      return _ok(_integerData(handle));
+    } finally {
+      if (!inserted) file?._release();
     }
-    return _ok(_integerData(_insertDescriptor(openedDescriptor)));
   }
 
   WasmComponentValueData _createFileAt(
@@ -1733,9 +1817,7 @@ base class WASIPreview2FilesystemHost {
       guestPath: guestPath,
       entry: created.entry!,
     );
-    return _ok(
-      _integerData(_insertDescriptor(descriptor.withFlags(flags.labels))),
-    );
+    return _openDescriptor(descriptor, flags.labels);
   }
 
   bool _isSameObject(int left, int right) {
@@ -1992,6 +2074,7 @@ final class _WASIPreview2FilesystemDescriptor {
     required this.flags,
     required this.bytes,
     required this.entry,
+    this.file,
   });
 
   factory _WASIPreview2FilesystemDescriptor.directory({
@@ -2050,6 +2133,7 @@ final class _WASIPreview2FilesystemDescriptor {
   final Set<String> flags;
   final Uint8List bytes;
   final WASIPreview2FilesystemDirectoryEntry? entry;
+  final Preview2OpenFile? file;
 
   BigInt get currentSize => entry?._size ?? size;
 
@@ -2057,7 +2141,10 @@ final class _WASIPreview2FilesystemDescriptor {
 
   bool get supportsSync => entry?._supportsSync ?? false;
 
-  _WASIPreview2FilesystemDescriptor withFlags(Iterable<String> flags) {
+  _WASIPreview2FilesystemDescriptor withFlags(
+    Iterable<String> flags,
+    Preview2OpenFile? file,
+  ) {
     return _WASIPreview2FilesystemDescriptor._(
       objectId: objectId,
       guestPath: guestPath,
@@ -2067,7 +2154,8 @@ final class _WASIPreview2FilesystemDescriptor {
       canMutate: canMutate,
       flags: Set<String>.unmodifiable(flags),
       bytes: bytes,
-      entry: entry,
+      entry: file?.entry ?? entry,
+      file: file,
     );
   }
 

@@ -918,6 +918,12 @@ world filesystem-test {
         'file-integrity-sync',
       ]);
       expect(temp.readFile('note.txt'), 'hXYlo');
+      filesystem.table.dropNamed('wasi:io/streams@0.2.0.input-stream', input);
+      filesystem.table.dropNamed('wasi:io/streams@0.2.0.output-stream', output);
+      filesystem.table.dropNamed(
+        'wasi:filesystem/types@0.2.0.descriptor',
+        file,
+      );
       expect(host.filesystemHost, same(filesystem));
       expect(
         host.standardImports,
@@ -1053,6 +1059,11 @@ world filesystem-test {
               as WasmComponentValueData;
       expect(_integerBigInt(_resultOk(createdWrite).integer), BigInt.from(3));
       expect(temp.readFile('created.txt'), 'new');
+      final table = host.filesystemHost.table;
+      table.dropNamed('wasi:io/streams@0.2.0.output-stream', output);
+      table.dropNamed('wasi:io/streams@0.2.0.output-stream', appendOutput);
+      table.dropNamed('wasi:filesystem/types@0.2.0.descriptor', file);
+      table.dropNamed('wasi:filesystem/types@0.2.0.descriptor', createdFile);
 
       _expectUnitOk(
         program.invokeImport(
@@ -1131,6 +1142,12 @@ world filesystem-test {
               )
               as WasmComponentValueData;
       final file = _resultHandle(_resultOk(opened));
+      addTearDown(
+        () => host.filesystemHost.table.dropNamed(
+          'wasi:filesystem/types@0.2.0.descriptor',
+          file,
+        ),
+      );
 
       final fileAccess = _timestampNanos(1700000000, 123000000);
       final fileModification = _timestampNanos(1700000001, 456000000);
@@ -1213,6 +1230,7 @@ package wasi-testsuite:test;
 
 world filesystem-test {
   include wasi:filesystem/imports@0.2.0;
+  include wasi:io/imports@0.2.0;
 }
 ''';
       final document = WASIComponentWitDocument.parse(source);
@@ -1263,7 +1281,7 @@ world filesystem-test {
                   _flagsValue(const <String>[]),
                   'hard.txt',
                   _flagsValue(const <String>[]),
-                  _flagsValue(const <String>['read']),
+                  _flagsValue(const <String>['read', 'write']),
                 ],
               )
               as WasmComponentValueData;
@@ -1281,6 +1299,15 @@ world filesystem-test {
       temp.writeFile('source.txt', 'changed');
       expect(temp.readFile('hard.txt'), 'changed');
 
+      const descriptorType = 'wasi:filesystem/types@0.2.0.descriptor';
+      const streams = 'wasi:io/streams@0.2.0';
+      final table = host.filesystemHost.table;
+      final hardHandle = _resultHandle(_resultOk(hardFile));
+      table.dropNamed(descriptorType, _resultHandle(_resultOk(sourceFile)));
+      // Windows may disallow renaming a file that is still in use.
+      final posix = temp.path.startsWith('/');
+      if (!posix) table.dropNamed(descriptorType, hardHandle);
+
       _expectUnitOk(
         program.invokeImport(
               'wasi:filesystem/types@0.2.0.descriptor.rename-at',
@@ -1293,9 +1320,41 @@ world filesystem-test {
 
       // Windows symlink creation may require elevated privileges, and link
       // sizes do not have the POSIX byte-length contract checked below.
-      if (!temp.path.startsWith('/')) {
-        return;
-      }
+      if (!posix) return;
+
+      // The original descriptor and its streams must survive path reuse.
+      temp.writeFile('hard.txt', 'replacement');
+      WasmComponentValueData invoke(String name, List<Object?> args) =>
+          _resultOk(program.invokeImport(name, args) as WasmComponentValueData);
+      final read = invoke('$descriptorType.read', [
+        hardHandle,
+        BigInt.from(3),
+        BigInt.one,
+      ]);
+      expect(_u8List(read.items.first), 'han'.codeUnits);
+      final input = _resultHandle(
+        invoke('$descriptorType.read-via-stream', [hardHandle, BigInt.zero]),
+      );
+      final output = _resultHandle(
+        invoke('$descriptorType.write-via-stream', [hardHandle, BigInt.zero]),
+      );
+      table.dropNamed(descriptorType, hardHandle);
+      invoke('$streams.output-stream.check-write', [output]);
+      _expectUnitOk(
+        program.invokeImport('$streams.output-stream.write', [
+              output,
+              _u8ListValue([88]),
+            ])
+            as WasmComponentValueData,
+      );
+      table.dropNamed('$streams.output-stream', output);
+      expect(temp.readFile('renamed.txt'), 'Xhanged');
+      expect(temp.readFile('hard.txt'), 'replacement');
+      expect(
+        _u8List(invoke('$streams.input-stream.read', [input, BigInt.from(2)])),
+        'Xh'.codeUnits,
+      );
+      table.dropNamed('$streams.input-stream', input);
 
       _expectUnitOk(
         program.invokeImport(
@@ -1390,7 +1449,9 @@ world filesystem-test {
 
       expect(_caseLabel(_resultOk(linkType)), 'symbolic-link');
       expect(_caseLabel(_resultOk(followedType)), 'regular-file');
-      expect(_u8List(_resultOk(followedRead).items[0]), 'changed'.codeUnits);
+      expect(_u8List(_resultOk(followedRead).items[0]), 'Xhanged'.codeUnits);
+      table.dropNamed(descriptorType, followed);
+      table.dropNamed(descriptorType, link);
     });
 
     test('binds standard Preview3 clocks imports from public API', () {
