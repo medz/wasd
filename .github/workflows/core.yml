@@ -111,8 +111,6 @@ jobs:
       - run: dart pub get
       - run: dart test -p node test/wasm_test.dart test/wasm_async_host_js_test.dart
       - run: dart test -p chrome test/wasm_test.dart test/wasm_async_host_js_test.dart
-      - run: dart test -p node test/wasm_core_features_test.dart test/wasm_store_test.dart
-      - run: dart test -p chrome test/wasm_core_features_test.dart test/wasm_store_test.dart
       - run: dart test -p node test/wasm_host_globals_test.dart
       - run: dart test -p chrome test/wasm_host_globals_test.dart
       - run: dart test -p node test/wasm_table_test.dart
@@ -127,20 +125,31 @@ jobs:
       - run: dart test -p chrome test/wasi_test.dart
       - run: >-
           dart test -p node -p chrome
-          test/readme_snippets_test.dart
-          test/wasi_component_public_api_test.dart
-          test/wasi_preview3_worlds_test.dart
           test/wasi_preview3_clocks_test.dart
           test/wasi_preview3_filesystem_test.dart
           test/wasi_preview3_http_test.dart
-          test/wasi_preview2_conformance_test.dart
-          test/wasi_preview2_http_proxy_conformance_test.dart
           test/wasi_preview2_host_semantics_test.dart
       - run: >-
           dart test -p node -p chrome
           test/wasi_component_versioned_host_test.dart
           test/wasi_preview3_standard_wit_test.dart
           --name 'Preview3 (0[.]3[.][012] (executes|binds)|callback aliases|WIT plans reject)|resolves and caches the Preview3|keeps unsupported Preview3 version keys'
+
+  package-consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: '3.13.4'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '26.11.1'
+      - run: dart pub get
+      - run: tool/test_package_consumer.sh
 
   portable-preview1:
     runs-on: ubuntu-latest

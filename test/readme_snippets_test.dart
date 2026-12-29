@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import 'package:wasd/wasd.dart';
 import 'package:wasd/wasm.dart' as wasm;
 
+import '../example/wasm_cli.dart' show runWasmAdd;
 import 'support/fixture.dart';
 import 'support/wasm_fixtures.dart';
 
@@ -98,16 +99,8 @@ void main() {
       expect(error.getArg(tag, 0), 42);
     });
 
-    test('quick start style instantiate and call export', () async {
-      final runtime = await WebAssembly.instantiate(
-        _quickStartModuleBytes.buffer,
-      );
-      final addExport = runtime.instance.exports['add'];
-      expect(addExport, isA<FunctionImportExportValue>());
-      final result =
-          ((addExport as FunctionImportExportValue).ref([20, 22]) as num)
-              .toInt();
-      expect(result, 42);
+    test('CLI example instantiates a module and calls its export', () async {
+      expect(await runWasmAdd(20, 22), 42);
     });
 
     test(
