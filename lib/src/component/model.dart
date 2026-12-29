@@ -12,6 +12,7 @@ import '../wasm/features.dart';
 import '../wasm/limits.dart';
 import '../wasm/module.dart' show Module;
 
+part 'core_linking.dart';
 part 'layout.dart';
 part 'names.dart';
 
@@ -627,16 +628,6 @@ final class WasmComponentCoreType {
   final List<int> resultTypeCodes;
 }
 
-typedef _WasmComponentCoreFunctionType = ({
-  List<int> params,
-  List<int> results,
-});
-
-typedef _WasmComponentCoreExportTypes = ({
-  Map<String, _WasmComponentCoreFunctionType> functions,
-  Map<String, int> memories,
-});
-
 T? _entryAt<T>(List<T?> entries, int? index) =>
     index == null || index < 0 || index >= entries.length
     ? null
@@ -668,8 +659,10 @@ final class WasmComponentCoreExternDescriptor {
     this.typeIndex,
     this.limits,
     this.mutable,
+    this.valueTypeSignature,
   });
 
+  final String? valueTypeSignature;
   final WasmComponentCoreSortKind kind;
   final int? typeIndex;
   final WasmLimits? limits;
@@ -900,6 +893,8 @@ final class _WasmComponentMaterializedIndexSpaces {
     required this.instanceExports,
     required this.componentSignatures,
     required this.importedTypes,
+    required this.importedModules,
+    required this.coreModules,
     required this.importedInstances,
   });
 
@@ -914,6 +909,8 @@ final class _WasmComponentMaterializedIndexSpaces {
   final List<_WasmComponentInstanceExportMap?> instanceExports;
   final List<_WasmComponentSignature?> componentSignatures;
   final Map<String, WasmComponentTypeDefinition> importedTypes;
+  final Map<String, _CoreModuleType?> importedModules;
+  final List<_CoreModuleType?> coreModules;
   final Map<String, _WasmComponentInstanceExportMap?> importedInstances;
 }
 
@@ -983,6 +980,7 @@ final class _WasmComponentInstanceExportEntry {
     this.typeDefinitionContext,
     this.instanceExports,
     this.componentSignature,
+    this.module,
     this.component,
   });
 
@@ -995,6 +993,7 @@ final class _WasmComponentInstanceExportEntry {
   final WasmComponentTypeDefinitionContext? typeDefinitionContext;
   final _WasmComponentInstanceExportMap? instanceExports;
   final _WasmComponentSignature? componentSignature;
+  final _CoreModuleType? module;
   final WasmComponent? component;
 }
 
@@ -1006,141 +1005,11 @@ typedef _WasmComponentSignature = ({
   _WasmComponentInstanceExportMap exports,
 });
 
-final class _WasmComponentCoreIndexCounts {
-  var functions = 0;
-  var tables = 0;
-  var memories = 0;
-  var globals = 0;
-  var tags = 0;
-  var types = 0;
-  var modules = 0;
-  var instances = 0;
-
-  int count(WasmComponentCoreSortKind kind) {
-    return switch (kind) {
-      WasmComponentCoreSortKind.function => functions,
-      WasmComponentCoreSortKind.table => tables,
-      WasmComponentCoreSortKind.memory => memories,
-      WasmComponentCoreSortKind.global => globals,
-      WasmComponentCoreSortKind.tag => tags,
-      WasmComponentCoreSortKind.type => types,
-      WasmComponentCoreSortKind.module => modules,
-      WasmComponentCoreSortKind.instance => instances,
-    };
-  }
-
-  void add(WasmComponentCoreSortKind kind) {
-    switch (kind) {
-      case WasmComponentCoreSortKind.function:
-        functions++;
-      case WasmComponentCoreSortKind.table:
-        tables++;
-      case WasmComponentCoreSortKind.memory:
-        memories++;
-      case WasmComponentCoreSortKind.global:
-        globals++;
-      case WasmComponentCoreSortKind.tag:
-        tags++;
-      case WasmComponentCoreSortKind.type:
-        types++;
-      case WasmComponentCoreSortKind.module:
-        modules++;
-      case WasmComponentCoreSortKind.instance:
-        instances++;
-    }
-  }
-}
-
-// Module types close over their declaration environment. In particular, an
-// outer function type referenced from a module type belongs to the defining
-// component, not the component that later aliases it.
-final class _CoreTypeScope {
-  final types = <WasmComponentCoreType>[];
-  final moduleExports =
-      <WasmComponentCoreType, _WasmComponentCoreExportTypes>{};
-
-  void define(WasmComponentCoreType type) {
-    if (type.kind == WasmComponentCoreTypeKind.recursive) {
-      types.addAll(type.types);
-      return;
-    }
-    if (type.kind == WasmComponentCoreTypeKind.module) {
-      moduleExports[type] = _moduleTypeExports(type, types);
-    }
-    types.add(type);
-  }
-
-  void alias(_CoreTypeScope source, int index) {
-    final type = source.types[index];
-    types.add(type);
-    final exports = source.moduleExports[type];
-    if (exports != null) moduleExports[type] = exports;
-  }
-
-  _CoreTypeScope snapshot() => _CoreTypeScope()
-    ..types.addAll(types)
-    ..moduleExports.addAll(moduleExports);
-
-  _WasmComponentCoreFunctionType? _coreFunctionType(
-    WasmComponentCoreType? type,
-  ) {
-    if (type == null) return null;
-    if (type.kind == WasmComponentCoreTypeKind.subtype) {
-      return _coreFunctionType(_entryAt(type.types, 0));
-    }
-    return type.kind == WasmComponentCoreTypeKind.function
-        ? (params: type.parameterTypeCodes, results: type.resultTypeCodes)
-        : null;
-  }
-
-  _WasmComponentCoreExportTypes _moduleTypeExports(
-    WasmComponentCoreType type,
-    List<WasmComponentCoreType> outerCoreTypes,
-  ) {
-    final types = <WasmComponentCoreType?>[];
-    final exports = <String, _WasmComponentCoreFunctionType>{};
-    final memories = <String, int>{};
-    for (final declaration in type.declarations) {
-      switch (declaration.kind) {
-        case WasmComponentCoreTypeDeclarationKind.type:
-          final type = declaration.coreType;
-          if (type?.kind == WasmComponentCoreTypeKind.recursive) {
-            types.addAll(type!.types);
-          } else {
-            types.add(type);
-          }
-        case WasmComponentCoreTypeDeclarationKind.alias:
-          final target = declaration.alias?.target;
-          types.add(switch (target?.componentDepth) {
-            0 => _entryAt(types, target?.index),
-            1 => _entryAt(outerCoreTypes, target?.index),
-            _ => null,
-          });
-        case WasmComponentCoreTypeDeclarationKind.export:
-          final descriptor = declaration.descriptor;
-          if (descriptor?.kind == WasmComponentCoreSortKind.function) {
-            final signature = _coreFunctionType(
-              _entryAt(types, descriptor?.typeIndex),
-            );
-            if (signature != null) exports[declaration.name!] = signature;
-          } else if (descriptor?.kind == WasmComponentCoreSortKind.memory) {
-            memories[declaration.name!] = descriptor?.limits?.memory64 == true
-                ? 0x7e
-                : 0x7f;
-          }
-        case WasmComponentCoreTypeDeclarationKind.import:
-          break;
-      }
-    }
-    return (functions: exports, memories: memories);
-  }
-}
-
 final class _WasmComponentOuterAliasScope {
   const _WasmComponentOuterAliasScope({
     required this.typeDefinitions,
     required this.typeScope,
-    required this.coreModuleCount,
+    required this.coreModules,
     required this.coreTypes,
     required this.componentCount,
     this.components = const [],
@@ -1149,7 +1018,7 @@ final class _WasmComponentOuterAliasScope {
 
   final List<WasmComponentTypeDefinition> typeDefinitions;
   final WasmComponentTypeScope typeScope;
-  final int coreModuleCount;
+  final List<_CoreModuleType?> coreModules;
   final _CoreTypeScope coreTypes;
   final int componentCount;
   final List<WasmComponent?> components;
@@ -1164,7 +1033,7 @@ final class _WasmComponentOuterAliasScope {
     }
     if (sort.kind == WasmComponentSortKind.core &&
         sort.coreKind == WasmComponentCoreSortKind.module) {
-      return coreModuleCount;
+      return coreModules.length;
     }
     if (sort.kind == WasmComponentSortKind.core &&
         sort.coreKind == WasmComponentCoreSortKind.type) {
@@ -1222,6 +1091,7 @@ final class _CoreDefinition {
 
   final customSections = <String, List<Uint8List>>{};
   late final WasmModule module;
+  late final _CoreModuleType moduleType = _CoreModuleType.fromModule(module);
   late final Module publicModule = interpreter.Module.fromValidated(
     compiled,
     customSections,
@@ -1364,6 +1234,8 @@ final class WasmComponent {
 
   _WasmComponentMaterializedIndexSpaces _buildComponentIndexSpaces() {
     final importedTypes = <String, WasmComponentTypeDefinition>{};
+    final importedModules = <String, _CoreModuleType?>{};
+    final modules = <_CoreModuleType?>[];
     final importedInstances = <String, _WasmComponentInstanceExportMap?>{};
     final visibleTypeDefinitions = <WasmComponentTypeDefinition>[];
     final visibleTypeDefinitionContexts =
@@ -1381,7 +1253,6 @@ final class WasmComponent {
     final valueTypeScopes = <WasmComponentTypeScope?>[];
     final instanceExportMaps = <_WasmComponentInstanceExportMap?>[];
     var decodedTypeDefinitionCount = 0;
-    var coreModuleCount = 0;
     final coreTypeScope = _CoreTypeScope();
 
     void addVisibleType(
@@ -1461,7 +1332,8 @@ final class WasmComponent {
         case _WasmComponentDefinitionEventKind.import:
           final descriptor = imports[event.index].descriptor;
           if (descriptor.kind == WasmComponentExternKind.coreModule) {
-            coreModuleCount++;
+            modules.add(coreTypeScope.module(descriptor.typeIndex));
+            importedModules[imports[event.index].name] = modules.last;
           } else if (descriptor.kind == WasmComponentExternKind.function) {
             final context = _componentFunctionTypeContextFromDefinitions(
               visibleTypeDefinitions,
@@ -1525,7 +1397,7 @@ final class WasmComponent {
           final export = exports[event.index];
           if (export.sort.kind == WasmComponentSortKind.core &&
               export.sort.coreKind == WasmComponentCoreSortKind.module) {
-            coreModuleCount++;
+            modules.add(_entryAt(modules, export.sort.index));
           } else if (export.sort.kind == WasmComponentSortKind.function) {
             addFunctionType(
               _componentFunctionTypeAt(functionTypes, export.sort.index),
@@ -1578,7 +1450,7 @@ final class WasmComponent {
                 List.unmodifiable(visibleTypeDefinitionContexts),
                 visibleTypeScope._outerScopes,
               ),
-              coreModuleCount: coreModuleCount,
+              coreModules: List.unmodifiable(modules),
               coreTypes: coreTypeScope.snapshot(),
               componentCount: visibleComponentEntries.length,
               components: List.unmodifiable(visibleComponentEntries),
@@ -1604,6 +1476,7 @@ final class WasmComponent {
               visibleTypeScope,
               instanceExportMaps,
               visibleComponentSignatures,
+              modules,
             ),
           );
         case _WasmComponentDefinitionEventKind.alias:
@@ -1614,7 +1487,16 @@ final class WasmComponent {
           );
           if (alias.sort.kind == WasmComponentSortKind.core &&
               alias.sort.coreKind == WasmComponentCoreSortKind.module) {
-            coreModuleCount++;
+            final depth = alias.target.componentDepth;
+            final outer = depth == 0
+                ? modules
+                : depth == null
+                ? null
+                : _entryAt(_outerAliasScopes, depth - 1)?.coreModules;
+            modules.add(
+              aliasEntry?.module ??
+                  _entryAt(outer ?? const [], alias.target.index),
+            );
           } else if (alias.sort.coreKind == WasmComponentCoreSortKind.type &&
               alias.target.kind == WasmComponentAliasTargetKind.outer) {
             final depth = alias.target.componentDepth!;
@@ -1704,7 +1586,7 @@ final class WasmComponent {
         case _WasmComponentDefinitionEventKind.coreType:
           coreTypeScope.define(coreTypes[event.index]);
         case _WasmComponentDefinitionEventKind.coreModule:
-          coreModuleCount++;
+          modules.add(_coreDefinitions[event.index].moduleType);
         default:
           break;
       }
@@ -1731,6 +1613,8 @@ final class WasmComponent {
       instanceExports: List.unmodifiable(instanceExportMaps),
       componentSignatures: List.unmodifiable(visibleComponentSignatures),
       importedTypes: Map.unmodifiable(importedTypes),
+      importedModules: Map.unmodifiable(importedModules),
+      coreModules: List.unmodifiable(modules),
       importedInstances: Map.unmodifiable(importedInstances),
     );
   }
@@ -2067,6 +1951,7 @@ _WasmComponentInstanceExportMap? _componentInstanceExportTypeMap(
   WasmComponentTypeScope? visibleTypeScope,
   List<_WasmComponentInstanceExportMap?> instanceExportMaps,
   List<_WasmComponentSignature?> componentSignatures,
+  List<_CoreModuleType?> modules,
 ) {
   switch (instance.kind) {
     case WasmComponentInstanceKind.inlineExports:
@@ -2074,6 +1959,7 @@ _WasmComponentInstanceExportMap? _componentInstanceExportTypeMap(
         for (final export in instance.exports)
           export.name: _WasmComponentInstanceExportEntry(
             sort: export.sort,
+            module: _exportedModule(modules, export.sort),
             instanceExports: export.sort.kind == WasmComponentSortKind.instance
                 ? _componentExportMapAt(instanceExportMaps, export.sort.index)
                 : null,
@@ -2147,6 +2033,7 @@ _WasmComponentSignature _componentSignature(WasmComponent component) {
         import.name: _WasmComponentInstanceExportEntry(
           sort: _componentSortIndexForExternDescriptor(import.descriptor),
           typeDefinition: component._indexSpaces.importedTypes[import.name],
+          module: component._indexSpaces.importedModules[import.name],
           typeDefinitionContext:
               import.descriptor.kind == WasmComponentExternKind.componentType &&
                   import.descriptor.boundKind ==
@@ -2182,6 +2069,10 @@ _WasmComponentInstanceExportMap _componentExportTypeMap(
     for (final export in component.exports)
       export.name: _WasmComponentInstanceExportEntry(
         sort: export.sort,
+        module: _exportedModule(
+          component._indexSpaces.coreModules,
+          export.sort,
+        ),
         component: export.sort.kind == WasmComponentSortKind.component
             ? _componentAt(component._indexSpaces.components, export.sort.index)
             : null,
@@ -2351,6 +2242,7 @@ final class _WasmComponentTypeSubstitution {
     for (final entry in original.entries)
       entry.key: _WasmComponentInstanceExportEntry(
         sort: entry.value.sort,
+        module: entry.value.module,
         function: entry.value.function,
         functionContext: function(entry.value.functionContext),
         value: entry.value.value,
@@ -2461,6 +2353,7 @@ _componentInstanceTypeContext(
     }
   }
   final localFunctionTypeContexts = <WasmComponentFunctionTypeContext?>[];
+  final localCoreTypes = _CoreTypeScope();
   final imports = <String, _WasmComponentInstanceExportEntry>{};
   final exports = <String, _WasmComponentInstanceExportEntry>{};
   final typeScopes = <_WasmComponentTypeAliasScope>[
@@ -2567,6 +2460,9 @@ _componentInstanceTypeContext(
               ? imports
               : exports)[name] = _WasmComponentInstanceExportEntry(
             sort: sort,
+            module: descriptor.kind == WasmComponentExternKind.coreModule
+                ? localCoreTypes.module(descriptor.typeIndex)
+                : null,
             instanceExports: descriptor.kind == WasmComponentExternKind.instance
                 ? _componentImportInstanceExportTypeMap(
                     descriptor,
@@ -2618,7 +2514,7 @@ _componentInstanceTypeContext(
           }
         }
       case WasmComponentTypeDeclarationKind.coreType:
-        break;
+        localCoreTypes.define(declaration.coreType!);
     }
   }
 
@@ -3188,7 +3084,8 @@ final class _WasmComponentValidationContext {
       }
       return;
     }
-    if (descriptor?.kind != WasmComponentCoreSortKind.function) {
+    if (descriptor?.kind != WasmComponentCoreSortKind.function &&
+        descriptor?.kind != WasmComponentCoreSortKind.tag) {
       return;
     }
 
@@ -5149,14 +5046,13 @@ final class _WasmComponentValidationContext {
     List<WasmComponentFunctionTypeContext?> functionTypes,
     List<WasmComponentTypeDefinition> definitions,
     WasmComponentTypeScope typeScope,
-    List<_WasmComponentCoreFunctionType?> coreFunctions,
-    List<int?> memories,
+    _CoreIndexSpace core,
   ) {
     final options = {
       for (final option in definition.options) option.kind: option.index,
     };
     final memory = options[WasmComponentCanonicalOptionKind.memory];
-    final address = _entryAt(memories, memory);
+    final address = core.address(memory);
     final realloc = options[WasmComponentCanonicalOptionKind.realloc];
     final callback = options[WasmComponentCanonicalOptionKind.callback];
     final isAsync = definition.isAsync;
@@ -5177,10 +5073,10 @@ final class _WasmComponentValidationContext {
       List<int> parameters,
       List<int> results,
     ) {
-      final type = _entryAt(coreFunctions, index);
+      final type = core.function(index);
       if (type != null &&
-          (!codesMatch(type.params, parameters) ||
-              !codesMatch(type.results, results))) {
+          (!_sameCoreCodes(type.params, parameters) ||
+              !_sameCoreCodes(type.results, results))) {
         error(
           'options',
           'canonical option `$name` uses a core function with an incorrect signature',
@@ -5286,10 +5182,10 @@ final class _WasmComponentValidationContext {
       coreResults,
       const [],
     );
-    final target = _entryAt(coreFunctions, definition.coreFunctionIndex);
+    final target = core.function(definition.coreFunctionIndex);
     if (target != null) {
       void match(String name, List<int> expected, List<int> actual) {
-        if (!codesMatch(expected, actual)) {
+        if (!_sameCoreCodes(expected, actual)) {
           error(
             'coreFunction',
             'lowered $name types `${coreCodeNames(expected)}` do not match $name types `${coreCodeNames(actual)}`',
@@ -5302,10 +5198,6 @@ final class _WasmComponentValidationContext {
     }
     return (params: coreParams, results: coreResults);
   }
-
-  bool codesMatch(List<int> a, List<int> b) =>
-      a.length == b.length &&
-      a.indexed.every((entry) => entry.$2 == b[entry.$1]);
 
   List<String> coreCodeNames(List<int> types) => [
     for (final t in types)
@@ -5552,17 +5444,9 @@ final class _WasmComponentValidationContext {
     required List<WasmComponentValueDefinition> valueDefinitions,
   }) {
     final functionTypes = <WasmComponentFunctionType?>[];
-    final collectCoreFunctionTypes =
-        canonicalDefinitions.isNotEmpty ||
-        typeDefinitions.any(
-          _componentTypeDefinitionNeedsFunctionIndexValidation,
-        );
-    final coreFunctionTypes = <_WasmComponentCoreFunctionType?>[];
-    final coreMemoryAddressTypeCodes = <int?>[];
-    final coreTypeScope = _CoreTypeScope();
+    final core = _CoreIndexSpace();
+    final coreTypeScope = core.types;
     final visibleCoreTypes = coreTypeScope.types;
-    final coreModuleExportsByIndex = <_WasmComponentCoreExportTypes?>[];
-    final coreInstanceExportsByIndex = <_WasmComponentCoreExportTypes?>[];
     final functionTypeContexts = <WasmComponentFunctionTypeContext?>[];
     final valueEntries = <_WasmComponentValueIndexEntry>[];
     final instanceExportMaps = <_WasmComponentInstanceExportMap?>[];
@@ -5621,7 +5505,6 @@ final class _WasmComponentValidationContext {
       }
     }
 
-    final coreCounts = _WasmComponentCoreIndexCounts();
     var componentCount = 0;
     var instanceCount = 0;
     for (final event in events) {
@@ -5687,16 +5570,7 @@ final class _WasmComponentValidationContext {
               ),
             );
           } else if (descriptor.kind == WasmComponentExternKind.coreModule) {
-            final typeIndex = descriptor.typeIndex;
-            if (collectCoreFunctionTypes) {
-              coreModuleExportsByIndex.add(
-                coreTypeScope.moduleExports[_entryAt(
-                  visibleCoreTypes,
-                  typeIndex,
-                )],
-              );
-            }
-            coreCounts.add(WasmComponentCoreSortKind.module);
+            core.modules.add(coreTypeScope.module(descriptor.typeIndex));
           } else if (descriptor.kind == WasmComponentExternKind.component) {
             componentIndexEntries.add(null);
             componentSignatures.add(
@@ -5747,7 +5621,7 @@ final class _WasmComponentValidationContext {
             functionTypes: functionTypes,
             functionTypeContexts: functionTypeContexts,
             valueEntries: valueEntries,
-            coreCounts: coreCounts,
+            core: core,
             visibleTypeDefinitions: visibleTypeDefinitions,
             componentCount: componentCount,
             instanceCount: instanceCount,
@@ -5767,28 +5641,7 @@ final class _WasmComponentValidationContext {
             instanceCount++;
           } else if (export.sort.kind == WasmComponentSortKind.core &&
               export.sort.coreKind != null) {
-            if (collectCoreFunctionTypes &&
-                export.sort.coreKind == WasmComponentCoreSortKind.module) {
-              coreModuleExportsByIndex.add(
-                _entryAt(coreModuleExportsByIndex, export.sort.index),
-              );
-            } else if (collectCoreFunctionTypes &&
-                export.sort.coreKind == WasmComponentCoreSortKind.function) {
-              coreFunctionTypes.add(
-                _entryAt(coreFunctionTypes, export.sort.index),
-              );
-            } else if (collectCoreFunctionTypes &&
-                export.sort.coreKind == WasmComponentCoreSortKind.instance) {
-              coreInstanceExportsByIndex.add(
-                _entryAt(coreInstanceExportsByIndex, export.sort.index),
-              );
-            } else if (collectCoreFunctionTypes &&
-                export.sort.coreKind == WasmComponentCoreSortKind.memory) {
-              coreMemoryAddressTypeCodes.add(
-                _entryAt(coreMemoryAddressTypeCodes, export.sort.index),
-              );
-            }
-            coreCounts.add(export.sort.coreKind!);
+            core.reexport(export.sort.coreKind!, export.sort.index);
           } else if (export.sort.kind == WasmComponentSortKind.componentType) {
             final exportedTypeDefinition = componentTypeDefinitionAt(
               visibleTypeDefinitions,
@@ -5810,11 +5663,7 @@ final class _WasmComponentValidationContext {
             'coreType[${event.index}]',
             outerCoreTypes: visibleCoreTypes,
           );
-          final first = visibleCoreTypes.length;
           coreTypeScope.define(type);
-          for (var i = first; i < visibleCoreTypes.length; i++) {
-            coreCounts.add(WasmComponentCoreSortKind.type);
-          }
         case _WasmComponentDefinitionEventKind.coreModule:
           final definition = coreModules[event.index];
           final path = 'coreModule[${event.index}]';
@@ -5841,46 +5690,14 @@ final class _WasmComponentValidationContext {
               ),
             );
           }
-          if (collectCoreFunctionTypes) {
-            coreModuleExportsByIndex.add(coreModuleExports(definition.module));
-          }
-          coreCounts.add(WasmComponentCoreSortKind.module);
+          core.modules.add(definition.moduleType);
         case _WasmComponentDefinitionEventKind.coreInstance:
           final coreInstance = coreInstances[event.index];
           validateCoreInstanceDefinition(
             coreInstance,
             'coreInstance[${event.index}]',
-            coreCounts: coreCounts,
+            core: core,
           );
-          if (collectCoreFunctionTypes) {
-            coreInstanceExportsByIndex.add(
-              coreInstance.kind == WasmComponentCoreInstanceKind.instantiate
-                  ? _entryAt(coreModuleExportsByIndex, coreInstance.moduleIndex)
-                  : (
-                      functions: {
-                        for (final export in coreInstance.exports)
-                          if (export.sort.kind ==
-                                  WasmComponentCoreSortKind.function &&
-                              _entryAt(coreFunctionTypes, export.sort.index) !=
-                                  null)
-                            export.name: coreFunctionTypes[export.sort.index]!,
-                      },
-                      memories: {
-                        for (final export in coreInstance.exports)
-                          if (export.sort.kind ==
-                                  WasmComponentCoreSortKind.memory &&
-                              _entryAt(
-                                    coreMemoryAddressTypeCodes,
-                                    export.sort.index,
-                                  ) !=
-                                  null)
-                            export.name:
-                                coreMemoryAddressTypeCodes[export.sort.index]!,
-                      },
-                    ),
-            );
-          }
-          coreCounts.add(WasmComponentCoreSortKind.instance);
         case _WasmComponentDefinitionEventKind.component:
           final childTypeScope = WasmComponentTypeScope._(
             List<WasmComponentTypeDefinitionContext>.unmodifiable(
@@ -5895,9 +5712,7 @@ final class _WasmComponentValidationContext {
               ),
               typeScope: childTypeScope,
               coreTypes: coreTypeScope.snapshot(),
-              coreModuleCount: coreCounts.count(
-                WasmComponentCoreSortKind.module,
-              ),
+              coreModules: List.unmodifiable(core.modules),
               componentCount: componentCount,
               components: List.unmodifiable(componentIndexEntries),
               componentSignatures: List.unmodifiable(componentSignatures),
@@ -5929,7 +5744,7 @@ final class _WasmComponentValidationContext {
             instanceExportMaps: instanceExportMaps,
             valueEntries: valueEntries,
             visibleTypeDefinitions: visibleTypeDefinitions,
-            coreCounts: coreCounts,
+            core: core,
             componentIndexEntries: componentIndexEntries,
             componentSignatures: componentSignatures,
             componentCount: componentCount,
@@ -5938,6 +5753,7 @@ final class _WasmComponentValidationContext {
           instanceExportMaps.add(
             componentInstanceExportMap(
               instance,
+              modules: core.modules,
               componentIndexEntries: componentIndexEntries,
               componentSignatures: componentSignatures,
               functionTypes: functionTypes,
@@ -5955,8 +5771,7 @@ final class _WasmComponentValidationContext {
           validateTypeDefinitionFunctionIndexes(
             typeDefinitions[event.index],
             'type[${event.index}]',
-            coreCounts: coreCounts,
-            coreFunctionTypes: coreFunctionTypes,
+            core: core,
           );
         case _WasmComponentDefinitionEventKind.alias:
           final alias = aliases[event.index];
@@ -5964,13 +5779,13 @@ final class _WasmComponentValidationContext {
             typeDefinitions: visibleTypeDefinitions,
             typeScope: visibleTypeScope,
             coreTypes: coreTypeScope,
-            coreModuleCount: coreCounts.count(WasmComponentCoreSortKind.module),
+            coreModules: core.modules,
             componentCount: componentCount,
           );
           final aliasIsValid = validateAliasDefinition(
             alias,
             'alias[${event.index}]',
-            coreCounts: coreCounts,
+            core: core,
             instanceCount: instanceCount,
             instanceExportMaps: instanceExportMaps,
             currentOuterAliasScope: currentOuterAliasScope,
@@ -5978,6 +5793,10 @@ final class _WasmComponentValidationContext {
           if (!aliasIsValid) {
             break;
           }
+          final knownAliasEntry = knownComponentInstanceExportAliasEntry(
+            alias,
+            instanceExportMaps,
+          );
           final sort = alias.sort;
           if (sort.kind == WasmComponentSortKind.core &&
               sort.coreKind != null) {
@@ -5987,35 +5806,46 @@ final class _WasmComponentValidationContext {
                 currentOuterAliasScope,
               )!;
               coreTypeScope.alias(source.coreTypes, alias.target.index!);
-            } else if (collectCoreFunctionTypes &&
-                sort.coreKind == WasmComponentCoreSortKind.function) {
-              coreFunctionTypes.add(
-                _entryAt(
-                  coreInstanceExportsByIndex,
-                  alias.target.coreInstanceIndex,
-                )?.functions[alias.target.name],
+            } else if (sort.coreKind == WasmComponentCoreSortKind.module) {
+              final source =
+                  alias.target.kind == WasmComponentAliasTargetKind.outer
+                  ? outerAliasScopeAt(
+                      alias.target.componentDepth!,
+                      currentOuterAliasScope,
+                    )
+                  : null;
+              core.modules.add(
+                knownAliasEntry?.module ??
+                    _entryAt(
+                      source?.coreModules ?? const [],
+                      alias.target.index,
+                    ),
               );
-            } else if (collectCoreFunctionTypes &&
-                sort.coreKind == WasmComponentCoreSortKind.module) {
-              coreModuleExportsByIndex.add(null);
-            } else if (collectCoreFunctionTypes &&
-                sort.coreKind == WasmComponentCoreSortKind.instance) {
-              coreInstanceExportsByIndex.add(null);
-            } else if (collectCoreFunctionTypes &&
-                sort.coreKind == WasmComponentCoreSortKind.memory) {
-              coreMemoryAddressTypeCodes.add(
-                _entryAt(
-                  coreInstanceExportsByIndex,
-                  alias.target.coreInstanceIndex,
-                )?.memories[alias.target.name],
+            } else if (sort.coreKind == WasmComponentCoreSortKind.instance) {
+              core.instances.add(null);
+            } else {
+              final exports = _entryAt(
+                core.instances,
+                alias.target.coreInstanceIndex,
               );
+              final name = alias.target.name;
+              final item = exports?[name];
+              if (exports != null && item?.kind != sort.coreKind) {
+                final index = alias.target.coreInstanceIndex;
+                final kind = _coreKind(sort.coreKind!);
+                final message = item == null
+                    ? 'core instance $index has no export named `$name`'
+                    : 'export `$name` for core instance $index is not a $kind';
+                errors.add(
+                  WasmComponentValidationError(
+                    path: 'alias[${event.index}].target',
+                    message: 'Wasm component $message.',
+                  ),
+                );
+              }
+              core.add(sort.coreKind!, item);
             }
-            coreCounts.add(sort.coreKind!);
           }
-          final knownAliasEntry = knownComponentInstanceExportAliasEntry(
-            alias,
-            instanceExportMaps,
-          );
           if (sort.kind == WasmComponentSortKind.function) {
             functionTypes.add(knownAliasEntry?.function);
             functionTypeContexts.add(knownAliasEntry?.functionContext);
@@ -6088,7 +5918,7 @@ final class _WasmComponentValidationContext {
               definition.coreFunctionIndex,
               'canonical[${event.index}].coreFunction',
               WasmComponentCoreSortKind.function,
-              coreCounts,
+              core,
             );
           }
           if (definition.kind == WasmComponentCanonicalKind.lower) {
@@ -6101,12 +5931,12 @@ final class _WasmComponentValidationContext {
           validateCanonicalOptionIndexSpaces(
             definition.options,
             'canonical[${event.index}].options',
-            coreCounts,
+            core,
           );
           validateCanonicalDirectCoreIndexSpaces(
             definition,
             'canonical[${event.index}]',
-            coreCounts,
+            core,
             visibleCoreTypes,
           );
           validateCanonicalDirectTypeIndexSpaces(
@@ -6120,21 +5950,22 @@ final class _WasmComponentValidationContext {
             functionTypeContexts,
             visibleTypeDefinitions,
             visibleTypeScope,
-            coreFunctionTypes,
-            coreMemoryAddressTypeCodes,
+            core,
           );
           if (canonicalDefinitionIntroducesCoreFunction(definition.kind)) {
-            if (collectCoreFunctionTypes) {
-              coreFunctionTypes.add(
-                signature ??
+            core.add(
+              WasmComponentCoreSortKind.function,
+              _CoreItem(
+                WasmComponentCoreSortKind.function,
+                signature:
+                    signature ??
                     canonicalCoreFunctionType(
                       definition,
                       visibleTypeDefinitions,
-                      coreMemoryAddressTypeCodes,
+                      core,
                     ),
-              );
-            }
-            coreCounts.add(WasmComponentCoreSortKind.function);
+              ),
+            );
           }
           if (definition.kind == WasmComponentCanonicalKind.lift) {
             functionTypes.add(
@@ -6414,7 +6245,7 @@ final class _WasmComponentValidationContext {
     required List<WasmComponentFunctionType?> functionTypes,
     required List<WasmComponentFunctionTypeContext?> functionTypeContexts,
     required List<_WasmComponentValueIndexEntry> valueEntries,
-    required _WasmComponentCoreIndexCounts coreCounts,
+    required _CoreIndexSpace core,
     required List<WasmComponentTypeDefinition> visibleTypeDefinitions,
     required int componentCount,
     required int instanceCount,
@@ -6458,7 +6289,7 @@ final class _WasmComponentValidationContext {
             export.sort.index,
             '$path.sort',
             coreKind,
-            coreCounts,
+            core,
           );
         }
         break;
@@ -6499,7 +6330,7 @@ final class _WasmComponentValidationContext {
     required List<_WasmComponentInstanceExportMap?> instanceExportMaps,
     required List<_WasmComponentValueIndexEntry> valueEntries,
     required List<WasmComponentTypeDefinition> visibleTypeDefinitions,
-    required _WasmComponentCoreIndexCounts coreCounts,
+    required _CoreIndexSpace core,
     required List<WasmComponent?> componentIndexEntries,
     required List<_WasmComponentSignature?> componentSignatures,
     required int componentCount,
@@ -6525,7 +6356,7 @@ final class _WasmComponentValidationContext {
             functionTypes: functionTypes,
             valueEntries: valueEntries,
             visibleTypeDefinitions: visibleTypeDefinitions,
-            coreCounts: coreCounts,
+            core: core,
             componentCount: componentCount,
             instanceCount: instanceCount,
           );
@@ -6539,6 +6370,7 @@ final class _WasmComponentValidationContext {
             instance,
             component,
             path,
+            core: core,
             functionTypeContexts: functionTypeContexts,
             visibleTypeScope: visibleTypeScope,
             instanceExportMaps: instanceExportMaps,
@@ -6572,7 +6404,7 @@ final class _WasmComponentValidationContext {
             functionTypes: functionTypes,
             valueEntries: valueEntries,
             visibleTypeDefinitions: visibleTypeDefinitions,
-            coreCounts: coreCounts,
+            core: core,
             componentCount: componentCount,
             instanceCount: instanceCount,
           );
@@ -6584,6 +6416,7 @@ final class _WasmComponentValidationContext {
     WasmComponentInstance instance,
     WasmComponent component,
     String path, {
+    required _CoreIndexSpace core,
     required List<WasmComponentFunctionTypeContext?> functionTypeContexts,
     required WasmComponentTypeScope visibleTypeScope,
     required List<_WasmComponentInstanceExportMap?> instanceExportMaps,
@@ -6638,7 +6471,21 @@ final class _WasmComponentValidationContext {
       }
       final descriptor = import.descriptor;
       var matches = true;
-      if (descriptor.kind == WasmComponentExternKind.componentType) {
+      if (descriptor.kind == WasmComponentExternKind.coreModule) {
+        final expected = component._indexSpaces.importedModules[import.name];
+        final actual = _entryAt(core.modules, argument.sort.index);
+        if (actual != null) {
+          final mismatch = expected?.mismatch(actual);
+          if (mismatch != null) {
+            errors.add(
+              WasmComponentValidationError(
+                path: '$path.arguments[$i]',
+                message: 'Wasm component $mismatch.',
+              ),
+            );
+          }
+        }
+      } else if (descriptor.kind == WasmComponentExternKind.componentType) {
         final actual = visibleTypeScope.definitionAt(argument.sort.index);
         if (descriptor.boundKind ==
             WasmComponentExternBoundKind.subtypeResource) {
@@ -6910,6 +6757,7 @@ final class _WasmComponentValidationContext {
 
   _WasmComponentInstanceExportMap? componentInstanceExportMap(
     WasmComponentInstance instance, {
+    required List<_CoreModuleType?> modules,
     required List<WasmComponent?> componentIndexEntries,
     required List<_WasmComponentSignature?> componentSignatures,
     required List<WasmComponentFunctionType?> functionTypes,
@@ -6937,6 +6785,7 @@ final class _WasmComponentValidationContext {
           for (final export in instance.exports)
             export.name: _WasmComponentInstanceExportEntry(
               sort: export.sort,
+              module: _exportedModule(modules, export.sort),
               instanceExports:
                   export.sort.kind == WasmComponentSortKind.instance
                   ? _componentExportMapAt(instanceExportMaps, export.sort.index)
@@ -6986,7 +6835,7 @@ final class _WasmComponentValidationContext {
     required List<WasmComponentFunctionType?> functionTypes,
     required List<_WasmComponentValueIndexEntry> valueEntries,
     required List<WasmComponentTypeDefinition> visibleTypeDefinitions,
-    required _WasmComponentCoreIndexCounts coreCounts,
+    required _CoreIndexSpace core,
     required int componentCount,
     required int instanceCount,
   }) {
@@ -7008,7 +6857,7 @@ final class _WasmComponentValidationContext {
       case WasmComponentSortKind.core:
         final coreKind = sort.coreKind;
         if (coreKind != null) {
-          validateCoreSortIndex(sort.index, path, coreKind, coreCounts);
+          validateCoreSortIndex(sort.index, path, coreKind, core);
         }
     }
   }
@@ -7016,7 +6865,7 @@ final class _WasmComponentValidationContext {
   void validateCoreInstanceDefinition(
     WasmComponentCoreInstance instance,
     String path, {
-    required _WasmComponentCoreIndexCounts coreCounts,
+    required _CoreIndexSpace core,
   }) {
     switch (instance.kind) {
       case WasmComponentCoreInstanceKind.instantiate:
@@ -7024,7 +6873,7 @@ final class _WasmComponentValidationContext {
           instance.moduleIndex,
           '$path.module',
           WasmComponentCoreSortKind.module,
-          coreCounts,
+          core,
         );
         _validateUniqueNames(
           instance.arguments.map((argument) => argument.name),
@@ -7037,9 +6886,37 @@ final class _WasmComponentValidationContext {
             instance.arguments[i].instanceIndex,
             '$path.arguments[$i].instance',
             WasmComponentCoreSortKind.instance,
-            coreCounts,
+            core,
           );
         }
+        final module = _entryAt(core.modules, instance.moduleIndex);
+        if (module != null) {
+          final arguments = {
+            for (final arg in instance.arguments) arg.name: arg.instanceIndex,
+          };
+          for (final entry in module.imports.entries) {
+            final (namespace, name) = entry.key;
+            final index = arguments[namespace];
+            final exports = _entryAt(core.instances, index);
+            final item = exports?[name];
+            final problem = index == null
+                ? 'missing module instantiation argument'
+                : exports == null
+                ? null
+                : item == null
+                ? 'does not export an item named `$name`'
+                : entry.value.mismatch(item);
+            if (problem != null) {
+              errors.add(
+                WasmComponentValidationError(
+                  path: '$path.arguments[$namespace::$name]',
+                  message: 'Wasm component $problem.',
+                ),
+              );
+            }
+          }
+        }
+        core.instances.add(module?.exports);
       case WasmComponentCoreInstanceKind.inlineExports:
         _validateUniqueNames(
           instance.exports.map((export) => export.name),
@@ -7047,22 +6924,26 @@ final class _WasmComponentValidationContext {
           'core inline export',
           errors,
         );
+        final exports = <String, _CoreItem>{};
         for (var i = 0; i < instance.exports.length; i++) {
           final sort = instance.exports[i].sort;
+          final item = core.item(sort.kind, sort.index);
+          if (item != null) exports[instance.exports[i].name] = item;
           validateCoreSortIndex(
             sort.index,
             '$path.exports[$i].sort',
             sort.kind,
-            coreCounts,
+            core,
           );
         }
+        core.instances.add(exports);
     }
   }
 
   bool validateAliasDefinition(
     WasmComponentAlias alias,
     String path, {
-    required _WasmComponentCoreIndexCounts coreCounts,
+    required _CoreIndexSpace core,
     required int instanceCount,
     required List<_WasmComponentInstanceExportMap?> instanceExportMaps,
     required _WasmComponentOuterAliasScope currentOuterAliasScope,
@@ -7098,7 +6979,7 @@ final class _WasmComponentValidationContext {
         alias.target.coreInstanceIndex,
         '$path.target.coreInstance',
         WasmComponentCoreSortKind.instance,
-        coreCounts,
+        core,
       );
     }
 
@@ -7354,9 +7235,9 @@ final class _WasmComponentValidationContext {
     int? index,
     String path,
     WasmComponentCoreSortKind kind,
-    _WasmComponentCoreIndexCounts coreCounts,
+    _CoreIndexSpace core,
   ) {
-    if (index == null || index < 0 || index >= coreCounts.count(kind)) {
+    if (index == null || index < 0 || index >= core.count(kind)) {
       errors.add(
         WasmComponentValidationError(
           path: path,
@@ -7369,8 +7250,7 @@ final class _WasmComponentValidationContext {
   void validateTypeDefinitionFunctionIndexes(
     WasmComponentTypeDefinition type,
     String path, {
-    required _WasmComponentCoreIndexCounts coreCounts,
-    required List<_WasmComponentCoreFunctionType?> coreFunctionTypes,
+    required _CoreIndexSpace core,
   }) {
     final resource = type.resource;
     if (type.kind != WasmComponentTypeKind.resource || resource == null) {
@@ -7383,12 +7263,13 @@ final class _WasmComponentValidationContext {
         destructorFunctionIndex,
         '$path.resource.destructor',
         WasmComponentCoreSortKind.function,
-        coreCounts,
+        core,
       );
-      final signature = _entryAt(coreFunctionTypes, destructorFunctionIndex);
+      final signature = core.function(destructorFunctionIndex);
       if (signature == null &&
           destructorFunctionIndex >= 0 &&
-          destructorFunctionIndex < coreCounts.functions) {
+          destructorFunctionIndex <
+              core.count(WasmComponentCoreSortKind.function)) {
         errors.add(
           WasmComponentValidationError(
             path: '$path.resource.destructor',
@@ -7417,56 +7298,15 @@ final class _WasmComponentValidationContext {
         callbackFunctionIndex,
         '$path.resource.callback',
         WasmComponentCoreSortKind.function,
-        coreCounts,
+        core,
       );
     }
-  }
-
-  _WasmComponentCoreExportTypes coreModuleExports(WasmModule module) {
-    final functionTypeIndexes = [
-      for (final import in module.imports)
-        if (import.kind == WasmImportKind.function ||
-            import.kind == WasmImportKind.exactFunction)
-          import.functionTypeIndex!,
-      ...module.functionTypeIndices,
-    ];
-    final exports = <String, _WasmComponentCoreFunctionType>{};
-    for (final export in module.exports) {
-      if (export.kind != WasmExportKind.function) continue;
-      final index = _entryAt(functionTypeIndexes, export.index);
-      final type = _entryAt(module.types, index);
-      if (type == null) continue;
-      exports[export.name] = (
-        params: [
-          for (final code in type.paramTypeSignatures)
-            int.parse(code.substring(0, 2), radix: 16),
-        ],
-        results: [
-          for (final code in type.resultTypeSignatures)
-            int.parse(code.substring(0, 2), radix: 16),
-        ],
-      );
-    }
-    final memoryTypes = [
-      for (final import in module.imports)
-        if (import.kind == WasmImportKind.memory) import.memoryType!,
-      ...module.memories,
-    ];
-    return (
-      functions: exports,
-      memories: {
-        for (final export in module.exports)
-          if (export.kind == WasmExportKind.memory &&
-              _entryAt(memoryTypes, export.index) != null)
-            export.name: memoryTypes[export.index].isMemory64 ? 0x7e : 0x7f,
-      },
-    );
   }
 
   _WasmComponentCoreFunctionType? canonicalCoreFunctionType(
     WasmComponentCanonicalDefinition definition,
     List<WasmComponentTypeDefinition> definitions,
-    List<int?> memoryAddressTypeCodes,
+    _CoreIndexSpace core,
   ) {
     int? memoryIndex = definition.memoryIndex;
     for (final option in definition.options) {
@@ -7474,7 +7314,7 @@ final class _WasmComponentValidationContext {
         memoryIndex = option.index;
       }
     }
-    final addressTypeCode = _entryAt(memoryAddressTypeCodes, memoryIndex);
+    final addressTypeCode = core.address(memoryIndex);
     switch (definition.kind) {
       case WasmComponentCanonicalKind.resourceNew:
         return (
@@ -7682,7 +7522,7 @@ final class _WasmComponentValidationContext {
   void validateCanonicalOptionIndexSpaces(
     List<WasmComponentCanonicalOption> options,
     String path,
-    _WasmComponentCoreIndexCounts coreCounts,
+    _CoreIndexSpace core,
   ) {
     for (var i = 0; i < options.length; i++) {
       final option = options[i];
@@ -7692,7 +7532,7 @@ final class _WasmComponentValidationContext {
             option.index,
             '$path[$i]',
             WasmComponentCoreSortKind.memory,
-            coreCounts,
+            core,
           );
         case WasmComponentCanonicalOptionKind.realloc:
         case WasmComponentCanonicalOptionKind.postReturn:
@@ -7701,7 +7541,7 @@ final class _WasmComponentValidationContext {
             option.index,
             '$path[$i]',
             WasmComponentCoreSortKind.function,
-            coreCounts,
+            core,
           );
         case WasmComponentCanonicalOptionKind.stringEncodingUtf8:
         case WasmComponentCanonicalOptionKind.stringEncodingUtf16:
@@ -7715,7 +7555,7 @@ final class _WasmComponentValidationContext {
   void validateCanonicalDirectCoreIndexSpaces(
     WasmComponentCanonicalDefinition definition,
     String path,
-    _WasmComponentCoreIndexCounts coreCounts,
+    _CoreIndexSpace core,
     List<WasmComponentCoreType> visibleCoreTypes,
   ) {
     if (canonicalDefinitionUsesCoreFunctionType(definition.kind)) {
@@ -7736,7 +7576,7 @@ final class _WasmComponentValidationContext {
         definition.memoryIndex,
         '$path.memory',
         WasmComponentCoreSortKind.memory,
-        coreCounts,
+        core,
       );
     }
 
@@ -7745,7 +7585,7 @@ final class _WasmComponentValidationContext {
         definition.tableIndex,
         '$path.table',
         WasmComponentCoreSortKind.table,
-        coreCounts,
+        core,
       );
     }
   }
@@ -9697,9 +9537,11 @@ WasmComponentCoreExternDescriptor _readCoreExternDescriptor(ByteReader reader) {
         typeIndex: reader.readVarUint32(),
       );
     case 0x01:
+      final start = reader.offset;
       _readCoreReferenceType(reader);
       return WasmComponentCoreExternDescriptor(
         kind: WasmComponentCoreSortKind.table,
+        valueTypeSignature: _coreEncoding(reader, start),
         limits: reader.readLimits(),
       );
     case 0x02:
@@ -9709,14 +9551,18 @@ WasmComponentCoreExternDescriptor _readCoreExternDescriptor(ByteReader reader) {
         limits: limits,
       );
     case 0x03:
-      _readCoreGlobalType(reader);
-      return const WasmComponentCoreExternDescriptor(
+      final start = reader.offset;
+      _readCoreValueType(reader);
+      return WasmComponentCoreExternDescriptor(
         kind: WasmComponentCoreSortKind.global,
+        valueTypeSignature: _coreEncoding(reader, start),
+        mutable: _readGlobalMutability(reader),
       );
     case 0x04:
       _readCoreTagType(reader);
-      return const WasmComponentCoreExternDescriptor(
+      return WasmComponentCoreExternDescriptor(
         kind: WasmComponentCoreSortKind.tag,
+        typeIndex: reader.readVarUint32(),
       );
     default:
       throw FormatException(
@@ -9725,14 +9571,19 @@ WasmComponentCoreExternDescriptor _readCoreExternDescriptor(ByteReader reader) {
   }
 }
 
-void _readCoreGlobalType(ByteReader reader) {
-  _readCoreValueType(reader);
+String _coreEncoding(ByteReader reader, int start) => reader.bytes
+    .getRange(start, reader.offset)
+    .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+    .join();
+
+bool _readGlobalMutability(ByteReader reader) {
   final mutability = reader.readByte();
   if (mutability != 0x00 && mutability != 0x01) {
     throw FormatException(
       'Unsupported Wasm component core global mutability: 0x${mutability.toRadixString(16)}.',
     );
   }
+  return mutability == 1;
 }
 
 void _readCoreTagType(ByteReader reader) {
@@ -9742,7 +9593,6 @@ void _readCoreTagType(ByteReader reader) {
       'Unsupported Wasm component core tag attribute: 0x${attribute.toRadixString(16)}.',
     );
   }
-  reader.readVarUint32();
 }
 
 void _readCoreValueType(ByteReader reader) {

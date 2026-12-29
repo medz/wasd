@@ -120,7 +120,19 @@ bool? _matchesInvalidDiagnostic(
               'Duplicate Wasm component core inline export name: "$name".',
     );
   }
+  final unknownTag = RegExp(
+    r'^unknown tag ([0-9]+): tag index out of bounds$',
+  ).firstMatch(expected);
+  if (unknownTag != null) {
+    return errors.any(
+      (e) =>
+          e.message ==
+          'Unknown Wasm component core tag index: ${unknownTag[1]}.',
+    );
+  }
   final pattern = switch (expected) {
+    'expected: (func)' =>
+      r'Wasm component expected: \(func\), found: \(func .+\)',
     'type mismatch' =>
       r'Validation failed in function [0-9]+: Validation failed: type mismatch \(.+\)',
     'memory size must be at most' =>

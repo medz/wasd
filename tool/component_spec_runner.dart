@@ -40,6 +40,7 @@ const _verifiedPaths = {
   'test/async/wait-during-callback.wast',
   'test/linking/link-time-virtualization.wast',
   'test/linking/shared-everything-dynamic-linking.wast',
+  'test/linking/tags.wast',
   'test/linking/unit.wast',
   'test/resources/borrows.wast',
   'test/resources/handle-table.wast',

@@ -4239,6 +4239,31 @@ void main() {
       },
     );
 
+    test(
+      'links Core arguments through aliased instances before start',
+      () async {
+        final component = await _encodeComponent(r'''
+(component
+  (core module $source
+    (func (export "step") (result i64) i64.const 1)
+    (memory (export "mem") 2 5))
+  (core module $sink
+    (import "lib" "step" (func (result i32)))
+    (import "lib" "mem" (memory 1 4)))
+  (core instance $i (instantiate $source))
+  (alias core export $i "step" (core tag))
+  (core instance (instantiate $sink (with "lib" (instance $i)))))''');
+        expect(
+          component.validate().map((e) => e.message),
+          unorderedMatches([
+            contains('not a tag'),
+            contains('expected: (func'),
+            contains('mismatch in memory limits'),
+          ]),
+        );
+      },
+    );
+
     test('checks storage limits in Core module types', () async {
       final component = await _encodeComponent(r'''
 (component (core type (module
