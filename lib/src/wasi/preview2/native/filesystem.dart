@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/posix_file.dart';
 import '../../native/stat.dart';
 import '../../native/windows_file.dart';
 import '../filesystem.dart';
@@ -528,14 +529,14 @@ WASIPreview2FilesystemMutationResult _posixWriteNativeFileAt(
   final dataPointer = malloc<ffi.Uint8>(bytes.length);
   try {
     dataPointer.asTypedList(bytes.length).setAll(0, bytes);
-    final fd = _posixOpenFunction()(pathPointer, _posixOpenWriteOnly, 0);
+    final fd = openPosixFile(pathPointer, _posixOpenWriteOnly);
     if (fd < 0) {
       return _nativeMutationFailure(path);
     }
     try {
       var writtenTotal = 0;
       while (writtenTotal < bytes.length) {
-        final written = _posixPwriteFunction()(
+        final written = pwritePosixFile(
           fd,
           (dataPointer + writtenTotal).cast<ffi.Void>(),
           bytes.length - writtenTotal,
@@ -550,7 +551,7 @@ WASIPreview2FilesystemMutationResult _posixWriteNativeFileAt(
       }
       return const WASIPreview2FilesystemMutationResult.ok();
     } finally {
-      _posixCloseFunction()(fd);
+      closePosixFile(fd);
     }
   } catch (_) {
     return const WASIPreview2FilesystemMutationResult.error(
@@ -624,19 +625,19 @@ WASIPreview2FilesystemMutationResult _posixSetNativeFileSize(
 ) {
   final pathPointer = path.toNativeUtf8();
   try {
-    final fd = _posixOpenFunction()(pathPointer, _posixOpenWriteOnly, 0);
+    final fd = openPosixFile(pathPointer, _posixOpenWriteOnly);
     if (fd < 0) {
       return _nativeMutationFailure(path);
     }
     try {
-      if (_posixFtruncateFunction()(fd, size) != 0) {
+      if (truncatePosixFile(fd, size) != 0) {
         return const WASIPreview2FilesystemMutationResult.error(
           WASIPreview2FilesystemMutationError.io,
         );
       }
       return const WASIPreview2FilesystemMutationResult.ok();
     } finally {
-      _posixCloseFunction()(fd);
+      closePosixFile(fd);
     }
   } catch (_) {
     return const WASIPreview2FilesystemMutationResult.error(
@@ -843,51 +844,14 @@ bool _posixCreateHardLink(String existingPath, String newPath) {
   }
 }
 
-_PosixOpenDart? _cachedPosixOpen;
-_PosixPwriteDart? _cachedPosixPwrite;
-_PosixFtruncateDart? _cachedPosixFtruncate;
-_PosixCloseDart? _cachedPosixClose;
 _PosixLinkDart? _cachedPosixLink;
 _PosixUtimesDart? _cachedPosixUtimes;
-
-_PosixOpenDart _posixOpenFunction() => _cachedPosixOpen ??= posixLibC
-    .lookupFunction<_PosixOpenNative, _PosixOpenDart>('open');
-
-_PosixPwriteDart _posixPwriteFunction() => _cachedPosixPwrite ??= posixLibC
-    .lookupFunction<_PosixPwriteNative, _PosixPwriteDart>('pwrite');
-
-_PosixFtruncateDart _posixFtruncateFunction() => _cachedPosixFtruncate ??=
-    posixLibC.lookupFunction<_PosixFtruncateNative, _PosixFtruncateDart>(
-      'ftruncate',
-    );
-
-_PosixCloseDart _posixCloseFunction() => _cachedPosixClose ??= posixLibC
-    .lookupFunction<_PosixCloseNative, _PosixCloseDart>('close');
 
 _PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= posixLibC
     .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
 
 _PosixUtimesDart _posixUtimesFunction() => _cachedPosixUtimes ??= posixLibC
     .lookupFunction<_PosixUtimesNative, _PosixUtimesDart>('utimes');
-
-typedef _PosixOpenNative =
-    ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Int32, ffi.Uint32);
-typedef _PosixOpenDart = int Function(ffi.Pointer<Utf8>, int, int);
-
-typedef _PosixPwriteNative =
-    ffi.IntPtr Function(
-      ffi.Int32,
-      ffi.Pointer<ffi.Void>,
-      ffi.Uint64,
-      ffi.Int64,
-    );
-typedef _PosixPwriteDart = int Function(int, ffi.Pointer<ffi.Void>, int, int);
-
-typedef _PosixFtruncateNative = ffi.Int32 Function(ffi.Int32, ffi.Int64);
-typedef _PosixFtruncateDart = int Function(int, int);
-
-typedef _PosixCloseNative = ffi.Int32 Function(ffi.Int32);
-typedef _PosixCloseDart = int Function(int);
 
 typedef _PosixLinkNative =
     ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);

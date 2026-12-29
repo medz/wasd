@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/posix_file.dart';
 import '../../native/stat.dart';
 import '../../native/windows_file.dart';
 import '../filesystem.dart';
@@ -312,20 +313,17 @@ Uint8List _readNativeFileDescriptorChunk(
 ) {
   final dataPointer = malloc<ffi.Uint8>(maxBytes);
   try {
-    while (true) {
-      final bytesRead = _posixPreadFunction()(
-        descriptor,
-        dataPointer.cast<ffi.Void>(),
-        maxBytes,
-        offset,
-      );
-      if (bytesRead > 0) {
-        return Uint8List.fromList(dataPointer.asTypedList(bytesRead));
-      }
-      if (bytesRead == 0) return Uint8List(0);
-      if (_posixErrnoCode() == _posixInterruptedError) continue;
-      throw StateError('Unable to read native file descriptor.');
+    final bytesRead = preadPosixFile(
+      descriptor,
+      dataPointer.cast<ffi.Void>(),
+      maxBytes,
+      offset,
+    );
+    if (bytesRead > 0) {
+      return Uint8List.fromList(dataPointer.asTypedList(bytesRead));
     }
+    if (bytesRead == 0) return Uint8List(0);
+    throw StateError('Unable to read native file descriptor.');
   } finally {
     malloc.free(dataPointer);
   }
@@ -820,52 +818,23 @@ WASIPreview3FilesystemMutationResult _posixSetNativeDescriptorTimes(
       WASIPreview3FilesystemMutationError.invalid,
     );
   }
-  late final _PosixFutimensDart futimens;
   try {
-    futimens = _posixFutimensFunction();
-  } catch (_) {
+    final code = setPosixFileTimes(
+      fd,
+      update.accessTimeNanos,
+      update.modificationTimeNanos,
+    );
+    return code == 0
+        ? const WASIPreview3FilesystemMutationResult.ok()
+        : WASIPreview3FilesystemMutationResult.error(
+            _nativeMutationError(code) ??
+                WASIPreview3FilesystemMutationError.io,
+          );
+  } on ArgumentError {
     return const WASIPreview3FilesystemMutationResult.error(
       WASIPreview3FilesystemMutationError.unsupported,
     );
   }
-  final times = calloc<_PosixTimespec>(2);
-  try {
-    _writePosixTimespec(times, 0, accessTime);
-    _writePosixTimespec(times, 1, modificationTime);
-    if (futimens(fd, times) == 0) {
-      return const WASIPreview3FilesystemMutationResult.ok();
-    }
-    int? errorCode;
-    try {
-      errorCode = _posixErrnoLocationFunction()().value;
-    } catch (_) {
-      // Fall back to the stable generic I/O error below.
-    }
-    return WASIPreview3FilesystemMutationResult.error(
-      _nativeMutationError(errorCode) ?? WASIPreview3FilesystemMutationError.io,
-    );
-  } catch (_) {
-    return const WASIPreview3FilesystemMutationResult.error(
-      WASIPreview3FilesystemMutationError.io,
-    );
-  } finally {
-    calloc.free(times);
-  }
-}
-
-void _writePosixTimespec(
-  ffi.Pointer<_PosixTimespec> times,
-  int index,
-  DateTime? value,
-) {
-  if (value == null) {
-    times[index].tvSec = 0;
-    times[index].tvNsec = _posixUtimeOmit;
-    return;
-  }
-  final parts = _posixTimeParts(value);
-  times[index].tvSec = parts.seconds;
-  times[index].tvNsec = parts.microseconds * 1000;
 }
 
 DateTime? _dateTimeFromWasiNanos(BigInt? nanos) {
@@ -897,26 +866,19 @@ WASIPreview3FilesystemMutationResult _posixWriteNativeFileAt(
   final dataPointer = malloc<ffi.Uint8>(bytes.length);
   try {
     dataPointer.asTypedList(bytes.length).setAll(0, bytes);
-    final fd = _posixOpenFunction()(
-      pathPointer,
-      _posixOpenWriteOnly | _posixOpenCloseOnExec,
-      0,
-    );
+    final fd = openPosixFile(pathPointer, _posixOpenWriteOnly);
     if (fd < 0) {
       return _nativeMutationFailure(path);
     }
     try {
       var writtenTotal = 0;
       while (writtenTotal < bytes.length) {
-        final written = _posixPwriteFunction()(
+        final written = pwritePosixFile(
           fd,
           (dataPointer + writtenTotal).cast<ffi.Void>(),
           bytes.length - writtenTotal,
           offset + writtenTotal,
         );
-        if (written < 0 && _posixErrnoCode() == _posixInterruptedError) {
-          continue;
-        }
         if (written <= 0) {
           return const WASIPreview3FilesystemMutationResult.error(
             WASIPreview3FilesystemMutationError.io,
@@ -926,7 +888,7 @@ WASIPreview3FilesystemMutationResult _posixWriteNativeFileAt(
       }
       return const WASIPreview3FilesystemMutationResult.ok();
     } finally {
-      _posixCloseFunction()(fd);
+      closePosixFile(fd);
     }
   } catch (_) {
     return const WASIPreview3FilesystemMutationResult.error(
@@ -944,23 +906,19 @@ WASIPreview3FilesystemMutationResult _posixSetNativeFileSize(
 ) {
   final pathPointer = path.toNativeUtf8();
   try {
-    final fd = _posixOpenFunction()(
-      pathPointer,
-      _posixOpenWriteOnly | _posixOpenCloseOnExec,
-      0,
-    );
+    final fd = openPosixFile(pathPointer, _posixOpenWriteOnly);
     if (fd < 0) {
       return _nativeMutationFailure(path);
     }
     try {
-      if (_posixFtruncateRetry(fd, size) != 0) {
+      if (truncatePosixFile(fd, size) != 0) {
         return const WASIPreview3FilesystemMutationResult.error(
           WASIPreview3FilesystemMutationError.io,
         );
       }
       return const WASIPreview3FilesystemMutationResult.ok();
     } finally {
-      _posixCloseFunction()(fd);
+      closePosixFile(fd);
     }
   } catch (_) {
     return const WASIPreview3FilesystemMutationResult.error(
@@ -1188,90 +1146,14 @@ bool _posixCreateHardLink(String existingPath, String newPath) {
   }
 }
 
-_PosixOpenDart? _cachedPosixOpen;
-_PosixPreadDart? _cachedPosixPread;
-_PosixPwriteDart? _cachedPosixPwrite;
-_PosixFtruncateDart? _cachedPosixFtruncate;
-_PosixFsyncDart? _cachedPosixFsync;
-_PosixCloseDart? _cachedPosixClose;
-_PosixErrnoLocationDart? _cachedPosixErrnoLocation;
 _PosixLinkDart? _cachedPosixLink;
 _PosixUtimesDart? _cachedPosixUtimes;
-_PosixFutimensDart? _cachedPosixFutimens;
-
-_PosixOpenDart _posixOpenFunction() => _cachedPosixOpen ??= posixLibC
-    .lookupFunction<_PosixOpenNative, _PosixOpenDart>('open');
-
-_PosixPreadDart _posixPreadFunction() => _cachedPosixPread ??= posixLibC
-    .lookupFunction<_PosixPreadNative, _PosixPreadDart>('pread');
-
-_PosixPwriteDart _posixPwriteFunction() => _cachedPosixPwrite ??= posixLibC
-    .lookupFunction<_PosixPwriteNative, _PosixPwriteDart>('pwrite');
-
-_PosixFtruncateDart _posixFtruncateFunction() => _cachedPosixFtruncate ??=
-    posixLibC.lookupFunction<_PosixFtruncateNative, _PosixFtruncateDart>(
-      'ftruncate',
-    );
-
-_PosixFsyncDart _posixFsyncFunction() => _cachedPosixFsync ??= posixLibC
-    .lookupFunction<_PosixFsyncNative, _PosixFsyncDart>('fsync');
-
-_PosixCloseDart _posixCloseFunction() => _cachedPosixClose ??= posixLibC
-    .lookupFunction<_PosixCloseNative, _PosixCloseDart>('close');
-
-_PosixErrnoLocationDart _posixErrnoLocationFunction() =>
-    _cachedPosixErrnoLocation ??= posixLibC
-        .lookupFunction<_PosixErrnoLocationNative, _PosixErrnoLocationDart>(
-          io.Platform.isMacOS || io.Platform.isIOS
-              ? '__error'
-              : io.Platform.isAndroid
-              ? '__errno'
-              : '__errno_location',
-        );
 
 _PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= posixLibC
     .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
 
 _PosixUtimesDart _posixUtimesFunction() => _cachedPosixUtimes ??= posixLibC
     .lookupFunction<_PosixUtimesNative, _PosixUtimesDart>('utimes');
-
-_PosixFutimensDart _posixFutimensFunction() =>
-    _cachedPosixFutimens ??= posixLibC
-        .lookupFunction<_PosixFutimensNative, _PosixFutimensDart>('futimens');
-
-typedef _PosixOpenNative =
-    ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Int32, ffi.Uint32);
-typedef _PosixOpenDart = int Function(ffi.Pointer<Utf8>, int, int);
-
-typedef _PosixPreadNative =
-    ffi.IntPtr Function(
-      ffi.Int32,
-      ffi.Pointer<ffi.Void>,
-      ffi.Uint64,
-      ffi.Int64,
-    );
-typedef _PosixPreadDart = int Function(int, ffi.Pointer<ffi.Void>, int, int);
-
-typedef _PosixPwriteNative =
-    ffi.IntPtr Function(
-      ffi.Int32,
-      ffi.Pointer<ffi.Void>,
-      ffi.Uint64,
-      ffi.Int64,
-    );
-typedef _PosixPwriteDart = int Function(int, ffi.Pointer<ffi.Void>, int, int);
-
-typedef _PosixFtruncateNative = ffi.Int32 Function(ffi.Int32, ffi.Int64);
-typedef _PosixFtruncateDart = int Function(int, int);
-
-typedef _PosixFsyncNative = ffi.Int32 Function(ffi.Int32);
-typedef _PosixFsyncDart = int Function(int);
-
-typedef _PosixCloseNative = ffi.Int32 Function(ffi.Int32);
-typedef _PosixCloseDart = int Function(int);
-
-typedef _PosixErrnoLocationNative = ffi.Pointer<ffi.Int32> Function();
-typedef _PosixErrnoLocationDart = ffi.Pointer<ffi.Int32> Function();
 
 typedef _PosixLinkNative =
     ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);
@@ -1282,44 +1164,14 @@ typedef _PosixUtimesNative =
 typedef _PosixUtimesDart =
     int Function(ffi.Pointer<Utf8>, ffi.Pointer<_PosixTimeval>);
 
-typedef _PosixFutimensNative =
-    ffi.Int32 Function(ffi.Int32, ffi.Pointer<_PosixTimespec>);
-typedef _PosixFutimensDart = int Function(int, ffi.Pointer<_PosixTimespec>);
-
 const int _posixOpenReadOnly = 0;
 const int _posixOpenWriteOnly = 1;
-const int _posixInterruptedError = 4;
-final int _posixOpenCloseOnExec = io.Platform.isLinux || io.Platform.isAndroid
-    ? 0x00080000
-    : io.Platform.isMacOS || io.Platform.isIOS
-    ? 0x01000000
-    : 0;
 final int _posixOpenMetadata = io.Platform.isLinux || io.Platform.isAndroid
     ? 0x00200000
     : io.Platform.isMacOS || io.Platform.isIOS
     ? 0x00008000
     : _posixOpenReadOnly;
-final int _posixUtimeOmit = io.Platform.isLinux || io.Platform.isAndroid
-    ? (1 << 30) - 2
-    : -2;
 final BigInt _maxI64 = (BigInt.one << 63) - BigInt.one;
-
-int? _posixErrnoCode() {
-  try {
-    return _posixErrnoLocationFunction()().value;
-  } catch (_) {
-    return null;
-  }
-}
-
-int _posixFtruncateRetry(int descriptor, int size) {
-  while (true) {
-    final result = _posixFtruncateFunction()(descriptor, size);
-    if (result == 0 || _posixErrnoCode() != _posixInterruptedError) {
-      return result;
-    }
-  }
-}
 
 final Finalizer<_NativeFileRegistration> _nativeFileStateFinalizer =
     Finalizer<_NativeFileRegistration>((registration) {
@@ -1346,14 +1198,6 @@ final class _PosixTimeval extends ffi.Struct {
 
   @ffi.IntPtr()
   external int tvUsec;
-}
-
-final class _PosixTimespec extends ffi.Struct {
-  @ffi.IntPtr()
-  external int tvSec;
-
-  @ffi.IntPtr()
-  external int tvNsec;
 }
 
 final class _NativeDirectoryContext {
@@ -1737,7 +1581,7 @@ final class _NativeFileHandles {
     metadata = -1;
     if (fd < 0) return;
     try {
-      _posixCloseFunction()(fd);
+      closePosixFile(fd);
     } catch (_) {
       // The descriptor was already closed by the host platform.
     }
@@ -1748,7 +1592,7 @@ final class _NativeFileHandles {
     reader = -1;
     if (fd < 0) return;
     try {
-      _posixCloseFunction()(fd);
+      closePosixFile(fd);
     } catch (_) {
       // The descriptor was already closed by the host platform.
     }
@@ -1759,7 +1603,7 @@ final class _NativeFileHandles {
     writer = -1;
     if (fd < 0) return;
     try {
-      _posixCloseFunction()(fd);
+      closePosixFile(fd);
     } catch (_) {
       // Finalization and resource drops are best-effort after ownership ends.
     }
@@ -1827,7 +1671,7 @@ final class _NativeFileState {
         }
         openedMetadataSnapshot = _hostDescriptorMetadata(openedMetadata);
         if (!_matchesKnownObject(openedMetadataSnapshot)) {
-          _posixCloseFunction()(openedMetadata);
+          closePosixFile(openedMetadata);
           return const WASIPreview3FilesystemMutationResult.error(
             WASIPreview3FilesystemMutationError.io,
           );
@@ -1837,7 +1681,7 @@ final class _NativeFileState {
         final opened = _openNativeFileForReading(_path);
         openedReader = opened.descriptor;
         if (openedReader < 0) {
-          if (openedMetadata >= 0) _posixCloseFunction()(openedMetadata);
+          if (openedMetadata >= 0) closePosixFile(openedMetadata);
           return WASIPreview3FilesystemMutationResult.error(
             _nativeMutationError(opened.errorCode) ??
                 WASIPreview3FilesystemMutationError.io,
@@ -1845,8 +1689,8 @@ final class _NativeFileState {
         }
         openedReaderMetadata = _hostDescriptorMetadata(openedReader);
         if (!_matchesKnownObject(openedReaderMetadata)) {
-          if (openedMetadata >= 0) _posixCloseFunction()(openedMetadata);
-          _posixCloseFunction()(openedReader);
+          if (openedMetadata >= 0) closePosixFile(openedMetadata);
+          closePosixFile(openedReader);
           return const WASIPreview3FilesystemMutationResult.error(
             WASIPreview3FilesystemMutationError.io,
           );
@@ -1856,8 +1700,8 @@ final class _NativeFileState {
         final opened = _openNativeFileForWriting(_path);
         openedWriter = opened.descriptor;
         if (openedWriter < 0) {
-          if (openedMetadata >= 0) _posixCloseFunction()(openedMetadata);
-          if (openedReader >= 0) _posixCloseFunction()(openedReader);
+          if (openedMetadata >= 0) closePosixFile(openedMetadata);
+          if (openedReader >= 0) closePosixFile(openedReader);
           return WASIPreview3FilesystemMutationResult.error(
             _nativeMutationError(opened.errorCode) ??
                 WASIPreview3FilesystemMutationError.io,
@@ -1870,9 +1714,9 @@ final class _NativeFileState {
                   openedReaderMetadata,
                   openedWriterMetadata,
                 ))) {
-          if (openedMetadata >= 0) _posixCloseFunction()(openedMetadata);
-          if (openedReader >= 0) _posixCloseFunction()(openedReader);
-          _posixCloseFunction()(openedWriter);
+          if (openedMetadata >= 0) closePosixFile(openedMetadata);
+          if (openedReader >= 0) closePosixFile(openedReader);
+          closePosixFile(openedWriter);
           return const WASIPreview3FilesystemMutationResult.error(
             WASIPreview3FilesystemMutationError.io,
           );
@@ -1902,14 +1746,14 @@ final class _NativeFileState {
       _liveDescriptors++;
       return const WASIPreview3FilesystemMutationResult.ok();
     } on io.FileSystemException catch (error) {
-      if (openedMetadata >= 0) _posixCloseFunction()(openedMetadata);
-      if (openedReader >= 0) _posixCloseFunction()(openedReader);
-      if (openedWriter >= 0) _posixCloseFunction()(openedWriter);
+      if (openedMetadata >= 0) closePosixFile(openedMetadata);
+      if (openedReader >= 0) closePosixFile(openedReader);
+      if (openedWriter >= 0) closePosixFile(openedWriter);
       return _nativeMutationFailure(_path, error);
     } catch (_) {
-      if (openedMetadata >= 0) _posixCloseFunction()(openedMetadata);
-      if (openedReader >= 0) _posixCloseFunction()(openedReader);
-      if (openedWriter >= 0) _posixCloseFunction()(openedWriter);
+      if (openedMetadata >= 0) closePosixFile(openedMetadata);
+      if (openedReader >= 0) closePosixFile(openedReader);
+      if (openedWriter >= 0) closePosixFile(openedWriter);
       return const WASIPreview3FilesystemMutationResult.error(
         WASIPreview3FilesystemMutationError.io,
       );
@@ -2105,7 +1949,7 @@ final class _NativeFileState {
         );
       }
       try {
-        if (_posixFtruncateRetry(fd, size.toInt()) != 0) {
+        if (truncatePosixFile(fd, size.toInt()) != 0) {
           return const WASIPreview3FilesystemMutationResult.error(
             WASIPreview3FilesystemMutationError.io,
           );
@@ -2137,7 +1981,7 @@ final class _NativeFileState {
       );
     }
     try {
-      return _posixFsyncFunction()(fd) == 0
+      return syncPosixFile(fd) == 0
           ? const WASIPreview3FilesystemMutationResult.ok()
           : const WASIPreview3FilesystemMutationResult.error(
               WASIPreview3FilesystemMutationError.io,
@@ -2181,20 +2025,11 @@ final class _NativeFileState {
 ({int descriptor, int? errorCode}) _openNativeFile(String path, int flags) {
   final pathPointer = path.toNativeUtf8();
   try {
-    final descriptor = _posixOpenFunction()(
-      pathPointer,
-      flags | _posixOpenCloseOnExec,
-      0,
+    final descriptor = openPosixFile(pathPointer, flags);
+    return (
+      descriptor: descriptor,
+      errorCode: descriptor < 0 ? posixErrno : null,
     );
-    int? errorCode;
-    if (descriptor < 0) {
-      try {
-        errorCode = _posixErrnoLocationFunction()().value;
-      } catch (_) {
-        // Fall back to the stable generic I/O error below.
-      }
-    }
-    return (descriptor: descriptor, errorCode: errorCode);
   } finally {
     malloc.free(pathPointer);
   }
@@ -2213,15 +2048,12 @@ WASIPreview3FilesystemMutationResult _writeNativeFileDescriptorAt(
     dataPointer.asTypedList(bytes.length).setAll(0, bytes);
     var writtenTotal = 0;
     while (writtenTotal < bytes.length) {
-      final written = _posixPwriteFunction()(
+      final written = pwritePosixFile(
         fd,
         (dataPointer + writtenTotal).cast<ffi.Void>(),
         bytes.length - writtenTotal,
         offset + writtenTotal,
       );
-      if (written < 0 && _posixErrnoCode() == _posixInterruptedError) {
-        continue;
-      }
       if (written <= 0) {
         return const WASIPreview3FilesystemMutationResult.error(
           WASIPreview3FilesystemMutationError.io,

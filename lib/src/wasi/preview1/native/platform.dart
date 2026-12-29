@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../../native/open_file.dart';
+import '../../native/posix_file.dart';
 import '../../native/stat.dart';
 import '../../native/windows_file.dart';
 import '../../wasi.dart' as wasi_iface;
@@ -93,6 +95,7 @@ final class Host extends Preview1Host {
           rightsInheriting: rightsInheriting,
           descriptorFlags: descriptorFlags,
           create: true,
+          exclusive: exclusive,
           truncate: truncate,
         );
       }
@@ -185,10 +188,10 @@ final class Host extends Preview1Host {
     required int rightsInheriting,
     required int descriptorFlags,
     required bool create,
+    bool exclusive = false,
     required bool truncate,
   }) {
-    final file = io.File(hostPath);
-    io.RandomAccessFile? opened;
+    NativeOpenFile? opened;
     try {
       final requiresWriteHandle =
           create ||
@@ -198,17 +201,20 @@ final class Host extends Preview1Host {
                       wasi_common.rightFdAllocate |
                       wasi_common.rightFdFilestatSetSize)) !=
               0;
-      opened = file.openSync(
-        mode: requiresWriteHandle ? io.FileMode.append : io.FileMode.read,
+      opened = NativeOpenFile.open(
+        hostPath,
+        writable: requiresWriteHandle,
+        create: create,
+        exclusive: exclusive,
       );
-      if (truncate) {
-        opened.truncateSync(0);
-      }
+      if (truncate) opened.truncate(0);
+      final info = opened.stat;
       return vfs.openFileHandle(
         HostOpenFile(
           opened,
-          hostPath: hostPath,
-          metadata: _metadataFromHostPath(hostPath),
+          metadata: info == null
+              ? _metadataFromHostPath(hostPath)
+              : _metadataFromHostStatInfo(info),
           rights: wasi_vfs.Preview1DescriptorRights.file(
             base: rightsBase,
             inheriting: rightsInheriting,
@@ -216,11 +222,15 @@ final class Host extends Preview1Host {
           descriptorFlags: descriptorFlags,
         ),
       );
-    } on io.FileSystemException {
+    } on io.FileSystemException catch (error) {
       try {
-        opened?.closeSync();
+        opened?.close();
       } on io.FileSystemException {
         // Preserve the open failure as the syscall result.
+      }
+      if (exclusive &&
+          (error is io.PathExistsException || error.osError?.errorCode == 17)) {
+        return const wasi_vfs.Preview1VirtualOpenResult.exists();
       }
       return const wasi_vfs.Preview1VirtualOpenResult.missing();
     }
@@ -877,11 +887,14 @@ final class Host extends Preview1Host {
     HostOpenFile opened, {
     required FilestatTimes update,
   }) {
-    return _applyHostFileResolvedFilestatTimes(
-      hostPath: opened.hostPath,
-      metadata: opened.metadata,
-      update: update,
-    );
+    if (!opened._file.setTimes(
+      update.accessTimeNanos,
+      update.modificationTimeNanos,
+    )) {
+      return wasi_common.errnoPerm;
+    }
+    opened.refreshMetadata();
+    return wasi_common.errnoSuccess;
   }
 
   int applyPathFilestatTimes({
@@ -897,7 +910,6 @@ final class Host extends Preview1Host {
         return _applyHostPathResolvedFilestatTimes(
           hostPath: targetHostPath,
           type: type,
-          noFollowSymlink: true,
           update: update,
         );
       }
@@ -917,96 +929,33 @@ final class Host extends Preview1Host {
     return _applyHostPathResolvedFilestatTimes(
       hostPath: targetHostPath,
       type: type,
-      noFollowSymlink: false,
       update: update,
     );
-  }
-
-  int _applyHostFileResolvedFilestatTimes({
-    required String hostPath,
-    wasi_vfs.Preview1VirtualNodeMetadata? metadata,
-    required FilestatTimes update,
-  }) {
-    final hostResult = _hostSetPathTimes(
-      hostPath: hostPath,
-      update: update,
-      noFollowSymlink: false,
-    );
-    switch (hostResult) {
-      case _HostSetPathTimesResult.success:
-        if (metadata != null) {
-          _copyHostPathStatToMetadata(metadata, hostPath);
-        }
-        return wasi_common.errnoSuccess;
-      case _HostSetPathTimesResult.noEntry:
-        return wasi_common.errnoNoent;
-      case _HostSetPathTimesResult.invalid:
-        return wasi_common.errnoInval;
-      case _HostSetPathTimesResult.permissionDenied:
-        return wasi_common.errnoPerm;
-      case _HostSetPathTimesResult.unsupported:
-        break;
-    }
-
-    DateTime dateTimeFromNanos(BigInt nanos) {
-      return DateTime.fromMicrosecondsSinceEpoch(
-        (nanos ~/ BigInt.from(1000)).toInt(),
-        isUtc: true,
-      );
-    }
-
-    try {
-      final file = io.File(hostPath);
-      final accessTimeNanos = update.accessTimeNanos;
-      final modificationTimeNanos = update.modificationTimeNanos;
-      if (accessTimeNanos != null) {
-        file.setLastAccessedSync(dateTimeFromNanos(accessTimeNanos));
-      }
-      if (modificationTimeNanos != null) {
-        file.setLastModifiedSync(dateTimeFromNanos(modificationTimeNanos));
-      }
-      if (metadata != null) {
-        _copyHostPathStatToMetadata(metadata, hostPath);
-      }
-      return wasi_common.errnoSuccess;
-    } on ArgumentError {
-      return wasi_common.errnoInval;
-    } on io.FileSystemException {
-      if (io.FileSystemEntity.typeSync(hostPath, followLinks: false) ==
-          io.FileSystemEntityType.notFound) {
-        return wasi_common.errnoNoent;
-      }
-      return wasi_common.errnoPerm;
-    }
   }
 
   int _applyHostPathResolvedFilestatTimes({
     required String hostPath,
     required io.FileSystemEntityType type,
-    required bool noFollowSymlink,
     required FilestatTimes update,
   }) {
-    if (type == io.FileSystemEntityType.file && !noFollowSymlink) {
-      return _applyHostFileResolvedFilestatTimes(
-        hostPath: hostPath,
-        update: update,
-      );
-    }
-    if (type != io.FileSystemEntityType.directory &&
+    if (type != io.FileSystemEntityType.file &&
+        type != io.FileSystemEntityType.directory &&
         type != io.FileSystemEntityType.link) {
       return wasi_common.errnoNotsup;
     }
-
-    return switch (_hostSetPathTimes(
-      hostPath: hostPath,
-      update: update,
-      noFollowSymlink: noFollowSymlink,
-    )) {
-      _HostSetPathTimesResult.success => wasi_common.errnoSuccess,
-      _HostSetPathTimesResult.noEntry => wasi_common.errnoNoent,
-      _HostSetPathTimesResult.invalid => wasi_common.errnoInval,
-      _HostSetPathTimesResult.permissionDenied => wasi_common.errnoPerm,
-      _HostSetPathTimesResult.unsupported => wasi_common.errnoNotsup,
+    final access = update.accessTimeNanos;
+    final modification = update.modificationTimeNanos;
+    if (io.Platform.isWindows) {
+      return windowsSetTimes(hostPath, access, modification)
+          ? wasi_common.errnoSuccess
+          : wasi_common.errnoPerm;
+    }
+    if (!supportsPosixDescriptorIo) return wasi_common.errnoNotsup;
+    return switch (setPosixPathTimes(hostPath, access, modification)) {
+      0 => wasi_common.errnoSuccess,
+      2 => wasi_common.errnoNoent,
+      22 => wasi_common.errnoInval,
+      _ => wasi_common.errnoPerm,
     };
   }
 }
@@ -1139,78 +1088,6 @@ bool _hostHardLink(String existingPath, String newPath) {
   return _posixCreateHardLink(existingPath, newPath);
 }
 
-_HostSetPathTimesResult _hostSetPathTimes({
-  required String hostPath,
-  required FilestatTimes update,
-  required bool noFollowSymlink,
-}) {
-  if (io.Platform.isWindows) {
-    return windowsSetTimes(
-          hostPath,
-          update.accessTimeNanos,
-          update.modificationTimeNanos,
-        )
-        ? _HostSetPathTimesResult.success
-        : _HostSetPathTimesResult.permissionDenied;
-  }
-  return _posixSetPathTimes(
-    hostPath: hostPath,
-    update: update,
-    noFollowSymlink: noFollowSymlink,
-  );
-}
-
-_HostSetPathTimesResult _posixSetPathTimes({
-  required String hostPath,
-  required FilestatTimes update,
-  required bool noFollowSymlink,
-}) {
-  final pathPointer = hostPath.toNativeUtf8();
-  final times = malloc<_NativeTimespec>(2);
-  try {
-    _writeNativeTimespec(times, update.accessTimeNanos);
-    _writeNativeTimespec(times + 1, update.modificationTimeNanos);
-    final result = _posixUtimensatFunction()(
-      _posixAtFdcwd,
-      pathPointer,
-      times,
-      noFollowSymlink ? _posixAtSymlinkNoFollow : 0,
-    );
-    if (result == 0) {
-      return _HostSetPathTimesResult.success;
-    }
-    if (io.FileSystemEntity.typeSync(hostPath, followLinks: false) ==
-        io.FileSystemEntityType.notFound) {
-      return _HostSetPathTimesResult.noEntry;
-    }
-    return _HostSetPathTimesResult.permissionDenied;
-  } on ArgumentError {
-    return _HostSetPathTimesResult.invalid;
-  } on io.FileSystemException {
-    return _HostSetPathTimesResult.permissionDenied;
-  } catch (_) {
-    return _HostSetPathTimesResult.unsupported;
-  } finally {
-    malloc.free(pathPointer);
-    malloc.free(times);
-  }
-}
-
-void _writeNativeTimespec(
-  ffi.Pointer<_NativeTimespec> target,
-  BigInt? timeNanos,
-) {
-  final ref = target.ref;
-  if (timeNanos == null) {
-    ref.tvSec = 0;
-    ref.tvNsec = _posixUtimeOmit;
-    return;
-  }
-  final billion = BigInt.from(_nanosPerSecond);
-  ref.tvSec = (timeNanos ~/ billion).toInt();
-  ref.tvNsec = timeNanos.remainder(billion).toInt();
-}
-
 bool _posixCreateHardLink(String existingPath, String newPath) {
   final existingPathPointer = existingPath.toNativeUtf8();
   final newPathPointer = newPath.toNativeUtf8();
@@ -1235,18 +1112,12 @@ bool _posixCreateHardLink(String existingPath, String newPath) {
 
 _PosixLinkDart? _cachedPosixLink;
 _PosixLinkatDart? _cachedPosixLinkat;
-_PosixUtimensatDart? _cachedPosixUtimensat;
 
 _PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= posixLibC
     .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
 
 _PosixLinkatDart _posixLinkatFunction() => _cachedPosixLinkat ??= posixLibC
     .lookupFunction<_PosixLinkatNative, _PosixLinkatDart>('linkat');
-
-_PosixUtimensatDart _posixUtimensatFunction() => _cachedPosixUtimensat ??=
-    posixLibC.lookupFunction<_PosixUtimensatNative, _PosixUtimensatDart>(
-      'utimensat',
-    );
 
 typedef _PosixClockNative =
     ffi.Int32 Function(ffi.Int32, ffi.Pointer<_NativeTimespec>);
@@ -1307,30 +1178,12 @@ typedef _PosixLinkatNative =
 typedef _PosixLinkatDart =
     int Function(int, ffi.Pointer<Utf8>, int, ffi.Pointer<Utf8>, int);
 
-typedef _PosixUtimensatNative =
-    ffi.Int32 Function(
-      ffi.Int32,
-      ffi.Pointer<Utf8>,
-      ffi.Pointer<_NativeTimespec>,
-      ffi.Int32,
-    );
-typedef _PosixUtimensatDart =
-    int Function(int, ffi.Pointer<Utf8>, ffi.Pointer<_NativeTimespec>, int);
-
 final class _NativeTimespec extends ffi.Struct {
   @ffi.Int64()
   external int tvSec;
 
   @ffi.Int64()
   external int tvNsec;
-}
-
-enum _HostSetPathTimesResult {
-  success,
-  noEntry,
-  invalid,
-  permissionDenied,
-  unsupported,
 }
 
 wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostStat(io.FileStat stat) {
@@ -1369,34 +1222,13 @@ wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostStatInfo(
   return metadata;
 }
 
-void _copyHostPathStatToMetadata(
-  wasi_vfs.Preview1VirtualNodeMetadata metadata,
-  String hostPath, {
-  bool requireSameInode = false,
-}) {
-  final info = nativeLstat(hostPath);
-  if (info == null) {
-    return;
-  }
-  if (requireSameInode && info.inodeBits != metadata.inode) {
-    return;
-  }
-  _copyHostStatInfoToMetadata(metadata, info);
-}
-
 void _copyHostStatInfoToMetadata(
   wasi_vfs.Preview1VirtualNodeMetadata metadata,
   NativeStat info,
 ) {
-  if (info.linkCount > BigInt.zero) {
-    metadata.linkCount = info.linkCount.toInt();
-  }
-  if (info.accessTimeNanos > BigInt.zero) {
-    metadata.accessTimeNanos = info.accessTimeNanos;
-  }
-  if (info.modificationTimeNanos > BigInt.zero) {
-    metadata.modificationTimeNanos = info.modificationTimeNanos;
-  }
+  metadata.linkCount = info.linkCount.toInt();
+  metadata.accessTimeNanos = info.accessTimeNanos;
+  metadata.modificationTimeNanos = info.modificationTimeNanos;
 }
 
 int _hostPathInode(String hostPath) =>
@@ -1405,31 +1237,24 @@ int _hostPathInode(String hostPath) =>
 
 int get _posixAtFdcwd => io.Platform.isMacOS || io.Platform.isIOS ? -2 : -100;
 
-int get _posixAtSymlinkNoFollow =>
-    io.Platform.isMacOS || io.Platform.isIOS ? 0x20 : 0x100;
-
-int get _posixUtimeOmit =>
-    io.Platform.isMacOS || io.Platform.isIOS ? -2 : 1073741822;
-
 const int _nanosPerSecond = 1000000000;
 
 final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
   HostOpenFile(
     this._file, {
-    required this.hostPath,
     required this.metadata,
     required this.rights,
     required this.descriptorFlags,
   });
 
-  final io.RandomAccessFile _file;
-  final String hostPath;
+  final NativeOpenFile _file;
 
   @override
   final wasi_vfs.Preview1VirtualNodeMetadata metadata;
 
   void refreshMetadata() {
-    _copyHostPathStatToMetadata(metadata, hostPath, requireSameInode: true);
+    final info = _file.stat;
+    if (info != null) _copyHostStatInfoToMetadata(metadata, info);
   }
 
   @override
@@ -1442,7 +1267,7 @@ final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
   int offset = 0;
 
   @override
-  int get length => _file.lengthSync();
+  int get length => _file.length;
 
   @override
   wasi_vfs.Preview1OpenFileIoResult readInto(
@@ -1466,24 +1291,13 @@ final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
       return (errno: wasi_common.errnoSuccess, count: 0);
     }
     final end = math.min(target.length, start + length);
-    int? originalPosition;
     try {
-      originalPosition = _file.positionSync();
-      _file.setPositionSync(fileOffset);
       return (
         errno: wasi_common.errnoSuccess,
-        count: _file.readIntoSync(target, start, end),
+        count: _file.read(target, start, end, fileOffset),
       );
     } on io.FileSystemException {
       return (errno: wasi_common.errnoIo, count: 0);
-    } finally {
-      if (originalPosition != null) {
-        try {
-          _file.setPositionSync(originalPosition);
-        } on io.FileSystemException {
-          // Preserve the WASI syscall result from the actual read path.
-        }
-      }
     }
   }
 
@@ -1512,25 +1326,13 @@ final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
       return (errno: wasi_common.errnoSuccess, count: 0);
     }
     final end = math.min(source.length, start + length);
-    if (end <= start) {
-      return (errno: wasi_common.errnoSuccess, count: 0);
-    }
-    int? originalPosition;
     try {
-      originalPosition = _file.positionSync();
-      _file.setPositionSync(fileOffset);
-      _file.writeFromSync(source, start, end);
-      return (errno: wasi_common.errnoSuccess, count: end - start);
+      return (
+        errno: wasi_common.errnoSuccess,
+        count: _file.write(source, start, end, fileOffset),
+      );
     } on io.FileSystemException {
       return (errno: wasi_common.errnoIo, count: 0);
-    } finally {
-      if (originalPosition != null) {
-        try {
-          _file.setPositionSync(originalPosition);
-        } on io.FileSystemException {
-          // Preserve the WASI syscall result from the actual write path.
-        }
-      }
     }
   }
 
@@ -1540,7 +1342,7 @@ final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
       return wasi_common.errnoInval;
     }
     try {
-      _file.truncateSync(length);
+      _file.truncate(length);
       return wasi_common.errnoSuccess;
     } on io.FileSystemException {
       return wasi_common.errnoIo;
@@ -1568,7 +1370,7 @@ final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
 
   int _flush() {
     try {
-      _file.flushSync();
+      _file.flush();
       return wasi_common.errnoSuccess;
     } on io.FileSystemException {
       return wasi_common.errnoIo;
@@ -1578,7 +1380,7 @@ final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
   @override
   void close() {
     try {
-      _file.closeSync();
+      _file.close();
     } on io.FileSystemException {
       // WASI close is idempotent at this boundary.
     }

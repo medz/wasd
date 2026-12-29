@@ -103,14 +103,26 @@ WindowsFileInfo? windowsLstat(String path) => using((arena) {
   );
 });
 
+String _identity(ffi.Pointer<ffi.Uint32> info) =>
+    '${info[7]}:${(info[11] << 32) | info[12]}';
+
 /// Sets the requested timestamps in one call, including directory timestamps.
 bool windowsSetTimes(
   String path,
   BigInt? access,
-  BigInt? modification,
-) => using((arena) {
-  final handle = _openPath(arena, path, _writeAttributes);
+  BigInt? modification, {
+  String? expectedIdentity,
+}) => using((arena) {
+  final accessFlags =
+      _writeAttributes | (expectedIdentity == null ? 0 : _readAttributes);
+  final handle = _openPath(arena, path, accessFlags);
   if (handle == -1) return false;
+  if (expectedIdentity != null) {
+    final info = arena<ffi.Uint32>(13);
+    if (_info(handle, info) == 0 || _identity(info) != expectedIdentity) {
+      return false;
+    }
+  }
   ffi.Pointer<ffi.Uint64> ticks(BigInt? nanos) => nanos == null
       ? ffi.nullptr
       : (arena<ffi.Uint64>()

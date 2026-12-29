@@ -1582,7 +1582,6 @@ void main() {
     expect(fdFilestatGet.ref([fd, filestatPtr]), 0);
     expect(_getUint64Le(data, filestatPtr + 40), fdAccessTime);
     expect(_getUint64Le(data, filestatPtr + 48), fdModificationTime);
-    expect(fdClose.ref([fd]), 0);
 
     expect(
       pathFilestatSetTimes.ref([
@@ -1601,6 +1600,28 @@ void main() {
     expect(pathFilestatGet.ref([3, 0, pathPtr, path.length, filestatPtr]), 0);
     expect(_getUint64Le(data, filestatPtr + 40), pathAccessTime);
     expect(_getUint64Le(data, filestatPtr + 48), pathModificationTime);
+    if (!Platform.isWindows) {
+      // The host replaced the path after opening it. The new file must not
+      // receive the descriptor's update.
+      file.renameSync('${temp.path}/original.txt');
+      file.writeAsStringSync('replacement');
+      final before = file.lastModifiedSync();
+      final status = fdFilestatSetTimes.ref([
+        fd,
+        fdAccessTime,
+        fdModificationTime,
+        timeFlags,
+      ]);
+      expect(status, 0);
+      expect(file.lastModifiedSync(), before);
+      expect(
+        _hostTimeNanos(File('${temp.path}/original.txt').lastModifiedSync()),
+        fdModificationTime,
+      );
+      expect(fdFilestatGet.ref([fd, filestatPtr]), 0);
+      expect(_getUint64Le(data, filestatPtr + 48), fdModificationTime);
+    }
+    expect(fdClose.ref([fd]), 0);
   });
 
   test(
