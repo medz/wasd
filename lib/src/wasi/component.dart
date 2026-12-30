@@ -1,3 +1,5 @@
+export 'component_runner.dart' show WASICommands;
+export 'component/cli.dart' show WASITerminalInput, WASITerminalOutput;
 export '../host/filesystem.dart'
     show
         WASIFilesystemDescriptorKind,
@@ -36,20 +38,10 @@ export 'component/host.dart'
         WASIWitWorldError,
         WASIWitWorldPlan,
         WASIWitWorldUnsupportedException;
-export 'preview2/cli.dart'
-    show
-        WASIPreview2CliHost,
-        WASIPreview2Exit,
-        WASIPreview2TerminalInput,
-        WASIPreview2TerminalOutput;
+export 'preview2/cli.dart' show WASIPreview2CliHost;
 export 'preview2/clocks.dart' show WASIPreview2ClocksHost;
 export 'preview2/component_host.dart' show WASIPreview2ComponentHost;
-export 'preview2/component_runner.dart'
-    show
-        WASIPreview2CommandResult,
-        WASIPreview2CommandRunner,
-        WASIPreview2ComponentExecutionException,
-        WASIPreview2ProxyRunner;
+export 'proxy.dart' show WASIPreview2ProxyRunner;
 export 'preview2/filesystem.dart' show WASIPreview2FilesystemHost;
 export 'preview2/http.dart'
     show
@@ -108,21 +100,10 @@ export 'preview2/sockets.dart'
         WASIPreview2TcpListener,
         WASIPreview2UdpBinding,
         WASIPreview2UnsupportedSocketsBackend;
-export 'preview3/cli.dart'
-    show
-        WASIPreview3CliHost,
-        WASIPreview3CliOutputHandler,
-        WASIPreview3Exit,
-        WASIPreview3TerminalInput,
-        WASIPreview3TerminalOutput;
+export 'preview3/cli.dart' show WASIPreview3CliHost;
 export 'preview3/clocks.dart' show WASIPreview3ClocksHost;
 export 'preview3/component_host.dart' show WASIPreview3ComponentHost;
-export 'preview3/component_runner.dart'
-    show
-        WASIPreview3CommandResult,
-        WASIPreview3CommandRunner,
-        WASIPreview3ComponentExecutionException,
-        WASIPreview3ServiceRunner;
+export 'service.dart' show WASIPreview3ServiceRunner;
 export 'preview3/filesystem.dart' show WASIPreview3FilesystemHost;
 export 'preview3/http.dart'
     show

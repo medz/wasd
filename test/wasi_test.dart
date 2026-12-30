@@ -1333,7 +1333,12 @@ void main() {
 
       test('start rethrows on proc_exit when returnOnExit is false', () {
         final nonReturningWasi = WASI.preview1(returnOnExit: false);
-        expect(() => nonReturningWasi.start(instance), throwsA(isA<Error>()));
+        expect(
+          () => nonReturningWasi.start(instance),
+          throwsA(
+            isA<WASIExit>().having((exit) => exit.statusCode, 'statusCode', 42),
+          ),
+        );
       });
 
       test('fd_write writes bytes to stdout and returns number of bytes', () {

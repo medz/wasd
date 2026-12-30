@@ -81,7 +81,7 @@ Future<void> main(List<String> args) async {
         host,
         component,
       );
-      io.exitCode = result.exitCode;
+      io.exitCode = result;
     } finally {
       host.close(force: true);
     }
@@ -93,7 +93,7 @@ Future<void> main(List<String> args) async {
   }
 }
 
-Future<WASIPreview2CommandResult> runPreview2CommandWithBufferedOutput(
+Future<int> runPreview2CommandWithBufferedOutput(
   WASIPreview2ComponentHost host,
   Component component, {
   io.IOSink? stdout,
@@ -102,7 +102,7 @@ Future<WASIPreview2CommandResult> runPreview2CommandWithBufferedOutput(
   final output = stdout ?? io.stdout;
   final errorOutput = stderr ?? io.stderr;
   try {
-    return await WASIPreview2CommandRunner(host).run(component);
+    return await host.run(component);
   } finally {
     output.add(host.cliHost.stdoutBytes);
     errorOutput.add(host.cliHost.stderrBytes);

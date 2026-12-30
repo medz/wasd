@@ -2,6 +2,13 @@
 
 ### Migration
 
+- Run either component command with `await host.run(component, store: store)`.
+  It returns an integer exit code. Catch `ComponentExecutionException` for
+  execution failures. `WASIExit` is the process exit signal across profiles.
+- Preview3 exposes its own imports. Mixed CLI components resolve 0.2.x
+  stdio and I/O when required. The implicit second network and filesystem
+  host and `preview2CompatibilityHost` have been removed. Use
+  `host.cliHost.stdoutBytes` or `stderrBytes` for both output paths.
 - Create hosts with `WASI.preview1()`, `WASI.preview2()` or `WASI.preview3()`.
   The first returns a `WASIPreview1Host` for Core modules. The other two
   share `WASIComponentHost` for component and WIT binding. Choose the

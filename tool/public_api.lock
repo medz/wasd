@@ -1119,7 +1119,7 @@ abstract final class WASI
   WASI()
   static const WASIPreview1Host Function({bool allowProcessSignals, List<String> args, bool canMutatePreopens, Map<String, String> env, Map<String, Uint8List> files, int? maxDescriptors, Map<String, String?> preopens, WASIProcRaiseHandler? procRaiseHandler, bool returnOnExit, Map<int, WASIPreview1Socket> sockets, int stderr, WASIOutputSink? stderrSink, int stdin, List<int> stdinData, int stdout, WASIOutputSink? stdoutSink}) preview1
   static const WASIPreview2ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, WASIPreview2PollHost? pollHost, Map<String, String> preopens, WASIPreview2RandomHost? randomHost, WASIPreview2AddressResolver? resolveAddresses, WASIPreview2SocketsHost? socketsHost, WASIPreview2OutputStream? stderr, List<int> stdinData, WASIPreview2OutputStream? stdout, WASIPreview2StreamsHost? streamsHost, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview2
-  static const WASIPreview3ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpBackend? handlerBackend, WASIPreview3HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, Map<String, String> preopens, WASIPreview2ComponentHost? preview2CompatibilityHost, WASIPreview3RandomHost? randomHost, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3SocketsHost? socketsHost, WASIPreview3CliOutputHandler? stderr, ComponentReadableStream<int>? stdin, List<int> stdinData, WASIPreview3CliOutputHandler? stdout, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview3
+  static const WASIPreview3ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpBackend? handlerBackend, WASIPreview3HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, Map<String, String> preopens, WASIPreview3RandomHost? randomHost, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3SocketsHost? socketsHost, WASIOutputSink? stderr, ComponentReadableStream<int>? stdin, List<int> stdinData, WASIOutputSink? stdout, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview3
 
 WASIBindingPlan [wasd, wasi]
 final class WASIBindingPlan
@@ -1134,6 +1134,10 @@ final class WASIBindingPlan
   bool get canBindWithAdapters
   final ComponentHostBindingPlan componentPlan
   final List<WASIProfileError> versionErrors
+
+WASICommands [wasd, wasi]
+extension WASICommands on WASIComponentHost
+  Future<int> run(Component component, {WasmStore? store})
 
 WASIComponentHost [wasd, wasi]
 abstract base class WASIComponentHost
@@ -1154,6 +1158,13 @@ enum WASIComponentProfile
   bool includesCapability(ComponentCanonicalKindCapability capability)
   final Set<ComponentCanonicalCapabilityArea> canonicalAreas
   final String label
+
+WASIExit [wasd, wasi]
+final class WASIExit implements WasmHostControlFlowException
+  String toString()
+  bool get isSuccess
+  const WASIExit(int statusCode)
+  final int statusCode
 
 WASIFilesystemDescriptorKind [wasd, wasi]
 enum WASIFilesystemDescriptorKind
@@ -1375,22 +1386,6 @@ final class WASIPreview2ClocksHost
   final WASIPreview2PollHost pollHost
   late final Map<String, WitAdapterCallback> imports
 
-WASIPreview2CommandResult [wasd, wasi]
-final class WASIPreview2CommandResult
-  const WASIPreview2CommandResult({required int exitCode})
-  final int exitCode
-
-WASIPreview2CommandRunner [wasd, wasi]
-final class WASIPreview2CommandRunner
-  Future<WASIPreview2CommandResult> run(Component component)
-  const WASIPreview2CommandRunner(WASIPreview2ComponentHost host, {WasmStore? store})
-  final WASIPreview2ComponentHost host
-  final WasmStore? store
-
-WASIPreview2ComponentExecutionException [wasd, wasi]
-final class WASIPreview2ComponentExecutionException extends ComponentExecutionException
-  const WASIPreview2ComponentExecutionException(String message)
-
 WASIPreview2ComponentHost [wasd, wasi]
 final class WASIPreview2ComponentHost extends WASIComponentHost
   WASIPreview2CliHost get cliHost
@@ -1405,13 +1400,6 @@ final class WASIPreview2ComponentHost extends WASIComponentHost
   WASIPreview2StreamsHost get streamsHost
   late final Map<String, WitAdapterCallback> standardImports
   void close({bool force = false})
-
-WASIPreview2Exit [wasd, wasi]
-final class WASIPreview2Exit implements ComponentCommandExit
-  String toString()
-  bool get isSuccess
-  const WASIPreview2Exit(int statusCode)
-  final int statusCode
 
 WASIPreview2FilesystemHost [wasd, wasi]
 base class WASIPreview2FilesystemHost
@@ -1760,14 +1748,6 @@ abstract interface class WASIPreview2TcpListener
   abstract bool get canAccept
   abstract void close()
 
-WASIPreview2TerminalInput [wasd, wasi]
-final class WASIPreview2TerminalInput
-  const WASIPreview2TerminalInput()
-
-WASIPreview2TerminalOutput [wasd, wasi]
-final class WASIPreview2TerminalOutput
-  const WASIPreview2TerminalOutput()
-
 WASIPreview2UdpBinding [wasd, wasi]
 abstract interface class WASIPreview2UdpBinding
   WASIPreview2UdpBinding()
@@ -1807,7 +1787,7 @@ WASIPreview3CliHost [wasd, wasi]
 final class WASIPreview3CliHost
   Uint8List get stderrBytes
   Uint8List get stdoutBytes
-  WASIPreview3CliHost({ComponentResourceTable? table, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, bool terminalStdin = false, bool terminalStdout = false, bool terminalStderr = false})
+  WASIPreview3CliHost({ComponentResourceTable? table, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIOutputSink? stdout, WASIOutputSink? stderr, bool terminalStdin = false, bool terminalStdout = false, bool terminalStderr = false})
   final ComponentResourceTable table
   final List<String> args
   final Map<String, String> env
@@ -1815,49 +1795,22 @@ final class WASIPreview3CliHost
   final Uint8List stdinData
   late final Map<String, WitAdapterCallback> imports
 
-WASIPreview3CliOutputHandler [wasd, wasi]
-typedef WASIPreview3CliOutputHandler = void Function(Uint8List)
-
 WASIPreview3ClocksHost [wasd, wasi]
 final class WASIPreview3ClocksHost
   WASIPreview3ClocksHost()
   late final Map<String, WitAdapterCallback> imports
 
-WASIPreview3CommandResult [wasd, wasi]
-final class WASIPreview3CommandResult
-  const WASIPreview3CommandResult({required int exitCode})
-  final int exitCode
-
-WASIPreview3CommandRunner [wasd, wasi]
-final class WASIPreview3CommandRunner
-  Future<WASIPreview3CommandResult> run(Component component)
-  const WASIPreview3CommandRunner(WASIPreview3ComponentHost host, {WasmStore? store})
-  final WASIPreview3ComponentHost host
-  final WasmStore? store
-
-WASIPreview3ComponentExecutionException [wasd, wasi]
-final class WASIPreview3ComponentExecutionException extends ComponentExecutionException
-  const WASIPreview3ComponentExecutionException(String message)
-
 WASIPreview3ComponentHost [wasd, wasi]
 final class WASIPreview3ComponentHost extends WASIComponentHost
-  WASIPreview2ComponentHost get preview2CompatibilityHost
-  WASIPreview3CliHost get cliHost
-  WASIPreview3ClocksHost get clocksHost
-  WASIPreview3FilesystemHost get filesystemHost
-  WASIPreview3HttpHost get httpHost
-  WASIPreview3RandomHost get randomHost
-  WASIPreview3SocketsHost get socketsHost
-  factory WASIPreview3ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview2ComponentHost? preview2CompatibilityHost, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIPreview3RandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
+  factory WASIPreview3ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIPreview3RandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIOutputSink? stdout, WASIOutputSink? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
+  final WASIPreview3CliHost cliHost
+  final WASIPreview3ClocksHost clocksHost
+  final WASIPreview3FilesystemHost filesystemHost
+  final WASIPreview3HttpHost httpHost
+  final WASIPreview3RandomHost randomHost
+  final WASIPreview3SocketsHost socketsHost
   late final Map<String, WitAdapterCallback> standardImports
   void close({bool force = false})
-
-WASIPreview3Exit [wasd, wasi]
-final class WASIPreview3Exit implements ComponentCommandExit
-  String toString()
-  bool get isSuccess
-  const WASIPreview3Exit(int statusCode)
-  final int statusCode
 
 WASIPreview3FilesystemHost [wasd, wasi]
 base class WASIPreview3FilesystemHost
@@ -2099,14 +2052,6 @@ final class WASIPreview3TcpSocketOptions
 WASIPreview3TcpWrite [wasd, wasi]
 typedef WASIPreview3TcpWrite = FutureOr<WASIPreview3SocketResult<void>> Function(Uint8List)
 
-WASIPreview3TerminalInput [wasd, wasi]
-final class WASIPreview3TerminalInput
-  const WASIPreview3TerminalInput()
-
-WASIPreview3TerminalOutput [wasd, wasi]
-final class WASIPreview3TerminalOutput
-  const WASIPreview3TerminalOutput()
-
 WASIPreview3UdpBinding [wasd, wasi]
 abstract interface class WASIPreview3UdpBinding
   WASIPreview3UdpBinding()
@@ -2165,6 +2110,14 @@ final class WASIProfileException implements Exception
   String toString()
   WASIProfileException(Iterable<WASIProfileError> errors)
   final List<WASIProfileError> errors
+
+WASITerminalInput [wasd, wasi]
+final class WASITerminalInput
+  const WASITerminalInput()
+
+WASITerminalOutput [wasd, wasi]
+final class WASITerminalOutput
+  const WASITerminalOutput()
 
 WASIWitWorldError [wasd, wasi]
 final class WASIWitWorldError
@@ -2227,6 +2180,10 @@ typedef WasmFunction = Object? Function(List<Object?>)
 
 WasmGcRef [wasd, wasm]
 final class WasmGcRef
+
+WasmHostControlFlowException [wasd, wasm]
+abstract interface class WasmHostControlFlowException implements Exception
+  WasmHostControlFlowException()
 
 WasmLimitError [wasd, wasm]
 final class WasmLimitError extends RuntimeError implements WasmHostControlFlowException

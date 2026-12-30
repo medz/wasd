@@ -45,6 +45,7 @@ void main(List<String> args) {
       report.components(version, p3.standardImports);
     }
   } finally {
+    p2.close(force: true);
     p3.close(force: true);
   }
   final total = report.implementations.length;

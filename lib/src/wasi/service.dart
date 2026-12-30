@@ -1,63 +1,12 @@
-import '../../component/native_runtime.dart';
-import '../../component/model.dart';
-import '../../wasm/store.dart';
-import '../component/versions.dart';
-import '../component_runner.dart';
-import 'component_host.dart';
-import 'http.dart';
-
-/// Binds the standard Preview3 imports and resource identities.
-LinkedComponent preview3Runtime({
-  required Component component,
-  WasmStore? store,
-  required WASIPreview3ComponentHost host,
-}) => versionedRuntime(
-  component: component,
-  host: host,
-  store: store,
-  imports: host.standardImports,
-  resourceType: host.canonicalResourceType,
-  mode: ComponentImportMode.synchronousStart,
-);
-
-/// Result returned after executing a WASI Preview3 command component.
-final class WASIPreview3CommandResult {
-  /// Creates a command execution result.
-  const WASIPreview3CommandResult({required this.exitCode});
-
-  /// Process-style exit code. `0` means success.
-  final int exitCode;
-}
-
-/// Executes WASI Preview3 `wasi:cli/command` components in the interpreter.
-final class WASIPreview3CommandRunner {
-  /// Creates a command runner over [host].
-  const WASIPreview3CommandRunner(this.host, {this.store});
-
-  /// Preview3 host used for standard WASI imports and canonical state.
-  final WASIPreview3ComponentHost host;
-
-  /// Budget shared by all Core modules and executions of this runner.
-  final WasmStore? store;
-
-  /// Instantiates [component] and invokes its exported async `wasi:cli/run`.
-  Future<WASIPreview3CommandResult> run(Component component) async {
-    final runtime = preview3Runtime(
-      component: component,
-      host: host,
-      store: store,
-    );
-    try {
-      final exitCode = await runComponentCommand(runtime, preview3Versions);
-      return WASIPreview3CommandResult(exitCode: exitCode);
-    } on ComponentExecutionException catch (error, stack) {
-      Error.throwWithStackTrace(
-        WASIPreview3ComponentExecutionException(error.message),
-        stack,
-      );
-    }
-  }
-}
+import '../component/native_runtime.dart';
+import '../component/model.dart';
+import '../wasm/store.dart';
+import 'component/versions.dart';
+import 'component_runner.dart';
+import 'exit.dart';
+import 'component/cli.dart';
+import 'preview3/component_host.dart';
+import 'preview3/http.dart';
 
 /// Executes WASI Preview3 `wasi:http/service` components in the interpreter.
 final class WASIPreview3ServiceRunner {
@@ -85,7 +34,7 @@ final class WASIPreview3ServiceRunner {
     try {
       if (!identical(_component, component)) {
         _component = component;
-        _runtime = preview3Runtime(
+        _runtime = linkComponent(
           component: component,
           host: host,
           store: store,
@@ -121,14 +70,9 @@ final class WASIPreview3ServiceRunner {
           ),
         );
       });
-    } on ComponentCommandExit {
+    } on WASIExit {
       return const WASIPreview3HttpResult<WASIPreview3HttpResponse>.error(
         'internal-error',
-      );
-    } on ComponentExecutionException catch (error, stack) {
-      Error.throwWithStackTrace(
-        WASIPreview3ComponentExecutionException(error.message),
-        stack,
       );
     }
   }
@@ -182,11 +126,4 @@ String _preview3HttpErrorCode(Object? value) {
   throw const ComponentExecutionException(
     'wasi:http/handler.handle returned an invalid error-code.',
   );
-}
-
-/// Thrown when a Preview3 component cannot be linked or executed.
-final class WASIPreview3ComponentExecutionException
-    extends ComponentExecutionException {
-  /// Creates an execution exception with [message].
-  const WASIPreview3ComponentExecutionException(super.message);
 }

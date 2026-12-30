@@ -56,19 +56,12 @@ void main() {
       final preview3 = WASI.preview3(maxHandles: 1);
       addTearDown(preview3.close);
       expect(preview3.componentHost.table.maxHandles, 1);
-      expect(
-        preview3.preview2CompatibilityHost.componentHost.table,
-        same(preview3.componentHost.table),
-      );
-      for (final host in [
-        WASI.preview2(),
-        preview3.preview2CompatibilityHost,
-      ]) {
-        expect(host.socketsHost, isNot(isA<WASIPreview2NativeSocketsHost>()));
-        expect(host.httpHost, isNot(isA<WASIPreview2NativeHttpHost>()));
-        expect(host.socketsHost.table, same(host.componentHost.table));
-        expect(host.httpHost.table, same(host.componentHost.table));
-      }
+      final preview2 = WASI.preview2();
+      addTearDown(preview2.close);
+      expect(preview2.socketsHost, isNot(isA<WASIPreview2NativeSocketsHost>()));
+      expect(preview2.httpHost, isNot(isA<WASIPreview2NativeHttpHost>()));
+      expect(preview2.socketsHost.table, same(preview2.componentHost.table));
+      expect(preview2.httpHost.table, same(preview2.componentHost.table));
       expect(preview3.socketsHost, isNot(isA<WASIPreview3NativeSocketsHost>()));
       expect(preview3.httpHost, isNot(isA<WASIPreview3NativeHttpHost>()));
     });
@@ -101,10 +94,7 @@ void main() {
         expect(host.socketsHost, isNot(isA<WASIPreview3NativeSocketsHost>()));
         expect(host.httpHost, isNot(isA<WASIPreview3NativeHttpHost>()));
       }
-      expect(
-        host.preview2CompatibilityHost.componentHost,
-        same(host.componentHost),
-      );
+      addTearDown(host.close);
       expect(
         host.standardImports,
         contains('wasi:filesystem/preopens@0.3.0.get-directories'),
@@ -114,10 +104,7 @@ void main() {
         contains('wasi:sockets/types@0.3.0.tcp-socket.create'),
       );
       expect(host.standardImports, contains('wasi:http/client@0.3.0.send'));
-      expect(
-        host.standardImports,
-        contains('wasi:io/streams@0.2.0.input-stream.read'),
-      );
+      expect(host.standardImports.keys, isNot(contains(contains('@0.2.'))));
       for (final importName in const <String>[
         'wasi:cli/terminal-stdin@0.3.0.get-terminal-stdin',
         'wasi:cli/terminal-stdout@0.3.0.get-terminal-stdout',
@@ -484,7 +471,7 @@ world cli-test {
           const [7],
         ),
         throwsA(
-          isA<WASIPreview2Exit>()
+          isA<WASIExit>()
               .having((error) => error.statusCode, 'statusCode', 7)
               .having((error) => error.isSuccess, 'isSuccess', isFalse),
         ),
@@ -605,16 +592,13 @@ world http-test {
       expect(host.componentHost.table.maxHandles, 2);
       final preview3 = WASI.preview3(network: const {WASINetworkAccess.http});
       addTearDown(preview3.close);
-      final compat = preview3.preview2CompatibilityHost;
       expect(host.httpHost, isNot(isA<WASIPreview2NativeHttpHost>()));
       expect(preview3.socketsHost, isNot(isA<WASIPreview3NativeSocketsHost>()));
-      expect(compat.socketsHost, isNot(isA<WASIPreview2NativeSocketsHost>()));
       expect(
         host.socketsHost is WASIPreview2NativeSocketsHost,
         hasDartIoRuntime,
       );
       expect(preview3.httpHost is WASIPreview3NativeHttpHost, hasDartIoRuntime);
-      expect(compat.httpHost is WASIPreview2NativeHttpHost, hasDartIoRuntime);
     });
 
     test('creates authorized Preview2 native backends on Dart VM', () {

@@ -135,10 +135,11 @@ void _checkTypes(Element member, Set<Element> declared) {
     if (type is InterfaceType &&
         type.element.library.uri.toString().startsWith('package:wasd/') &&
         !declared.contains(type.element)) {
-      stderr.writeln(
-        '${member.enclosingElement?.displayName}.${member.displayName} '
-        'exposes internal type ${type.element.displayName}',
-      );
+      final owner = member.enclosingElement?.displayName;
+      final name = owner == null || owner.isEmpty
+          ? member.displayName
+          : '$owner.${member.displayName}';
+      stderr.writeln('$name exposes internal type ${type.element.displayName}');
       exitCode = 1;
     }
     if (type is ParameterizedType) type.typeArguments.forEach(check);
@@ -158,6 +159,11 @@ void _checkTypes(Element member, Set<Element> declared) {
     }
   }
 
+  if (member is InterfaceElement) {
+    check(member.supertype);
+    member.interfaces.forEach(check);
+    member.mixins.forEach(check);
+  }
   if (member is VariableElement) check(member.type);
   if (member is ExecutableElement) check(member.type);
   if (member is TypeAliasElement) check(member.aliasedType);

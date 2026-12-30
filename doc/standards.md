@@ -185,7 +185,7 @@ version's coverage requires the two imports to point to the identical callback.
 | 0.2.12 | 176 | 175 stable imports and optional `send-informational`. `run` and `incoming-handler.handle` are guest exports |
 | 0.3.0, 0.3.1 and 0.3.2 | 126 each | Six packages including HTTP handler and client imports. `run` is a guest export |
 
-The 600 versioned entries currently share 326 distinct callback bodies.
+The 600 versioned entries currently share 323 distinct callback bodies.
 This measures entry into host code. It includes error results, portable
 backends and injected adapters. It does not establish successful system calls,
 every branch, or 600 independent guest executions. Guest execution and
@@ -228,7 +228,8 @@ the POSIX TCP bind/listen backend.
 `lib/wasm.dart`, `lib/component.dart`, `lib/wasi.dart` and `lib/wasd.dart` define the supported
 entrypoints. [The API snapshot](../tool/public_api.lock) covers exported
 declarations and conditional native variants. The checker rejects internal
-types in public fields, arguments and results, including during snapshot updates.
+types in public fields, arguments, results and supertypes, including during
+snapshot updates.
 For an intentional API change, run `dart run tool/public_api.dart --update`,
 review the snapshot diff, and document migration steps in the changelog.
 

@@ -14,8 +14,7 @@ void main() {
       final host = WASI.preview3(args: ['app']);
       addTearDown(host.close);
       final baseline = host.componentHost.table.activeCount;
-      final result = await WASIPreview3CommandRunner(host).run(guest);
-      expect(result.exitCode, 0);
+      expect(await host.run(guest), 0);
       expect(host.componentHost.table.activeCount, baseline);
     });
 

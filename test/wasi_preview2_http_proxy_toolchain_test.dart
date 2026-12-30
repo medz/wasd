@@ -117,7 +117,7 @@ void main() {
       final baseline = host.componentHost.table.activeCount;
       await expectLater(
         _handle(_unsetResponseFixture, host: host),
-        throwsA(isA<WASIPreview2ComponentExecutionException>()),
+        throwsA(isA<ComponentExecutionException>()),
       );
       expect(host.componentHost.table.activeCount, baseline);
     });

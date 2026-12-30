@@ -13,11 +13,9 @@ void main() {
         _asyncExitCommandWat,
       );
 
-      final result = await WASIPreview3CommandRunner(
-        WASIPreview3ComponentHost(),
-      ).run(component);
+      final result = await WASIPreview3ComponentHost().run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
     });
 
     test('resumes callback after YIELD and then exits', () async {
@@ -26,11 +24,9 @@ void main() {
         _asyncYieldCommandWat,
       );
 
-      final result = await WASIPreview3CommandRunner(
-        WASIPreview3ComponentHost(),
-      ).run(component);
+      final result = await WASIPreview3ComponentHost().run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
     });
 
     test('holds async lift while backpressure is active', () async {
@@ -42,7 +38,7 @@ void main() {
       final backpressure = host.componentHost.backpressure;
       backpressure.increment();
       var completed = false;
-      final pending = WASIPreview3CommandRunner(host).run(component)
+      final pending = host.run(component)
         ..then((_) {
           completed = true;
         });
@@ -52,7 +48,7 @@ void main() {
 
       backpressure.decrement();
       final result = await pending;
-      expect(result.exitCode, 0);
+      expect(result, 0);
       expect(completed, isTrue);
     });
 
@@ -62,11 +58,9 @@ void main() {
         _asyncWaitCommandWat,
       );
 
-      final result = await WASIPreview3CommandRunner(
-        WASIPreview3ComponentHost(),
-      ).run(component);
+      final result = await WASIPreview3ComponentHost().run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
     });
 
     test('propagates subtask.cancel to a pending async lower task', () async {
@@ -75,11 +69,9 @@ void main() {
         _asyncLowerCancelCommandWat,
       );
 
-      final result = await WASIPreview3CommandRunner(
-        WASIPreview3ComponentHost(),
-      ).run(component);
+      final result = await WASIPreview3ComponentHost().run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
     });
 
     test(
@@ -90,11 +82,9 @@ void main() {
           _stackfulSyncStreamCancelCommandWat,
         );
 
-        final result = await WASIPreview3CommandRunner(
-          WASIPreview3ComponentHost(),
-        ).run(component);
+        final result = await WASIPreview3ComponentHost().run(component);
 
-        expect(result.exitCode, 0);
+        expect(result, 0);
       },
     );
 
@@ -104,11 +94,9 @@ void main() {
         _stackfulWaitableSetWaitCommandWat,
       );
 
-      final result = await WASIPreview3CommandRunner(
-        WASIPreview3ComponentHost(),
-      ).run(component);
+      final result = await WASIPreview3ComponentHost().run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
     });
 
     test(
@@ -119,11 +107,9 @@ void main() {
           _asyncMultiValueCommandWat,
         );
 
-        final result = await WASIPreview3CommandRunner(
-          WASIPreview3ComponentHost(),
-        ).run(component);
+        final result = await WASIPreview3ComponentHost().run(component);
 
-        expect(result.exitCode, 0);
+        expect(result, 0);
       },
     );
 

@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import '../../../wasm/host_control_flow.dart';
+import '../../../host/stdio.dart';
+import '../../exit.dart';
 import '../../../wasm/instance.dart' as wasm;
 import '../../../wasm/memory.dart' as wasm;
 import '../../../wasm/module.dart' as wasm;
@@ -151,7 +152,7 @@ final class WASIPreview1Host {
 
   wasm.FunctionImportExportValue get _procExitImport =>
       wasm.ImportExportKind.function((List<Object?> args) {
-        throw _WasiExit(args.isEmpty ? 0 : platform.asInt(args.first));
+        throw WASIExit(args.isEmpty ? 0 : platform.asInt(args.first));
       });
 
   wasm.FunctionImportExportValue get _procRaiseImport =>
@@ -2107,9 +2108,9 @@ final class WASIPreview1Host {
     try {
       startExport.ref(const []);
       return 0;
-    } on _WasiExit catch (error) {
+    } on WASIExit catch (error) {
       if (_returnOnExit) {
-        return error.exitCode;
+        return error.statusCode;
       }
       rethrow;
     }
@@ -2243,10 +2244,4 @@ final class _ResolvedPath {
   final HostPath? host;
   final int errno;
   final bool hasTrailingSeparator;
-}
-
-final class _WasiExit extends Error implements WasmHostControlFlowException {
-  _WasiExit(this.exitCode);
-
-  final int exitCode;
 }

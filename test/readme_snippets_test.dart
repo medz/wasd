@@ -182,10 +182,11 @@ void main() {
       );
       final component = Component.decode(bytes);
       final host = WASI.preview2(args: const ['app.component.wasm']);
+      addTearDown(host.close);
 
-      final result = await WASIPreview2CommandRunner(host).run(component);
+      final result = await host.run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
       expect(utf8.decode(host.cliHost.stdoutBytes), 'Hello, world!\n');
     });
 
@@ -217,7 +218,10 @@ void main() {
       final host = WASI.preview3(args: const ['app.component.wasm']);
       final serviceRunner = WASIPreview3ServiceRunner(host);
       try {
-        expect(WASIPreview3CommandRunner(host).host, same(host));
+        final command = Component.decode(
+          await readFixture('test/fixtures/wasi_preview3/cli-0.3.2.wasm'),
+        );
+        expect(await host.run(command), 0);
         expect(serviceRunner.host, same(host));
         await serviceRunner.settle();
         final request = WASIPreview3HttpRequest.noTrailers(

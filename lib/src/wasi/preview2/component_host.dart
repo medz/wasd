@@ -1,10 +1,10 @@
 import '../../component/host.dart';
 import '../../component/resource_table.dart';
+import '../../host/stdio.dart';
 import '../component/host.dart';
 import '../component/versions.dart';
 import '../../component/wit_adapter.dart';
 import '../network.dart';
-import '../../component/model.dart';
 import 'cli.dart';
 import 'clocks.dart';
 import 'filesystem.dart';
@@ -148,12 +148,9 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
         stdinData: _cliStdinData,
         stdout: _cliStdout,
         stderr: _cliStderr,
-        terminalStdin:
-            _cliTerminalStdin ?? native_defaults.isNativeStdinTerminal(),
-        terminalStdout:
-            _cliTerminalStdout ?? native_defaults.isNativeStdoutTerminal(),
-        terminalStderr:
-            _cliTerminalStderr ?? native_defaults.isNativeStderrTerminal(),
+        terminalStdin: _cliTerminalStdin ?? isNativeStdinTerminal(),
+        terminalStdout: _cliTerminalStdout ?? isNativeStdoutTerminal(),
+        terminalStderr: _cliTerminalStderr ?? isNativeStderrTerminal(),
       );
   late final WASIPreview2FilesystemHost _filesystemHost =
       _filesystemHostOverride ??
@@ -215,16 +212,11 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
   late final Map<String, WitAdapterCallback> standardImports =
       versionedImports(preview2Versions, {
         ..._randomHost.imports,
-        ..._errorHost.imports,
         ..._clocksHost.imports,
-        ..._pollHost.imports,
-        ..._streamsHost.imports,
-        ..._cliHost.imports,
+        ..._cliHost.stdioImports,
         ..._filesystemHost.imports,
         ..._socketsHost.imports,
         ..._httpHost.imports,
-        'wasi:cli/exit@0.2.12.exit-with-code': (args) =>
-            throw WASIPreview2Exit(_preview2ExitCode(args.single)),
       });
 }
 
@@ -299,17 +291,6 @@ void _requireIdenticalHosts<T extends Object>(
   }
 }
 
-int _preview2ExitCode(Object? value) {
-  return switch (value) {
-    int() when value >= 0 && value <= 0xff => value,
-    BigInt() when value >= BigInt.zero && value <= BigInt.from(0xff) =>
-      value.toInt(),
-    ComponentValueData(kind: ComponentValueDataKind.integer) =>
-      _preview2ExitCode(value.integer),
-    _ => throw StateError('Expected WASI CLI u8 exit code, got $value.'),
-  };
-}
-
 /// Internal standard-contract access to this host's resource identities.
 extension WASIPreview2ComponentResourceTypes on WASIPreview2ComponentHost {
   /// Resolves a standard WIT contract to its actual host-owned nominal type.
@@ -322,17 +303,6 @@ extension WASIPreview2ComponentResourceTypes on WASIPreview2ComponentHost {
     final version = interfaceName.substring(separator + 1);
     if (!preview2Versions.contains(version)) return null;
     return switch ((interfaceName.substring(0, separator), resourceName)) {
-      ('wasi:cli/terminal-input', 'terminal-input') =>
-        cliHost.canonicalResourceType(resourceName),
-      ('wasi:cli/terminal-output', 'terminal-output') =>
-        cliHost.canonicalResourceType(resourceName),
-      ('wasi:io/error', 'error') => errorHost.canonicalResourceType(
-        resourceName,
-      ),
-      ('wasi:io/poll', 'pollable') => pollHost.canonicalResourceType(
-        resourceName,
-      ),
-      ('wasi:io/streams', _) => streamsHost.canonicalResourceType(resourceName),
       ('wasi:filesystem/types', _) => filesystemHost.canonicalResourceType(
         resourceName,
       ),
@@ -352,7 +322,7 @@ extension WASIPreview2ComponentResourceTypes on WASIPreview2ComponentHost {
             'outgoing-datagram-stream',
       ) =>
         socketsHost.canonicalResourceType(resourceName),
-      _ => null,
+      _ => cliHost.stdioResourceType(interfaceName, resourceName),
     };
   }
 }

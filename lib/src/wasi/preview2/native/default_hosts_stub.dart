@@ -34,12 +34,3 @@ WASIPreview2HttpHost createDefaultPreview2HttpHost({
   required WASIPreview2PollHost pollHost,
   required WASIPreview2StreamsHost streamsHost,
 }) => WASIPreview2HttpHost(pollHost: pollHost, streamsHost: streamsHost);
-
-/// Non-native platforms do not expose a native stdin terminal.
-bool isNativeStdinTerminal() => false;
-
-/// Non-native platforms do not expose a native stdout terminal.
-bool isNativeStdoutTerminal() => false;
-
-/// Non-native platforms do not expose a native stderr terminal.
-bool isNativeStderrTerminal() => false;

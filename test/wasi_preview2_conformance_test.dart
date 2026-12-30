@@ -79,8 +79,10 @@ void main() {
       final host = WASIPreview2ComponentHost(
         randomHost: WASIPreview2RandomHost(secureRandom: random),
       );
-      final runner = WASIPreview2CommandRunner(host, store: WasmStore(fuel: 0));
-      await expectLater(runner.run(component), throwsA(isA<WasmLimitError>()));
+      await expectLater(
+        host.run(component, store: WasmStore(fuel: 0)),
+        throwsA(isA<WasmLimitError>()),
+      );
       expect(random.wordCalls, 0);
       expect(host.componentHost.table.activeCount, 0);
     },
@@ -96,9 +98,9 @@ void main() {
       randomHost: WASIPreview2RandomHost(secureRandom: random),
     );
 
-    final result = await WASIPreview2CommandRunner(host).run(component);
+    final result = await host.run(component);
 
-    expect(result.exitCode, 0);
+    expect(result, 0);
     // The guest invokes both the plain-named and version-attributed imports.
     expect(random.wordCalls, 4);
   });
@@ -116,9 +118,9 @@ void main() {
       final component = Component.decode(bytes);
       final host = WASI.preview2(args: [_fixturePath]);
 
-      final result = await WASIPreview2CommandRunner(host).run(component);
+      final result = await host.run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
       expect(utf8.decode(host.cliHost.stdoutBytes), 'Hello, world!\n');
       expect(host.cliHost.stderrBytes, isEmpty);
     });
@@ -132,15 +134,11 @@ void main() {
         final first = WASIPreview2ComponentHost(componentHost: componentHost);
         final second = WASIPreview2ComponentHost(componentHost: componentHost);
 
-        final firstResult = await WASIPreview2CommandRunner(
-          first,
-        ).run(component);
-        final secondResult = await WASIPreview2CommandRunner(
-          second,
-        ).run(component);
+        final firstResult = await first.run(component);
+        final secondResult = await second.run(component);
 
-        expect(firstResult.exitCode, 0);
-        expect(secondResult.exitCode, 0);
+        expect(firstResult, 0);
+        expect(secondResult, 0);
         expect(utf8.decode(first.cliHost.stdoutBytes), 'Hello, world!\n');
         expect(utf8.decode(second.cliHost.stdoutBytes), 'Hello, world!\n');
       },
@@ -154,11 +152,11 @@ void main() {
       final second = WASIPreview2ComponentHost(componentHost: componentHost);
 
       final results = await Future.wait([
-        WASIPreview2CommandRunner(first).run(component),
-        WASIPreview2CommandRunner(second).run(component),
+        first.run(component),
+        second.run(component),
       ]);
 
-      expect(results.map((result) => result.exitCode), [0, 0]);
+      expect(results, [0, 0]);
       expect(utf8.decode(first.cliHost.stdoutBytes), 'Hello, world!\n');
       expect(utf8.decode(second.cliHost.stdoutBytes), 'Hello, world!\n');
     });
@@ -181,9 +179,9 @@ void main() {
       final component = Component.decode(bytes);
       final host = WASI.preview2();
 
-      final result = await WASIPreview2CommandRunner(host).run(component);
+      final result = await host.run(component);
 
-      expect(result.exitCode, 7);
+      expect(result, 7);
       expect(host.cliHost.stdoutBytes, isEmpty);
       expect(host.cliHost.stderrBytes, isEmpty);
     });
@@ -213,9 +211,9 @@ void main() {
       final host = WASIPreview2ComponentHost();
       final baseline = host.componentHost.table.activeCount;
 
-      final result = await WASIPreview2CommandRunner(host).run(component);
+      final result = await host.run(component);
 
-      expect(result.exitCode, 7);
+      expect(result, 7);
       expect(host.cliHost.stdoutBytes, isEmpty);
       expect(host.cliHost.stderrBytes, isEmpty);
       expect(host.componentHost.table.activeCount, baseline);
@@ -238,9 +236,9 @@ void main() {
           );
           final baseline = host.componentHost.table.activeCount;
 
-          final result = await WASIPreview2CommandRunner(host).run(component);
+          final result = await host.run(component);
 
-          expect(result.exitCode, 0);
+          expect(result, 0);
           expect(host.cliHost.stdoutBytes, input);
           expect(host.cliHost.stderrBytes, isEmpty);
           expect(host.componentHost.table.activeCount, baseline);

@@ -160,8 +160,8 @@ void main() {
         );
         expect(component.validate(), isEmpty);
         final host = WASIPreview2ComponentHost();
-        final result = await WASIPreview2CommandRunner(host).run(component);
-        expect(result.exitCode, 0);
+        final result = await host.run(component);
+        expect(result, 0);
       },
     );
   }

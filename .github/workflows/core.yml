@@ -145,7 +145,7 @@ jobs:
           test/wasi_preview2_host_semantics_test.dart
       - run: >-
           dart test -p node -p chrome
-          test/wasi_component_versioned_host_test.dart
+          test/wasi_component_profiles_test.dart
           test/wasi_preview3_standard_wit_test.dart
           --name 'Preview3 (0[.]3[.][012] (executes|binds)|callback aliases|WIT plans reject)|resolves and caches the Preview3|keeps unsupported Preview3 version keys'
 

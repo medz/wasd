@@ -14,10 +14,8 @@ void main() {
             '031_scalar_command_$version',
             _versionedCommandWat(version: version),
           );
-          final result = await WASIPreview3CommandRunner(
-            WASIPreview3ComponentHost(),
-          ).run(component);
-          expect(result.exitCode, 0);
+          final result = await WASIPreview3ComponentHost().run(component);
+          expect(result, 0);
         },
       );
     }
@@ -40,8 +38,8 @@ void main() {
       );
       expect(component.validate(), isEmpty);
       final host = WASIPreview3ComponentHost();
-      final result = await WASIPreview3CommandRunner(host).run(component);
-      expect(result.exitCode, 7);
+      final result = await host.run(component);
+      expect(result, 7);
       expect(host.componentHost.table.activeCount, 0);
     });
 
@@ -50,10 +48,8 @@ void main() {
         '031_scalar_command_exit',
         _versionedCommandWat(exitCode: 7),
       );
-      final result = await WASIPreview3CommandRunner(
-        WASIPreview3ComponentHost(),
-      ).run(component);
-      expect(result.exitCode, 7);
+      final result = await WASIPreview3ComponentHost().run(component);
+      expect(result, 7);
     });
 
     for (final directNew in [false, true]) {
@@ -76,12 +72,10 @@ void main() {
                 '031_command_precedence_${directNew}_$directOld',
                 _versionedCommandWat(exports: exports),
               );
-              final result = await WASIPreview3CommandRunner(
-                WASIPreview3ComponentHost(),
-              ).run(component);
+              final result = await WASIPreview3ComponentHost().run(component);
               // Older versions return an error. The 032 entrypoint checks a host
               // scalar and returns ok. Insertion order must not select the error.
-              expect(result.exitCode, 0);
+              expect(result, 0);
             }
           },
         );
@@ -99,9 +93,9 @@ void main() {
           source,
         );
         await expectLater(
-          WASIPreview3CommandRunner(WASIPreview3ComponentHost()).run(component),
+          WASIPreview3ComponentHost().run(component),
           throwsA(
-            isA<WASIPreview3ComponentExecutionException>().having(
+            isA<ComponentExecutionException>().having(
               (error) => error.message,
               'message',
               contains(
@@ -135,11 +129,9 @@ void main() {
         _flatTaskReturnWat(payloadFields: 15),
       );
 
-      final result = await WASIPreview3CommandRunner(
-        WASIPreview3ComponentHost(),
-      ).run(component);
+      final result = await WASIPreview3ComponentHost().run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
     });
 
     test('loads a 17-scalar result through its result pointer', () async {
@@ -148,11 +140,9 @@ void main() {
         _flatTaskReturnWat(payloadFields: 16),
       );
 
-      final result = await WASIPreview3CommandRunner(
-        WASIPreview3ComponentHost(),
-      ).run(component);
+      final result = await WASIPreview3ComponentHost().run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
     });
 
     test('lifts a flat string result exactly once', () async {
@@ -161,11 +151,9 @@ void main() {
         _stringTaskReturnWat,
       );
 
-      final result = await WASIPreview3CommandRunner(
-        WASIPreview3ComponentHost(),
-      ).run(component);
+      final result = await WASIPreview3ComponentHost().run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
     });
   });
 }

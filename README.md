@@ -268,8 +268,7 @@ table keeps its own handle limit. If you also specify `maxHandles`, it must matc
 An HTTP service can accept requests supplied by Dart without outbound access.
 Explicitly supplied hosts, resolvers and callbacks keep their own policies.
 Call `host.close()` when a component host is no longer needed. Use
-`host.close(force: true)` to abort active requests. Preview3 also closes the
-HTTP client of its built-in Preview2 compatibility host. Injected hosts and
+`host.close(force: true)` to abort active requests. Injected hosts and
 clients remain caller-owned. The JS profiles have no built-in OS network
 transports. An access grant alone cannot enable a missing transport.
 
@@ -286,9 +285,11 @@ Future<void> main() async {
   final bytes = await File('app.component.wasm').readAsBytes();
   final component = Component.decode(bytes);
   final host = WASI.preview2(args: const ['app.component.wasm']);
-  final result = await WASIPreview2CommandRunner(host).run(component);
-
-  print('exitCode=${result.exitCode}');
+  try {
+    exitCode = await host.run(component);
+  } finally {
+    host.close();
+  }
 }
 ```
 
@@ -355,13 +356,17 @@ Future<void> main() async {
   final component = Component.decode(bytes);
   final host = WASI.preview3(args: const ['app.component.wasm']);
   try {
-    final result = await WASIPreview3CommandRunner(host).run(component);
-    print('exitCode=${result.exitCode}');
+    exitCode = await host.run(component);
   } finally {
     host.close(force: true);
   }
 }
 ```
+
+Preview3 commands built with a synchronous CLI adapter can import 0.2.x
+`wasi:cli` and `wasi:io` alongside 0.3.x interfaces. The linker supplies those
+interfaces on demand using the command's stdio and handle budget. It does
+not grant a second filesystem, HTTP client or socket backend.
 
 `WASIPreview3ServiceRunner` executes stable `wasi:http/service` components.
 Each request is passed directly to the component handler; integrating it with

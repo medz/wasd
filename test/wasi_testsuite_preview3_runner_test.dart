@@ -262,75 +262,6 @@ print(json.dumps(payload))
     expect(await input.readable.readWhenAvailable(64), isEmpty);
   });
 
-  test(
-    'Preview3 runner does not flush live compatibility output twice',
-    () async {
-      final liveStdout = <int>[];
-      final host = WASIPreview3ComponentHost(stdout: liveStdout.addAll);
-      final compatibility = host.preview2CompatibilityHost;
-      await compatibility.componentHost.table.runScoped<void>(() async {
-        final stdoutHandle =
-            compatibility.standardImports['wasi:cli/stdout@0.2.0.get-stdout']!(
-                  const <Object?>[],
-                )
-                as int;
-        compatibility
-            .standardImports['wasi:io/streams@0.2.0.output-stream.check-write']!(
-          <Object?>[stdoutHandle],
-        );
-        compatibility
-            .standardImports['wasi:io/streams@0.2.0.output-stream.write']!(
-          <Object?>[
-            stdoutHandle,
-            _u8ListValue(const <int>[111, 107]),
-          ],
-        );
-      });
-      expect(liveStdout, const <int>[111, 107]);
-
-      final temp = await Directory.systemTemp.createTemp(
-        'wasd_wasip3_live_output_',
-      );
-      addTearDown(() async {
-        if (await temp.exists()) {
-          await temp.delete(recursive: true);
-        }
-      });
-      final stdoutFile = File('${temp.path}/stdout');
-      final stderrFile = File('${temp.path}/stderr');
-      final stdoutSink = stdoutFile.openWrite();
-      final stderrSink = stderrFile.openWrite();
-      final emptyComponent = Component.decode(
-        Uint8List.fromList(const <int>[
-          0x00,
-          0x61,
-          0x73,
-          0x6d,
-          0x0d,
-          0x00,
-          0x01,
-          0x00,
-        ]),
-      );
-
-      await expectLater(
-        component_runner.runPreview3CommandWithBufferedOutput(
-          host,
-          emptyComponent,
-          stdout: stdoutSink,
-          stderr: stderrSink,
-          flushCompatibilityOutput: false,
-        ),
-        throwsA(anything),
-      );
-      await Future.wait(<Future<void>>[stdoutSink.close(), stderrSink.close()]);
-
-      expect(await stdoutFile.readAsBytes(), isEmpty);
-      expect(await stderrFile.readAsBytes(), isEmpty);
-      expect(liveStdout, const <int>[111, 107]);
-    },
-  );
-
   test('Preview3 service bridge preserves request and response data', () async {
     late WASIPreview3HttpRequest captured;
     final server = await component_runner.startPreview3HttpServiceServer((
@@ -1279,18 +1210,3 @@ String _basename(String path) => path
     .split(Platform.pathSeparator)
     .where((segment) => segment.isNotEmpty)
     .last;
-
-ComponentValueData _u8ListValue(List<int> bytes) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.list,
-    rawBytes: Uint8List(0),
-    items: <ComponentValueData>[
-      for (final byte in bytes)
-        ComponentValueData(
-          kind: ComponentValueDataKind.integer,
-          rawBytes: Uint8List(0),
-          integer: byte,
-        ),
-    ],
-  );
-}

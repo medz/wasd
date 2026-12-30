@@ -1,16 +1,8 @@
-import 'dart:typed_data';
-
 /// Handles a WASI Preview1 `proc_raise` signal.
 ///
 /// The handler takes precedence over system delivery. Returning normally
 /// reports success to the guest.
 typedef WASIProcRaiseHandler = void Function(WASIProcessSignal signal);
-
-/// Receives a byte chunk written by a WASI Preview1 stdout or stderr stream.
-///
-/// Output sinks run synchronously as part of `fd_write`. Each invocation
-/// receives bytes detached from the guest's linear memory.
-typedef WASIOutputSink = void Function(Uint8List bytes);
 
 /// WASI Preview1 process signal values.
 enum WASIProcessSignal {

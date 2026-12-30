@@ -2,41 +2,12 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../../component/model.dart';
-import '../component_runner.dart' show ComponentCommandExit;
+import '../../host/stdio.dart';
+import '../component/cli.dart';
+import '../exit.dart';
 import '../../component/async_values.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
-
-/// Receives bytes written by WASI 0.3 CLI stdout or stderr streams.
-typedef WASIPreview3CliOutputHandler = void Function(Uint8List bytes);
-
-/// Host-owned WASI 0.3 terminal input marker.
-final class WASIPreview3TerminalInput {
-  /// Creates a terminal input marker.
-  const WASIPreview3TerminalInput();
-}
-
-/// Host-owned WASI 0.3 terminal output marker.
-final class WASIPreview3TerminalOutput {
-  /// Creates a terminal output marker.
-  const WASIPreview3TerminalOutput();
-}
-
-/// Exception used to terminate a WASI 0.3 command instance.
-final class WASIPreview3Exit implements ComponentCommandExit {
-  /// Creates a Preview3 command exit marker.
-  const WASIPreview3Exit(this.statusCode);
-
-  /// Host status code requested by the command.
-  @override
-  final int statusCode;
-
-  /// Whether [statusCode] conventionally represents success.
-  bool get isSuccess => statusCode == 0;
-
-  @override
-  String toString() => 'WASIPreview3Exit($statusCode)';
-}
 
 /// WASI 0.3 `wasi:cli` host imports.
 final class WASIPreview3CliHost {
@@ -48,8 +19,8 @@ final class WASIPreview3CliHost {
     this.initialCwd,
     List<int> stdinData = const <int>[],
     ComponentReadableStream<int>? stdin,
-    WASIPreview3CliOutputHandler? stdout,
-    WASIPreview3CliOutputHandler? stderr,
+    WASIOutputSink? stdout,
+    WASIOutputSink? stderr,
     bool terminalStdin = false,
     bool terminalStdout = false,
     bool terminalStderr = false,
@@ -80,8 +51,8 @@ final class WASIPreview3CliHost {
   final Uint8List stdinData;
 
   final ComponentReadableStream<int>? _stdin;
-  final WASIPreview3CliOutputHandler? _stdoutHandler;
-  final WASIPreview3CliOutputHandler? _stderrHandler;
+  final WASIOutputSink? _stdoutHandler;
+  final WASIOutputSink? _stderrHandler;
   final bool _terminalStdin;
   final bool _terminalStdout;
   final bool _terminalStderr;
@@ -89,121 +60,54 @@ final class WASIPreview3CliHost {
   final BytesBuilder _stdoutBytes = BytesBuilder(copy: false);
   final BytesBuilder _stderrBytes = BytesBuilder(copy: false);
 
-  late final _terminalInputType = table.defineType<WASIPreview3TerminalInput>(
+  late final _terminalInputType = table.defineType<WASITerminalInput>(
     'wasi:cli/terminal-input@0.3.0.terminal-input',
   );
-  late final _terminalOutputType = table.defineType<WASIPreview3TerminalOutput>(
+  late final _terminalOutputType = table.defineType<WASITerminalOutput>(
     'wasi:cli/terminal-output@0.3.0.terminal-output',
   );
 
-  /// Bytes written to stdout when no custom sink consumes them first.
+  /// Bytes written to stdout by the guest.
   Uint8List get stdoutBytes => _stdoutBytes.toBytes();
 
-  /// Bytes written to stderr when no custom sink consumes them first.
+  /// Bytes written to stderr by the guest.
   Uint8List get stderrBytes => _stderrBytes.toBytes();
 
   /// Import callbacks keyed by canonical WIT adapter names.
   late final Map<String, WitAdapterCallback> imports =
       Map<String, WitAdapterCallback>.unmodifiable({
-        'wasi:cli/environment@0.3.0.get-environment': (_) => _environmentData(),
-        'wasi:cli/environment@0.3.0.get-arguments': (_) => _argumentsData(),
-        'wasi:cli/environment@0.3.0.get-initial-cwd': (_) => _initialCwdData(),
-        'wasi:cli/exit@0.3.0.exit': (args) => _exit(args.single),
+        ...CliEnvironment(args, env, initialCwd).imports('0.3.0'),
         'wasi:cli/exit@0.3.0.exit-with-code': (args) =>
-            _exitWithCode(args.single),
+            throw WASIExit(cliExitCode(args.single)),
         'wasi:cli/stdin@0.3.0.read-via-stream': (_) => _readStdinViaStream(),
-        'wasi:cli/stdout@0.3.0.write-via-stream': (args) => _writeViaStream(
-          args.single,
-          name: 'stdout',
-          output: _stdoutBytes,
-          handler: _stdoutHandler,
-        ),
-        'wasi:cli/stderr@0.3.0.write-via-stream': (args) => _writeViaStream(
-          args.single,
-          name: 'stderr',
-          output: _stderrBytes,
-          handler: _stderrHandler,
-        ),
+        'wasi:cli/stdout@0.3.0.write-via-stream': (args) =>
+            _writeViaStream(args.single, name: 'stdout', output: writeStdout),
+        'wasi:cli/stderr@0.3.0.write-via-stream': (args) =>
+            _writeViaStream(args.single, name: 'stderr', output: writeStderr),
         'wasi:cli/terminal-stdin@0.3.0.get-terminal-stdin': (_) =>
-            _optionalHandle(_newTerminalInputHandle()),
+            optionalTerminalHandle(_newTerminalInputHandle()),
         'wasi:cli/terminal-stdout@0.3.0.get-terminal-stdout': (_) =>
-            _optionalHandle(_newTerminalOutputHandle(_terminalStdout)),
+            optionalTerminalHandle(_newTerminalOutputHandle(_terminalStdout)),
         'wasi:cli/terminal-stderr@0.3.0.get-terminal-stderr': (_) =>
-            _optionalHandle(_newTerminalOutputHandle(_terminalStderr)),
+            optionalTerminalHandle(_newTerminalOutputHandle(_terminalStderr)),
       });
 
   int? _newTerminalInputHandle() {
     return !_terminalStdin
         ? null
-        : table.insert<WASIPreview3TerminalInput>(
+        : table.insert<WASITerminalInput>(
             _terminalInputType,
-            const WASIPreview3TerminalInput(),
+            const WASITerminalInput(),
           );
   }
 
   int? _newTerminalOutputHandle(bool enabled) {
     return !enabled
         ? null
-        : table.insert<WASIPreview3TerminalOutput>(
+        : table.insert<WASITerminalOutput>(
             _terminalOutputType,
-            const WASIPreview3TerminalOutput(),
+            const WASITerminalOutput(),
           );
-  }
-
-  ComponentValueData _environmentData() {
-    return ComponentValueData(
-      kind: ComponentValueDataKind.list,
-      rawBytes: Uint8List(0),
-      items: [
-        for (final entry in env.entries)
-          ComponentValueData(
-            kind: ComponentValueDataKind.tuple,
-            rawBytes: Uint8List(0),
-            items: [_stringData(entry.key), _stringData(entry.value)],
-          ),
-      ],
-    );
-  }
-
-  ComponentValueData _argumentsData() {
-    return ComponentValueData(
-      kind: ComponentValueDataKind.list,
-      rawBytes: Uint8List(0),
-      items: [for (final arg in args) _stringData(arg)],
-    );
-  }
-
-  ComponentValueData _initialCwdData() {
-    final cwd = initialCwd;
-    if (cwd == null) {
-      return _none();
-    }
-    return ComponentValueData(
-      kind: ComponentValueDataKind.option,
-      rawBytes: Uint8List(0),
-      index: 1,
-      label: 'some',
-      isSome: true,
-      associatedValue: _stringData(cwd),
-    );
-  }
-
-  Never _exit(Object? status) {
-    if (status is ComponentValueData &&
-        status.kind == ComponentValueDataKind.result &&
-        _isResultOk(status)) {
-      throw const WASIPreview3Exit(0);
-    }
-    throw const WASIPreview3Exit(1);
-  }
-
-  Never _exitWithCode(Object? statusCode) {
-    final code = switch (statusCode) {
-      int() => statusCode,
-      BigInt() => statusCode.toInt(),
-      _ => 1,
-    };
-    throw WASIPreview3Exit(code & 0xff);
   }
 
   List<Object?> _readStdinViaStream() {
@@ -228,8 +132,7 @@ final class WASIPreview3CliHost {
   ComponentFuture<ComponentValueData> _writeViaStream(
     Object? streamValue, {
     required String name,
-    required BytesBuilder output,
-    required WASIPreview3CliOutputHandler? handler,
+    required WASIOutputSink output,
   }) {
     final stream = switch (streamValue) {
       ComponentReadableStream<Object?>() => streamValue,
@@ -239,14 +142,13 @@ final class WASIPreview3CliHost {
       ),
     };
     final result = ComponentFuture<ComponentValueData>('$name-result');
-    unawaited(_drainOutput(stream, output, handler, result));
+    unawaited(_drainOutput(stream, output, result));
     return result;
   }
 
   Future<void> _drainOutput(
     ComponentReadableStream<Object?> stream,
-    BytesBuilder output,
-    WASIPreview3CliOutputHandler? handler,
+    WASIOutputSink output,
     ComponentFuture<ComponentValueData> result,
   ) async {
     try {
@@ -257,8 +159,7 @@ final class WASIPreview3CliHost {
             break;
           }
           final bytes = Uint8List.fromList(chunk.cast<int>());
-          output.add(bytes);
-          handler?.call(bytes);
+          output(bytes);
         }
       } on ComponentAsyncEndpointStateError catch (error) {
         if (error.failure != ComponentAsyncEndpointFailure.dropped) {
@@ -274,78 +175,6 @@ final class WASIPreview3CliHost {
       }
     }
   }
-}
-
-bool _isResultOk(ComponentValueData value) {
-  bool? selected;
-  void select(bool next, String source) {
-    if (selected != null && selected != next) {
-      throw StateError('Conflicting WASI CLI exit result $source.');
-    }
-    selected = next;
-  }
-
-  final isOk = value.isOk;
-  if (isOk != null) {
-    select(isOk, 'isOk');
-  }
-  final index = value.index;
-  if (index != null) {
-    if (index == 0) {
-      select(true, 'index');
-    } else if (index == 1) {
-      select(false, 'index');
-    } else {
-      throw StateError('Invalid WASI CLI exit result index $index.');
-    }
-  }
-  final label = value.label;
-  if (label != null) {
-    if (label == 'ok') {
-      select(true, 'label');
-    } else if (label == 'error') {
-      select(false, 'label');
-    } else {
-      throw StateError('Invalid WASI CLI exit result label $label.');
-    }
-  }
-  return selected ?? false;
-}
-
-ComponentValueData _stringData(String value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.string,
-    rawBytes: Uint8List(0),
-    string: value,
-  );
-}
-
-ComponentValueData _none() {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.option,
-    rawBytes: Uint8List(0),
-    index: 0,
-    label: 'none',
-    isSome: false,
-  );
-}
-
-ComponentValueData _optionalHandle(int? handle) {
-  if (handle == null) {
-    return _none();
-  }
-  return ComponentValueData(
-    kind: ComponentValueDataKind.option,
-    rawBytes: Uint8List(0),
-    index: 1,
-    label: 'some',
-    isSome: true,
-    associatedValue: ComponentValueData(
-      kind: ComponentValueDataKind.integer,
-      rawBytes: Uint8List(0),
-      integer: handle,
-    ),
-  );
 }
 
 ComponentValueData _unitOk() {
@@ -387,4 +216,28 @@ extension WASIPreview3CliResourceTypes on WASIPreview3CliHost {
         'terminal-output' => _terminalOutputType,
         _ => null,
       };
+}
+
+/// Shares process state with other CLI adapters used by the same guest.
+extension Preview3Process on WASIPreview3CliHost {
+  /// Whether stdin is a terminal.
+  bool get isStdinTerminal => _terminalStdin;
+
+  /// Whether stdout is a terminal.
+  bool get isStdoutTerminal => _terminalStdout;
+
+  /// Whether stderr is a terminal.
+  bool get isStderrTerminal => _terminalStderr;
+
+  /// Records and forwards an output chunk once.
+  void writeStdout(Uint8List bytes) {
+    _stdoutBytes.add(bytes);
+    _stdoutHandler?.call(bytes);
+  }
+
+  /// Records and forwards an error chunk once.
+  void writeStderr(Uint8List bytes) {
+    _stderrBytes.add(bytes);
+    _stderrHandler?.call(bytes);
+  }
 }

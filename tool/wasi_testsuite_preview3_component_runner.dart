@@ -95,12 +95,11 @@ Future<void> main(List<String> args) async {
 
           switch (options.world) {
             case 'wasi:cli/command':
-              final result = await runPreview3CommandWithBufferedOutput(
-                host,
-                component,
-                flushCompatibilityOutput: false,
-              );
-              io.exitCode = result.exitCode;
+              try {
+                io.exitCode = await host.run(component);
+              } finally {
+                await Future.wait([io.stdout.flush(), io.stderr.flush()]);
+              }
             case 'wasi:http/service':
               final runner = WASIPreview3ServiceRunner(host);
               try {
@@ -538,28 +537,6 @@ Future<void> _copyDirectoryContents(
           entity.path,
         );
     }
-  }
-}
-
-/// Runs a Preview3 command and flushes output written through Preview2 adapters.
-Future<WASIPreview3CommandResult> runPreview3CommandWithBufferedOutput(
-  WASIPreview3ComponentHost host,
-  Component component, {
-  io.IOSink? stdout,
-  io.IOSink? stderr,
-  bool flushCompatibilityOutput = true,
-}) async {
-  final output = stdout ?? io.stdout;
-  final errorOutput = stderr ?? io.stderr;
-  try {
-    return await WASIPreview3CommandRunner(host).run(component);
-  } finally {
-    if (flushCompatibilityOutput) {
-      final compatibilityCli = host.preview2CompatibilityHost.cliHost;
-      output.add(compatibilityCli.stdoutBytes);
-      errorOutput.add(compatibilityCli.stderrBytes);
-    }
-    await Future.wait(<Future<void>>[output.flush(), errorOutput.flush()]);
   }
 }
 

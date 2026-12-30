@@ -166,7 +166,7 @@ print(json.dumps(payload))
           stdout: stdout,
           stderr: stderr,
         ),
-        throwsA(isA<WASIPreview2ComponentExecutionException>()),
+        throwsA(isA<ComponentExecutionException>()),
       );
       await Future.wait(<Future<void>>[stdout.close(), stderr.close()]);
 
@@ -220,11 +220,9 @@ print(json.dumps(payload))
       );
       final component = Component.decode(await fixture.readAsBytes());
 
-      final result = await WASIPreview2CommandRunner(
-        WASIPreview2ComponentHost(),
-      ).run(component);
+      final result = await WASIPreview2ComponentHost().run(component);
 
-      expect(result.exitCode, 0);
+      expect(result, 0);
     },
   );
 
@@ -438,9 +436,9 @@ print(json.dumps(payload))
     final component = Component.decode(await fixture.readAsBytes());
     final host = WASIPreview2ComponentHost();
 
-    final result = await WASIPreview2CommandRunner(host).run(component);
+    final result = await host.run(component);
 
-    expect(result.exitCode, 0);
+    expect(result, 0);
     expect(host.cliHost.stdoutBytes, isEmpty);
     final nextHandle =
         host.standardImports['wasi:cli/stdout@0.2.0.get-stdout']!(

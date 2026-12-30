@@ -15,7 +15,6 @@ import 'package:wasd/src/wasm/backend/native/interpreter/value.dart'
 import 'package:wasd/src/wasm/backend/native/interpreter/validator.dart'
     as native_validator;
 import 'package:wasd/src/wasm/backend/native/interpreter/vm.dart' as native_vm;
-import 'package:wasd/src/wasm/host_control_flow.dart';
 import 'package:wasd/wasm.dart';
 import 'support/host_exception_fixtures.dart';
 import 'support/wasm_fixtures.dart';

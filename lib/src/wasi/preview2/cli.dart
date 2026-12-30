@@ -1,38 +1,12 @@
 import 'dart:typed_data';
 
-import '../../component/model.dart';
-import '../component_runner.dart' show ComponentCommandExit;
+import '../component/cli.dart';
+import '../component/versions.dart';
+import '../exit.dart';
+import 'poll.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
 import 'io.dart';
-
-/// Host-owned WASI 0.2 terminal input marker.
-final class WASIPreview2TerminalInput {
-  /// Creates a terminal input marker.
-  const WASIPreview2TerminalInput();
-}
-
-/// Host-owned WASI 0.2 terminal output marker.
-final class WASIPreview2TerminalOutput {
-  /// Creates a terminal output marker.
-  const WASIPreview2TerminalOutput();
-}
-
-/// Exception used to terminate a WASI 0.2 command instance.
-final class WASIPreview2Exit implements ComponentCommandExit {
-  /// Creates a Preview2 command exit marker.
-  const WASIPreview2Exit(this.statusCode);
-
-  /// Host status code requested by the command.
-  @override
-  final int statusCode;
-
-  /// Whether [statusCode] conventionally represents success.
-  bool get isSuccess => statusCode == 0;
-
-  @override
-  String toString() => 'WASIPreview2Exit($statusCode)';
-}
 
 /// WASI 0.2 `wasi:cli` host imports.
 final class WASIPreview2CliHost {
@@ -99,11 +73,11 @@ final class WASIPreview2CliHost {
       _stderr ?? WASIPreview2OutputStream();
 
   late final _terminalInputType = streamsHost.table
-      .defineType<WASIPreview2TerminalInput>(
+      .defineType<WASITerminalInput>(
         'wasi:cli/terminal-input@0.2.0.terminal-input',
       );
   late final _terminalOutputType = streamsHost.table
-      .defineType<WASIPreview2TerminalOutput>(
+      .defineType<WASITerminalOutput>(
         'wasi:cli/terminal-output@0.2.0.terminal-output',
       );
 
@@ -124,25 +98,25 @@ final class WASIPreview2CliHost {
 
   /// Owned `terminal-input` handle returned when stdin is a terminal.
   late final int? terminalStdinHandle = _terminalStdin
-      ? streamsHost.table.insertPersistent<WASIPreview2TerminalInput>(
+      ? streamsHost.table.insertPersistent<WASITerminalInput>(
           _terminalInputType,
-          const WASIPreview2TerminalInput(),
+          const WASITerminalInput(),
         )
       : null;
 
   /// Owned `terminal-output` handle returned when stdout is a terminal.
   late final int? terminalStdoutHandle = _terminalStdout
-      ? streamsHost.table.insertPersistent<WASIPreview2TerminalOutput>(
+      ? streamsHost.table.insertPersistent<WASITerminalOutput>(
           _terminalOutputType,
-          const WASIPreview2TerminalOutput(),
+          const WASITerminalOutput(),
         )
       : null;
 
   /// Owned `terminal-output` handle returned when stderr is a terminal.
   late final int? terminalStderrHandle = _terminalStderr
-      ? streamsHost.table.insertPersistent<WASIPreview2TerminalOutput>(
+      ? streamsHost.table.insertPersistent<WASITerminalOutput>(
           _terminalOutputType,
-          const WASIPreview2TerminalOutput(),
+          const WASITerminalOutput(),
         )
       : null;
 
@@ -161,10 +135,9 @@ final class WASIPreview2CliHost {
   /// Import callbacks keyed by canonical WIT adapter names.
   late final Map<String, WitAdapterCallback> imports =
       Map<String, WitAdapterCallback>.unmodifiable({
-        'wasi:cli/environment@0.2.0.get-environment': (_) => _environmentData(),
-        'wasi:cli/environment@0.2.0.get-arguments': (_) => _argumentsData(),
-        'wasi:cli/environment@0.2.0.initial-cwd': (_) => _initialCwdData(),
-        'wasi:cli/exit@0.2.0.exit': (args) => _exit(args.single),
+        ...CliEnvironment(args, env, initialCwd).imports('0.2.0'),
+        'wasi:cli/exit@0.2.12.exit-with-code': (args) =>
+            throw WASIExit(cliExitCode(args.single)),
         'wasi:cli/stdin@0.2.0.get-stdin': (_) =>
             streamsHost.insertInputStream(_stdinStream),
         'wasi:cli/stdout@0.2.0.get-stdout': (_) =>
@@ -172,148 +145,68 @@ final class WASIPreview2CliHost {
         'wasi:cli/stderr@0.2.0.get-stderr': (_) =>
             streamsHost.insertOutputStream(_stderrStream),
         'wasi:cli/terminal-stdin@0.2.0.get-terminal-stdin': (_) =>
-            _optionalHandle(_newTerminalInputHandle()),
+            optionalTerminalHandle(_newTerminalInputHandle()),
         'wasi:cli/terminal-stdout@0.2.0.get-terminal-stdout': (_) =>
-            _optionalHandle(_newTerminalOutputHandle(_terminalStdout)),
+            optionalTerminalHandle(_newTerminalOutputHandle(_terminalStdout)),
         'wasi:cli/terminal-stderr@0.2.0.get-terminal-stderr': (_) =>
-            _optionalHandle(_newTerminalOutputHandle(_terminalStderr)),
+            optionalTerminalHandle(_newTerminalOutputHandle(_terminalStderr)),
       });
 
   int? _newTerminalInputHandle() {
     return !_terminalStdin
         ? null
-        : streamsHost.table.insert<WASIPreview2TerminalInput>(
+        : streamsHost.table.insert<WASITerminalInput>(
             _terminalInputType,
-            const WASIPreview2TerminalInput(),
+            const WASITerminalInput(),
           );
   }
 
   int? _newTerminalOutputHandle(bool enabled) {
     return !enabled
         ? null
-        : streamsHost.table.insert<WASIPreview2TerminalOutput>(
+        : streamsHost.table.insert<WASITerminalOutput>(
             _terminalOutputType,
-            const WASIPreview2TerminalOutput(),
+            const WASITerminalOutput(),
           );
   }
-
-  ComponentValueData _environmentData() {
-    return ComponentValueData(
-      kind: ComponentValueDataKind.list,
-      rawBytes: Uint8List(0),
-      items: [
-        for (final entry in env.entries)
-          ComponentValueData(
-            kind: ComponentValueDataKind.tuple,
-            rawBytes: Uint8List(0),
-            items: [_stringData(entry.key), _stringData(entry.value)],
-          ),
-      ],
-    );
-  }
-
-  ComponentValueData _argumentsData() {
-    return ComponentValueData(
-      kind: ComponentValueDataKind.list,
-      rawBytes: Uint8List(0),
-      items: [for (final arg in args) _stringData(arg)],
-    );
-  }
-
-  ComponentValueData _initialCwdData() {
-    final cwd = initialCwd;
-    if (cwd == null) {
-      return _none();
-    }
-    return ComponentValueData(
-      kind: ComponentValueDataKind.option,
-      rawBytes: Uint8List(0),
-      index: 1,
-      label: 'some',
-      isSome: true,
-      associatedValue: _stringData(cwd),
-    );
-  }
-
-  Never _exit(Object? status) {
-    throw WASIPreview2Exit(_isResultOk(status) ? 0 : 1);
-  }
 }
 
-bool _isResultOk(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.result) {
-    return false;
-  }
-  bool? selected;
-  void select(bool next, String source) {
-    if (selected != null && selected != next) {
-      throw StateError('Conflicting WASI CLI exit result $source.');
+/// The synchronous process imports used by CLI adapters in mixed components.
+extension Preview2Stdio on WASIPreview2CliHost {
+  /// Includes the three I/O interfaces referenced by the CLI package.
+  Map<String, WitAdapterCallback> get stdioImports => {
+    ...streamsHost.errorHost.imports,
+    ...streamsHost.pollHost.imports,
+    ...streamsHost.imports,
+    ...imports,
+  };
+
+  /// Resolves only CLI and I/O resource names at supported versions.
+  ComponentResourceType<Object>? stdioResourceType(
+    String interfaceName,
+    String resourceName,
+  ) {
+    final separator = interfaceName.lastIndexOf('@');
+    if (separator < 0 ||
+        !preview2Versions.contains(interfaceName.substring(separator + 1))) {
+      return null;
     }
-    selected = next;
+    return switch ((interfaceName.substring(0, separator), resourceName)) {
+      ('wasi:cli/terminal-input', 'terminal-input') => canonicalResourceType(
+        resourceName,
+      ),
+      ('wasi:cli/terminal-output', 'terminal-output') => canonicalResourceType(
+        resourceName,
+      ),
+      ('wasi:io/error', 'error') => streamsHost.errorHost.canonicalResourceType(
+        resourceName,
+      ),
+      ('wasi:io/poll', 'pollable') =>
+        streamsHost.pollHost.canonicalResourceType(resourceName),
+      ('wasi:io/streams', _) => streamsHost.canonicalResourceType(resourceName),
+      _ => null,
+    };
   }
-
-  final isOk = value.isOk;
-  if (isOk != null) {
-    select(isOk, 'isOk');
-  }
-  final index = value.index;
-  if (index != null) {
-    if (index == 0) {
-      select(true, 'index');
-    } else if (index == 1) {
-      select(false, 'index');
-    } else {
-      throw StateError('Invalid WASI CLI exit result index $index.');
-    }
-  }
-  final label = value.label;
-  if (label != null) {
-    if (label == 'ok') {
-      select(true, 'label');
-    } else if (label == 'error') {
-      select(false, 'label');
-    } else {
-      throw StateError('Invalid WASI CLI exit result label $label.');
-    }
-  }
-  return selected ?? false;
-}
-
-ComponentValueData _stringData(String value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.string,
-    rawBytes: Uint8List(0),
-    string: value,
-  );
-}
-
-ComponentValueData _none() {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.option,
-    rawBytes: Uint8List(0),
-    index: 0,
-    label: 'none',
-    isSome: false,
-  );
-}
-
-ComponentValueData _optionalHandle(int? handle) {
-  if (handle == null) {
-    return _none();
-  }
-  return ComponentValueData(
-    kind: ComponentValueDataKind.option,
-    rawBytes: Uint8List(0),
-    index: 1,
-    label: 'some',
-    isSome: true,
-    associatedValue: ComponentValueData(
-      kind: ComponentValueDataKind.integer,
-      rawBytes: Uint8List(0),
-      integer: handle,
-    ),
-  );
 }
 
 /// Internal canonical ABI access to this host's resource identities.

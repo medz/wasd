@@ -96,7 +96,7 @@ final class ComponentLinker {
   /// Supplies an embedding's binding plan and nominal resource identities.
   const ComponentLinker({
     required this.host,
-    required this.imports,
+    required this.resolve,
     required this.prepare,
     this.store,
     this.resourceType,
@@ -109,8 +109,8 @@ final class ComponentLinker {
   /// Host for canonical resources and asynchronous operations.
   final ComponentHost host;
 
-  /// Imported function callbacks.
-  final Map<String, WitAdapterCallback> imports;
+  /// Resolves a function only when the guest actually imports it.
+  final WitAdapterCallback? Function(String) resolve;
 
   /// Prepares an already validated component.
   final ComponentHostBindingPlan Function(Component) prepare;
@@ -132,12 +132,13 @@ final class LinkedComponent implements ComponentRuntime {
     Map<String, WitAdapterCallback> imports = const {},
   }) {
     final environment = host ?? ComponentHost();
+    final callbacks = Map<String, WitAdapterCallback>.unmodifiable(imports);
     return LinkedComponent.linked(
       component: component,
       linker: ComponentLinker(
         host: environment,
         store: store,
-        imports: Map.unmodifiable(imports),
+        resolve: (key) => callbacks[key],
         prepare: (component) =>
             environment.prepareComponent(component, validate: false),
       ),
@@ -846,13 +847,13 @@ final class LinkedComponent implements ComponentRuntime {
     List<ComponentCanonicalResourceIdentity> Function()? resources,
   }) {
     var resolvedKey = key;
-    var callback = _linker.imports[resolvedKey];
+    var callback = _linker.resolve(resolvedKey);
     if (callback == null) {
       final separator = key.lastIndexOf('.');
       if (separator >= 0) {
         final escapedKey =
             '${key.substring(0, separator + 1)}%${key.substring(separator + 1)}';
-        final escapedCallback = _linker.imports[escapedKey];
+        final escapedCallback = _linker.resolve(escapedKey);
         if (escapedCallback != null) {
           resolvedKey = escapedKey;
           callback = escapedCallback;

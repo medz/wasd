@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasm/host_control_flow.dart';
 import 'package:wasd/wasm.dart';
 
 import 'support/host_exception_fixtures.dart';

@@ -4,8 +4,7 @@ import '../../component/resource_table.dart';
 import '../component/host.dart';
 import '../component/versions.dart';
 import '../../component/wit_adapter.dart';
-import '../preview2/component_host.dart';
-import '../preview2/io.dart';
+import '../../host/stdio.dart';
 import '../network.dart';
 import 'cli.dart';
 import 'clocks.dart';
@@ -25,13 +24,12 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
   /// already owns its limit, so any explicit budget must match that table.
   ///
   /// The built-in socket and outbound HTTP transports require [network]
-  /// access. Preview2 compatibility imports share the grants. Explicit hosts,
+  /// access. Explicit hosts,
   /// address resolvers and handler callbacks retain their own policies.
   factory WASIPreview3ComponentHost({
     ComponentHost? componentHost,
     int? maxHandles,
     Set<WASINetworkAccess> network = const {},
-    WASIPreview2ComponentHost? preview2CompatibilityHost,
     WASIPreview3CliHost? cliHost,
     WASIPreview3ClocksHost? clocksHost,
     WASIPreview3FilesystemHost? filesystemHost,
@@ -43,8 +41,8 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
     String? initialCwd,
     List<int> stdinData = const <int>[],
     ComponentReadableStream<int>? stdin,
-    WASIPreview3CliOutputHandler? stdout,
-    WASIPreview3CliOutputHandler? stderr,
+    WASIOutputSink? stdout,
+    WASIOutputSink? stderr,
     Map<String, String> preopens = const <String, String>{},
     bool canMutatePreopens = false,
     bool? terminalStdin,
@@ -53,34 +51,12 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
     WASIPreview3AddressResolver? resolveAddresses,
     WASIPreview3HttpBackend? handlerBackend,
   }) {
-    final host = _resolvePreview3ComponentHost(
-      maxHandles: maxHandles,
-      componentHost: componentHost,
-      preview2CompatibilityHost: preview2CompatibilityHost,
-      cliHost: cliHost,
-      filesystemHost: filesystemHost,
-      httpHost: httpHost,
-      socketsHost: socketsHost,
-    );
-    final compatibilityStdout = _preview2OutputStream(stdout);
-    final compatibilityStderr = _preview2OutputStream(stderr);
-    final compatibilityHost =
-        preview2CompatibilityHost ??
-        WASIPreview2ComponentHost(
-          componentHost: host,
-          network: network,
-          args: args,
-          env: env,
-          initialCwd: initialCwd,
-          stdinData: stdinData,
-          stdout: compatibilityStdout,
-          stderr: compatibilityStderr,
-          preopens: preopens,
-          canMutatePreopens: canMutatePreopens,
-          terminalStdin: terminalStdin,
-          terminalStdout: terminalStdout,
-          terminalStderr: terminalStderr,
-        );
+    final host = resolveComponentHost(componentHost, maxHandles, {
+      if (cliHost != null) 'cliHost': cliHost.table,
+      if (filesystemHost != null) 'filesystemHost': filesystemHost.table,
+      if (httpHost != null) 'httpHost': httpHost.table,
+      if (socketsHost != null) 'socketsHost': socketsHost.table,
+    });
     final resolvedFilesystemHost =
         filesystemHost ??
         native_defaults.createDefaultPreview3FilesystemHost(
@@ -107,7 +83,6 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
 
     return WASIPreview3ComponentHost._(
       componentHost: host,
-      preview2CompatibilityHost: compatibilityHost,
       randomHost: randomHost ?? WASIPreview3RandomHost(),
       clocksHost: clocksHost ?? WASIPreview3ClocksHost(),
       cliHost:
@@ -121,138 +96,68 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
             stdin: stdin,
             stdout: stdout,
             stderr: stderr,
-            terminalStdin:
-                terminalStdin ?? compatibilityHost.cliHost.isStdinTerminal,
-            terminalStdout:
-                terminalStdout ?? compatibilityHost.cliHost.isStdoutTerminal,
-            terminalStderr:
-                terminalStderr ?? compatibilityHost.cliHost.isStderrTerminal,
+            terminalStdin: terminalStdin ?? isNativeStdinTerminal(),
+            terminalStdout: terminalStdout ?? isNativeStdoutTerminal(),
+            terminalStderr: terminalStderr ?? isNativeStderrTerminal(),
           ),
       filesystemHost: resolvedFilesystemHost,
       socketsHost: resolvedSocketsHost,
       httpHost: resolvedHttpHost,
       ownsHttpHost: httpHost == null,
-      ownsCompatibilityHost: preview2CompatibilityHost == null,
     );
   }
 
   WASIPreview3ComponentHost._({
     required ComponentHost componentHost,
-    required WASIPreview2ComponentHost preview2CompatibilityHost,
-    required WASIPreview3RandomHost randomHost,
-    required WASIPreview3ClocksHost clocksHost,
-    required WASIPreview3CliHost cliHost,
-    required WASIPreview3FilesystemHost filesystemHost,
-    required WASIPreview3SocketsHost socketsHost,
-    required WASIPreview3HttpHost httpHost,
+    required this.randomHost,
+    required this.clocksHost,
+    required this.cliHost,
+    required this.filesystemHost,
+    required this.socketsHost,
+    required this.httpHost,
     required bool ownsHttpHost,
-    required bool ownsCompatibilityHost,
-  }) : _preview2CompatibilityHost = preview2CompatibilityHost,
-       _randomHost = randomHost,
-       _clocksHost = clocksHost,
-       _cliHost = cliHost,
-       _filesystemHost = filesystemHost,
-       _socketsHost = socketsHost,
-       _httpHost = httpHost,
-       _ownsHttpHost = ownsHttpHost,
-       _ownsCompatibilityHost = ownsCompatibilityHost,
+  }) : _ownsHttpHost = ownsHttpHost,
        super(WASIComponentProfile.preview3, componentHost);
 
-  final WASIPreview2ComponentHost _preview2CompatibilityHost;
-  final WASIPreview3RandomHost _randomHost;
-  final WASIPreview3ClocksHost _clocksHost;
-  final WASIPreview3CliHost _cliHost;
-  final WASIPreview3FilesystemHost _filesystemHost;
-  final WASIPreview3SocketsHost _socketsHost;
-  final WASIPreview3HttpHost _httpHost;
   final bool _ownsHttpHost;
-  final bool _ownsCompatibilityHost;
 
-  /// Preview2 imports used by adapters embedded in Preview3 components.
-  WASIPreview2ComponentHost get preview2CompatibilityHost =>
-      _preview2CompatibilityHost;
+  /// Standard randomness provider.
+  final WASIPreview3RandomHost randomHost;
 
-  /// Random host state for standard `wasi:random` imports.
-  WASIPreview3RandomHost get randomHost => _randomHost;
+  /// System and monotonic clocks.
+  final WASIPreview3ClocksHost clocksHost;
 
-  /// Clocks host state for standard `wasi:clocks` imports.
-  WASIPreview3ClocksHost get clocksHost => _clocksHost;
+  /// Process arguments, environment and stdio.
+  final WASIPreview3CliHost cliHost;
 
-  /// CLI host state and captured stdio for standard `wasi:cli` imports.
-  WASIPreview3CliHost get cliHost => _cliHost;
+  /// Guest filesystem and preopens.
+  final WASIPreview3FilesystemHost filesystemHost;
 
-  /// Filesystem host state for standard `wasi:filesystem` imports.
-  WASIPreview3FilesystemHost get filesystemHost => _filesystemHost;
+  /// Resolver and socket operations.
+  final WASIPreview3SocketsHost socketsHost;
 
-  /// Sockets host state for standard `wasi:sockets` imports.
-  WASIPreview3SocketsHost get socketsHost => _socketsHost;
-
-  /// HTTP host state for standard `wasi:http` imports.
-  WASIPreview3HttpHost get httpHost => _httpHost;
+  /// HTTP types and client operations.
+  final WASIPreview3HttpHost httpHost;
 
   /// Releases resources created and owned by this component host.
   ///
   /// Hosts supplied through constructor parameters remain caller-owned.
   @override
   void close({bool force = false}) {
-    if (_ownsHttpHost) _httpHost.close(force: force);
-    if (_ownsCompatibilityHost) _preview2CompatibilityHost.close(force: force);
+    if (_ownsHttpHost) httpHost.close(force: force);
   }
 
-  /// Standard Preview3 callbacks and Preview2 compatibility imports.
+  /// Standard Preview3 callbacks.
   @override
   late final Map<String, WitAdapterCallback> standardImports =
       versionedImports(preview3Versions, {
-        ..._preview2CompatibilityHost.standardImports,
-        ..._randomHost.imports,
-        ..._clocksHost.imports,
-        ..._cliHost.imports,
-        ..._filesystemHost.imports,
-        ..._socketsHost.imports,
-        ..._httpHost.imports,
+        ...randomHost.imports,
+        ...clocksHost.imports,
+        ...cliHost.imports,
+        ...filesystemHost.imports,
+        ...socketsHost.imports,
+        ...httpHost.imports,
       });
-}
-
-WASIPreview2OutputStream? _preview2OutputStream(
-  WASIPreview3CliOutputHandler? handler,
-) {
-  if (handler == null) {
-    return null;
-  }
-  return WASIPreview2OutputStream(
-    onWrite: (bytes) {
-      handler(bytes);
-      return null;
-    },
-  );
-}
-
-ComponentHost _resolvePreview3ComponentHost({
-  required ComponentHost? componentHost,
-  required int? maxHandles,
-  required WASIPreview2ComponentHost? preview2CompatibilityHost,
-  required WASIPreview3CliHost? cliHost,
-  required WASIPreview3FilesystemHost? filesystemHost,
-  required WASIPreview3HttpHost? httpHost,
-  required WASIPreview3SocketsHost? socketsHost,
-}) {
-  if (componentHost != null &&
-      preview2CompatibilityHost != null &&
-      !identical(componentHost, preview2CompatibilityHost.componentHost)) {
-    throw ArgumentError.value(
-      preview2CompatibilityHost,
-      'preview2CompatibilityHost',
-      'must use the same component host as componentHost',
-    );
-  }
-  final resolvedComponentHost =
-      componentHost ?? preview2CompatibilityHost?.componentHost;
-  return resolveComponentHost(resolvedComponentHost, maxHandles, {
-    if (cliHost != null) 'cliHost': cliHost.table,
-    if (filesystemHost != null) 'filesystemHost': filesystemHost.table,
-    if (socketsHost != null) 'socketsHost': socketsHost.table,
-    if (httpHost != null) 'httpHost': httpHost.table,
-  });
 }
 
 /// Internal standard-contract access to this host's resource identities.
@@ -265,12 +170,7 @@ extension WASIPreview3ComponentResourceTypes on WASIPreview3ComponentHost {
     final separator = interfaceName.lastIndexOf('@');
     if (separator < 0) return null;
     final version = interfaceName.substring(separator + 1);
-    if (!preview3Versions.contains(version)) {
-      return _preview2CompatibilityHost.canonicalResourceType(
-        interfaceName,
-        resourceName,
-      );
-    }
+    if (!preview3Versions.contains(version)) return null;
     return switch ((interfaceName.substring(0, separator), resourceName)) {
       ('wasi:cli/terminal-input', 'terminal-input') =>
         cliHost.canonicalResourceType(resourceName),

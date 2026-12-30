@@ -13,10 +13,7 @@ import 'package:wasd/src/component/subtask.dart' show componentSubtaskBlocked;
 import 'package:wasd/src/component/async_values.dart'
     show ComponentWritableFutureCopy;
 import 'package:wasd/src/component/native_runtime.dart';
-import 'package:wasd/src/wasi/preview2/component_runner.dart'
-    show preview2Runtime;
-import 'package:wasd/src/wasi/preview3/component_runner.dart'
-    show preview3Runtime;
+import 'package:wasd/src/wasi/component_runner.dart' show linkComponent;
 import 'package:wasd/src/component/unicode_scalar.dart';
 import 'package:wasd/src/component/resource_table.dart';
 import 'package:wasd/src/component/resource_trap.dart';
@@ -2173,7 +2170,7 @@ void main() {
           onDrop: (_) => fakeDrops++,
         );
         final fakeHandle = table.insert(fake, Object());
-        final runtime = preview2Runtime(component: component, host: host);
+        final runtime = linkComponent(component: component, host: host);
         await expectLater(
           runtime.invokeExport('drop', [fakeHandle]),
           throwsStateError,
@@ -3040,13 +3037,9 @@ void main() {
         Object? original;
         try {
           if (preview3) {
-            await WASIPreview3CommandRunner(
-              WASIPreview3ComponentHost(componentHost: host),
-            ).run(component);
+            await WASIPreview3ComponentHost(componentHost: host).run(component);
           } else {
-            await WASIPreview2CommandRunner(
-              WASIPreview2ComponentHost(componentHost: host),
-            ).run(component);
+            await WASIPreview2ComponentHost(componentHost: host).run(component);
           }
         } catch (error) {
           original = error;
@@ -5094,12 +5087,12 @@ void main() {
         component: component,
         host: ComponentHost(),
       ).initialize();
-      await preview3Runtime(
+      await linkComponent(
         component: component,
         host: WASIPreview3ComponentHost(),
       ).initialize();
       await expectLater(
-        preview2Runtime(
+        linkComponent(
           component: component,
           host: WASIPreview2ComponentHost(),
         ).initialize,

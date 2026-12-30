@@ -61,11 +61,13 @@ WASIPreview2InputStream fileInputStream(
   .._fileReader = read
   .._release = release;
 
-/// Creates a file sink without collecting a second copy of written bytes.
-WASIPreview2OutputStream fileOutputStream(
-  String? Function(Uint8List bytes) write,
-  void Function() release,
-) => WASIPreview2OutputStream(onWrite: write).._release = release;
+/// Forwards output to a sink with no additional capture buffer.
+WASIPreview2OutputStream forwardOutput(
+  String? Function(Uint8List bytes) write, [
+  void Function()? release,
+]) => WASIPreview2OutputStream(onWrite: write)
+  .._release = release
+  .._capture = false;
 
 /// Host-owned WASI 0.2 `input-stream`.
 final class WASIPreview2InputStream {
@@ -210,6 +212,7 @@ final class WASIPreview2OutputStream {
        _onWrite = onWrite;
 
   void Function()? _release;
+  bool _capture = true;
   final int _maxWriteSize;
   final String? Function(Uint8List bytes)? _onWrite;
   final List<int> _bytes = <int>[];
@@ -267,7 +270,7 @@ final class WASIPreview2OutputStream {
       _closed = true;
       return _StreamOutcome<void>.failed(writeError);
     }
-    if (_release == null) _bytes.addAll(bytes);
+    if (_capture) _bytes.addAll(bytes);
     return _StreamOutcome<void>.ok(null);
   }
 

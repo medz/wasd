@@ -94,7 +94,7 @@ void main() {
             ),
           ),
           throwsA(
-            isA<WASIPreview3ComponentExecutionException>().having(
+            isA<ComponentExecutionException>().having(
               (error) => error.message,
               'message',
               contains(

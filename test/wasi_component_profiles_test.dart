@@ -11,6 +11,8 @@ import 'package:wasd/src/component/host.dart';
 import 'package:wasd/src/component/resource_host.dart';
 import 'package:wasd/src/component/resource_table.dart';
 import 'package:wasd/src/wasi/component/host.dart';
+import 'package:wasd/src/wasi/component_runner.dart';
+import 'package:wasd/src/wasi/exit.dart';
 import 'package:wasd/src/component/waitable_set.dart';
 import 'package:wasd/src/component/wit_adapter.dart';
 import 'package:wasd/src/component/wit_document.dart';
@@ -1573,7 +1575,7 @@ world cli-test {
         () =>
             program.invokeImport('wasi:cli/exit@0.2.0.exit', [_unitOkValue()]),
         throwsA(
-          isA<WASIPreview2Exit>()
+          isA<WASIExit>()
               .having((error) => error.statusCode, 'statusCode', 0)
               .having((error) => error.isSuccess, 'isSuccess', isTrue),
         ),
@@ -1583,7 +1585,7 @@ world cli-test {
           _unitErrorValue(),
         ]),
         throwsA(
-          isA<WASIPreview2Exit>()
+          isA<WASIExit>()
               .having((error) => error.statusCode, 'statusCode', 1)
               .having((error) => error.isSuccess, 'isSuccess', isFalse),
         ),
@@ -5334,60 +5336,61 @@ world clocks-test {
       expect(systemResolution, greaterThan(BigInt.zero));
     });
 
-    test('Preview3 forwards Preview2 compatibility output immediately', () async {
-      final stdout = <int>[];
-      final stderr = <int>[];
-      final preview3 = WASIPreview3ComponentHost(
-        stdout: stdout.addAll,
-        stderr: stderr.addAll,
-      );
-      final compatibility = preview3.preview2CompatibilityHost;
-
-      await compatibility.componentHost.table.runScoped<void>(() async {
-        final stdoutHandle =
-            compatibility.standardImports['wasi:cli/stdout@0.2.0.get-stdout']!(
-                  const <Object?>[],
-                )
-                as int;
-        compatibility
-            .standardImports['wasi:io/streams@0.2.0.output-stream.check-write']!(
-          <Object?>[stdoutHandle],
+    test(
+      'mixed commands deliver both output streams to the Preview3 host',
+      () async {
+        final stdout = <int>[];
+        final stderr = <int>[];
+        final preview3 = WASIPreview3ComponentHost(
+          stdout: stdout.addAll,
+          stderr: stderr.addAll,
         );
-        final stdoutWrite =
-            compatibility
-                    .standardImports['wasi:io/streams@0.2.0.output-stream.write']!(
-                  <Object?>[
-                    stdoutHandle,
-                    _u8ListValue(const <int>[111, 107]),
-                  ],
-                )
-                as ComponentValueData;
+        final bindings = CommandImports(preview3);
 
-        final stderrHandle =
-            compatibility.standardImports['wasi:cli/stderr@0.2.0.get-stderr']!(
-                  const <Object?>[],
-                )
-                as int;
-        compatibility
-            .standardImports['wasi:io/streams@0.2.0.output-stream.check-write']!(
-          <Object?>[stderrHandle],
-        );
-        final stderrWrite =
-            compatibility
-                    .standardImports['wasi:io/streams@0.2.0.output-stream.write']!(
-                  <Object?>[
-                    stderrHandle,
-                    _u8ListValue(const <int>[33]),
-                  ],
-                )
-                as ComponentValueData;
+        await preview3.componentHost.table.runScoped<void>(() async {
+          final stdoutHandle =
+              bindings.resolve('wasi:cli/stdout@0.2.4.get-stdout')!(
+                    const <Object?>[],
+                  )
+                  as int;
+          bindings.resolve('wasi:io/streams@0.2.4.output-stream.check-write')!(
+            <Object?>[stdoutHandle],
+          );
+          final stdoutWrite =
+              bindings.resolve('wasi:io/streams@0.2.4.output-stream.write')!(
+                    <Object?>[
+                      stdoutHandle,
+                      _u8ListValue(const <int>[111, 107]),
+                    ],
+                  )
+                  as ComponentValueData;
 
-        expect(stdoutWrite.isOk, isTrue);
-        expect(stderrWrite.isOk, isTrue);
-        expect(stdout, const <int>[111, 107]);
-        expect(stderr, const <int>[33]);
-      });
-    });
+          final stderrHandle =
+              bindings.resolve('wasi:cli/stderr@0.2.4.get-stderr')!(
+                    const <Object?>[],
+                  )
+                  as int;
+          bindings.resolve('wasi:io/streams@0.2.4.output-stream.check-write')!(
+            <Object?>[stderrHandle],
+          );
+          final stderrWrite =
+              bindings.resolve('wasi:io/streams@0.2.4.output-stream.write')!(
+                    <Object?>[
+                      stderrHandle,
+                      _u8ListValue(const <int>[33]),
+                    ],
+                  )
+                  as ComponentValueData;
+
+          expect(preview3.cliHost.stdoutBytes, stdout);
+          expect(preview3.cliHost.stderrBytes, stderr);
+          expect(stdoutWrite.isOk, isTrue);
+          expect(stderrWrite.isOk, isTrue);
+          expect(stdout, const <int>[111, 107]);
+          expect(stderr, const <int>[33]);
+        });
+      },
+    );
 
     test('Preview3 expands and binds standard WASI CLI imports', () async {
       const source = '''
@@ -5521,7 +5524,7 @@ world cli-test {
         () =>
             program.invokeImport('wasi:cli/exit@0.3.0.exit', [_unitOkValue()]),
         throwsA(
-          isA<WASIPreview3Exit>()
+          isA<WASIExit>()
               .having((error) => error.statusCode, 'statusCode', 0)
               .having((error) => error.isSuccess, 'isSuccess', isTrue),
         ),
@@ -5531,7 +5534,7 @@ world cli-test {
           _unitOkCaseValue(),
         ]),
         throwsA(
-          isA<WASIPreview3Exit>()
+          isA<WASIExit>()
               .having((error) => error.statusCode, 'statusCode', 0)
               .having((error) => error.isSuccess, 'isSuccess', isTrue),
         ),
@@ -5539,7 +5542,7 @@ world cli-test {
       expect(
         () => program.invokeImport('wasi:cli/exit@0.3.0.exit-with-code', [7]),
         throwsA(
-          isA<WASIPreview3Exit>()
+          isA<WASIExit>()
               .having((error) => error.statusCode, 'statusCode', 7)
               .having((error) => error.isSuccess, 'isSuccess', isFalse),
         ),

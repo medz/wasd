@@ -3,7 +3,8 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wasd/src/wasi/preview2/component_host.dart';
 import 'package:wasd/src/wasi/preview2/io.dart';
-import 'package:wasd/src/wasi/preview2/cli.dart';
+import 'package:wasd/src/wasi/component/cli.dart';
+import 'package:wasd/src/wasi/component_runner.dart';
 import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/component/async_host.dart';
 import 'package:wasd/src/component/canonical_host.dart';
@@ -158,50 +159,51 @@ void main() {
       },
     );
 
-    test('Preview3 compatibility uses the supplied actual Preview2 owner', () {
-      final shared = ComponentHost();
-      final compatibility = WASIPreview2ComponentHost(
-        componentHost: shared,
-        terminalStdin: true,
+    test('mixed guests resolve only the requested CLI and I/O identities', () {
+      final host = WASIPreview3ComponentHost(terminalStdin: true);
+      addTearDown(host.close);
+      final bindings = CommandImports(host);
+      expect(
+        host.canonicalResourceType(
+          'wasi:cli/terminal-input@0.2.4',
+          'terminal-input',
+        ),
+        isNull,
       );
-      final host = WASIPreview3ComponentHost(
-        componentHost: shared,
-        preview2CompatibilityHost: compatibility,
-        terminalStdin: true,
+      expect(bindings.resolve('wasi:http/types@0.2.4.fields.new'), isNull);
+      expect(
+        bindings.resolve('wasi:io/streams@0.2.13.input-stream.read'),
+        isNull,
       );
-      for (final contract in _preview2ResourceContracts.entries) {
-        for (final resource in contract.value) {
-          expect(
-            host.canonicalResourceType('${contract.key}@0.2.12', resource),
-            same(
-              compatibility.canonicalResourceType(
-                '${contract.key}@0.2.0',
-                resource,
-              ),
-            ),
-          );
-        }
-      }
-      final handle = compatibility.cliHost.terminalStdinHandle!;
-      final token = host.canonicalResourceType(
-        'wasi:cli/terminal-input@0.2.12',
+      expect(
+        bindings.resourceType('wasi:filesystem/types@0.2.4', 'descriptor'),
+        isNull,
+      );
+      final token = bindings.resourceType(
+        'wasi:cli/terminal-input@0.2.4',
         'terminal-input',
       )!;
-      expect(shared.table.get(token, handle), isA<WASIPreview2TerminalInput>());
       expect(
         token,
         isNot(
           same(
-            host.canonicalResourceType(
-              'wasi:cli/terminal-input@0.3.0',
+            bindings.resourceType(
+              'wasi:cli/terminal-input@0.3.2',
               'terminal-input',
             ),
           ),
         ),
       );
-      shared.table.drop(token, handle);
-      host.close(force: true);
-      expect(shared.table.activeCount, 0);
+      final option =
+          bindings.resolve('wasi:cli/terminal-stdin@0.2.4.get-terminal-stdin')!(
+                const [],
+              )
+              as ComponentValueData;
+      final handle = option.associatedValue!.integer as int;
+      final table = host.componentHost.table;
+      expect(table.get(token, handle), isA<WASITerminalInput>());
+      table.drop(token, handle);
+      expect(table.activeCount, 0);
     });
   });
 

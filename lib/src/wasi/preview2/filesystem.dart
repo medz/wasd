@@ -123,7 +123,7 @@ base class WASIPreview2FilesystemHost {
     }
 
     final output = streamsHost.insertOutputStream(
-      fileOutputStream(write, file.close),
+      forwardOutput(write, file.close),
     );
     file.retain();
     return ok(integerData(output));
