@@ -356,52 +356,21 @@ final class WasmInstance {
               throw FormatException('Malformed global import `${import.key}`.');
             }
 
-            final importedBinding = imports.globalBindings[import.key];
-            final hasImportedValue = imports.globals.containsKey(import.key);
-            final importedValue = imports.globals[import.key];
-            if (importedBinding == null && !hasImportedValue) {
+            final binding = imports.globals[import.key];
+            if (binding == null) {
               throw StateError('Missing global import `${import.key}`.');
             }
-
-            final importedType =
-                imports.globalTypes[import.key] ??
-                (importedBinding == null
-                    ? null
-                    : WasmGlobalType(
-                        valueType: importedBinding.valueType,
-                        mutable: importedBinding.mutable,
-                        valueTypeSignature: importedBinding.valueTypeSignature,
-                      ));
-            if (importedType != null &&
-                !_isGlobalImportTypeCompatible(
-                  expected: globalType,
-                  actual: importedType,
-                  relation: TypeRelation(
-                    importedBinding?.types ?? const [],
-                    module.types,
-                  ),
+            if (binding.type.mutable != globalType.mutable ||
+                !TypeRelation(binding.types, module.types).matchesValue(
+                  binding.type.valueTypeSignature,
+                  globalType.valueTypeSignature,
+                  invariant: globalType.mutable,
                 )) {
               throw StateError(
                 'Imported global `${import.key}` has incompatible import type.',
               );
             }
-
-            if (importedBinding != null) {
-              globals.add(importedBinding);
-            } else {
-              globals.add(
-                RuntimeGlobal(
-                  types: module.types,
-                  valueType: globalType.valueType,
-                  mutable: globalType.mutable,
-                  valueTypeSignature: globalType.valueTypeSignature,
-                  value: WasmValue.fromExternal(
-                    globalType.valueType,
-                    importedValue,
-                  ),
-                ),
-              );
-            }
+            globals.add(binding);
 
           case WasmImportKind.tag:
             final tagType = import.tagType;
@@ -473,9 +442,7 @@ final class WasmInstance {
         globals.add(
           RuntimeGlobal(
             types: module.types,
-            valueType: globalDef.type.valueType,
-            mutable: globalDef.type.mutable,
-            valueTypeSignature: globalDef.type.valueTypeSignature,
+            type: globalDef.type,
             value: value,
           ),
         );
@@ -1331,26 +1298,6 @@ final class WasmInstance {
     }
 
     throw const FormatException('Const expr missing end opcode.');
-  }
-
-  static bool _isGlobalImportTypeCompatible({
-    required WasmGlobalType expected,
-    required WasmGlobalType actual,
-    required TypeRelation relation,
-  }) {
-    if (expected.mutable != actual.mutable) {
-      return false;
-    }
-
-    final expectedSignature = expected.valueTypeSignature;
-    final actualSignature = actual.valueTypeSignature;
-    return expectedSignature == null || actualSignature == null
-        ? expected.valueType == actual.valueType
-        : relation.matchesValue(
-            actualSignature,
-            expectedSignature,
-            invariant: expected.mutable,
-          );
   }
 
   static void _validateSupportedMemoryType(

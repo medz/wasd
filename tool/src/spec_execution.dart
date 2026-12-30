@@ -576,56 +576,41 @@ final class _ScriptExecutionState {
   }
 
   WasmImports _buildImports() {
-    final functions = <String, WasmHostFunction>{
-      WasmImports.key('spectest', 'print'): (_) => null,
-      WasmImports.key('spectest', 'print_i32'): (_) => null,
-      WasmImports.key('spectest', 'print_i64'): (_) => null,
-      WasmImports.key('spectest', 'print_f32'): (_) => null,
-      WasmImports.key('spectest', 'print_f64'): (_) => null,
-      WasmImports.key('spectest', 'print_i32_f32'): (_) => null,
-      WasmImports.key('spectest', 'print_f64_f64'): (_) => null,
-      WasmImports.key('spectest', 'print_f32_f32'): (_) => null,
-      WasmImports.key('spectest', 'print_i32_i32'): (_) => null,
+    final functions = <(String, String), WasmHostFunction>{
+      ('spectest', 'print'): (_) => null,
+      ('spectest', 'print_i32'): (_) => null,
+      ('spectest', 'print_i64'): (_) => null,
+      ('spectest', 'print_f32'): (_) => null,
+      ('spectest', 'print_f64'): (_) => null,
+      ('spectest', 'print_i32_f32'): (_) => null,
+      ('spectest', 'print_f64_f64'): (_) => null,
+      ('spectest', 'print_f32_f32'): (_) => null,
+      ('spectest', 'print_i32_i32'): (_) => null,
     };
-    final references = <String, WasmFunctionReference>{};
-    final globals = <String, Object?>{
-      WasmImports.key('spectest', 'global_i32'): 666,
-      WasmImports.key('spectest', 'global_i64'): 666,
-      WasmImports.key('spectest', 'global_f32'): 666.6,
-      WasmImports.key('spectest', 'global_f64'): 666.6,
-    };
-    final globalTypes = <String, WasmGlobalType>{
-      WasmImports.key('spectest', 'global_i32'): const WasmGlobalType(
-        valueType: WasmValueType.i32,
+    final references = <(String, String), WasmFunctionReference>{};
+    RuntimeGlobal constant(WasmValue value, String signature) => RuntimeGlobal(
+      type: WasmGlobalType(
+        valueType: value.type,
+        valueTypeSignature: signature,
         mutable: false,
-        valueTypeSignature: '7f',
       ),
-      WasmImports.key('spectest', 'global_i64'): const WasmGlobalType(
-        valueType: WasmValueType.i64,
-        mutable: false,
-        valueTypeSignature: '7e',
-      ),
-      WasmImports.key('spectest', 'global_f32'): const WasmGlobalType(
-        valueType: WasmValueType.f32,
-        mutable: false,
-        valueTypeSignature: '7d',
-      ),
-      WasmImports.key('spectest', 'global_f64'): const WasmGlobalType(
-        valueType: WasmValueType.f64,
-        mutable: false,
-        valueTypeSignature: '7c',
-      ),
+      value: value,
+    );
+    final globals = <(String, String), RuntimeGlobal>{
+      ('spectest', 'global_i32'): constant(WasmValue.i32(666), '7f'),
+      ('spectest', 'global_i64'): constant(WasmValue.i64(666), '7e'),
+      ('spectest', 'global_f32'): constant(WasmValue.f32(666.6), '7d'),
+      ('spectest', 'global_f64'): constant(WasmValue.f64(666.6), '7c'),
     };
-    final globalBindings = <String, RuntimeGlobal>{};
-    final memories = <String, WasmMemory>{
-      WasmImports.key('spectest', 'memory'): _spectestMemory,
-      WasmImports.key('spectest', 'shared_memory'): _spectestSharedMemory,
+    final memories = <(String, String), WasmMemory>{
+      ('spectest', 'memory'): _spectestMemory,
+      ('spectest', 'shared_memory'): _spectestSharedMemory,
     };
-    final tables = <String, WasmTable>{
-      WasmImports.key('spectest', 'table'): _spectestTable,
-      WasmImports.key('spectest', 'table64'): _spectestTable64,
+    final tables = <(String, String), WasmTable>{
+      ('spectest', 'table'): _spectestTable,
+      ('spectest', 'table64'): _spectestTable64,
     };
-    final tags = <String, WasmTagImport>{};
+    final tags = <(String, String), WasmTagImport>{};
 
     // Bind the actual guest objects. The interpreter resolves recursive
     // types and checks each import against the defining module.
@@ -633,25 +618,21 @@ final class _ScriptExecutionState {
       final alias = entry.key;
       final instance = entry.value;
       for (final export in instance.exportedFunctions) {
-        final key = WasmImports.key(alias, export);
-        references[key] = instance.exportedFunctionReference(export);
+        references[(alias, export)] = instance.exportedFunctionReference(
+          export,
+        );
       }
       for (final export in instance.exportedGlobals) {
-        final key = WasmImports.key(alias, export);
-        globalTypes.remove(key);
-        globalBindings[key] = instance.exportedGlobalBinding(export);
+        globals[(alias, export)] = instance.exportedGlobalBinding(export);
       }
       for (final export in instance.exportedMemories) {
-        final key = WasmImports.key(alias, export);
-        memories[key] = instance.exportedMemory(export);
+        memories[(alias, export)] = instance.exportedMemory(export);
       }
       for (final export in instance.exportedTables) {
-        final key = WasmImports.key(alias, export);
-        tables[key] = instance.exportedTable(export);
+        tables[(alias, export)] = instance.exportedTable(export);
       }
       for (final export in instance.exportedTags) {
-        final key = WasmImports.key(alias, export);
-        tags[key] = instance.exportedTagImport(export);
+        tags[(alias, export)] = instance.exportedTagImport(export);
       }
     }
 
@@ -659,8 +640,6 @@ final class _ScriptExecutionState {
       functions: functions,
       functionReferences: references,
       globals: globals,
-      globalTypes: globalTypes,
-      globalBindings: globalBindings,
       memories: memories,
       tables: tables,
       tags: tags,

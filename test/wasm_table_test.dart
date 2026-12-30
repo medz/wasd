@@ -480,10 +480,8 @@ void _publicTableTests() {
           features: const {CoreFeature.multiTable},
           imports: WasmImports(
             tables: {
-              WasmImports.key('host', 'source'):
-                  (sourceTable as native_table.Table).host,
-              WasmImports.key('host', 'target'):
-                  (targetTable as native_table.Table).host,
+              ('host', 'source'): (sourceTable as native_table.Table).host,
+              ('host', 'target'): (targetTable as native_table.Table).host,
             },
           ),
         );

@@ -17,7 +17,7 @@ class Global<T extends Value<T, V>, V extends Object?>
   }
 
   Global._fromRuntime(this.descriptor, RuntimeGlobal binding)
-    : _mutable = binding.mutable,
+    : _mutable = binding.type.mutable,
       _value = null,
       _host = binding;
 
@@ -33,9 +33,11 @@ class Global<T extends Value<T, V>, V extends Object?>
     final type = descriptor.value.carrier;
     final signature = descriptor.value.signature;
     final binding = RuntimeGlobal(
-      valueType: type,
-      valueTypeSignature: signature,
-      mutable: _mutable,
+      type: ir.WasmGlobalType(
+        valueType: type,
+        valueTypeSignature: signature,
+        mutable: _mutable,
+      ),
       value: WasmValue.fromExternal(
         type,
         ReferenceValues.encode(signature, _value),
@@ -51,7 +53,7 @@ class Global<T extends Value<T, V>, V extends Object?>
     final binding = _host;
     if (binding == null) return _value as V;
     final value = _publicValue(binding.value);
-    return ReferenceValues.decode(binding.valueTypeSignature, value) as V;
+    return ReferenceValues.decode(binding.type.valueTypeSignature, value) as V;
   }
 
   @override
@@ -63,8 +65,12 @@ class Global<T extends Value<T, V>, V extends Object?>
     } else {
       binding.setValue(
         WasmValue.fromExternal(
-          binding.valueType,
-          ReferenceValues.encode(binding.valueTypeSignature, v, binding.types),
+          binding.type.valueType,
+          ReferenceValues.encode(
+            binding.type.valueTypeSignature,
+            v,
+            binding.types,
+          ),
         ),
       );
     }
@@ -80,26 +86,24 @@ wasm.Global fromRuntime(RuntimeGlobal binding) {
   Global<T, V> wrap<T extends Value<T, V>, V extends Object?>(
     ValueKind<T, V> kind,
   ) => Global<T, V>._fromRuntime(
-    wasm.GlobalDescriptor<T, V>(value: kind, mutable: binding.mutable),
+    wasm.GlobalDescriptor<T, V>(value: kind, mutable: binding.type.mutable),
     binding,
   );
-  final signature = binding.valueTypeSignature;
-  if (signature != null) {
-    final kind = ReferenceValues.kind(signature, binding.types);
-    if (kind == ValueKind.externref) {
-      return wrap<ExternRef, Object?>(ValueKind.externref);
-    }
-    if (kind == ValueKind.funcref) {
-      return wrap<FuncRef, Function?>(ValueKind.funcref);
-    }
-    if (kind == ValueKind.v128) {
-      return wrap<Vector128, ByteData>(ValueKind.v128);
-    }
-    if (kind is ValueKind<ReferenceValue, Object?>) {
-      return wrap<ReferenceValue, Object?>(kind);
-    }
+  final signature = binding.type.valueTypeSignature;
+  final kind = ReferenceValues.kind(signature, binding.types);
+  if (kind == ValueKind.externref) {
+    return wrap<ExternRef, Object?>(ValueKind.externref);
   }
-  return switch (binding.valueType) {
+  if (kind == ValueKind.funcref) {
+    return wrap<FuncRef, Function?>(ValueKind.funcref);
+  }
+  if (kind == ValueKind.v128) {
+    return wrap<Vector128, ByteData>(ValueKind.v128);
+  }
+  if (kind is ValueKind<ReferenceValue, Object?>) {
+    return wrap<ReferenceValue, Object?>(kind);
+  }
+  return switch (binding.type.valueType) {
     ir.WasmValueType.i32 => wrap<Int32, int>(ValueKind.i32),
     ir.WasmValueType.i64 => wrap<Int64, BigInt>(ValueKind.i64),
     ir.WasmValueType.f32 => wrap<Float32, double>(ValueKind.f32),

@@ -6,21 +6,17 @@ import 'value.dart';
 final class RuntimeGlobal {
   RuntimeGlobal({
     this.types = const [],
-    required this.valueType,
-    required this.mutable,
-    this.valueTypeSignature,
+    required this.type,
     required WasmValue value,
-  }) : _value = value.castTo(valueType);
+  }) : _value = value.castTo(type.valueType);
 
   final List<WasmFunctionType> types;
-  final WasmValueType valueType;
-  final bool mutable;
-  final String? valueTypeSignature;
+  final WasmGlobalType type;
   WasmValue _value;
 
   WasmValue get value => _value;
 
   void setValue(WasmValue value) {
-    _value = value.castTo(valueType);
+    _value = value.castTo(type.valueType);
   }
 }

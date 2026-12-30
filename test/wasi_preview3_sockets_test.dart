@@ -1428,9 +1428,7 @@ void main() {
         final runtime = native_instance.WasmInstance.fromBytes(
           Uint8List.fromList(_syncImportModuleBytes),
           imports: native_imports.WasmImports(
-            asyncFunctions: <String, native_imports.WasmAsyncHostFunction>{
-              native_imports.WasmImports.key('m', 'f'): (_) => callback.future,
-            },
+            asyncFunctions: {('m', 'f'): (_) => callback.future},
           ),
         );
 

@@ -167,10 +167,10 @@ abstract final class WasmValidator {
             _validateValueSignatureTypeReference(module, signature);
           }
         case WasmImportKind.global:
-          final signature = import.globalType?.valueTypeSignature;
-          if (signature != null && signature.isNotEmpty) {
-            _validateValueSignatureTypeReference(module, signature);
-          }
+          _validateValueSignatureTypeReference(
+            module,
+            import.globalType!.valueTypeSignature,
+          );
         case WasmImportKind.tag:
           final typeIndex = import.tagType?.typeIndex;
           if (typeIndex != null) {
@@ -193,10 +193,10 @@ abstract final class WasmValidator {
     }
 
     for (final global in module.globals) {
-      final signature = global.type.valueTypeSignature;
-      if (signature != null && signature.isNotEmpty) {
-        _validateValueSignatureTypeReference(module, signature);
-      }
+      _validateValueSignatureTypeReference(
+        module,
+        global.type.valueTypeSignature,
+      );
     }
 
     for (final element in module.elements) {
@@ -320,7 +320,7 @@ abstract final class WasmValidator {
       _validateConstExpr(
         context,
         global.initExpr,
-        _globalSignature(global.type),
+        global.type.valueTypeSignature,
       );
       context.globals.add(global.type);
     }
@@ -442,7 +442,7 @@ abstract final class WasmValidator {
               'Validation failed: mutable global in constant expression.',
             );
           }
-          stack.add(_globalSignature(global));
+          stack.add(global.valueTypeSignature);
         case Opcodes.refNull:
           final heap = reader.readHeapType();
           _validateHeapType(module, heap.value);
@@ -810,9 +810,6 @@ void _requireDefaultable(String signature) {
     );
   }
 }
-
-String _globalSignature(WasmGlobalType type) =>
-    type.valueTypeSignature ?? _signatureForValueType(type.valueType);
 
 void _validateHeapType(WasmModule module, int heapType) {
   if (heapType >= 0) {

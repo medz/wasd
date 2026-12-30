@@ -22,7 +22,7 @@ import 'reference_values.dart';
 
 final class _UnexpectedAsyncHostResult extends UnsupportedError
     implements WasmHostControlFlowException {
-  _UnexpectedAsyncHostResult(String key)
+  _UnexpectedAsyncHostResult((String, String) key)
     : super(
         'Host import `$key` returned a Future without declaring a Future '
         'return type. Adapt it with (_) async => await callback(...).',
@@ -82,21 +82,29 @@ class Instance implements wasm.Instance {
     wasm.Module module,
     wasm.Imports imports,
   ) {
-    final functions = <String, ir_imports.WasmHostFunction>{};
-    final asyncFunctions = <String, ir_imports.WasmAsyncHostFunction>{};
-    final functionReferences = <String, ir_vm.WasmFunctionReference>{};
-    final memories = <String, ir_memory.WasmMemory>{};
-    final tables = <String, ir_table.WasmTable>{};
-    final globalBindings = <String, ir_global.RuntimeGlobal>{};
-    final tags = <String, ir_imports.WasmTagImport>{};
+    final functions = <(String, String), ir_imports.WasmHostFunction>{};
+    final asyncFunctions =
+        <(String, String), ir_imports.WasmAsyncHostFunction>{};
+    final functionReferences =
+        <(String, String), ir_vm.WasmFunctionReference>{};
+    final memories = <(String, String), ir_memory.WasmMemory>{};
+    final tables = <(String, String), ir_table.WasmTable>{};
+    final globals = <(String, String), ir_global.RuntimeGlobal>{};
+    final tags = <(String, String), ir_imports.WasmTagImport>{};
     final decoded = (module as native_module.Module).decoded;
     final functionTypes = <(String, String), int>{};
     final declaredTags = <(String, String)>{};
+    final declaredGlobals = <(String, String)>{};
+    final declaredTables = <(String, String)>{};
     for (final import in decoded.imports) {
-      final key = (import.module, import.name);
-      if (import.kind == ir_module.WasmImportKind.tag) {
-        declaredTags.add(key);
-        continue;
+      final key = import.key;
+      switch (import.kind) {
+        case ir_module.WasmImportKind.global:
+          declaredGlobals.add(key);
+        case ir_module.WasmImportKind.table:
+          declaredTables.add(key);
+        case ir_module.WasmImportKind.tag:
+          declaredTags.add(key);
       }
       final index = import.functionTypeIndex;
       if (index == null) continue;
@@ -113,23 +121,9 @@ class Instance implements wasm.Instance {
       }
       functionTypes[key] = index;
     }
-    final declaredGlobals = {
-      for (final descriptor in wasm.Module.imports(module))
-        if (descriptor.kind == wasm.ImportExportKind.global)
-          (descriptor.module, descriptor.name),
-    };
-    final declaredTables = {
-      for (final import in decoded.imports)
-        if (import.kind == ir_module.WasmImportKind.table)
-          (import.module, import.name),
-    };
-
     for (final moduleEntry in imports.entries) {
       for (final importEntry in moduleEntry.value.entries) {
-        final key = ir_imports.WasmImports.key(
-          moduleEntry.key,
-          importEntry.key,
-        );
+        final key = (moduleEntry.key, importEntry.key);
         final importValue = importEntry.value;
         switch (importValue) {
           case wasm.FunctionImportExportValue(:final ref):
@@ -138,7 +132,7 @@ class Instance implements wasm.Instance {
               functionReferences[key] = reference;
               continue;
             }
-            final typeIndex = functionTypes[(moduleEntry.key, importEntry.key)];
+            final typeIndex = functionTypes[key];
             final declaredType = typeIndex == null
                 ? null
                 : decoded.types[typeIndex];
@@ -211,7 +205,7 @@ class Instance implements wasm.Instance {
             }
             memories[key] = ref.host;
           case wasm.GlobalImportExportValue(:final ref):
-            if (!declaredGlobals.contains((moduleEntry.key, importEntry.key))) {
+            if (!declaredGlobals.contains(key)) {
               continue;
             }
             if (ref is! native_global.Global) {
@@ -219,9 +213,9 @@ class Instance implements wasm.Instance {
                 'Global import `$key` must be created by native backend.',
               );
             }
-            globalBindings[key] = ref.host;
+            globals[key] = ref.host;
           case wasm.TagImportExportValue(:final ref):
-            if (!declaredTags.contains((moduleEntry.key, importEntry.key))) {
+            if (!declaredTags.contains(key)) {
               continue;
             }
             if (ref is! native_tag.Tag) {
@@ -233,7 +227,7 @@ class Instance implements wasm.Instance {
             tags[key] = binding;
             (_tagBindings ??= {})[binding.nominalTypeKey] = ref;
           case wasm.TableImportExportValue(:final ref):
-            if (!declaredTables.contains((moduleEntry.key, importEntry.key))) {
+            if (!declaredTables.contains(key)) {
               continue;
             }
             if (ref is! native_table.Table) {
@@ -261,7 +255,7 @@ class Instance implements wasm.Instance {
       functionReferences: functionReferences,
       memories: memories,
       tables: tables,
-      globalBindings: globalBindings,
+      globals: globals,
       tags: tags,
     );
   }

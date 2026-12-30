@@ -2,7 +2,6 @@
 
 import 'dart:async';
 
-import 'import_key.dart';
 import 'memory.dart';
 import 'module.dart';
 import 'runtime_global.dart';
@@ -33,21 +32,14 @@ final class WasmImports {
     this.memories = const {},
     this.tables = const {},
     this.globals = const {},
-    this.globalTypes = const {},
-    this.globalBindings = const {},
     this.tags = const {},
   });
 
-  final Map<String, WasmHostFunction> functions;
-  final Map<String, WasmAsyncHostFunction> asyncFunctions;
-  final Map<String, WasmFunctionReference> functionReferences;
-  final Map<String, WasmMemory> memories;
-  final Map<String, WasmTable> tables;
-  final Map<String, Object?> globals;
-  final Map<String, WasmGlobalType> globalTypes;
-  final Map<String, RuntimeGlobal> globalBindings;
-  final Map<String, WasmTagImport> tags;
-
-  static String key(String module, String name) =>
-      encodeImportKey(module, name);
+  final Map<(String, String), WasmHostFunction> functions;
+  final Map<(String, String), WasmAsyncHostFunction> asyncFunctions;
+  final Map<(String, String), WasmFunctionReference> functionReferences;
+  final Map<(String, String), WasmMemory> memories;
+  final Map<(String, String), WasmTable> tables;
+  final Map<(String, String), RuntimeGlobal> globals;
+  final Map<(String, String), WasmTagImport> tags;
 }

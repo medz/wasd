@@ -841,7 +841,7 @@ final class WasmVm {
             case Opcodes.globalSet:
               final globalIndex = instruction.immediate!;
               final global = _globals[globalIndex];
-              if (!global.mutable) {
+              if (!global.type.mutable) {
                 throw StateError(
                   'Cannot mutate immutable global $globalIndex.',
                 );

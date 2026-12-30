@@ -649,9 +649,9 @@ final class _FunctionValidator {
           final type = context.globals[global];
           if (opcode == Opcodes.globalSet) {
             if (!type.mutable) mismatch('global.set requires mutable global');
-            popExpected(_globalSignature(type), 'global.set value');
+            popExpected(type.valueTypeSignature, 'global.set value');
           } else {
-            stack.add(_globalSignature(type));
+            stack.add(type.valueTypeSignature);
           }
         case Opcodes.structGet:
         case Opcodes.structGetS:

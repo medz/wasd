@@ -35,15 +35,9 @@ WasmImports _imports(
   bool missingSecond = false,
   bool wrongSecond = false,
 }) {
-  final first = WasmImports.key(
-    module.imports[0].module,
-    module.imports[0].name,
-  );
-  final second = WasmImports.key(
-    module.imports[1].module,
-    module.imports[1].name,
-  );
-  Map<String, T> pair<T>(T left, T right) => {
+  final first = module.imports[0].key;
+  final second = module.imports[1].key;
+  Map<(String, String), T> pair<T>(T left, T right) => {
     first: left,
     if (!missingSecond) second: right,
   };
@@ -76,15 +70,21 @@ WasmImports _imports(
       );
     case 'global':
       return WasmImports(
-        globalBindings: pair(
+        globals: pair(
           RuntimeGlobal(
-            valueType: WasmValueType.i32,
-            mutable: true,
+            type: const WasmGlobalType(
+              valueType: WasmValueType.i32,
+              mutable: true,
+              valueTypeSignature: '7f',
+            ),
             value: WasmValue.i32(31),
           ),
           RuntimeGlobal(
-            valueType: wrongSecond ? WasmValueType.f64 : WasmValueType.i32,
-            mutable: true,
+            type: WasmGlobalType(
+              valueType: wrongSecond ? WasmValueType.f64 : WasmValueType.i32,
+              mutable: true,
+              valueTypeSignature: wrongSecond ? '7c' : '7f',
+            ),
             value: wrongSecond ? WasmValue.f64(32) : WasmValue.i32(32),
           ),
         ),
@@ -258,39 +258,15 @@ void main() {
     });
   }
 
-  for (final wrongType in [false, true]) {
-    test('scalar globals retain their type metadata wrongType=$wrongType', () {
-      final module = _module('global_colon');
-      final first = module.imports[0].key, second = module.imports[1].key;
-      final imports = WasmImports(
-        globals: {first: 31, second: 32},
-        globalTypes: {
-          first: const WasmGlobalType(
-            valueType: WasmValueType.i32,
-            mutable: true,
-          ),
-          second: WasmGlobalType(
-            valueType: wrongType ? WasmValueType.f64 : WasmValueType.i32,
-            mutable: true,
-          ),
-        },
-      );
-      if (wrongType) {
-        expect(() => _instantiate(module, imports), throwsA(isA<StateError>()));
-      } else {
-        final instance = _instantiate(module, imports);
-        expect(instance.invoke('getFirst'), 31);
-        expect(instance.invoke('getSecond'), 32);
-      }
-    });
-  }
-
   test('global mutability remains checked for the second identity', () {
     final module = _module('global_colon');
     final imports = _imports('global', module);
-    imports.globalBindings[module.imports[1].key] = RuntimeGlobal(
-      valueType: WasmValueType.i32,
-      mutable: false,
+    imports.globals[module.imports[1].key] = RuntimeGlobal(
+      type: const WasmGlobalType(
+        valueType: WasmValueType.i32,
+        mutable: false,
+        valueTypeSignature: '7f',
+      ),
       value: WasmValue.i32(32),
     );
     expect(() => _instantiate(module, imports), throwsA(isA<StateError>()));
@@ -299,16 +275,17 @@ void main() {
   test('same global binding can deliberately alias distinct identities', () {
     final module = _module('global_colon');
     final binding = RuntimeGlobal(
-      valueType: WasmValueType.i32,
-      mutable: true,
+      type: const WasmGlobalType(
+        valueType: WasmValueType.i32,
+        mutable: true,
+        valueTypeSignature: '7f',
+      ),
       value: WasmValue.i32(31),
     );
     final instance = _instantiate(
       module,
       WasmImports(
-        globalBindings: {
-          for (final import in module.imports) import.key: binding,
-        },
+        globals: {for (final import in module.imports) import.key: binding},
       ),
     );
     binding.setValue(WasmValue.i32(41));
@@ -316,17 +293,8 @@ void main() {
     expect(instance.invoke('getSecond'), 41);
   });
 
-  test('manually concatenated internal keys have no legacy fallback', () {
+  test('decoded imports retain the exact module and field as their key', () {
     final module = _module('global_colon');
-    expect(
-      () => _instantiate(module, const WasmImports(globals: {'a::b::c': 31})),
-      throwsA(
-        isA<StateError>().having(
-          (e) => e.message,
-          'message',
-          contains('Missing'),
-        ),
-      ),
-    );
+    expect(module.imports.map((i) => i.key), [('a', 'b::c'), ('a::b', 'c')]);
   });
 }

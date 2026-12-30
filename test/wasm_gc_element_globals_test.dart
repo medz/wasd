@@ -54,15 +54,21 @@ void main() {
   }) => WasmInstance.fromModule(
     module,
     imports: WasmImports(
-      globalBindings: {
-        WasmImports.key('env', 'seed32'): RuntimeGlobal(
-          valueType: WasmValueType.f32,
-          mutable: false,
+      globals: {
+        ('env', 'seed32'): RuntimeGlobal(
+          type: const WasmGlobalType(
+            valueType: WasmValueType.f32,
+            mutable: false,
+            valueTypeSignature: '7d',
+          ),
           value: WasmValue.f32Bits(seed32),
         ),
-        WasmImports.key('env', 'seed64'): RuntimeGlobal(
-          valueType: WasmValueType.f64,
-          mutable: false,
+        ('env', 'seed64'): RuntimeGlobal(
+          type: const WasmGlobalType(
+            valueType: WasmValueType.f64,
+            mutable: false,
+            valueTypeSignature: '7c',
+          ),
           value: WasmValue.f64Bits(seed64 ?? patterns['f64']!.first),
         ),
       },

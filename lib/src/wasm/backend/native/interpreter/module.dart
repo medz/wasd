@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'byte_reader.dart';
 import '../../../features.dart';
 import '../../../limits.dart';
-import 'import_key.dart';
 import 'opcode.dart';
 
 part 'type_relation.dart';
@@ -130,12 +129,12 @@ final class WasmGlobalType {
   const WasmGlobalType({
     required this.valueType,
     required this.mutable,
-    this.valueTypeSignature,
+    required this.valueTypeSignature,
   });
 
   final WasmValueType valueType;
   final bool mutable;
-  final String? valueTypeSignature;
+  final String valueTypeSignature;
 }
 
 final class WasmTagType {
@@ -167,7 +166,7 @@ final class WasmImport {
   final WasmGlobalType? globalType;
   final WasmTagType? tagType;
 
-  String get key => encodeImportKey(module, name);
+  (String, String) get key => (module, name);
 }
 
 /// A run of locals with the same value type. The exclusive end is relative

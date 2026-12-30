@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Core linking keeps the module and field names together as a pair. Global
+  imports share one typed binding for storage, mutability and reference types.
+
 - Core modules linked inside a component now share the same call stack.
   `WasmStore.maxCallDepth` applies across module boundaries, and tail
   calls reuse their caller's frame.

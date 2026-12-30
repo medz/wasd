@@ -2142,14 +2142,14 @@ final class LinkedComponent implements ComponentRuntime {
       argumentInstances[argument.name] = _coreInstances[instanceIndex];
     }
 
-    final references = <String, WasmFunctionReference>{};
-    final functions = <String, ir_imports.WasmHostFunction>{};
-    final asyncFunctions = <String, ir_imports.WasmAsyncHostFunction>{};
-    final memories = <String, ir_memory.WasmMemory>{};
-    final tables = <String, ir_table.WasmTable>{};
-    final globals = <String, Object?>{};
-    final globalBindings = <String, RuntimeGlobal>{};
-    final tags = <String, ir_imports.WasmTagImport>{};
+    final references = <(String, String), WasmFunctionReference>{};
+    final functions = <(String, String), ir_imports.WasmHostFunction>{};
+    final asyncFunctions =
+        <(String, String), ir_imports.WasmAsyncHostFunction>{};
+    final memories = <(String, String), ir_memory.WasmMemory>{};
+    final tables = <(String, String), ir_table.WasmTable>{};
+    final globals = <(String, String), RuntimeGlobal>{};
+    final tags = <(String, String), ir_imports.WasmTagImport>{};
 
     for (final import in module.imports) {
       final instance = argumentInstances[import.module];
@@ -2159,7 +2159,7 @@ final class LinkedComponent implements ComponentRuntime {
           'Missing core import `${import.module}::${import.name}`.',
         );
       }
-      final key = ir_imports.WasmImports.key(import.module, import.name);
+      final key = import.key;
       switch (import.kind) {
         case ir_module.WasmImportKind.function:
         case ir_module.WasmImportKind.exactFunction:
@@ -2175,9 +2175,7 @@ final class LinkedComponent implements ComponentRuntime {
         case ir_module.WasmImportKind.table:
           tables[key] = export.requireTable(import.name);
         case ir_module.WasmImportKind.global:
-          final global = export.requireGlobal(import.name);
-          globals[key] = global.value.toExternal();
-          globalBindings[key] = global;
+          globals[key] = export.requireGlobal(import.name);
         case ir_module.WasmImportKind.tag:
           tags[key] = export.requireTag(import.name);
       }
@@ -2190,7 +2188,6 @@ final class LinkedComponent implements ComponentRuntime {
       memories: memories,
       tables: tables,
       globals: globals,
-      globalBindings: globalBindings,
       tags: tags,
     );
   }

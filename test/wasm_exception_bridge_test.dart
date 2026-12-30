@@ -33,8 +33,8 @@ void main() {
             bytes,
             features: features,
             imports: WasmImports(
-              functions: {WasmImports.key('host', 'tick'): (_) => null},
-              tags: {WasmImports.key('host', 'tag'): tag},
+              functions: {('host', 'tick'): (_) => null},
+              tags: {('host', 'tag'): tag},
             ),
           );
           final capture = instance();

@@ -57,12 +57,9 @@ as a Wasm import, the value is converted into one typed runtime binding;
 subsequent host reads/writes use that binding. Immutable setters still fail.
 Unused global entries in a superset imports map remain standalone and are not
 checked or converted, including entries whose name declares another import kind.
-Selection compares the original module/name pair, including names containing
-`::`. Shared internal import keys now use unambiguous length prefixes, so
-distinct declared pairs remain distinct instead of being rejected or silently
-aliased. See [import identity](import_identity.md) for the internal migration.
-This is an embedder conversion boundary, not a guarantee of transactional host
-state rollback after a later linking or initialization failure.
+Selection compares the original module and field names as a pair, including
+names containing `::`. See [import identity](import_identity.md). If linking
+or initialization fails after binding, the host may observe earlier writes.
 
 The same host `Global` passed to multiple imports or instances shares its
 storage: host setters are visible to Wasm, and `global.set` is visible to the
