@@ -172,33 +172,26 @@ platform_key() {
   esac
 }
 
-is_ready() {
-  [[ -x "$BIN_DIR/wasm-interp" ]] &&
-    [[ -x "$BIN_DIR/wast2json" ]] &&
-    [[ -x "$BIN_DIR/wasm-tools" ]]
-}
-
 load_locked_versions
 
 check_installed_versions() {
-  if ! is_ready; then
-    echo "toolchains: missing" >&2
-    return 1
-  fi
-  local wabt_installed wasm_tools_installed
-  wabt_installed="$("$BIN_DIR/wasm-interp" --version 2>/dev/null | head -n1)"
-  wasm_tools_installed="$("$BIN_DIR/wasm-tools" --version 2>/dev/null | head -n1)"
-  if [[ "$wabt_installed" != "$WABT_VERSION" ||
-        "$wasm_tools_installed" != "wasm-tools $WASM_TOOLS_VERSION "* ]]; then
-    echo "toolchains: version mismatch" >&2
-    echo "expected wabt=$WABT_VERSION wasm-tools=$WASM_TOOLS_VERSION" >&2
-    echo "actual wabt=$wabt_installed wasm-tools=$wasm_tools_installed" >&2
-    return 1
-  fi
-  echo "toolchains: ok"
-  "$BIN_DIR/wasm-interp" --version
-  "$BIN_DIR/wast2json" --version
-  "$BIN_DIR/wasm-tools" --version
+  local binary version
+  for binary in wasm-interp wasm-validate wast2json wat2wasm wasm-tools; do
+    if ! version="$("$BIN_DIR/$binary" --version)"; then
+      echo "toolchains: cannot run $binary" >&2
+      return 1
+    fi
+    if [[ "$binary" == wasm-tools ]]; then
+      if [[ "$version" != "wasm-tools $WASM_TOOLS_VERSION "* ]]; then
+        echo "toolchains: expected wasm-tools $WASM_TOOLS_VERSION, got $version" >&2
+        return 1
+      fi
+    elif [[ "$version" != "$WABT_VERSION" ]]; then
+      echo "toolchains: expected $binary $WABT_VERSION, got $version" >&2
+      return 1
+    fi
+  done
+  echo "toolchains: ok (wabt $WABT_VERSION, wasm-tools $WASM_TOOLS_VERSION)"
 }
 
 if [[ "$MODE" == "check" ]]; then

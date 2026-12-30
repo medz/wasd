@@ -9,9 +9,9 @@ per commit. Each result below applies to its named inputs and runtime.
 
 | Check | Input | What passes |
 | --- | --- | --- |
-| Core 3.0 | [WebAssembly/spec at `957c932`](https://github.com/WebAssembly/spec/tree/957c932e7158c5a6891be68ca424aaa0aa505f97) | 261 files, 65,336 commands in the VM runner |
+| Core 3.0 | [WebAssembly/spec at `957c932`](https://github.com/WebAssembly/spec/tree/957c932e7158c5a6891be68ca424aaa0aa505f97) | 261 files, 64,088 WASD commands and 1,248 external text assertions |
 | Public multi-memory | [16 selected official scripts](core_features.md#executable-acceptance-matrix) | 396 commands through `Module` and `Instance` |
-| Threads proposal | [Four pinned scripts](core_features.md#shared-memory-and-waiting) | 619 commands, plus separate cooperative wait/notify tests |
+| Threads proposal | [Four pinned scripts](core_features.md#shared-memory-and-waiting) | 597 WASD commands and 22 external text assertions, plus separate cooperative wait/notify tests |
 | Component Model | [WebAssembly/component-model at `0220da8`](https://github.com/WebAssembly/component-model/tree/0220da84209397d9067c19cac83dae969aa85a7b/test) | 74 files, 1,742 WASD commands and five external text assertions |
 | Preview1 | [Frozen WITX](https://github.com/WebAssembly/WASI/tree/fae981bae14809d91f9bc2d63852d461f331d161/preview1/witx) | 72 selected upstream guests on native AOT and five portable runtime profiles |
 | WASI 0.2.12 | [Stable WIT](https://github.com/WebAssembly/WASI/tree/281ba75fafcd50961ef55f9e52747afcc9b71ede) | CLI command and HTTP proxy components on VM, Node and Chrome |
@@ -42,14 +42,22 @@ identities for 258 Core and three custom-section scripts. The runner combines
 252 unchanged mirror files with nine source files preserved at their original
 paths in [the fixture directory](../test/fixtures/core_spec). It checks the
 entire inventory, rejects empty conversions and fails on any skipped command.
-The command count includes setup, rejection and trap assertions. External
-tools parse text and judge malformed text assertions. WASD decodes and
-validates the binary modules and executes the guest code.
+The matrix converts each source once. It compares per-file results from
+the Dart VM and from Dart compiled to JavaScript and Wasm under Node.
+The JavaScript run disables the native WebAssembly API. Reports separate
+skipped commands, commands left after a failure and external text assertions.
+The latter use `wasm-tools parse` for Core and WABT `wat2wasm --no-check` for
+the threads grammar, which requires 32-bit memory limits. The macOS WABT
+binaries require OpenSSL 3. Use `tool/ensure_toolchains.sh --check` to
+verify that all five installed tools can start. A parser crash
+fails the run. WASD decodes, validates, links and executes the binary modules.
+Setup, rejection and trap assertions count as commands.
 
 ```sh
 dart pub get
 tool/ensure_toolchains.sh
-dart run tool/core_spec_runner.dart --output-json=build/core.json --output-md=build/core.md
+dart run tool/spec_runner.dart --target=all --suite=all --output-dir=build/conformance
+dart run tool/core_spec_runner.dart --file=test/core/global.wast
 dart run tool/core_multi_memory_public_runner.dart --output=build/core-multi-memory-public.json
 dart compile exe tool/core_runtime_benchmark.dart -o build/core-benchmark
 build/core-benchmark

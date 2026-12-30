@@ -184,6 +184,15 @@ shutil.copyfile(pathlib.Path(os.environ['OFFICIAL_ARCHIVES']) / url.rsplit('/', 
         self.assertIn('Missing pinned official wabt archive for platform: macos-x86_64', result.stderr)
         self.assertFalse(self.requests.exists())
 
+    def test_check_requires_a_working_text_parser(self):
+        self.cache_archives()
+        self.assertEqual(self.run_installer().returncode, 0)
+        parser = self.root / '.toolchains/bin/wat2wasm'
+        parser.write_text('#!/bin/sh\nexit 1\n')
+        result = self.run_installer('--check')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('wat2wasm', result.stderr)
+
     def test_cached_binaries_are_not_trusted_over_verified_archives(self):
         self.cache_archives()
         binaries = self.root / '.toolchains/bin'

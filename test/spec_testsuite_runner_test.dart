@@ -6,6 +6,103 @@ import 'package:test/test.dart';
 import '../tool/core_spec_runner.dart' as core_spec;
 
 void main() {
+  test(
+    'manifest playback checks every script and preserves f64 bits',
+    () async {
+      final root = await Directory.systemTemp.createTemp('wasd_player_');
+      addTearDown(() => root.delete(recursive: true));
+      final manifest = File('${root.path}/manifest.json');
+      final output = File('${root.path}/report.json');
+      // (func (export "id") (param f64) (result f64) local.get 0)
+      await File('${root.path}/id.wasm').writeAsBytes(
+        base64Decode('AGFzbQEAAAABBgFgAXwBfAMCAQAHBgECaWQAAAoGAQQAIAAL'),
+      );
+      const value = {'type': 'f64', 'value': '4607182418800017409'};
+      final entries = <Map<String, Object>>[];
+      for (final name in [
+        'exact',
+        'empty',
+        'skipped',
+        'missing',
+        'invalid-definition',
+        'wrong-action',
+        'wrong-stage',
+      ]) {
+        final script = File('${root.path}/$name.json');
+        await script.writeAsString(
+          jsonEncode({
+            'commands': switch (name) {
+              'exact' => [
+                {'type': 'module', 'filename': 'id.wasm'},
+                {
+                  'type': 'assert_return',
+                  'action': {
+                    'type': 'invoke',
+                    'field': 'id',
+                    'args': [value],
+                  },
+                  'expected': [value],
+                },
+              ],
+              'skipped' => [
+                {'type': 'unknown_command'},
+              ],
+              'missing' => [
+                {'type': 'assert_invalid', 'filename': 'missing.wasm'},
+              ],
+              'invalid-definition' => [
+                {'type': 'module_definition', 'filename': 'invalid-type.wasm'},
+                {'type': 'module_instance'},
+              ],
+              'wrong-action' => [
+                {'type': 'module', 'filename': 'id.wasm'},
+                {
+                  'type': 'assert_trap',
+                  'action': {'type': 'invoke', 'field': 'absent'},
+                },
+              ],
+              'wrong-stage' => [
+                {'type': 'assert_unlinkable', 'filename': 'invalid.wasm'},
+              ],
+              _ => [],
+            },
+          }),
+        );
+        entries.add({
+          'path': name,
+          'script_json_path': script.path,
+          'group': 'core',
+          'wasm_dir': root.path,
+        });
+      }
+      // Well-formed binary with ref.null as the data offset.
+      await File(
+        '${root.path}/invalid-type.wasm',
+      ).writeAsBytes(base64Decode('AGFzbQEAAAAFAwEAAQsHAQDQcAsBYQ=='));
+      await File('${root.path}/invalid.wasm').writeAsBytes([0]);
+      await manifest.writeAsString(jsonEncode({'entries': entries}));
+      final run = await Process.run(Platform.resolvedExecutable, [
+        'tool/spec_testsuite_runner.dart',
+        '--player-manifest=${manifest.path}',
+        '--output-json=${output.path}',
+      ]);
+      expect(run.exitCode, 1, reason: '${run.stdout}\n${run.stderr}');
+      final report = jsonDecode(await output.readAsString()) as Map;
+      expect(report['totals']['commands_passed'], 3);
+      expect(report['totals']['files_failed'], 6);
+      expect(report['totals']['commands_not_run'], 1);
+      expect(report['totals']['commands_skipped'], 1);
+      expect(report['reason_counts'], {
+        'no-wast-commands': 1,
+        'commands-skipped': 1,
+        'module-file-missing': 1,
+        'unexpected-action-error': 1,
+        'unexpected-module-error': 1,
+        'invalid-module-definition': 1,
+      });
+    },
+  );
+
   for (final mixed in [false, true]) {
     test('frozen Core runner rejects empty conversions mixed=$mixed', () async {
       final temp = await Directory.systemTemp.createTemp('wasd_core_empty_');
@@ -29,7 +126,7 @@ while [ "\$#" -gt 0 ]; do
   shift
 done
 case "\$input" in
-  ${mixed ? '*' : 'never-match-'}multi-memory/*)
+  ${mixed ? '*' : 'never-match-'}third_party/wasm-spec-tests/memory_grow.wast)
     cp '${module.path}' "\$output.module.wasm"
     printf '{"commands":[{"type":"module","filename":"%s"}]}' "\${output##*/}.module.wasm" > "\$output" ;;
   *) printf '{"commands":[]}' > "\$output" ;;
@@ -43,7 +140,6 @@ esac
         '--file=test/core/memory_grow.wast',
         '--file=test/core/multi-memory/memory_grow.wast',
         '--wast2json=${converter.path}',
-        '--no-conversion-cache',
         '--output-json=$jsonPath',
         '--output-md=$markdownPath',
       ]);
@@ -167,7 +263,6 @@ printf '{"commands":[{"type":"inventory_skip_probe"}]}' > "\$output"
         '--file=test/core/memory_grow.wast',
         '--file=test/core/multi-memory/memory_grow.wast',
         '--wast2json=${converter.path}',
-        '--no-conversion-cache',
         '--output-json=$jsonPath',
         '--output-md=${temp.path}/result.md',
       ]);
@@ -212,7 +307,6 @@ exit 17
         'tool/core_spec_runner.dart',
         '--file=test/core/gc/type-subtyping.wast',
         '--wast2json=${converter.path}',
-        '--no-conversion-cache',
         '--output-json=$jsonPath',
         '--output-md=${temp.path}/result.md',
       ]);
@@ -557,7 +651,8 @@ case "\$input" in
     ;;
 esac
 mkdir -p "\$(dirname "\$output")"
-printf '{"commands":[]}' > "\$output"
+printf '\\000asm\\001\\000\\000\\000' > "\$(dirname "\$output")/core.wasm"
+printf '{"commands":[{"type":"module","filename":"core.wasm"}]}' > "\$output"
 ''');
     await Process.run('chmod', ['+x', fakeWast2Json.path]);
 
@@ -568,7 +663,6 @@ printf '{"commands":[]}' > "\$output"
       '--suite=core',
       '--testsuite-dir=${temp.path}',
       '--wast2json=${fakeWast2Json.path}',
-      '--no-conversion-cache',
       '--output-json=$jsonPath',
       '--output-md=${temp.path}/result.md',
     ]);
@@ -580,26 +674,25 @@ printf '{"commands":[]}' > "\$output"
     final totals = payload['totals'] as Map<String, Object?>;
     expect(totals['files_total'], 1);
     expect(totals['files_failed'], 0);
+    expect(totals['commands_passed'], 1);
     final groups = payload['group_stats'] as Map<String, Object?>;
     expect(groups.keys, ['core']);
   });
 
-  test(
-    'core runner validates custom malformed and invalid assertions',
-    () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'wasd_spec_custom_assertions_',
-      );
-      addTearDown(() async {
-        if (await temp.exists()) {
-          await temp.delete(recursive: true);
-        }
-      });
+  test('core runner validates custom malformed and invalid assertions', () async {
+    final temp = await Directory.systemTemp.createTemp(
+      'wasd_spec_custom_assertions_',
+    );
+    addTearDown(() async {
+      if (await temp.exists()) {
+        await temp.delete(recursive: true);
+      }
+    });
 
-      await File('${temp.path}/custom.wast').writeAsString('(module)');
+    await File('${temp.path}/custom.wast').writeAsString('(module)');
 
-      final fakeWast2Json = File('${temp.path}/fake_wast2json.sh');
-      await fakeWast2Json.writeAsString('''
+    final fakeWast2Json = File('${temp.path}/fake_wast2json.sh');
+    await fakeWast2Json.writeAsString('''
 #!/bin/sh
 output=""
 while [ "\$#" -gt 0 ]; do
@@ -611,7 +704,7 @@ done
 outdir="\$(dirname "\$output")"
 mkdir -p "\$outdir"
 printf '(module (@custom))' > "\$outdir/bad-custom.wat"
-printf '\\x00asm\\x01\\x00\\x00\\x00\\x01\\x02\\x01\\x00' > "\$outdir/bad-custom.wasm"
+printf '\\000asm\\001\\000\\000\\000\\001\\002\\001\\000' > "\$outdir/bad-custom.wasm"
 cat > "\$output" <<'JSON'
 {
   "commands": [
@@ -633,47 +726,68 @@ cat > "\$output" <<'JSON'
 }
 JSON
 ''');
-      await Process.run('chmod', ['+x', fakeWast2Json.path]);
+    await Process.run('chmod', ['+x', fakeWast2Json.path]);
 
-      final fakeWat2Wasm = File('${temp.path}/wat2wasm');
-      await fakeWat2Wasm.writeAsString('''
+    final fakeWat2Wasm = File('${temp.path}/wat2wasm');
+    await fakeWat2Wasm.writeAsString('#!/bin/sh\nexit 1\n');
+    await Process.run('chmod', ['+x', fakeWat2Wasm.path]);
+
+    final jsonPath = '${temp.path}/result.json';
+    Future<ProcessResult> run() => Process.run(Platform.resolvedExecutable, [
+      'run',
+      'tool/spec_testsuite_runner.dart',
+      '--suite=core',
+      '--testsuite-dir=${temp.path}',
+      '--wast2json=${fakeWast2Json.path}',
+      '--output-json=$jsonPath',
+      '--output-md=${temp.path}/result.md',
+    ]);
+
+    final broken = await run();
+    expect(
+      broken.exitCode,
+      2,
+      reason:
+          'A failed parser without a syntax diagnostic must not count as rejection.',
+    );
+    expect(File(jsonPath).existsSync(), isFalse);
+    await fakeWat2Wasm.writeAsString('''
 #!/bin/sh
+echo "bad-custom.wat:1:1: error: missing section name" >&2
 exit 1
 ''');
-      await Process.run('chmod', ['+x', fakeWat2Wasm.path]);
-
-      final jsonPath = '${temp.path}/result.json';
-      final result = await Process.run(Platform.resolvedExecutable, [
-        'run',
-        'tool/spec_testsuite_runner.dart',
-        '--suite=core',
-        '--testsuite-dir=${temp.path}',
-        '--wast2json=${fakeWast2Json.path}',
-        '--no-conversion-cache',
-        '--output-json=$jsonPath',
-        '--output-md=${temp.path}/result.md',
-      ]);
-
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-      final payload =
-          json.decode(await File(jsonPath).readAsString())
-              as Map<String, Object?>;
-      final totals = payload['totals'] as Map<String, Object?>;
-      expect(totals['files_total'], 1);
-      expect(totals['files_failed'], 0);
-      expect(totals['commands_skipped'], 0);
-      expect(totals['commands_passed'], 2);
-    },
-  );
+    final result = await run();
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    final payload =
+        json.decode(await File(jsonPath).readAsString())
+            as Map<String, Object?>;
+    final totals = payload['totals'] as Map<String, Object?>;
+    expect(totals['files_total'], 1);
+    expect(totals['files_failed'], 0);
+    expect(totals['commands_skipped'], 0);
+    expect(totals['commands_passed'], 2);
+  });
 
   test(
-    'spec runner uses the portable threads check for JS proposals',
+    'the portable proposal matrix executes the pinned threads scripts',
     () async {
-      final source = await File('tool/spec_runner.dart').readAsString();
-
-      expect(source, contains('js-threads-portable-compile'));
-      expect(source, contains('tool/threads_portable_check.dart'));
-      expect(source, isNot(contains('test/threads_portable_test.dart')));
+      final root = await Directory.systemTemp.createTemp('wasd_threads_');
+      addTearDown(() => root.delete(recursive: true));
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'tool/spec_runner.dart',
+        '--target=vm',
+        '--suite=threads',
+        '--output-dir=${root.path}',
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      final report =
+          jsonDecode(await File('${root.path}/threads-vm.json').readAsString())
+              as Map;
+      expect(report['totals']['files_passed'], 4);
+      expect(report['totals']['commands_passed'], 619);
+      expect(report['totals']['external_text_assertions'], 22);
+      expect(report['totals']['commands_skipped'], 0);
     },
+    skip: !File('.toolchains/bin/wasm-tools').existsSync(),
   );
 }

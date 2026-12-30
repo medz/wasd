@@ -30,7 +30,6 @@ final class WasmInstance {
     required this.tables,
     required this.functions,
     required this.globals,
-    required List<WasmGlobalType> globalTypes,
     required List<Uint8List?> dataSegments,
     required List<List<Object?>?> elementSegments,
     required List<int> elementSegmentRefTypeCodes,
@@ -49,7 +48,6 @@ final class WasmInstance {
        _memoryExports = memoryExports,
        _tableExports = tableExports,
        _tagExports = tagExports,
-       _globalTypes = globalTypes,
        _functionRefs = functionRefs,
        _hasAsyncOnlyHostImports = hasAsyncOnlyHostImports,
        _vm = WasmVm(
@@ -80,7 +78,6 @@ final class WasmInstance {
   final Map<String, WasmMemory> _memoryExports;
   final Map<String, WasmTable> _tableExports;
   final Map<String, WasmTagImport> _tagExports;
-  final List<WasmGlobalType> _globalTypes;
   final WasmFunctionSpace _functionRefs;
   final bool _hasAsyncOnlyHostImports;
   final WasmVm _vm;
@@ -174,7 +171,6 @@ final class WasmInstance {
     final functionRefs = WasmFunctionSpace();
     final functions = <RuntimeFunction>[];
     final globals = <RuntimeGlobal>[];
-    final globalTypes = <WasmGlobalType>[];
     final tables = <WasmTable>[];
     final memories = <WasmMemory>[];
     final tagTypes = <WasmTagImport>[];
@@ -427,7 +423,6 @@ final class WasmInstance {
                 ),
               );
             }
-            globalTypes.add(globalType);
 
           case WasmImportKind.tag:
             final tagType = import.tagType;
@@ -509,7 +504,6 @@ final class WasmInstance {
             value: value,
           ),
         );
-        globalTypes.add(globalDef.type);
       }
     });
 
@@ -661,7 +655,6 @@ final class WasmInstance {
         tables: List.unmodifiable(tables),
         functions: List.unmodifiable(functions),
         globals: globals,
-        globalTypes: List.unmodifiable(globalTypes),
         dataSegments: dataSegments,
         elementSegments: elementSegments,
         elementSegmentRefTypeCodes: elementSegmentRefTypeCodes,
@@ -717,18 +710,6 @@ final class WasmInstance {
     return functions[functionIndex].runtimeTypeDepth;
   }
 
-  int exportedFunctionTypeIndex(String exportName) {
-    final functionIndex = _functionExports[exportName];
-    if (functionIndex == null) {
-      throw ArgumentError.value(
-        exportName,
-        'exportName',
-        'Function export not found',
-      );
-    }
-    return functions[functionIndex].declaredTypeIndex;
-  }
-
   /// Whether [exportName] can run through the synchronous VM pipeline.
   bool exportedFunctionSupportsSync(String exportName) {
     final functionIndex = _functionExports[exportName];
@@ -740,18 +721,6 @@ final class WasmInstance {
       );
     }
     return !_requiresAsync(functionIndex);
-  }
-
-  WasmGlobalType exportedGlobalType(String exportName) {
-    final globalIndex = _globalExports[exportName];
-    if (globalIndex == null) {
-      throw ArgumentError.value(
-        exportName,
-        'exportName',
-        'Global export not found',
-      );
-    }
-    return _globalTypes[globalIndex];
   }
 
   RuntimeGlobal exportedGlobalBinding(String exportName) {
@@ -1095,7 +1064,7 @@ final class WasmInstance {
           stack.add(globals[globalIndex].value);
 
         case Opcodes.refNull:
-          _consumeHeapType(reader);
+          reader.readHeapType();
           stack.add(WasmValue.i32(-1));
 
         case Opcodes.refFunc:
@@ -1677,54 +1646,6 @@ final class WasmInstance {
       }
     }
     return null;
-  }
-
-  static void _consumeHeapType(ByteReader reader) {
-    _consumeHeapTypeWithLeadingByte(reader, reader.readByte());
-  }
-
-  static void _consumeHeapTypeWithLeadingByte(ByteReader reader, int lead) {
-    if (lead == 0x62 || lead == 0x61) {
-      _consumeHeapType(reader);
-      return;
-    }
-    if (lead >= 0x65 && lead <= 0x71) {
-      return;
-    }
-    _readSignedLeb33WithFirst(reader, lead);
-  }
-
-  static int _readSignedLeb33WithFirst(ByteReader reader, int firstByte) {
-    var result = firstByte & 0x7f;
-    var shift = 7;
-    var byte = firstByte;
-    var multiplier = 128;
-    while ((byte & 0x80) != 0) {
-      byte = reader.readByte();
-      result += (byte & 0x7f) * multiplier;
-      multiplier *= 128;
-      shift += 7;
-      if (shift > 35) {
-        throw const FormatException('Invalid signed LEB33 encoding.');
-      }
-    }
-    if (shift < 33 && (byte & 0x40) != 0) {
-      result -= multiplier;
-    }
-    return _normalizeSignedLeb33(result);
-  }
-
-  static int _normalizeSignedLeb33(int value) {
-    const signBit33 = 0x100000000;
-    const width33 = 0x200000000;
-    var normalized = value % width33;
-    if (normalized < 0) {
-      normalized += width33;
-    }
-    if (normalized >= signBit33) {
-      normalized -= width33;
-    }
-    return normalized;
   }
 
   static Object? _externalizeResults(List<WasmValue> results) {

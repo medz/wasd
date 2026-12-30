@@ -457,8 +457,11 @@ dart run tool/wasi_testsuite_preview3_runner.dart \
 ```
 
 The [standards matrix](https://github.com/medz/wasd/blob/main/doc/standards.md) records the pinned sources, checks
-and limitations. The VM Core runner passes 261 files and 65,336 commands.
-The threads proposal adds 619 commands in a separate check.
+and limitations. Run `dart run tool/spec_runner.dart` after installing the
+pinned tools with `tool/ensure_toolchains.sh`. It compares the Dart VM,
+JavaScript and Wasm builds of the interpreter on identical inputs. Core
+passes 65,336 commands in 261 files, including 1,248 external text assertions.
+Threads passes 619 commands in four files, including 22 external text assertions.
 
 The Preview1 harness exercises the same 72 selected official guests on the
 VM, Node and Chrome interpreters and the Node and Chrome WebAssembly engines.
@@ -472,11 +475,6 @@ All 1,747 commands pass. WASD handles 1,742 binary commands, including
 validation, linking, cooperative threads, cancellation and cross-ABI calls.
 The other five assertions check malformed text with `wasm-tools`.
 The separate offline regression set retains 12 files and 352 commands.
-
-An older async draft has its own compatibility check. WASD decodes `37/37`
-binary fixtures. `wasm-tools` 1.254.0 validates `31/31` async scripts and
-Wasmtime `48.0.0 (e8ac8c27f)` executes `31/31` reference scripts. This draft
-uses the removed `cancellable` option, so the check keeps its original validator.
 
 ## Compatibility Snapshot
 

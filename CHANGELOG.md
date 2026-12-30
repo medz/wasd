@@ -24,6 +24,10 @@
 
 ### Runtime
 
+- Reject mismatched reference, vector and aggregate initializers during
+  compilation. Validate indirect call indices before checking stack types.
+  The Core and threads runners now share one execution path and report
+  external text assertions separately.
 - Reuse validated code across instances, snapshot custom-section bytes and
   release unreachable instance graphs. Synchronous and asynchronous calls
   share instruction dispatch and an explicit call stack.

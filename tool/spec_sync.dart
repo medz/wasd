@@ -41,16 +41,13 @@ Future<void> main(List<String> args) async {
     ..writeln('- Remote HEAD: `${componentSummary.remoteHead}`')
     ..writeln('- Status: ${componentSummary.status}')
     ..writeln()
-    ..writeln('## Next Actions')
+    ..writeln('## Updating the pinned suites')
     ..writeln()
     ..writeln(
-      '1. If updates detected, pull latest revisions for both testsuite mirrors.',
-    )
-    ..writeln(
-      '2. Run `dart run tool/spec_runner.dart --target=vm --suite=all` and record deltas.',
-    )
-    ..writeln(
-      '3. Classify deltas by core/proposal/component areas and open implementation tasks.',
+      'Review changes to the locked revisions and source inventories. '
+      'Run `dart run tool/spec_runner.dart` for Core and threads, then '
+      'run `dart run tool/component_spec_runner.dart --source-root=build/component-model` '
+      'against the selected Component Model checkout.',
     );
 
   final output = File(outputPath);

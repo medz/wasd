@@ -45,7 +45,10 @@ jobs:
             python3 -B tool/wasi_preview3_contract.py --sources "$sources"
           done
       - run: dart analyze
-      - run: dart analyze tool/core_spec_runner.dart tool/public_api.dart
+      - run: >-
+          dart analyze tool/core_spec_runner.dart tool/public_api.dart tool/spec_runner.dart
+          tool/spec_testsuite_runner.dart tool/spec_testsuite_player.dart tool/src/spec_execution.dart
+      - run: dart test test/spec_testsuite_runner_test.dart
       - run: dart run tool/public_api.dart
       - run: dart analyze tool/component_spec_runner.dart
       - run: dart analyze tool/wasi_testsuite_preview1_gate.dart tool/wasi_host_coverage.dart
@@ -63,22 +66,25 @@ jobs:
       - run: dart test test/wasm_host_tags_test.dart
       - run: dart test test/wasm_exception_bridge_test.dart
       - run: dart test test/wasm_exception_test.dart
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '26.11.1'
       - run: dart test test/wasm_import_keys_test.dart
       - run: dart run tool/spec_testsuite_runner.dart --suite=core --testsuite-dir=test/fixtures/import_keys --file=registry.wast --output-json=build/import-key-runner.json --output-md=build/import-key-runner.md
       - run: dart run tool/spec_testsuite_runner.dart --suite=core --testsuite-dir=test/fixtures/import_keys --file=registry.wast --prepare-manifest=build/import-key-manifest.json --prepare-root=build/import-key-input
       - run: dart compile js tool/spec_testsuite_player.dart -o build/import-key-player.js
-      - run: node --import 'data:text/javascript,globalThis.WebAssembly=undefined' tool/run_spec_player_js.mjs build/import-key-player.js build/import-key-manifest.json build/import-key-player.json
+      - run: node --import 'data:text/javascript,globalThis.WebAssembly=undefined' tool/run_spec_player.mjs build/import-key-player.js build/import-key-manifest.json build/import-key-player.json
       - run: dart run tool/core_multi_memory_public_runner.dart --output=build/core-multi-memory-public.json
       - run: dart test test/wasm_gc_element_globals_test.dart test/wasm_f64_const_test.dart test/wasm_f32_const_test.dart test/wasm_gc_v128_defaults_test.dart test/wasm_gc_array_test.dart test/wasm_async_tail_call_test.dart test/wasm_test.dart test/wasm_memory_test.dart test/wasm_table_test.dart test/wasm_predecode_test.dart test/wasi_preview3_async_runtime_test.dart test/wasi_preview3_task_return_runner_test.dart
-      - name: Check the pinned threads proposal separately from Core
+      - name: Execute the pinned Core and threads suites
         run: |
-          dart run tool/spec_testsuite_runner.dart --suite=proposal \
-            --file=proposals/threads/atomic.wast --file=proposals/threads/exports.wast \
-            --file=proposals/threads/imports.wast --file=proposals/threads/memory.wast \
-            --json-from-wast=.toolchains/bin/wasm-tools \
-            --output-json=build/threads.json --output-md=build/threads.md
-          jq -e '.totals | .files_passed == 4 and .commands_passed == 619 and .commands_skipped == 0' build/threads.json
-      - run: dart run tool/core_spec_runner.dart --output-json=build/core.json --output-md=build/core.md
+          dart run tool/spec_runner.dart --target=${{ matrix.sdk == '3.13.4' && 'all' || 'vm' }}
+          for report in build/conformance/core-*.json; do
+            jq -e '.totals | .files_passed == 261 and .commands_passed == 65336 and .external_text_assertions == 1248' "$report"
+          done
+          for report in build/conformance/threads-*.json; do
+            jq -e '.totals | .files_passed == 4 and .commands_passed == 619 and .external_text_assertions == 22' "$report"
+          done
       - run: dart run tool/component_spec_runner.dart --output-json=build/component-values.json
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -96,8 +102,7 @@ jobs:
         with:
           name: core-${{ matrix.sdk }}
           path: |
-            build/core.*
-            build/threads.*
+            build/conformance/
             build/component-values.json
             build/component-complete.json
             build/core-multi-memory-public.json
