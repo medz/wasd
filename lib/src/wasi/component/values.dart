@@ -240,16 +240,34 @@ BigInt u64(Object? value) {
 }
 
 /// Reads a resource index without truncating it.
-int handle(Object? value) {
+int handle(Object? value) => u32(value);
+
+/// Reads an unsigned 32-bit integer.
+int u32(Object? value) {
   return switch (value) {
     int() when value >= 0 && value <= _maxU32 => value,
     BigInt() when value >= BigInt.zero && value <= BigInt.from(_maxU32) =>
       value.toInt(),
-    ComponentValueData(kind: ComponentValueDataKind.integer) => handle(
+    ComponentValueData(kind: ComponentValueDataKind.integer) => u32(
       value.integer,
     ),
-    _ => throw StateError('Expected WASI resource handle, got $value.'),
+    _ => throw StateError('Expected u32 value, got $value.'),
   };
 }
 
 const int _maxU32 = 0xffffffff;
+
+/// Encodes a boolean.
+ComponentValueData booleanData(bool value) => ComponentValueData(
+  kind: ComponentValueDataKind.boolean,
+  rawBytes: Uint8List(0),
+  boolean: value,
+);
+
+/// Encodes an enumeration with its canonical index.
+ComponentValueData enumData(String label, int index) => ComponentValueData(
+  kind: ComponentValueDataKind.enumeration,
+  rawBytes: Uint8List(0),
+  index: index,
+  label: label,
+);

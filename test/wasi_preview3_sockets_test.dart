@@ -4,17 +4,20 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/src/host/sockets.dart';
 import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/component/async_values.dart';
 import 'package:wasd/src/component/wit_document.dart';
 import 'package:wasd/src/wasi/preview3/native/sockets.dart';
-import 'package:wasd/src/wasi/preview3/native/socket_options.dart';
+import 'package:wasd/src/host/native/socket_options.dart';
 import 'package:wasd/src/wasi/preview3/sockets.dart';
 import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/imports.dart'
     as native_imports;
 import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart'
     as native_instance;
+
+import 'support/socket_connect.dart';
 
 const List<int> _syncImportModuleBytes = <int>[
   0x00,
@@ -903,13 +906,11 @@ void main() {
         resolveAddresses: (name) {
           queries.add(name);
           if (name == 'bad.example') {
-            throw const WASIPreview3AddressResolverError(
-              'temporary-resolver-failure',
-            );
+            throw const WASIAddressResolverError('temporary-resolver-failure');
           }
-          return <WASIPreview3IpAddress>[
-            WASIPreview3IpAddress.ipv6(0, 0, 0, 0, 0, 0xffff, 0x7f00, 1),
-            WASIPreview3IpAddress.ipv4(192, 0, 2, 1),
+          return <WASIIpAddress>[
+            WASIIpAddress.ipv6(0, 0, 0, 0, 0, 0xffff, 0x7f00, 1),
+            WASIIpAddress.ipv4(192, 0, 2, 1),
           ];
         },
       );
@@ -937,12 +938,19 @@ void main() {
         ),
         'temporary-resolver-failure',
       );
-      expect(
-        _errorLabel(
-          await resolve(<Object?>['bad::name']) as ComponentValueData,
-        ),
-        'invalid-argument',
-      );
+      for (final name in [
+        'bad::name',
+        '999.0.0.1',
+        'xn--a.example',
+        '192.0.2.1::',
+      ]) {
+        expect(
+          _errorLabel(await resolve(<Object?>[name]) as ComponentValueData),
+          'invalid-argument',
+          reason: name,
+        );
+      }
+      expect(queries, ['example.com', 'xn--bcher-kva.example', 'bad.example']);
     });
 
     test('backend rejections become terminal host errors', () async {
@@ -1142,7 +1150,7 @@ void main() {
     });
 
     test('native TCP connect drop cancels its ConnectionTask', () async {
-      final overrides = _TrackingSocketStartConnectOverrides();
+      final overrides = TrackingSocketStartConnectOverrides();
       await io.IOOverrides.runWithIOOverrides(() async {
         final host = WASIPreview3NativeSocketsHost();
         final imports = host.imports;
@@ -2361,41 +2369,41 @@ void main() {
 }
 
 final class _RejectingSocketsBackend implements WASIPreview3SocketsBackend {
-  Future<WASIPreview3SocketResult<T>> _reject<T>() =>
-      Future<WASIPreview3SocketResult<T>>.error(
-        StateError('rejected backend operation'),
-      );
+  Future<WASISocketResult<T>> _reject<T>() => Future<WASISocketResult<T>>.error(
+    StateError('rejected backend operation'),
+  );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpBinding> startTcpBind(
-    WASIPreview3IpSocketAddress localAddress, {
+  WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(
+    WASIIpSocketAddress localAddress, {
     required BigInt backlog,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpBinding>.pending(
+  }) => WASISocketOperation<WASIPreview3TcpBinding>.pending(
     _reject<WASIPreview3TcpBinding>(),
   );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpConnection> startTcpConnect({
-    required WASIPreview3IpSocketAddress remoteAddress,
-    WASIPreview3IpSocketAddress? localAddress,
+  WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({
+    required WASIIpSocketAddress remoteAddress,
+    WASIIpSocketAddress? localAddress,
     WASIPreview3TcpBinding? binding,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpConnection>.pending(
+  }) => WASISocketOperation<WASIPreview3TcpConnection>.pending(
     _reject<WASIPreview3TcpConnection>(),
   );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpListener> startTcpListen({
-    required WASIPreview3IpSocketAddress localAddress,
+  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>
+  startTcpListen({
+    required WASIIpSocketAddress localAddress,
     required BigInt backlog,
     WASIPreview3TcpBinding? binding,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpListener>.pending(
-    _reject<WASIPreview3TcpListener>(),
+  }) => WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>.pending(
+    _reject<WASITcpListener<WASIPreview3TcpConnection>>(),
   );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3UdpBinding> startUdpBind(
-    WASIPreview3IpSocketAddress localAddress,
-  ) => WASIPreview3SocketOperation<WASIPreview3UdpBinding>.pending(
+  WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(
+    WASIIpSocketAddress localAddress,
+  ) => WASISocketOperation<WASIPreview3UdpBinding>.pending(
     _reject<WASIPreview3UdpBinding>(),
   );
 }
@@ -2407,19 +2415,17 @@ final class _TrackingImmediateSocketsBackend
   final List<_FakeUdpBinding> bindings = <_FakeUdpBinding>[];
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpBinding> startTcpBind(
-    WASIPreview3IpSocketAddress localAddress, {
+  WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(
+    WASIIpSocketAddress localAddress, {
     required BigInt backlog,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpBinding>.completed(
-    WASIPreview3SocketResult<WASIPreview3TcpBinding>.ok(
-      _FakeTcpBinding(localAddress),
-    ),
+  }) => WASISocketOperation<WASIPreview3TcpBinding>.completed(
+    WASISocketResult<WASIPreview3TcpBinding>.ok(_FakeTcpBinding(localAddress)),
   );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpConnection> startTcpConnect({
-    required WASIPreview3IpSocketAddress remoteAddress,
-    WASIPreview3IpSocketAddress? localAddress,
+  WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({
+    required WASIIpSocketAddress remoteAddress,
+    WASIIpSocketAddress? localAddress,
     WASIPreview3TcpBinding? binding,
   }) {
     binding?.close();
@@ -2428,66 +2434,66 @@ final class _TrackingImmediateSocketsBackend
       remote: remoteAddress,
     );
     connections.add(connection);
-    return WASIPreview3SocketOperation<WASIPreview3TcpConnection>.completed(
-      WASIPreview3SocketResult<WASIPreview3TcpConnection>.ok(connection.value),
+    return WASISocketOperation<WASIPreview3TcpConnection>.completed(
+      WASISocketResult<WASIPreview3TcpConnection>.ok(connection.value),
     );
   }
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpListener> startTcpListen({
-    required WASIPreview3IpSocketAddress localAddress,
+  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>
+  startTcpListen({
+    required WASIIpSocketAddress localAddress,
     required BigInt backlog,
     WASIPreview3TcpBinding? binding,
   }) {
     binding?.close();
     final listener = _FakeTcpListener(_address(port: 42000));
     listeners.add(listener);
-    return WASIPreview3SocketOperation<WASIPreview3TcpListener>.completed(
-      WASIPreview3SocketResult<WASIPreview3TcpListener>.ok(listener),
+    return WASISocketOperation<
+      WASITcpListener<WASIPreview3TcpConnection>
+    >.completed(
+      WASISocketResult<WASITcpListener<WASIPreview3TcpConnection>>.ok(listener),
     );
   }
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3UdpBinding> startUdpBind(
-    WASIPreview3IpSocketAddress localAddress,
+  WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(
+    WASIIpSocketAddress localAddress,
   ) {
     final binding = _FakeUdpBinding(_address(port: 43000));
     bindings.add(binding);
-    return WASIPreview3SocketOperation<WASIPreview3UdpBinding>.completed(
-      WASIPreview3SocketResult<WASIPreview3UdpBinding>.ok(binding),
+    return WASISocketOperation<WASIPreview3UdpBinding>.completed(
+      WASISocketResult<WASIPreview3UdpBinding>.ok(binding),
     );
   }
 }
 
 final class _PendingConnectSocketsBackend
     implements WASIPreview3SocketsBackend {
-  final Completer<WASIPreview3SocketResult<WASIPreview3TcpConnection>>
-  _connection =
-      Completer<WASIPreview3SocketResult<WASIPreview3TcpConnection>>();
+  final Completer<WASISocketResult<WASIPreview3TcpConnection>> _connection =
+      Completer<WASISocketResult<WASIPreview3TcpConnection>>();
   bool cancelled = false;
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpBinding> startTcpBind(
-    WASIPreview3IpSocketAddress localAddress, {
+  WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(
+    WASIIpSocketAddress localAddress, {
     required BigInt backlog,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpBinding>.completed(
-    const WASIPreview3SocketResult<WASIPreview3TcpBinding>.error(
-      'not-supported',
-    ),
+  }) => WASISocketOperation<WASIPreview3TcpBinding>.completed(
+    const WASISocketResult<WASIPreview3TcpBinding>.error('not-supported'),
   );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpConnection> startTcpConnect({
-    required WASIPreview3IpSocketAddress remoteAddress,
-    WASIPreview3IpSocketAddress? localAddress,
+  WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({
+    required WASIIpSocketAddress remoteAddress,
+    WASIIpSocketAddress? localAddress,
     WASIPreview3TcpBinding? binding,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpConnection>.pending(
+  }) => WASISocketOperation<WASIPreview3TcpConnection>.pending(
     _connection.future,
     cancel: () {
       cancelled = true;
       if (!_connection.isCompleted) {
         _connection.complete(
-          const WASIPreview3SocketResult<WASIPreview3TcpConnection>.error(
+          const WASISocketResult<WASIPreview3TcpConnection>.error(
             'connection-aborted',
           ),
         );
@@ -2496,42 +2502,24 @@ final class _PendingConnectSocketsBackend
   );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpListener> startTcpListen({
-    required WASIPreview3IpSocketAddress localAddress,
+  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>
+  startTcpListen({
+    required WASIIpSocketAddress localAddress,
     required BigInt backlog,
     WASIPreview3TcpBinding? binding,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpListener>.completed(
-    const WASIPreview3SocketResult<WASIPreview3TcpListener>.error(
-      'not-supported',
-    ),
-  );
+  }) =>
+      WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>.completed(
+        const WASISocketResult<
+          WASITcpListener<WASIPreview3TcpConnection>
+        >.error('not-supported'),
+      );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3UdpBinding> startUdpBind(
-    WASIPreview3IpSocketAddress localAddress,
-  ) => WASIPreview3SocketOperation<WASIPreview3UdpBinding>.completed(
-    const WASIPreview3SocketResult<WASIPreview3UdpBinding>.error(
-      'not-supported',
-    ),
+  WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(
+    WASIIpSocketAddress localAddress,
+  ) => WASISocketOperation<WASIPreview3UdpBinding>.completed(
+    const WASISocketResult<WASIPreview3UdpBinding>.error('not-supported'),
   );
-}
-
-final class _TrackingSocketStartConnectOverrides extends io.IOOverrides {
-  final Completer<io.Socket> _socket = Completer<io.Socket>();
-  bool cancelled = false;
-
-  @override
-  Future<io.ConnectionTask<io.Socket>> socketStartConnect(
-    host,
-    int port, {
-    sourceAddress,
-    int sourcePort = 0,
-  }) async => io.ConnectionTask.fromSocket<io.Socket>(_socket.future, () {
-    cancelled = true;
-    if (!_socket.isCompleted) {
-      _socket.completeError(const io.SocketException('cancelled'));
-    }
-  });
 }
 
 final class _FailingSocketStartConnectOverrides extends io.IOOverrides {
@@ -2551,55 +2539,51 @@ final class _FailingSocketStartConnectOverrides extends io.IOOverrides {
 }
 
 final class _PendingUdpSocketsBackend implements WASIPreview3SocketsBackend {
-  final Completer<WASIPreview3SocketResult<WASIPreview3UdpBinding>> _bind =
-      Completer<WASIPreview3SocketResult<WASIPreview3UdpBinding>>();
+  final Completer<WASISocketResult<WASIPreview3UdpBinding>> _bind =
+      Completer<WASISocketResult<WASIPreview3UdpBinding>>();
   final _FakeUdpBinding binding = _FakeUdpBinding(_address(port: 43000));
   int bindCount = 0;
 
   void completeBind() {
-    _bind.complete(
-      WASIPreview3SocketResult<WASIPreview3UdpBinding>.ok(binding),
-    );
+    _bind.complete(WASISocketResult<WASIPreview3UdpBinding>.ok(binding));
   }
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpBinding> startTcpBind(
-    WASIPreview3IpSocketAddress localAddress, {
+  WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(
+    WASIIpSocketAddress localAddress, {
     required BigInt backlog,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpBinding>.completed(
-    const WASIPreview3SocketResult<WASIPreview3TcpBinding>.error(
-      'not-supported',
-    ),
+  }) => WASISocketOperation<WASIPreview3TcpBinding>.completed(
+    const WASISocketResult<WASIPreview3TcpBinding>.error('not-supported'),
   );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpConnection> startTcpConnect({
-    required WASIPreview3IpSocketAddress remoteAddress,
-    WASIPreview3IpSocketAddress? localAddress,
+  WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({
+    required WASIIpSocketAddress remoteAddress,
+    WASIIpSocketAddress? localAddress,
     WASIPreview3TcpBinding? binding,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpConnection>.completed(
-    const WASIPreview3SocketResult<WASIPreview3TcpConnection>.error(
-      'not-supported',
-    ),
+  }) => WASISocketOperation<WASIPreview3TcpConnection>.completed(
+    const WASISocketResult<WASIPreview3TcpConnection>.error('not-supported'),
   );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpListener> startTcpListen({
-    required WASIPreview3IpSocketAddress localAddress,
+  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>
+  startTcpListen({
+    required WASIIpSocketAddress localAddress,
     required BigInt backlog,
     WASIPreview3TcpBinding? binding,
-  }) => WASIPreview3SocketOperation<WASIPreview3TcpListener>.completed(
-    const WASIPreview3SocketResult<WASIPreview3TcpListener>.error(
-      'not-supported',
-    ),
-  );
+  }) =>
+      WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>.completed(
+        const WASISocketResult<
+          WASITcpListener<WASIPreview3TcpConnection>
+        >.error('not-supported'),
+      );
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3UdpBinding> startUdpBind(
-    WASIPreview3IpSocketAddress localAddress,
+  WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(
+    WASIIpSocketAddress localAddress,
   ) {
     bindCount++;
-    return WASIPreview3SocketOperation<WASIPreview3UdpBinding>.pending(
+    return WASISocketOperation<WASIPreview3UdpBinding>.pending(
       _bind.future,
       disposeValue: (value) => value.close(),
     );
@@ -2631,23 +2615,23 @@ final class _FakeSocketsBackend
   BigInt? listenBacklog;
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpBinding> startTcpBind(
-    WASIPreview3IpSocketAddress localAddress, {
+  WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(
+    WASIIpSocketAddress localAddress, {
     required BigInt backlog,
   }) {
     final binding = _FakeTcpBinding(
       localAddress.port == 0 ? _address(port: 41000) : localAddress,
     );
     lastBinding = binding;
-    return WASIPreview3SocketOperation<WASIPreview3TcpBinding>.completed(
-      WASIPreview3SocketResult<WASIPreview3TcpBinding>.ok(binding),
+    return WASISocketOperation<WASIPreview3TcpBinding>.completed(
+      WASISocketResult<WASIPreview3TcpBinding>.ok(binding),
     );
   }
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpConnection> startTcpConnect({
-    required WASIPreview3IpSocketAddress remoteAddress,
-    WASIPreview3IpSocketAddress? localAddress,
+  WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({
+    required WASIIpSocketAddress remoteAddress,
+    WASIIpSocketAddress? localAddress,
     WASIPreview3TcpBinding? binding,
   }) {
     connectBinding = binding;
@@ -2658,30 +2642,33 @@ final class _FakeSocketsBackend
       incomingBytes: _tcpIncoming,
       incomingClosed: _tcpIncomingClosed,
     );
-    return WASIPreview3SocketOperation<WASIPreview3TcpConnection>.completed(
-      WASIPreview3SocketResult<WASIPreview3TcpConnection>.ok(connected.value),
+    return WASISocketOperation<WASIPreview3TcpConnection>.completed(
+      WASISocketResult<WASIPreview3TcpConnection>.ok(connected.value),
     );
   }
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3TcpListener> startTcpListen({
-    required WASIPreview3IpSocketAddress localAddress,
+  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>
+  startTcpListen({
+    required WASIIpSocketAddress localAddress,
     required BigInt backlog,
     WASIPreview3TcpBinding? binding,
   }) {
     listenBinding = binding;
     listenBacklog = backlog;
     binding?.close();
-    return WASIPreview3SocketOperation<WASIPreview3TcpListener>.completed(
-      WASIPreview3SocketResult<WASIPreview3TcpListener>.ok(listener),
+    return WASISocketOperation<
+      WASITcpListener<WASIPreview3TcpConnection>
+    >.completed(
+      WASISocketResult<WASITcpListener<WASIPreview3TcpConnection>>.ok(listener),
     );
   }
 
   @override
-  WASIPreview3SocketOperation<WASIPreview3UdpBinding> startUdpBind(
-    WASIPreview3IpSocketAddress localAddress,
-  ) => WASIPreview3SocketOperation<WASIPreview3UdpBinding>.completed(
-    WASIPreview3SocketResult<WASIPreview3UdpBinding>.ok(udp),
+  WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(
+    WASIIpSocketAddress localAddress,
+  ) => WASISocketOperation<WASIPreview3UdpBinding>.completed(
+    WASISocketResult<WASIPreview3UdpBinding>.ok(udp),
   );
 
   @override
@@ -2692,14 +2679,14 @@ final class _FakeSocketsBackend
 
   @override
   String? applyTcpSocketOptions({
-    required WASIPreview3TcpSocketOptions options,
+    required WASITcpSocketOptions options,
     WASIPreview3TcpConnection? connection,
-    WASIPreview3TcpListener? listener,
+    WASITcpListener<WASIPreview3TcpConnection>? listener,
   }) => options.hopLimit == rejectedTcpHopLimit ? 'invalid-argument' : null;
 
   @override
   String? applyUdpSocketOptions({
-    required WASIPreview3UdpSocketOptions options,
+    required WASIUdpSocketOptions options,
     WASIPreview3UdpBinding? binding,
   }) => options.hopLimit == rejectedUdpHopLimit ? 'invalid-argument' : null;
 }
@@ -2708,7 +2695,7 @@ final class _FakeTcpBinding implements WASIPreview3TcpBinding {
   _FakeTcpBinding(this.localAddress);
 
   @override
-  final WASIPreview3IpSocketAddress localAddress;
+  final WASIIpSocketAddress localAddress;
 
   bool closed = false;
   int closeCallCount = 0;
@@ -2722,40 +2709,38 @@ final class _FakeTcpBinding implements WASIPreview3TcpBinding {
 
 final class _FakeTcpConnection {
   _FakeTcpConnection({
-    required WASIPreview3IpSocketAddress local,
-    required WASIPreview3IpSocketAddress remote,
+    required WASIIpSocketAddress local,
+    required WASIIpSocketAddress remote,
     List<int> incomingBytes = const <int>[9, 8, 7],
     bool incomingClosed = true,
   }) {
     final incoming = ComponentStream<int>('fake-tcp-incoming');
     incoming.writable.writeAll(incomingBytes);
-    final incomingDone = Completer<WASIPreview3SocketResult<void>>();
+    final incomingDone = Completer<WASISocketResult<void>>();
     if (incomingClosed) {
       incoming.writable.close();
-      incomingDone.complete(const WASIPreview3SocketResult<void>.ok());
+      incomingDone.complete(const WASISocketResult<void>.ok());
     }
     value = WASIPreview3TcpConnection(
       incoming: incoming,
       incomingDone: incomingDone.future,
       write: (bytes) {
         writes.addAll(bytes);
-        return const WASIPreview3SocketResult<void>.ok();
+        return const WASISocketResult<void>.ok();
       },
       finishSend: () {
         if (closed) {
-          return const WASIPreview3SocketResult<void>.error(
-            'connection-broken',
-          );
+          return const WASISocketResult<void>.error('connection-broken');
         }
         finishSendCount++;
-        return const WASIPreview3SocketResult<void>.ok();
+        return const WASISocketResult<void>.ok();
       },
       closeReceive: () {
         if (closed || receiveClosed) return;
         receiveClosed = true;
         if (!incoming.writable.isClosed) incoming.writable.close();
         if (!incomingDone.isCompleted) {
-          incomingDone.complete(const WASIPreview3SocketResult<void>.ok());
+          incomingDone.complete(const WASISocketResult<void>.ok());
         }
       },
       localAddress: local,
@@ -2767,7 +2752,7 @@ final class _FakeTcpConnection {
         if (!incoming.writable.isClosed) incoming.writable.close();
         if (!incomingDone.isCompleted) {
           incomingDone.complete(
-            const WASIPreview3SocketResult<void>.error('connection-aborted'),
+            const WASISocketResult<void>.error('connection-aborted'),
           );
         }
       },
@@ -2782,11 +2767,12 @@ final class _FakeTcpConnection {
   bool closed = false;
 }
 
-final class _FakeTcpListener implements WASIPreview3TcpListener {
+final class _FakeTcpListener
+    implements WASITcpListener<WASIPreview3TcpConnection> {
   _FakeTcpListener(this.localAddress);
 
   @override
-  final WASIPreview3IpSocketAddress localAddress;
+  final WASIIpSocketAddress localAddress;
   final List<WASIPreview3TcpConnection> _queue = <WASIPreview3TcpConnection>[];
   final List<Completer<void>> _waiters = <Completer<void>>[];
   bool closed = false;
@@ -2809,13 +2795,11 @@ final class _FakeTcpListener implements WASIPreview3TcpListener {
   }
 
   @override
-  WASIPreview3SocketResult<WASIPreview3TcpConnection> accept() {
+  WASISocketResult<WASIPreview3TcpConnection> accept() {
     if (_queue.isNotEmpty) {
-      return WASIPreview3SocketResult<WASIPreview3TcpConnection>.ok(
-        _queue.removeAt(0),
-      );
+      return WASISocketResult<WASIPreview3TcpConnection>.ok(_queue.removeAt(0));
     }
-    return WASIPreview3SocketResult<WASIPreview3TcpConnection>.error(
+    return WASISocketResult<WASIPreview3TcpConnection>.error(
       closed ? 'connection-aborted' : 'would-block',
     );
   }
@@ -2837,19 +2821,18 @@ final class _FakeTcpListener implements WASIPreview3TcpListener {
   }
 }
 
-final class _FakeUdpBinding
-    implements WASIPreview3UdpBinding, WASIPreview3UdpBindingLifecycle {
+final class _FakeUdpBinding implements WASIPreview3UdpBinding {
   _FakeUdpBinding(this.localAddress)
-    : _incoming = WASIPreview3IncomingDatagram(
+    : _incoming = WASIDatagram(
         data: Uint8List.fromList(<int>[7, 8]),
         remoteAddress: _address(port: 9000),
       );
 
   @override
-  final WASIPreview3IpSocketAddress localAddress;
-  final WASIPreview3IncomingDatagram _incoming;
-  final List<(List<int>, WASIPreview3IpSocketAddress)> sent =
-      <(List<int>, WASIPreview3IpSocketAddress)>[];
+  final WASIIpSocketAddress localAddress;
+  final WASIDatagram _incoming;
+  final List<(List<int>, WASIIpSocketAddress)> sent =
+      <(List<int>, WASIIpSocketAddress)>[];
   String? sendError;
   String? receiveError;
   @override
@@ -2858,34 +2841,26 @@ final class _FakeUdpBinding
   int closeCallCount = 0;
 
   @override
-  Future<WASIPreview3SocketResult<void>> send(
-    Uint8List data,
-    WASIPreview3IpSocketAddress remoteAddress,
-  ) async {
+  Future<WASISocketResult<void>> send(WASIDatagram datagram) async {
     if (closed) {
-      return const WASIPreview3SocketResult<void>.error('invalid-state');
+      return const WASISocketResult<void>.error('invalid-state');
     }
     final error = sendError;
-    if (error != null) return WASIPreview3SocketResult<void>.error(error);
-    sent.add((List<int>.of(data), remoteAddress));
-    return const WASIPreview3SocketResult<void>.ok();
+    if (error != null) return WASISocketResult<void>.error(error);
+    sent.add((List<int>.of(datagram.data), datagram.remoteAddress));
+    return const WASISocketResult<void>.ok();
   }
 
   @override
-  Future<WASIPreview3SocketResult<WASIPreview3IncomingDatagram>>
-  receive() async {
+  Future<WASISocketResult<WASIDatagram>> receive() async {
     if (closed) {
-      return const WASIPreview3SocketResult<WASIPreview3IncomingDatagram>.error(
-        'invalid-state',
-      );
+      return const WASISocketResult<WASIDatagram>.error('invalid-state');
     }
     final error = receiveError;
     if (error != null) {
-      return WASIPreview3SocketResult<WASIPreview3IncomingDatagram>.error(
-        error,
-      );
+      return WASISocketResult<WASIDatagram>.error(error);
     }
-    return WASIPreview3SocketResult<WASIPreview3IncomingDatagram>.ok(_incoming);
+    return WASISocketResult<WASIDatagram>.ok(_incoming);
   }
 
   @override
@@ -2909,8 +2884,8 @@ int _createSocket(
   );
 }
 
-WASIPreview3IpSocketAddress _address({required int port}) =>
-    WASIPreview3IpSocketAddress.ipv4(port: port, a: 127, b: 0, c: 0, d: 1);
+WASIIpSocketAddress _address({required int port}) =>
+    WASIIpSocketAddress.ipv4(port: port, a: 127, b: 0, c: 0, d: 1);
 
 ComponentValueData _family(String label) => ComponentValueData(
   kind: ComponentValueDataKind.enumeration,

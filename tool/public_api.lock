@@ -1118,8 +1118,16 @@ WASI [wasd, wasi]
 abstract final class WASI
   WASI()
   static const WASIPreview1Host Function({bool allowProcessSignals, List<String> args, bool canMutatePreopens, Map<String, String> env, Map<String, Uint8List> files, int? maxDescriptors, Map<String, String?> preopens, WASIProcRaiseHandler? procRaiseHandler, bool returnOnExit, Map<int, WASIPreview1Socket> sockets, int stderr, WASIOutputSink? stderrSink, int stdin, List<int> stdinData, int stdout, WASIOutputSink? stdoutSink}) preview1
-  static const WASIPreview2ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, WASIPreview2PollHost? pollHost, Map<String, String> preopens, WASIRandomHost? randomHost, WASIPreview2AddressResolver? resolveAddresses, WASIPreview2SocketsHost? socketsHost, WASIPreview2OutputStream? stderr, List<int> stdinData, WASIPreview2OutputStream? stdout, WASIPreview2StreamsHost? streamsHost, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview2
-  static const WASIPreview3ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpBackend? handlerBackend, WASIPreview3HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, Map<String, String> preopens, WASIRandomHost? randomHost, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3SocketsHost? socketsHost, WASIOutputSink? stderr, ComponentReadableStream<int>? stdin, List<int> stdinData, WASIOutputSink? stdout, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview3
+  static const WASIPreview2ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, WASIPreview2PollHost? pollHost, Map<String, String> preopens, WASIRandomHost? randomHost, WASIAddressResolver? resolveAddresses, WASIPreview2SocketsHost? socketsHost, WASIPreview2OutputStream? stderr, List<int> stdinData, WASIPreview2OutputStream? stdout, WASIPreview2StreamsHost? streamsHost, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview2
+  static const WASIPreview3ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpBackend? handlerBackend, WASIPreview3HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, Map<String, String> preopens, WASIRandomHost? randomHost, WASIAddressResolver? resolveAddresses, WASIPreview3SocketsHost? socketsHost, WASIOutputSink? stderr, ComponentReadableStream<int>? stdin, List<int> stdinData, WASIOutputSink? stdout, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview3
+
+WASIAddressResolver [wasd, wasi]
+typedef WASIAddressResolver = FutureOr<Iterable<WASIIpAddress>> Function(String)
+
+WASIAddressResolverError [wasd, wasi]
+final class WASIAddressResolverError implements Exception
+  const WASIAddressResolverError(String errorCode)
+  final String errorCode
 
 WASIBindingPlan [wasd, wasi]
 final class WASIBindingPlan
@@ -1158,6 +1166,12 @@ enum WASIComponentProfile
   bool includesCapability(ComponentCanonicalKindCapability capability)
   final Set<ComponentCanonicalCapabilityArea> canonicalAreas
   final String label
+
+WASIDatagram [wasd, wasi]
+final class WASIDatagram
+  const WASIDatagram({required Uint8List data, required WASIIpSocketAddress remoteAddress})
+  final Uint8List data
+  final WASIIpSocketAddress remoteAddress
 
 WASIExit [wasd, wasi]
 final class WASIExit implements WasmHostControlFlowException
@@ -1342,6 +1356,36 @@ final class WASIHttpScheme
   final String label
   final String? other
 
+WASIIpAddress [wasd, wasi]
+final class WASIIpAddress
+  List<int> get parts
+  String get host
+  String toString()
+  WASIIpAddress.ipv4(int a, int b, int c, int d)
+  WASIIpAddress.ipv6(int a, int b, int c, int d, int e, int f, int g, int h)
+  bool ==(Object other)
+  final WASIIpAddressFamily family
+  int get hashCode
+  static WASIIpAddress? parse(String value)
+
+WASIIpAddressFamily [wasd, wasi]
+enum WASIIpAddressFamily
+  values: ipv4, ipv6
+
+WASIIpSocketAddress [wasd, wasi]
+final class WASIIpSocketAddress
+  String get host
+  String toString()
+  WASIIpAddressFamily get family
+  WASIIpSocketAddress.ipv4({required int port, required int a, required int b, required int c, required int d})
+  WASIIpSocketAddress.ipv6({required int port, required int a, required int b, required int c, required int d, required int e, required int f, required int g, required int h, int flowInfo = 0, int scopeId = 0})
+  bool ==(Object other)
+  final WASIIpAddress address
+  final int flowInfo
+  final int port
+  final int scopeId
+  int get hashCode
+
 WASINetworkAccess [wasd, wasi]
 enum WASINetworkAccess
   values: sockets, http
@@ -1402,14 +1446,6 @@ typedef WASIPreview1SocketSendHandler = int Function(Uint8List, int, int)
 WASIPreview1SocketSendMessageHandler [wasd, wasi]
 typedef WASIPreview1SocketSendMessageHandler = int Function(Uint8List)
 
-WASIPreview2AddressResolver [wasd, wasi]
-typedef WASIPreview2AddressResolver = FutureOr<Iterable<WASIPreview2IpAddress>> Function(String)
-
-WASIPreview2AddressResolverError [wasd, wasi]
-final class WASIPreview2AddressResolverError implements Exception
-  const WASIPreview2AddressResolverError(String errorCode)
-  final String errorCode
-
 WASIPreview2CliHost [wasd, wasi]
 final class WASIPreview2CliHost
   Uint8List get stderrBytes
@@ -1443,7 +1479,7 @@ WASIPreview2ComponentHost [wasd, wasi]
 final class WASIPreview2ComponentHost extends WASIComponentHost
   WASIPreview2CliHost get cliHost
   WASIPreview2ClocksHost get clocksHost
-  WASIPreview2ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, WASIPreview2PollHost? pollHost, WASIRandomHost? randomHost, WASIPreview2SocketsHost? socketsHost, WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
+  WASIPreview2ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, WASIPreview2PollHost? pollHost, WASIRandomHost? randomHost, WASIPreview2SocketsHost? socketsHost, WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIAddressResolver? resolveAddresses})
   WASIPreview2FilesystemHost get filesystemHost
   WASIPreview2HttpHost get httpHost
   WASIPreview2IoErrorHost get errorHost
@@ -1562,12 +1598,6 @@ final class WASIPreview2HttpResponseOutparam
   WASIPreview2HttpResponseOutparam()
   bool set(WASIHttpResult<WASIPreview2HttpOutgoingResponse> response)
 
-WASIPreview2IncomingDatagram [wasd, wasi]
-final class WASIPreview2IncomingDatagram
-  const WASIPreview2IncomingDatagram({required Uint8List data, required WASIPreview2IpSocketAddress remoteAddress})
-  final Uint8List data
-  final WASIPreview2IpSocketAddress remoteAddress
-
 WASIPreview2InputStream [wasd, wasi]
 final class WASIPreview2InputStream
   Future<String?> get done
@@ -1592,28 +1622,6 @@ final class WASIPreview2IoErrorHost
   int insert(WASIPreview2IoError error)
   late final Map<String, WitAdapterCallback> imports
 
-WASIPreview2IpAddress [wasd, wasi]
-final class WASIPreview2IpAddress
-  List<int> get parts
-  WASIPreview2IpAddress.ipv4(int a, int b, int c, int d)
-  WASIPreview2IpAddress.ipv6(int a, int b, int c, int d, int e, int f, int g, int h)
-  final WASIPreview2IpAddressFamily family
-
-WASIPreview2IpAddressFamily [wasd, wasi]
-enum WASIPreview2IpAddressFamily
-  values: ipv4, ipv6
-
-WASIPreview2IpSocketAddress [wasd, wasi]
-final class WASIPreview2IpSocketAddress
-  String get host
-  WASIPreview2IpAddressFamily get family
-  WASIPreview2IpSocketAddress.ipv4({required int port, required int a, required int b, required int c, required int d})
-  WASIPreview2IpSocketAddress.ipv6({required int port, required int a, required int b, required int c, required int d, required int e, required int f, required int g, required int h, int flowInfo = 0, int scopeId = 0})
-  final WASIPreview2IpAddress address
-  final int flowInfo
-  final int port
-  final int scopeId
-
 WASIPreview2NativeFilesystemHost [wasd, wasi]
 final class WASIPreview2NativeFilesystemHost extends WASIPreview2FilesystemHost
   WASIPreview2NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, WASIPreview2StreamsHost? streamsHost})
@@ -1633,17 +1641,11 @@ final class WASIPreview2NativeHttpHost extends WASIPreview2HttpHost
 
 WASIPreview2NativeSocketsHost [wasd, wasi]
 final class WASIPreview2NativeSocketsHost extends WASIPreview2SocketsHost
-  WASIPreview2NativeSocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIPreview2AddressResolver? resolveAddresses})
+  WASIPreview2NativeSocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIAddressResolver? resolveAddresses})
 
 WASIPreview2NativeSocketsHost [wasd, wasi] (dart:io)
 final class WASIPreview2NativeSocketsHost extends WASIPreview2SocketsHost
-  WASIPreview2NativeSocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIPreview2AddressResolver? resolveAddresses})
-
-WASIPreview2OutgoingDatagram [wasd, wasi]
-final class WASIPreview2OutgoingDatagram
-  const WASIPreview2OutgoingDatagram({required Uint8List data, WASIPreview2IpSocketAddress? remoteAddress})
-  final Uint8List data
-  final WASIPreview2IpSocketAddress? remoteAddress
+  WASIPreview2NativeSocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIAddressResolver? resolveAddresses})
 
 WASIPreview2OutputStream [wasd, wasi]
 final class WASIPreview2OutputStream
@@ -1673,40 +1675,23 @@ final class WASIPreview2ProxyRunner
   final WASIPreview2ComponentHost host
   final WasmStore? store
 
-WASIPreview2SocketOperation [wasd, wasi]
-final class WASIPreview2SocketOperation<T>
-  Future<void> waitReady()
-  WASIPreview2SocketOperation<T>.completed(WASIPreview2SocketResult<T> result)
-  WASIPreview2SocketOperation<T>.pending(Future<WASIPreview2SocketResult<T>> future, {void Function(T)? disposeValue})
-  WASIPreview2SocketResult<T>? get resultOrNull
-  bool get isReady
-  void dispose({void Function(T)? disposeValue})
-
 WASIPreview2SocketOptionsBackend [wasd, wasi]
 abstract interface class WASIPreview2SocketOptionsBackend
   WASIPreview2SocketOptionsBackend()
   abstract bool get supportsTcpSocketOptions
   abstract bool get supportsUdpSocketOptions
 
-WASIPreview2SocketResult [wasd, wasi]
-final class WASIPreview2SocketResult<T>
-  bool get isOk
-  const WASIPreview2SocketResult<T>.error(String? errorCode)
-  const WASIPreview2SocketResult<T>.ok(T? value)
-  final String? errorCode
-  final T? value
-
 WASIPreview2SocketsBackend [wasd, wasi]
 abstract interface class WASIPreview2SocketsBackend
   WASIPreview2SocketsBackend()
-  abstract WASIPreview2SocketOperation<WASIPreview2IpSocketAddress> startTcpBind(WASIPreview2IpSocketAddress localAddress)
-  abstract WASIPreview2SocketOperation<WASIPreview2TcpConnection> startTcpConnect({required WASIPreview2IpSocketAddress remoteAddress, WASIPreview2IpSocketAddress? localAddress})
-  abstract WASIPreview2SocketOperation<WASIPreview2TcpListener> startTcpListen({required WASIPreview2IpSocketAddress localAddress, required BigInt backlog})
-  abstract WASIPreview2SocketOperation<WASIPreview2UdpBinding> startUdpBind(WASIPreview2IpSocketAddress localAddress)
+  abstract WASISocketOperation<WASIIpSocketAddress> startTcpBind(WASIIpSocketAddress localAddress)
+  abstract WASISocketOperation<WASIPreview2TcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress})
+  abstract WASISocketOperation<WASIPreview2UdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
+  abstract WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog})
 
 WASIPreview2SocketsHost [wasd, wasi]
 base class WASIPreview2SocketsHost
-  WASIPreview2SocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIPreview2AddressResolver? resolveAddresses, WASIPreview2SocketsBackend? backend})
+  WASIPreview2SocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIAddressResolver? resolveAddresses, WASIPreview2SocketsBackend? backend})
   final ComponentResourceTable table
   final WASIPreview2PollHost pollHost
   final WASIPreview2StreamsHost streamsHost
@@ -1728,23 +1713,14 @@ final class WASIPreview2StreamsHost
 
 WASIPreview2TcpConnection [wasd, wasi]
 final class WASIPreview2TcpConnection
-  const WASIPreview2TcpConnection({required WASIPreview2InputStream inputStream, required WASIPreview2OutputStream outputStream, required WASIPreview2IpSocketAddress localAddress, required WASIPreview2IpSocketAddress remoteAddress, void Function(String)? close, String? Function(String)? shutdown, void Function()? dispose})
+  const WASIPreview2TcpConnection({required WASIPreview2InputStream inputStream, required WASIPreview2OutputStream outputStream, required WASIIpSocketAddress localAddress, required WASIIpSocketAddress remoteAddress, void Function(String)? close, String? Function(String)? shutdown, void Function()? dispose})
   final String? Function(String)? shutdown
+  final WASIIpSocketAddress localAddress
+  final WASIIpSocketAddress remoteAddress
   final WASIPreview2InputStream inputStream
-  final WASIPreview2IpSocketAddress localAddress
-  final WASIPreview2IpSocketAddress remoteAddress
   final WASIPreview2OutputStream outputStream
   final void Function()? dispose
   final void Function(String)? close
-
-WASIPreview2TcpListener [wasd, wasi]
-abstract interface class WASIPreview2TcpListener
-  WASIPreview2TcpListener()
-  abstract Future<void> waitAccept()
-  abstract WASIPreview2IpSocketAddress get localAddress
-  abstract WASIPreview2SocketResult<WASIPreview2TcpConnection> accept()
-  abstract bool get canAccept
-  abstract void close()
 
 WASIPreview2UdpBinding [wasd, wasi]
 abstract interface class WASIPreview2UdpBinding
@@ -1752,10 +1728,9 @@ abstract interface class WASIPreview2UdpBinding
   abstract BigInt get sendCapacity
   abstract Future<void> waitReceive()
   abstract Future<void> waitSend()
-  abstract WASIPreview2IpSocketAddress get localAddress
-  abstract WASIPreview2IpSocketAddress? get remoteAddress
-  abstract WASIPreview2SocketResult<BigInt> send(List<WASIPreview2OutgoingDatagram> datagrams)
-  abstract WASIPreview2SocketResult<List<WASIPreview2IncomingDatagram>> receive(BigInt maxResults)
+  abstract WASIIpSocketAddress get localAddress
+  abstract WASISocketResult<List<WASIDatagram>> receive(BigInt maxResults)
+  abstract WASISocketResult<void> send(WASIDatagram datagram)
   abstract bool get canReceive
   abstract bool get canSend
   abstract void close()
@@ -1767,19 +1742,11 @@ final class WASIPreview2UnsupportedHttpBackend implements WASIPreview2HttpBacken
 
 WASIPreview2UnsupportedSocketsBackend [wasd, wasi]
 final class WASIPreview2UnsupportedSocketsBackend implements WASIPreview2SocketsBackend
-  WASIPreview2SocketOperation<WASIPreview2IpSocketAddress> startTcpBind(WASIPreview2IpSocketAddress localAddress)
-  WASIPreview2SocketOperation<WASIPreview2TcpConnection> startTcpConnect({required WASIPreview2IpSocketAddress remoteAddress, WASIPreview2IpSocketAddress? localAddress})
-  WASIPreview2SocketOperation<WASIPreview2TcpListener> startTcpListen({required WASIPreview2IpSocketAddress localAddress, required BigInt backlog})
-  WASIPreview2SocketOperation<WASIPreview2UdpBinding> startUdpBind(WASIPreview2IpSocketAddress localAddress)
+  WASISocketOperation<WASIIpSocketAddress> startTcpBind(WASIIpSocketAddress localAddress)
+  WASISocketOperation<WASIPreview2TcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress})
+  WASISocketOperation<WASIPreview2UdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
+  WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog})
   const WASIPreview2UnsupportedSocketsBackend()
-
-WASIPreview3AddressResolver [wasd, wasi]
-typedef WASIPreview3AddressResolver = FutureOr<Iterable<WASIPreview3IpAddress>> Function(String)
-
-WASIPreview3AddressResolverError [wasd, wasi]
-final class WASIPreview3AddressResolverError implements Exception
-  const WASIPreview3AddressResolverError(String errorCode)
-  final String errorCode
 
 WASIPreview3CliHost [wasd, wasi]
 final class WASIPreview3CliHost
@@ -1800,7 +1767,7 @@ final class WASIPreview3ClocksHost
 
 WASIPreview3ComponentHost [wasd, wasi]
 final class WASIPreview3ComponentHost extends WASIComponentHost
-  factory WASIPreview3ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIRandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIOutputSink? stdout, WASIOutputSink? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
+  factory WASIPreview3ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIRandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIOutputSink? stdout, WASIOutputSink? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIAddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
   final WASIPreview3CliHost cliHost
   final WASIPreview3ClocksHost clocksHost
   final WASIPreview3FilesystemHost filesystemHost
@@ -1863,42 +1830,6 @@ final class WASIPreview3HttpResponse
   final WASIHttpFields headers
   int statusCode
 
-WASIPreview3IncomingDatagram [wasd, wasi]
-final class WASIPreview3IncomingDatagram
-  const WASIPreview3IncomingDatagram({required Uint8List data, required WASIPreview3IpSocketAddress remoteAddress})
-  final Uint8List data
-  final WASIPreview3IpSocketAddress remoteAddress
-
-WASIPreview3IpAddress [wasd, wasi]
-final class WASIPreview3IpAddress
-  List<int> get parts
-  String get host
-  String toString()
-  WASIPreview3IpAddress.ipv4(int a, int b, int c, int d)
-  WASIPreview3IpAddress.ipv6(int a, int b, int c, int d, int e, int f, int g, int h)
-  bool ==(Object other)
-  final WASIPreview3IpAddressFamily family
-  int get hashCode
-  static WASIPreview3IpAddress? parse(String value)
-
-WASIPreview3IpAddressFamily [wasd, wasi]
-enum WASIPreview3IpAddressFamily
-  values: ipv4, ipv6
-
-WASIPreview3IpSocketAddress [wasd, wasi]
-final class WASIPreview3IpSocketAddress
-  String get host
-  String toString()
-  WASIPreview3IpAddressFamily get family
-  WASIPreview3IpSocketAddress.ipv4({required int port, required int a, required int b, required int c, required int d})
-  WASIPreview3IpSocketAddress.ipv6({required int port, required int a, required int b, required int c, required int d, required int e, required int f, required int g, required int h, int flowInfo = 0, int scopeId = 0})
-  bool ==(Object other)
-  final WASIPreview3IpAddress address
-  final int flowInfo
-  final int port
-  final int scopeId
-  int get hashCode
-
 WASIPreview3NativeFilesystemHost [wasd, wasi]
 final class WASIPreview3NativeFilesystemHost extends WASIPreview3FilesystemHost
   WASIPreview3NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, ComponentResourceTable? table})
@@ -1918,11 +1849,11 @@ final class WASIPreview3NativeHttpHost extends WASIPreview3HttpHost
 
 WASIPreview3NativeSocketsHost [wasd, wasi]
 final class WASIPreview3NativeSocketsHost extends WASIPreview3SocketsHost
-  WASIPreview3NativeSocketsHost({ComponentResourceTable? table, WASIPreview3AddressResolver? resolveAddresses})
+  WASIPreview3NativeSocketsHost({ComponentResourceTable? table, WASIAddressResolver? resolveAddresses})
 
 WASIPreview3NativeSocketsHost [wasd, wasi] (dart:io)
 final class WASIPreview3NativeSocketsHost extends WASIPreview3SocketsHost
-  WASIPreview3NativeSocketsHost({ComponentResourceTable? table, WASIPreview3AddressResolver? resolveAddresses})
+  WASIPreview3NativeSocketsHost({ComponentResourceTable? table, WASIAddressResolver? resolveAddresses})
 
 WASIPreview3ServiceRunner [wasd, wasi]
 final class WASIPreview3ServiceRunner
@@ -1933,107 +1864,60 @@ final class WASIPreview3ServiceRunner
   final WASIPreview3ComponentHost host
   final WasmStore? store
 
-WASIPreview3SocketOperation [wasd, wasi]
-final class WASIPreview3SocketOperation<T>
-  Future<WASIPreview3SocketResult<T>> wait()
-  WASIPreview3SocketOperation<T>.completed(WASIPreview3SocketResult<T> result)
-  WASIPreview3SocketOperation<T>.pending(Future<WASIPreview3SocketResult<T>> future, {void Function(T)? disposeValue, void Function()? cancel})
-  WASIPreview3SocketResult<T>? get resultOrNull
-  void dispose({void Function(T)? disposeValue})
-
 WASIPreview3SocketOptionsBackend [wasd, wasi]
 abstract interface class WASIPreview3SocketOptionsBackend
   WASIPreview3SocketOptionsBackend()
-  abstract String? applyTcpSocketOptions({required WASIPreview3TcpSocketOptions options, WASIPreview3TcpConnection? connection, WASIPreview3TcpListener? listener})
-  abstract String? applyUdpSocketOptions({required WASIPreview3UdpSocketOptions options, WASIPreview3UdpBinding? binding})
+  abstract String? applyTcpSocketOptions({required WASITcpSocketOptions options, WASIPreview3TcpConnection? connection, WASITcpListener<WASIPreview3TcpConnection>? listener})
+  abstract String? applyUdpSocketOptions({required WASIUdpSocketOptions options, WASIPreview3UdpBinding? binding})
   abstract bool get supportsTcpSocketOptions
   abstract bool get supportsUdpSocketOptions
-
-WASIPreview3SocketResult [wasd, wasi]
-final class WASIPreview3SocketResult<T>
-  bool get isOk
-  const WASIPreview3SocketResult<T>.error(String? errorCode)
-  const WASIPreview3SocketResult<T>.ok([T? value])
-  final String? errorCode
-  final T? value
 
 WASIPreview3SocketsBackend [wasd, wasi]
 abstract interface class WASIPreview3SocketsBackend
   WASIPreview3SocketsBackend()
-  abstract WASIPreview3SocketOperation<WASIPreview3TcpBinding> startTcpBind(WASIPreview3IpSocketAddress localAddress, {required BigInt backlog})
-  abstract WASIPreview3SocketOperation<WASIPreview3TcpConnection> startTcpConnect({required WASIPreview3IpSocketAddress remoteAddress, WASIPreview3IpSocketAddress? localAddress, WASIPreview3TcpBinding? binding})
-  abstract WASIPreview3SocketOperation<WASIPreview3TcpListener> startTcpListen({required WASIPreview3IpSocketAddress localAddress, required BigInt backlog, WASIPreview3TcpBinding? binding})
-  abstract WASIPreview3SocketOperation<WASIPreview3UdpBinding> startUdpBind(WASIPreview3IpSocketAddress localAddress)
+  abstract WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(WASIIpSocketAddress localAddress, {required BigInt backlog})
+  abstract WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress, WASIPreview3TcpBinding? binding})
+  abstract WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
+  abstract WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog, WASIPreview3TcpBinding? binding})
 
 WASIPreview3SocketsHost [wasd, wasi]
 base class WASIPreview3SocketsHost
-  WASIPreview3SocketsHost({ComponentResourceTable? table, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3SocketsBackend? backend})
+  WASIPreview3SocketsHost({ComponentResourceTable? table, WASIAddressResolver? resolveAddresses, WASIPreview3SocketsBackend? backend})
   final ComponentResourceTable table
   late final Map<String, WitAdapterCallback> imports
 
 WASIPreview3TcpBinding [wasd, wasi]
 abstract interface class WASIPreview3TcpBinding
   WASIPreview3TcpBinding()
-  abstract WASIPreview3IpSocketAddress get localAddress
+  abstract WASIIpSocketAddress get localAddress
   abstract void close()
 
 WASIPreview3TcpConnection [wasd, wasi]
 final class WASIPreview3TcpConnection
-  const WASIPreview3TcpConnection({required ComponentStream<int> incoming, required Future<WASIPreview3SocketResult<void>> incomingDone, required WASIPreview3TcpWrite write, required WASIPreview3TcpFinishSend finishSend, required void Function() closeReceive, required WASIPreview3IpSocketAddress localAddress, required WASIPreview3IpSocketAddress remoteAddress, required void Function() close})
+  const WASIPreview3TcpConnection({required ComponentStream<int> incoming, required Future<WASISocketResult<void>> incomingDone, required WASIPreview3TcpWrite write, required WASIPreview3TcpFinishSend finishSend, required void Function() closeReceive, required WASIIpSocketAddress localAddress, required WASIIpSocketAddress remoteAddress, required void Function() close})
   final ComponentStream<int> incoming
-  final Future<WASIPreview3SocketResult<void>> incomingDone
-  final WASIPreview3IpSocketAddress localAddress
-  final WASIPreview3IpSocketAddress remoteAddress
+  final Future<WASISocketResult<void>> incomingDone
+  final WASIIpSocketAddress localAddress
+  final WASIIpSocketAddress remoteAddress
   final WASIPreview3TcpFinishSend finishSend
   final WASIPreview3TcpWrite write
   final void Function() close
   final void Function() closeReceive
 
 WASIPreview3TcpFinishSend [wasd, wasi]
-typedef WASIPreview3TcpFinishSend = FutureOr<WASIPreview3SocketResult<void>> Function()
-
-WASIPreview3TcpListener [wasd, wasi]
-abstract interface class WASIPreview3TcpListener
-  WASIPreview3TcpListener()
-  abstract Future<void> waitAccept()
-  abstract WASIPreview3IpSocketAddress get localAddress
-  abstract WASIPreview3SocketResult<WASIPreview3TcpConnection> accept()
-  abstract bool get canAccept
-  abstract void close()
-
-WASIPreview3TcpSocketOptions [wasd, wasi]
-final class WASIPreview3TcpSocketOptions
-  const WASIPreview3TcpSocketOptions({required bool keepAliveEnabled, required BigInt keepAliveIdle, required BigInt keepAliveInterval, required int keepAliveCount, required int hopLimit, required BigInt receiveBufferSize, required BigInt sendBufferSize})
-  final BigInt keepAliveIdle
-  final BigInt keepAliveInterval
-  final BigInt receiveBufferSize
-  final BigInt sendBufferSize
-  final bool keepAliveEnabled
-  final int hopLimit
-  final int keepAliveCount
+typedef WASIPreview3TcpFinishSend = FutureOr<WASISocketResult<void>> Function()
 
 WASIPreview3TcpWrite [wasd, wasi]
-typedef WASIPreview3TcpWrite = FutureOr<WASIPreview3SocketResult<void>> Function(Uint8List)
+typedef WASIPreview3TcpWrite = FutureOr<WASISocketResult<void>> Function(Uint8List)
 
 WASIPreview3UdpBinding [wasd, wasi]
 abstract interface class WASIPreview3UdpBinding
   WASIPreview3UdpBinding()
-  abstract Future<WASIPreview3SocketResult<WASIPreview3IncomingDatagram>> receive()
-  abstract Future<WASIPreview3SocketResult<void>> send(Uint8List data, WASIPreview3IpSocketAddress remoteAddress)
-  abstract WASIPreview3IpSocketAddress get localAddress
-  abstract void close()
-
-WASIPreview3UdpBindingLifecycle [wasd, wasi]
-abstract interface class WASIPreview3UdpBindingLifecycle implements WASIPreview3UdpBinding
-  WASIPreview3UdpBindingLifecycle()
+  abstract Future<WASISocketResult<WASIDatagram>> receive()
+  abstract Future<WASISocketResult<void>> send(WASIDatagram datagram)
+  abstract WASIIpSocketAddress get localAddress
   abstract bool get isClosed
-
-WASIPreview3UdpSocketOptions [wasd, wasi]
-final class WASIPreview3UdpSocketOptions
-  const WASIPreview3UdpSocketOptions({required int hopLimit, required BigInt receiveBufferSize, required BigInt sendBufferSize})
-  final BigInt receiveBufferSize
-  final BigInt sendBufferSize
-  final int hopLimit
+  abstract void close()
 
 WASIPreview3UnsupportedHttpBackend [wasd, wasi]
 final class WASIPreview3UnsupportedHttpBackend implements WASIPreview3HttpBackend
@@ -2042,10 +1926,10 @@ final class WASIPreview3UnsupportedHttpBackend implements WASIPreview3HttpBacken
 
 WASIPreview3UnsupportedSocketsBackend [wasd, wasi]
 final class WASIPreview3UnsupportedSocketsBackend implements WASIPreview3SocketsBackend
-  WASIPreview3SocketOperation<WASIPreview3TcpBinding> startTcpBind(WASIPreview3IpSocketAddress localAddress, {required BigInt backlog})
-  WASIPreview3SocketOperation<WASIPreview3TcpConnection> startTcpConnect({required WASIPreview3IpSocketAddress remoteAddress, WASIPreview3IpSocketAddress? localAddress, WASIPreview3TcpBinding? binding})
-  WASIPreview3SocketOperation<WASIPreview3TcpListener> startTcpListen({required WASIPreview3IpSocketAddress localAddress, required BigInt backlog, WASIPreview3TcpBinding? binding})
-  WASIPreview3SocketOperation<WASIPreview3UdpBinding> startUdpBind(WASIPreview3IpSocketAddress localAddress)
+  WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(WASIIpSocketAddress localAddress, {required BigInt backlog})
+  WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress, WASIPreview3TcpBinding? binding})
+  WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
+  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog, WASIPreview3TcpBinding? binding})
   const WASIPreview3UnsupportedSocketsBackend()
 
 WASIProcRaiseHandler [wasd, wasi]
@@ -2078,6 +1962,44 @@ WASIRandomHost [wasd, wasi]
 final class WASIRandomHost
   WASIRandomHost({Random? secureRandom, Random? insecureRandom})
 
+WASISocketOperation [wasd, wasi]
+final class WASISocketOperation<T>
+  Future<WASISocketResult<T>> wait()
+  Future<void> waitReady()
+  WASISocketOperation<T>.completed(WASISocketResult<T> result)
+  WASISocketOperation<T>.pending(Future<WASISocketResult<T>> future, {void Function(T)? disposeValue, void Function()? cancel})
+  WASISocketResult<T>? get resultOrNull
+  bool get isReady
+  void dispose({void Function(T)? disposeValue})
+
+WASISocketResult [wasd, wasi]
+final class WASISocketResult<T>
+  bool get isOk
+  const WASISocketResult<T>.error(String? errorCode)
+  const WASISocketResult<T>.ok([T? value])
+  final String? errorCode
+  final T? value
+
+WASITcpListener [wasd, wasi]
+abstract interface class WASITcpListener<T>
+  WASITcpListener<T>()
+  abstract Future<void> waitAccept()
+  abstract WASIIpSocketAddress get localAddress
+  abstract WASISocketResult<T> accept()
+  abstract bool get canAccept
+  abstract void close()
+
+WASITcpSocketOptions [wasd, wasi]
+final class WASITcpSocketOptions
+  const WASITcpSocketOptions({required bool keepAliveEnabled, required BigInt keepAliveIdle, required BigInt keepAliveInterval, required int keepAliveCount, required int hopLimit, required BigInt receiveBufferSize, required BigInt sendBufferSize})
+  final BigInt keepAliveIdle
+  final BigInt keepAliveInterval
+  final BigInt receiveBufferSize
+  final BigInt sendBufferSize
+  final bool keepAliveEnabled
+  final int hopLimit
+  final int keepAliveCount
+
 WASITerminalInput [wasd, wasi]
 final class WASITerminalInput
   const WASITerminalInput()
@@ -2085,6 +2007,13 @@ final class WASITerminalInput
 WASITerminalOutput [wasd, wasi]
 final class WASITerminalOutput
   const WASITerminalOutput()
+
+WASIUdpSocketOptions [wasd, wasi]
+final class WASIUdpSocketOptions
+  const WASIUdpSocketOptions({required int hopLimit, required BigInt receiveBufferSize, required BigInt sendBufferSize})
+  final BigInt receiveBufferSize
+  final BigInt sendBufferSize
+  final int hopLimit
 
 WASIWitWorldError [wasd, wasi]
 final class WASIWitWorldError

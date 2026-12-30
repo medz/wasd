@@ -57,6 +57,12 @@ adapters implement the parts that differ. For example, a 0.2 random read
 requests an exact length while a 0.3 read specifies a maximum. An HTTP proxy
 uses pollable streams, while a service returns asynchronous streams and futures.
 
+[Socket operations](../lib/src/host/sockets.dart) expose one result to both
+profiles. Preview2 polls it and Preview3 awaits it. The [native backend](../lib/src/host/native/sockets.dart)
+owns connection cancellation, address conversion and UDP backpressure.
+The [WIT binding](../lib/src/wasi/component/sockets.dart) translates guest
+addresses to host values at the boundary.
+
 Native Dart supplies system files and opt-in networking. Node.js can expose
 preopened directories through its filesystem module. Browsers use virtual
 files and Web Crypto. A network grant cannot add a missing platform service.

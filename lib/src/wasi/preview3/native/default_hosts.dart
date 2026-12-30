@@ -1,7 +1,8 @@
+import '../../../component/resource_table.dart';
+import '../../../host/sockets.dart';
 import '../filesystem.dart';
 import '../http.dart';
 import '../sockets.dart';
-import '../../../component/resource_table.dart';
 import 'filesystem.dart';
 import 'http.dart';
 import 'sockets.dart';
@@ -20,7 +21,7 @@ WASIPreview3FilesystemHost createDefaultPreview3FilesystemHost({
 /// Creates the Dart VM-backed Preview3 sockets host.
 WASIPreview3SocketsHost createDefaultPreview3SocketsHost({
   required ComponentResourceTable table,
-  WASIPreview3AddressResolver? resolveAddresses,
+  WASIAddressResolver? resolveAddresses,
 }) => WASIPreview3NativeSocketsHost(
   table: table,
   resolveAddresses: resolveAddresses,

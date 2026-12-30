@@ -89,8 +89,8 @@ final class NativeSocketOptionAbi {
 /// Applies [options] to a connected native TCP [socket].
 void applyNativeTcpSocketOptions(
   io.Socket socket,
-  WASIPreview3IpAddressFamily family,
-  WASIPreview3TcpSocketOptions options,
+  WASIIpAddressFamily family,
+  WASITcpSocketOptions options,
   NativeSocketOptionAbi abi,
 ) {
   void set(int level, int option, int value) {
@@ -134,8 +134,8 @@ void applyNativeTcpSocketOptions(
 /// Applies [options] to a bound native UDP [socket].
 void applyNativeUdpSocketOptions(
   io.RawDatagramSocket socket,
-  WASIPreview3IpAddressFamily family,
-  WASIPreview3UdpSocketOptions options,
+  WASIIpAddressFamily family,
+  WASIUdpSocketOptions options,
   NativeSocketOptionAbi abi,
 ) {
   void set(int level, int option, int value) {
@@ -157,11 +157,11 @@ void applyNativeUdpSocketOptions(
 
 void _applyIpHopLimit(
   void Function(int level, int option, int value) set,
-  WASIPreview3IpAddressFamily family,
+  WASIIpAddressFamily family,
   int value,
   NativeSocketOptionAbi abi,
 ) {
-  if (family == WASIPreview3IpAddressFamily.ipv4) {
+  if (family == WASIIpAddressFamily.ipv4) {
     set(io.RawSocketOption.levelIPv4, abi.ipv4Ttl, value);
   } else {
     set(io.RawSocketOption.levelIPv6, abi.ipv6UnicastHops, value);

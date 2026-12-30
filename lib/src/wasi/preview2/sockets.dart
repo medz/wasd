@@ -1,336 +1,13 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import '../../component/model.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
+import '../../host/sockets.dart';
+import '../component/sockets.dart';
+import '../component/values.dart' as wit;
 import 'io.dart';
 import 'poll.dart';
-
-/// Address family for WASI 0.2 sockets.
-enum WASIPreview2IpAddressFamily {
-  /// IPv4 socket/address family.
-  ipv4,
-
-  /// IPv6 socket/address family.
-  ipv6,
-}
-
-/// IP address value returned by a Preview2 sockets resolver.
-final class WASIPreview2IpAddress {
-  /// Creates an IPv4 address.
-  WASIPreview2IpAddress.ipv4(int a, int b, int c, int d)
-    : family = WASIPreview2IpAddressFamily.ipv4,
-      _parts = List<int>.unmodifiable(<int>[
-        _validatePart(a, 0xff, 'a'),
-        _validatePart(b, 0xff, 'b'),
-        _validatePart(c, 0xff, 'c'),
-        _validatePart(d, 0xff, 'd'),
-      ]);
-
-  /// Creates an IPv6 address from eight 16-bit segments.
-  WASIPreview2IpAddress.ipv6(
-    int a,
-    int b,
-    int c,
-    int d,
-    int e,
-    int f,
-    int g,
-    int h,
-  ) : family = WASIPreview2IpAddressFamily.ipv6,
-      _parts = List<int>.unmodifiable(<int>[
-        _validatePart(a, 0xffff, 'a'),
-        _validatePart(b, 0xffff, 'b'),
-        _validatePart(c, 0xffff, 'c'),
-        _validatePart(d, 0xffff, 'd'),
-        _validatePart(e, 0xffff, 'e'),
-        _validatePart(f, 0xffff, 'f'),
-        _validatePart(g, 0xffff, 'g'),
-        _validatePart(h, 0xffff, 'h'),
-      ]);
-
-  WASIPreview2IpAddress._(this.family, Iterable<int> parts)
-    : _parts = List<int>.unmodifiable(parts);
-
-  /// Address family.
-  final WASIPreview2IpAddressFamily family;
-
-  final List<int> _parts;
-
-  /// Address segments as 4 IPv4 octets or 8 IPv6 16-bit segments.
-  List<int> get parts => _parts;
-
-  ComponentValueData _toWit() {
-    return _variantData(
-      family == WASIPreview2IpAddressFamily.ipv4 ? 'ipv4' : 'ipv6',
-      _tupleData([for (final part in _parts) _integerData(part)]),
-    );
-  }
-
-  static WASIPreview2IpAddress? _parseLiteral(String name) {
-    return _parseIpv4Literal(name) ?? _parseIpv6Literal(name);
-  }
-}
-
-/// IP socket address used by WASI 0.2 sockets.
-final class WASIPreview2IpSocketAddress {
-  /// Creates an IPv4 socket address.
-  WASIPreview2IpSocketAddress.ipv4({
-    required int port,
-    required int a,
-    required int b,
-    required int c,
-    required int d,
-  }) : this._(
-         address: WASIPreview2IpAddress.ipv4(a, b, c, d),
-         port: _validatePart(port, 0xffff, 'port'),
-         flowInfo: 0,
-         scopeId: 0,
-       );
-
-  /// Creates an IPv6 socket address.
-  WASIPreview2IpSocketAddress.ipv6({
-    required int port,
-    required int a,
-    required int b,
-    required int c,
-    required int d,
-    required int e,
-    required int f,
-    required int g,
-    required int h,
-    int flowInfo = 0,
-    int scopeId = 0,
-  }) : this._(
-         address: WASIPreview2IpAddress.ipv6(a, b, c, d, e, f, g, h),
-         port: _validatePart(port, 0xffff, 'port'),
-         flowInfo: _validatePart(flowInfo, 0xffffffff, 'flowInfo'),
-         scopeId: _validatePart(scopeId, 0xffffffff, 'scopeId'),
-       );
-
-  WASIPreview2IpSocketAddress._({
-    required this.address,
-    required this.port,
-    required this.flowInfo,
-    required this.scopeId,
-  });
-
-  /// IP address family.
-  WASIPreview2IpAddressFamily get family => address.family;
-
-  /// IP address.
-  final WASIPreview2IpAddress address;
-
-  /// TCP/UDP port.
-  final int port;
-
-  /// IPv6 flow information, or zero for IPv4.
-  final int flowInfo;
-
-  /// IPv6 scope id, or zero for IPv4.
-  final int scopeId;
-
-  /// Host string suitable for Dart networking APIs.
-  String get host {
-    final parts = address.parts;
-    if (address.family == WASIPreview2IpAddressFamily.ipv4) {
-      return parts.join('.');
-    }
-    return parts.map((part) => part.toRadixString(16)).join(':');
-  }
-
-  ComponentValueData _toWit() {
-    final parts = address.parts;
-    if (address.family == WASIPreview2IpAddressFamily.ipv4) {
-      return _variantData(
-        'ipv4',
-        _recordData([
-          _integerData(port),
-          _tupleData([for (final part in parts) _integerData(part)]),
-        ]),
-      );
-    }
-    return _variantData(
-      'ipv6',
-      _recordData([
-        _integerData(port),
-        _integerData(flowInfo),
-        _tupleData([for (final part in parts) _integerData(part)]),
-        _integerData(scopeId),
-      ]),
-    );
-  }
-
-  static WASIPreview2IpSocketAddress? _fromWit(Object? value) {
-    if (value is! ComponentValueData ||
-        value.kind != ComponentValueDataKind.variant ||
-        value.associatedValue == null) {
-      return null;
-    }
-    final label = value.label;
-    if (label == 'ipv4' || (label == null && value.index == 0)) {
-      final record = value.associatedValue!;
-      if (record.kind != ComponentValueDataKind.record ||
-          record.items.length != 2) {
-        return null;
-      }
-      final port = _u16Data(record.items[0]);
-      final address = _u8Tuple(record.items[1], 4);
-      if (port == null || address == null) {
-        return null;
-      }
-      return WASIPreview2IpSocketAddress.ipv4(
-        port: port,
-        a: address[0],
-        b: address[1],
-        c: address[2],
-        d: address[3],
-      );
-    }
-    if (label == 'ipv6' || (label == null && value.index == 1)) {
-      final record = value.associatedValue!;
-      if (record.kind != ComponentValueDataKind.record ||
-          record.items.length != 4) {
-        return null;
-      }
-      final port = _u16Data(record.items[0]);
-      final flowInfo = _u32Data(record.items[1]);
-      final address = _u16Tuple(record.items[2], 8);
-      final scopeId = _u32Data(record.items[3]);
-      if (port == null ||
-          flowInfo == null ||
-          address == null ||
-          scopeId == null) {
-        return null;
-      }
-      return WASIPreview2IpSocketAddress.ipv6(
-        port: port,
-        a: address[0],
-        b: address[1],
-        c: address[2],
-        d: address[3],
-        e: address[4],
-        f: address[5],
-        g: address[6],
-        h: address[7],
-        flowInfo: flowInfo,
-        scopeId: scopeId,
-      );
-    }
-    return null;
-  }
-}
-
-/// Resolves a WASI socket name to zero or more IP addresses.
-typedef WASIPreview2AddressResolver =
-    FutureOr<Iterable<WASIPreview2IpAddress>> Function(String name);
-
-/// A standardized failure reported by a Preview2 address resolver.
-final class WASIPreview2AddressResolverError implements Exception {
-  /// Creates a resolver failure with a WASI sockets [errorCode].
-  const WASIPreview2AddressResolverError(this.errorCode);
-
-  /// WASI sockets error label returned by `resolve-next-address`.
-  final String errorCode;
-}
-
-/// Result returned by a Preview2 sockets backend operation.
-final class WASIPreview2SocketResult<T> {
-  /// Successful socket operation.
-  const WASIPreview2SocketResult.ok(this.value) : errorCode = null;
-
-  /// Failed socket operation with a WASI `error-code` label.
-  const WASIPreview2SocketResult.error(this.errorCode) : value = null;
-
-  /// Success payload.
-  final T? value;
-
-  /// WASI `error-code` label on failure.
-  final String? errorCode;
-
-  /// Whether this result is successful.
-  bool get isOk => errorCode == null;
-}
-
-/// Non-blocking operation used by Preview2 start/finish socket APIs.
-final class WASIPreview2SocketOperation<T> {
-  /// Creates an already-completed operation.
-  WASIPreview2SocketOperation.completed(WASIPreview2SocketResult<T> result)
-    : _result = result,
-      _ready = null,
-      _disposeValue = null;
-
-  /// Creates an operation completed by [future].
-  WASIPreview2SocketOperation.pending(
-    Future<WASIPreview2SocketResult<T>> future, {
-    void Function(T value)? disposeValue,
-  }) : _ready = Completer<void>(),
-       _disposeValue = disposeValue {
-    future.then(
-      (result) {
-        if (_disposed) {
-          _disposeResult(result);
-        } else {
-          _result = result;
-        }
-        _completeReady();
-      },
-      onError: (Object error) {
-        if (!_disposed) {
-          _result = WASIPreview2SocketResult<T>.error('unknown');
-        }
-        _completeReady();
-      },
-    );
-  }
-
-  WASIPreview2SocketResult<T>? _result;
-  final Completer<void>? _ready;
-  final void Function(T value)? _disposeValue;
-  void Function(T value)? _fallbackDisposeValue;
-  bool _disposed = false;
-
-  /// Whether [resultOrNull] is available without blocking.
-  bool get isReady => _result != null;
-
-  /// Completed result, or null while pending.
-  WASIPreview2SocketResult<T>? get resultOrNull => _result;
-
-  /// Completes when the operation can be finished.
-  Future<void> waitReady() {
-    final ready = _ready;
-    return ready == null || isReady ? Future<void>.value() : ready.future;
-  }
-
-  void _completeReady() {
-    final ready = _ready;
-    if (ready != null && !ready.isCompleted) {
-      ready.complete();
-    }
-  }
-
-  /// Releases a pending result, using [disposeValue] as a fallback disposer.
-  void dispose({void Function(T value)? disposeValue}) {
-    if (_disposed) {
-      return;
-    }
-    _fallbackDisposeValue = disposeValue;
-    _disposed = true;
-    final result = _result;
-    _result = null;
-    if (result != null) {
-      _disposeResult(result);
-    }
-  }
-
-  void _disposeResult(WASIPreview2SocketResult<T> result) {
-    final value = result.value;
-    if (value != null) {
-      (_disposeValue ?? _fallbackDisposeValue)?.call(value);
-    }
-  }
-}
 
 /// Connected TCP streams returned by a sockets backend.
 final class WASIPreview2TcpConnection {
@@ -352,10 +29,10 @@ final class WASIPreview2TcpConnection {
   final WASIPreview2OutputStream outputStream;
 
   /// Local socket address.
-  final WASIPreview2IpSocketAddress localAddress;
+  final WASIIpSocketAddress localAddress;
 
   /// Remote socket address.
-  final WASIPreview2IpSocketAddress remoteAddress;
+  final WASIIpSocketAddress remoteAddress;
 
   /// Optional close hook.
   final void Function(String shutdownType)? close;
@@ -380,58 +57,10 @@ abstract interface class WASIPreview2SocketOptionsBackend {
   bool get supportsUdpSocketOptions;
 }
 
-/// Listening TCP socket returned by a sockets backend.
-abstract interface class WASIPreview2TcpListener {
-  /// Bound local address.
-  WASIPreview2IpSocketAddress get localAddress;
-
-  /// Whether [accept] can return a connection without `would-block`.
-  bool get canAccept;
-
-  /// Completes when [accept] may make progress.
-  Future<void> waitAccept();
-
-  /// Attempts to accept a queued connection.
-  WASIPreview2SocketResult<WASIPreview2TcpConnection> accept();
-
-  /// Closes the listener.
-  void close();
-}
-
-/// Incoming UDP datagram returned by a sockets backend.
-final class WASIPreview2IncomingDatagram {
-  /// Creates an incoming datagram.
-  const WASIPreview2IncomingDatagram({
-    required this.data,
-    required this.remoteAddress,
-  });
-
-  /// Datagram payload.
-  final Uint8List data;
-
-  /// Sender address.
-  final WASIPreview2IpSocketAddress remoteAddress;
-}
-
-/// Outgoing UDP datagram passed to a sockets backend.
-final class WASIPreview2OutgoingDatagram {
-  /// Creates an outgoing datagram.
-  const WASIPreview2OutgoingDatagram({required this.data, this.remoteAddress});
-
-  /// Datagram payload.
-  final Uint8List data;
-
-  /// Destination address, or null to use the connected peer.
-  final WASIPreview2IpSocketAddress? remoteAddress;
-}
-
 /// Bound UDP socket returned by a sockets backend.
 abstract interface class WASIPreview2UdpBinding {
   /// Bound local address.
-  WASIPreview2IpSocketAddress get localAddress;
-
-  /// Connected remote address, if the backend has one.
-  WASIPreview2IpSocketAddress? get remoteAddress;
+  WASIIpSocketAddress get localAddress;
 
   /// Max datagrams accepted by one `send` call.
   BigInt get sendCapacity;
@@ -449,14 +78,10 @@ abstract interface class WASIPreview2UdpBinding {
   Future<void> waitSend();
 
   /// Receives up to [maxResults] datagrams.
-  WASIPreview2SocketResult<List<WASIPreview2IncomingDatagram>> receive(
-    BigInt maxResults,
-  );
+  WASISocketResult<List<WASIDatagram>> receive(BigInt maxResults);
 
-  /// Sends [datagrams].
-  WASIPreview2SocketResult<BigInt> send(
-    List<WASIPreview2OutgoingDatagram> datagrams,
-  );
+  /// Attempts one datagram or reports would-block if the permit expired.
+  WASISocketResult<void> send(WASIDatagram datagram);
 
   /// Closes the binding.
   void close();
@@ -465,25 +90,26 @@ abstract interface class WASIPreview2UdpBinding {
 /// Backend used by [WASIPreview2SocketsHost] for real socket I/O.
 abstract interface class WASIPreview2SocketsBackend {
   /// Starts TCP bind.
-  WASIPreview2SocketOperation<WASIPreview2IpSocketAddress> startTcpBind(
-    WASIPreview2IpSocketAddress localAddress,
+  WASISocketOperation<WASIIpSocketAddress> startTcpBind(
+    WASIIpSocketAddress localAddress,
   );
 
   /// Starts TCP connect.
-  WASIPreview2SocketOperation<WASIPreview2TcpConnection> startTcpConnect({
-    required WASIPreview2IpSocketAddress remoteAddress,
-    WASIPreview2IpSocketAddress? localAddress,
+  WASISocketOperation<WASIPreview2TcpConnection> startTcpConnect({
+    required WASIIpSocketAddress remoteAddress,
+    WASIIpSocketAddress? localAddress,
   });
 
   /// Starts TCP listen.
-  WASIPreview2SocketOperation<WASIPreview2TcpListener> startTcpListen({
-    required WASIPreview2IpSocketAddress localAddress,
+  WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>>
+  startTcpListen({
+    required WASIIpSocketAddress localAddress,
     required BigInt backlog,
   });
 
   /// Starts UDP bind.
-  WASIPreview2SocketOperation<WASIPreview2UdpBinding> startUdpBind(
-    WASIPreview2IpSocketAddress localAddress,
+  WASISocketOperation<WASIPreview2UdpBinding> startUdpBind(
+    WASIIpSocketAddress localAddress,
   );
 }
 
@@ -494,48 +120,45 @@ final class WASIPreview2UnsupportedSocketsBackend
   const WASIPreview2UnsupportedSocketsBackend();
 
   @override
-  WASIPreview2SocketOperation<WASIPreview2IpSocketAddress> startTcpBind(
-    WASIPreview2IpSocketAddress localAddress,
+  WASISocketOperation<WASIIpSocketAddress> startTcpBind(
+    WASIIpSocketAddress localAddress,
   ) {
-    return WASIPreview2SocketOperation<WASIPreview2IpSocketAddress>.completed(
-      const WASIPreview2SocketResult<WASIPreview2IpSocketAddress>.error(
-        'not-supported',
-      ),
+    return WASISocketOperation<WASIIpSocketAddress>.completed(
+      const WASISocketResult<WASIIpSocketAddress>.error('not-supported'),
     );
   }
 
   @override
-  WASIPreview2SocketOperation<WASIPreview2TcpConnection> startTcpConnect({
-    required WASIPreview2IpSocketAddress remoteAddress,
-    WASIPreview2IpSocketAddress? localAddress,
+  WASISocketOperation<WASIPreview2TcpConnection> startTcpConnect({
+    required WASIIpSocketAddress remoteAddress,
+    WASIIpSocketAddress? localAddress,
   }) {
-    return WASIPreview2SocketOperation<WASIPreview2TcpConnection>.completed(
-      const WASIPreview2SocketResult<WASIPreview2TcpConnection>.error(
-        'not-supported',
-      ),
+    return WASISocketOperation<WASIPreview2TcpConnection>.completed(
+      const WASISocketResult<WASIPreview2TcpConnection>.error('not-supported'),
     );
   }
 
   @override
-  WASIPreview2SocketOperation<WASIPreview2TcpListener> startTcpListen({
-    required WASIPreview2IpSocketAddress localAddress,
+  WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>>
+  startTcpListen({
+    required WASIIpSocketAddress localAddress,
     required BigInt backlog,
   }) {
-    return WASIPreview2SocketOperation<WASIPreview2TcpListener>.completed(
-      const WASIPreview2SocketResult<WASIPreview2TcpListener>.error(
+    return WASISocketOperation<
+      WASITcpListener<WASIPreview2TcpConnection>
+    >.completed(
+      const WASISocketResult<WASITcpListener<WASIPreview2TcpConnection>>.error(
         'not-supported',
       ),
     );
   }
 
   @override
-  WASIPreview2SocketOperation<WASIPreview2UdpBinding> startUdpBind(
-    WASIPreview2IpSocketAddress localAddress,
+  WASISocketOperation<WASIPreview2UdpBinding> startUdpBind(
+    WASIIpSocketAddress localAddress,
   ) {
-    return WASIPreview2SocketOperation<WASIPreview2UdpBinding>.completed(
-      const WASIPreview2SocketResult<WASIPreview2UdpBinding>.error(
-        'not-supported',
-      ),
+    return WASISocketOperation<WASIPreview2UdpBinding>.completed(
+      const WASISocketResult<WASIPreview2UdpBinding>.error('not-supported'),
     );
   }
 }
@@ -547,7 +170,7 @@ base class WASIPreview2SocketsHost {
     ComponentResourceTable? table,
     WASIPreview2PollHost? pollHost,
     WASIPreview2StreamsHost? streamsHost,
-    WASIPreview2AddressResolver? resolveAddresses,
+    WASIAddressResolver? resolveAddresses,
     WASIPreview2SocketsBackend? backend,
   }) : this._resolved(
          _resolveSocketsHostParts(table, pollHost, streamsHost),
@@ -557,13 +180,13 @@ base class WASIPreview2SocketsHost {
 
   WASIPreview2SocketsHost._resolved(
     _ResolvedSocketsHostParts parts, {
-    WASIPreview2AddressResolver? resolveAddresses,
+    WASIAddressResolver? resolveAddresses,
     WASIPreview2SocketsBackend? backend,
   }) : this._(
          table: parts.table,
          pollHost: parts.pollHost,
          streamsHost: parts.streamsHost,
-         resolveAddresses: resolveAddresses ?? _defaultAddressResolver,
+         resolveAddresses: resolveAddresses ?? localAddresses,
          backend: backend ?? const WASIPreview2UnsupportedSocketsBackend(),
        );
 
@@ -571,7 +194,7 @@ base class WASIPreview2SocketsHost {
     required this.table,
     required this.pollHost,
     required this.streamsHost,
-    required WASIPreview2AddressResolver resolveAddresses,
+    required WASIAddressResolver resolveAddresses,
     required WASIPreview2SocketsBackend backend,
   }) : _resolveAddresses = resolveAddresses,
        _backend = backend;
@@ -585,7 +208,7 @@ base class WASIPreview2SocketsHost {
   /// Streams host used by connected TCP streams.
   final WASIPreview2StreamsHost streamsHost;
 
-  final WASIPreview2AddressResolver _resolveAddresses;
+  final WASIAddressResolver _resolveAddresses;
   final WASIPreview2SocketsBackend _backend;
 
   late final ComponentResourceType<_WASIPreview2Network> _networkType = table
@@ -629,147 +252,150 @@ base class WASIPreview2SocketsHost {
     'wasi:sockets/instance-network@0.2.0.instance-network': (_) =>
         _instanceNetwork(),
     'wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses': (args) =>
-        _resolve(_handle(args[0]), args[1] as String),
+        _resolve(wit.handle(args[0]), args[1] as String),
     'wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address':
-        (args) => _resolveNextAddress(_handle(args[0])),
+        (args) => _resolveNextAddress(wit.handle(args[0])),
     'wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.subscribe':
-        (args) => _subscribeResolveStream(_handle(args[0])),
+        (args) => _subscribeResolveStream(wit.handle(args[0])),
     'wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket': (args) =>
         _createTcpSocket(args[0]),
     'wasi:sockets/tcp@0.2.0.tcp-socket.start-bind': (args) =>
-        _tcpStartBind(_handle(args[0]), _handle(args[1]), args[2]),
+        _tcpStartBind(wit.handle(args[0]), wit.handle(args[1]), args[2]),
     'wasi:sockets/tcp@0.2.0.tcp-socket.finish-bind': (args) =>
-        _tcpFinishBind(_handle(args[0])),
+        _tcpFinishBind(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.start-connect': (args) =>
-        _tcpStartConnect(_handle(args[0]), _handle(args[1]), args[2]),
+        _tcpStartConnect(wit.handle(args[0]), wit.handle(args[1]), args[2]),
     'wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect': (args) =>
-        _tcpFinishConnect(_handle(args[0])),
+        _tcpFinishConnect(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.start-listen': (args) =>
-        _tcpStartListen(_handle(args[0])),
+        _tcpStartListen(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen': (args) =>
-        _tcpFinishListen(_handle(args[0])),
+        _tcpFinishListen(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.accept': (args) =>
-        _tcpAccept(_handle(args[0])),
+        _tcpAccept(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.local-address': (args) =>
-        _tcpLocalAddress(_handle(args[0])),
+        _tcpLocalAddress(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.remote-address': (args) =>
-        _tcpRemoteAddress(_handle(args[0])),
+        _tcpRemoteAddress(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.is-listening': (args) =>
-        _tcpIsListening(_handle(args[0])),
+        _tcpIsListening(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.address-family': (args) =>
-        _tcpAddressFamily(_handle(args[0])),
+        _tcpAddressFamily(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-listen-backlog-size': (args) =>
-        _tcpSetPositiveU64(_handle(args[0]), _u64(args[1])),
+        _tcpSetPositiveU64(wit.handle(args[0]), wit.u64(args[1])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.keep-alive-enabled': (args) =>
-        _tcpBoolOption(_handle(args[0]), (socket) => socket.keepAlive),
+        _tcpBoolOption(wit.handle(args[0]), (socket) => socket.keepAlive),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-keep-alive-enabled': (args) =>
         _tcpSetBoolOption(
-          _handle(args[0]),
+          wit.handle(args[0]),
           args[1] as bool,
           (socket, value) => socket.keepAlive = value,
         ),
     'wasi:sockets/tcp@0.2.0.tcp-socket.keep-alive-idle-time': (args) =>
-        _tcpU64Option(_handle(args[0]), (socket) => socket.keepAliveIdle),
+        _tcpU64Option(wit.handle(args[0]), (socket) => socket.keepAliveIdle),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-keep-alive-idle-time': (args) =>
         _tcpSetU64Option(
-          _handle(args[0]),
-          _u64(args[1]),
+          wit.handle(args[0]),
+          wit.u64(args[1]),
           (socket, value) => socket.keepAliveIdle = value,
         ),
     'wasi:sockets/tcp@0.2.0.tcp-socket.keep-alive-interval': (args) =>
-        _tcpU64Option(_handle(args[0]), (socket) => socket.keepAliveInterval),
+        _tcpU64Option(
+          wit.handle(args[0]),
+          (socket) => socket.keepAliveInterval,
+        ),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-keep-alive-interval': (args) =>
         _tcpSetU64Option(
-          _handle(args[0]),
-          _u64(args[1]),
+          wit.handle(args[0]),
+          wit.u64(args[1]),
           (socket, value) => socket.keepAliveInterval = value,
         ),
     'wasi:sockets/tcp@0.2.0.tcp-socket.keep-alive-count': (args) =>
-        _tcpU32Option(_handle(args[0]), (socket) => socket.keepAliveCount),
+        _tcpU32Option(wit.handle(args[0]), (socket) => socket.keepAliveCount),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-keep-alive-count': (args) =>
         _tcpSetU32Option(
-          _handle(args[0]),
-          _u32(args[1]),
+          wit.handle(args[0]),
+          wit.u32(args[1]),
           (socket, value) => socket.keepAliveCount = value,
         ),
     'wasi:sockets/tcp@0.2.0.tcp-socket.hop-limit': (args) =>
-        _tcpU8Option(_handle(args[0]), (socket) => socket.hopLimit),
+        _tcpU8Option(wit.handle(args[0]), (socket) => socket.hopLimit),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-hop-limit': (args) =>
         _tcpSetU8Option(
-          _handle(args[0]),
-          _u8(args[1]),
+          wit.handle(args[0]),
+          wit.u8(args[1]),
           (socket, value) => socket.hopLimit = value,
         ),
     'wasi:sockets/tcp@0.2.0.tcp-socket.receive-buffer-size': (args) =>
-        _tcpU64Option(_handle(args[0]), (socket) => socket.receiveBuffer),
+        _tcpU64Option(wit.handle(args[0]), (socket) => socket.receiveBuffer),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-receive-buffer-size': (args) =>
         _tcpSetU64Option(
-          _handle(args[0]),
-          _u64(args[1]),
+          wit.handle(args[0]),
+          wit.u64(args[1]),
           (socket, value) => socket.receiveBuffer = value,
         ),
     'wasi:sockets/tcp@0.2.0.tcp-socket.send-buffer-size': (args) =>
-        _tcpU64Option(_handle(args[0]), (socket) => socket.sendBuffer),
+        _tcpU64Option(wit.handle(args[0]), (socket) => socket.sendBuffer),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-send-buffer-size': (args) =>
         _tcpSetU64Option(
-          _handle(args[0]),
-          _u64(args[1]),
+          wit.handle(args[0]),
+          wit.u64(args[1]),
           (socket, value) => socket.sendBuffer = value,
         ),
     'wasi:sockets/tcp@0.2.0.tcp-socket.subscribe': (args) =>
-        _tcpSubscribe(_handle(args[0])),
+        _tcpSubscribe(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.shutdown': (args) =>
-        _tcpShutdown(_handle(args[0]), args[1]),
+        _tcpShutdown(wit.handle(args[0]), args[1]),
     'wasi:sockets/udp-create-socket@0.2.0.create-udp-socket': (args) =>
         _createUdpSocket(args[0]),
     'wasi:sockets/udp@0.2.0.udp-socket.start-bind': (args) =>
-        _udpStartBind(_handle(args[0]), _handle(args[1]), args[2]),
+        _udpStartBind(wit.handle(args[0]), wit.handle(args[1]), args[2]),
     'wasi:sockets/udp@0.2.0.udp-socket.finish-bind': (args) =>
-        _udpFinishBind(_handle(args[0])),
+        _udpFinishBind(wit.handle(args[0])),
     'wasi:sockets/udp@0.2.0.udp-socket.stream': (args) =>
-        _udpStream(_handle(args[0]), args[1]),
+        _udpStream(wit.handle(args[0]), args[1]),
     'wasi:sockets/udp@0.2.0.udp-socket.local-address': (args) =>
-        _udpLocalAddress(_handle(args[0])),
+        _udpLocalAddress(wit.handle(args[0])),
     'wasi:sockets/udp@0.2.0.udp-socket.remote-address': (args) =>
-        _udpRemoteAddress(_handle(args[0])),
+        _udpRemoteAddress(wit.handle(args[0])),
     'wasi:sockets/udp@0.2.0.udp-socket.address-family': (args) =>
-        _udpAddressFamily(_handle(args[0])),
+        _udpAddressFamily(wit.handle(args[0])),
     'wasi:sockets/udp@0.2.0.udp-socket.unicast-hop-limit': (args) =>
-        _udpU8Option(_handle(args[0]), (socket) => socket.hopLimit),
+        _udpU8Option(wit.handle(args[0]), (socket) => socket.hopLimit),
     'wasi:sockets/udp@0.2.0.udp-socket.set-unicast-hop-limit': (args) =>
         _udpSetU8Option(
-          _handle(args[0]),
-          _u8(args[1]),
+          wit.handle(args[0]),
+          wit.u8(args[1]),
           (socket, value) => socket.hopLimit = value,
         ),
     'wasi:sockets/udp@0.2.0.udp-socket.receive-buffer-size': (args) =>
-        _udpU64Option(_handle(args[0]), (socket) => socket.receiveBuffer),
+        _udpU64Option(wit.handle(args[0]), (socket) => socket.receiveBuffer),
     'wasi:sockets/udp@0.2.0.udp-socket.set-receive-buffer-size': (args) =>
         _udpSetU64Option(
-          _handle(args[0]),
-          _u64(args[1]),
+          wit.handle(args[0]),
+          wit.u64(args[1]),
           (socket, value) => socket.receiveBuffer = value,
         ),
     'wasi:sockets/udp@0.2.0.udp-socket.send-buffer-size': (args) =>
-        _udpU64Option(_handle(args[0]), (socket) => socket.sendBuffer),
+        _udpU64Option(wit.handle(args[0]), (socket) => socket.sendBuffer),
     'wasi:sockets/udp@0.2.0.udp-socket.set-send-buffer-size': (args) =>
         _udpSetU64Option(
-          _handle(args[0]),
-          _u64(args[1]),
+          wit.handle(args[0]),
+          wit.u64(args[1]),
           (socket, value) => socket.sendBuffer = value,
         ),
     'wasi:sockets/udp@0.2.0.udp-socket.subscribe': (args) =>
-        _udpSubscribe(_handle(args[0])),
+        _udpSubscribe(wit.handle(args[0])),
     'wasi:sockets/udp@0.2.0.incoming-datagram-stream.receive': (args) =>
-        _receiveDatagrams(_handle(args[0]), _u64(args[1])),
+        _receiveDatagrams(wit.handle(args[0]), wit.u64(args[1])),
     'wasi:sockets/udp@0.2.0.incoming-datagram-stream.subscribe': (args) =>
-        _incomingDatagramSubscribe(_handle(args[0])),
+        _incomingDatagramSubscribe(wit.handle(args[0])),
     'wasi:sockets/udp@0.2.0.outgoing-datagram-stream.check-send': (args) =>
-        _checkDatagramSend(_handle(args[0])),
+        _checkDatagramSend(wit.handle(args[0])),
     'wasi:sockets/udp@0.2.0.outgoing-datagram-stream.send': (args) =>
-        _sendDatagrams(_handle(args[0]), args[1]),
+        _sendDatagrams(wit.handle(args[0]), args[1]),
     'wasi:sockets/udp@0.2.0.outgoing-datagram-stream.subscribe': (args) =>
-        _outgoingDatagramSubscribe(_handle(args[0])),
+        _outgoingDatagramSubscribe(wit.handle(args[0])),
   });
 
   int _instanceNetwork() {
@@ -783,8 +409,8 @@ base class WASIPreview2SocketsHost {
     if (_network(networkHandle) == null) {
       return _errorResult('invalid-argument');
     }
-    final literal = WASIPreview2IpAddress._parseLiteral(name);
-    final resolverName = literal == null ? _toAsciiDomainName(name) : null;
+    final literal = WASIIpAddress.parse(name);
+    final resolverName = literal == null ? asciiDomainName(name) : null;
     if (literal == null && resolverName == null) {
       return _errorResult('invalid-argument');
     }
@@ -793,7 +419,7 @@ base class WASIPreview2SocketsHost {
       stream = _WASIPreview2ResolveAddressStream(
         literal == null
             ? _resolveAddresses(resolverName!)
-            : <WASIPreview2IpAddress>[literal],
+            : <WASIIpAddress>[literal],
       );
     } on Object catch (error) {
       stream = _WASIPreview2ResolveAddressStream.failed(
@@ -804,7 +430,7 @@ base class WASIPreview2SocketsHost {
       _resolveAddressStreamType,
       stream,
     );
-    return _ok(_integerData(handle));
+    return wit.ok(wit.integerData(handle));
   }
 
   ComponentValueData _resolveNextAddress(int handle) {
@@ -817,7 +443,7 @@ base class WASIPreview2SocketsHost {
       return _errorResult(result.errorCode!);
     }
     final address = result.value;
-    return _ok(address == null ? _none() : _some(address._toWit()));
+    return wit.ok(address == null ? wit.none() : wit.some(address.toWit()));
   }
 
   int _subscribeResolveStream(int handle) {
@@ -833,7 +459,7 @@ base class WASIPreview2SocketsHost {
   }
 
   ComponentValueData _createTcpSocket(Object? familyValue) {
-    final family = _addressFamilyFromData(familyValue);
+    final family = socketFamily(familyValue);
     if (family == null) {
       return _errorResult('invalid-argument');
     }
@@ -841,11 +467,11 @@ base class WASIPreview2SocketsHost {
       _tcpSocketType,
       _WASIPreview2TcpSocket(family),
     );
-    return _ok(_integerData(handle));
+    return wit.ok(wit.integerData(handle));
   }
 
   ComponentValueData _createUdpSocket(Object? familyValue) {
-    final family = _addressFamilyFromData(familyValue);
+    final family = socketFamily(familyValue);
     if (family == null) {
       return _errorResult('invalid-argument');
     }
@@ -853,7 +479,7 @@ base class WASIPreview2SocketsHost {
       _udpSocketType,
       _WASIPreview2UdpSocket(family),
     );
-    return _ok(_integerData(handle));
+    return wit.ok(wit.integerData(handle));
   }
 
   ComponentValueData _tcpStartBind(
@@ -866,7 +492,7 @@ base class WASIPreview2SocketsHost {
     if (socket == null || network == null) {
       return _errorResult('invalid-argument');
     }
-    final address = _ipSocketAddressFromData(addressValue);
+    final address = socketAddress(addressValue);
     if (address == null || address.family != socket.family) {
       return _errorResult('invalid-argument');
     }
@@ -882,7 +508,7 @@ base class WASIPreview2SocketsHost {
     socket.pendingBind = operation;
     socket.pendingNetworkId = network.id;
     socket.state = _TcpSocketState.binding;
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _tcpFinishBind(int handle) {
@@ -904,11 +530,11 @@ base class WASIPreview2SocketsHost {
       socket.state = _TcpSocketState.unbound;
       return _errorResult(result.errorCode!);
     }
-    socket.localAddress = result.value!._toWit();
+    socket.localAddress = result.value!;
     socket.networkId = socket.pendingNetworkId;
     socket.pendingNetworkId = null;
     socket.state = _TcpSocketState.bound;
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _tcpStartConnect(
@@ -921,7 +547,7 @@ base class WASIPreview2SocketsHost {
     if (socket == null || network == null) {
       return _errorResult('invalid-argument');
     }
-    final address = _ipSocketAddressFromData(addressValue);
+    final address = socketAddress(addressValue);
     if (address == null ||
         address.family != socket.family ||
         !_isValidTcpRemoteAddress(address)) {
@@ -935,12 +561,12 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     socket.pendingConnect = _backend.startTcpConnect(
-      localAddress: socket.localAddressAddress,
+      localAddress: socket.localAddress,
       remoteAddress: address,
     );
     socket.pendingNetworkId = network.id;
     socket.state = _TcpSocketState.connecting;
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _tcpFinishConnect(int handle) {
@@ -968,12 +594,12 @@ base class WASIPreview2SocketsHost {
     table.attachChild(handle, input);
     table.attachChild(handle, output);
     socket.connection = connection;
-    socket.localAddress = connection.localAddress._toWit();
-    socket.remoteAddress = connection.remoteAddress._toWit();
+    socket.localAddress = connection.localAddress;
+    socket.remoteAddress = connection.remoteAddress;
     socket.networkId = socket.pendingNetworkId;
     socket.pendingNetworkId = null;
     socket.state = _TcpSocketState.connected;
-    return _ok(_tupleData([_integerData(input), _integerData(output)]));
+    return wit.ok(wit.tuple([wit.integerData(input), wit.integerData(output)]));
   }
 
   ComponentValueData _tcpStartListen(int handle) {
@@ -984,7 +610,7 @@ base class WASIPreview2SocketsHost {
     if (socket.state != _TcpSocketState.bound) {
       return _errorResult('invalid-state');
     }
-    final localAddress = socket.localAddressAddress;
+    final localAddress = socket.localAddress;
     if (localAddress == null) {
       return _errorResult('invalid-state');
     }
@@ -993,7 +619,7 @@ base class WASIPreview2SocketsHost {
       backlog: socket.listenBacklog,
     );
     socket.state = _TcpSocketState.listeningStarting;
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _tcpFinishListen(int handle) {
@@ -1015,9 +641,9 @@ base class WASIPreview2SocketsHost {
       return _errorResult(result.errorCode!);
     }
     socket.listener = result.value!;
-    socket.localAddress = result.value!.localAddress._toWit();
+    socket.localAddress = result.value!.localAddress;
     socket.state = _TcpSocketState.listening;
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _tcpAccept(int handle) {
@@ -1041,11 +667,11 @@ base class WASIPreview2SocketsHost {
     final output = streamsHost.insertOutputStream(connection.outputStream);
     table.attachChild(acceptedSocket, input);
     table.attachChild(acceptedSocket, output);
-    return _ok(
-      _tupleData([
-        _integerData(acceptedSocket),
-        _integerData(input),
-        _integerData(output),
+    return wit.ok(
+      wit.tuple([
+        wit.integerData(acceptedSocket),
+        wit.integerData(input),
+        wit.integerData(output),
       ]),
     );
   }
@@ -1056,7 +682,9 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     final address = socket.localAddress;
-    return address == null ? _errorResult('invalid-state') : _ok(address);
+    return address == null
+        ? _errorResult('invalid-state')
+        : wit.ok(address.toWit());
   }
 
   ComponentValueData _tcpRemoteAddress(int handle) {
@@ -1065,7 +693,9 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     final address = socket.remoteAddress;
-    return address == null ? _errorResult('invalid-state') : _ok(address);
+    return address == null
+        ? _errorResult('invalid-state')
+        : wit.ok(address.toWit());
   }
 
   ComponentValueData _tcpShutdown(int handle, Object? shutdownType) {
@@ -1087,7 +717,7 @@ base class WASIPreview2SocketsHost {
     final shutdown = connection.shutdown;
     if (shutdown != null) {
       final error = shutdown(type);
-      return error == null ? _ok() : _errorResult(error);
+      return error == null ? wit.ok() : _errorResult(error);
     }
     if (type != 'both') {
       return _errorResult('not-supported');
@@ -1095,7 +725,7 @@ base class WASIPreview2SocketsHost {
     connection.close?.call(type);
     connection.inputStream.close();
     connection.outputStream.close();
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _udpStartBind(
@@ -1108,7 +738,7 @@ base class WASIPreview2SocketsHost {
     if (socket == null || network == null) {
       return _errorResult('invalid-argument');
     }
-    final address = _ipSocketAddressFromData(addressValue);
+    final address = socketAddress(addressValue);
     if (address == null || address.family != socket.family) {
       return _errorResult('invalid-argument');
     }
@@ -1117,7 +747,7 @@ base class WASIPreview2SocketsHost {
     }
     socket.pendingBind = _backend.startUdpBind(address);
     socket.pendingNetworkId = network.id;
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _udpFinishBind(int handle) {
@@ -1142,8 +772,8 @@ base class WASIPreview2SocketsHost {
     socket.bound = true;
     socket.networkId = socket.pendingNetworkId;
     socket.pendingNetworkId = null;
-    socket.localAddress = result.value!.localAddress._toWit();
-    return _ok();
+    socket.localAddress = result.value!.localAddress;
+    return wit.ok();
   }
 
   ComponentValueData _udpStream(int handle, Object? remoteAddressValue) {
@@ -1155,9 +785,7 @@ base class WASIPreview2SocketsHost {
     if (!socket.bound || binding == null) {
       return _errorResult('invalid-state');
     }
-    final remoteAddressResult = _optionalIpSocketAddressFromData(
-      remoteAddressValue,
-    );
+    final remoteAddressResult = optionalSocketAddress(remoteAddressValue);
     final remoteAddress = remoteAddressResult.address;
     if (!remoteAddressResult.valid ||
         (remoteAddress != null &&
@@ -1165,7 +793,7 @@ base class WASIPreview2SocketsHost {
                 !_isValidUdpRemoteAddress(remoteAddress)))) {
       return _errorResult('invalid-argument');
     }
-    socket.remoteAddress = remoteAddress?._toWit();
+    socket.remoteAddress = remoteAddress;
     socket.streamGeneration?.invalidate();
     final generation = _WASIPreview2UdpStreamGeneration();
     socket.streamGeneration = generation;
@@ -1179,7 +807,9 @@ base class WASIPreview2SocketsHost {
     );
     table.attachChild(handle, incoming);
     table.attachChild(handle, outgoing);
-    return _ok(_tupleData([_integerData(incoming), _integerData(outgoing)]));
+    return wit.ok(
+      wit.tuple([wit.integerData(incoming), wit.integerData(outgoing)]),
+    );
   }
 
   ComponentValueData _udpLocalAddress(int handle) {
@@ -1188,7 +818,9 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     final address = socket.localAddress;
-    return address == null ? _errorResult('invalid-state') : _ok(address);
+    return address == null
+        ? _errorResult('invalid-state')
+        : wit.ok(address.toWit());
   }
 
   ComponentValueData _udpRemoteAddress(int handle) {
@@ -1197,7 +829,9 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     final address = socket.remoteAddress;
-    return address == null ? _errorResult('invalid-state') : _ok(address);
+    return address == null
+        ? _errorResult('invalid-state')
+        : wit.ok(address.toWit());
   }
 
   ComponentValueData _receiveDatagrams(int handle, BigInt maxResults) {
@@ -1216,17 +850,14 @@ base class WASIPreview2SocketsHost {
     final datagrams = remoteFilter == null
         ? result.value!
         : result.value!
-              .where(
-                (datagram) =>
-                    _sameAddress(datagram.remoteAddress, remoteFilter),
-              )
+              .where((datagram) => datagram.remoteAddress == remoteFilter)
               .toList(growable: false);
-    return _ok(
-      _listData([
+    return wit.ok(
+      wit.list([
         for (final datagram in datagrams)
-          _recordData([
-            _u8ListData(datagram.data),
-            datagram.remoteAddress._toWit(),
+          wit.record([
+            wit.u8ListData(datagram.data),
+            datagram.remoteAddress.toWit(),
           ]),
       ]),
     );
@@ -1244,7 +875,7 @@ base class WASIPreview2SocketsHost {
         ? stream.binding.sendCapacity
         : BigInt.zero;
     stream.sendPermit = permit;
-    return _ok(_integerData(permit));
+    return wit.ok(wit.integerData(permit));
   }
 
   ComponentValueData _sendDatagrams(int handle, Object? value) {
@@ -1273,27 +904,18 @@ base class WASIPreview2SocketsHost {
     if (datagrams == null) {
       return _errorResult('invalid-argument');
     }
-    var sent = BigInt.zero;
+    var sent = 0;
     for (final datagram in datagrams) {
-      final result = stream.binding.send(<WASIPreview2OutgoingDatagram>[
-        datagram,
-      ]);
-      if (!result.isOk) {
-        return sent == BigInt.zero
-            ? _errorResult(result.errorCode!)
-            : _ok(_integerData(sent));
-      }
-      if (result.value == BigInt.zero) {
+      final result = stream.binding.send(datagram);
+      if (result.isOk) {
+        sent++;
+      } else if (sent > 0 || result.errorCode == 'would-block') {
         break;
+      } else {
+        return _errorResult(result.errorCode!);
       }
-      if (result.value != BigInt.one) {
-        return sent == BigInt.zero
-            ? _errorResult('unknown')
-            : _ok(_integerData(sent));
-      }
-      sent += BigInt.one;
     }
-    return _ok(_integerData(sent));
+    return wit.ok(wit.integerData(BigInt.from(sent)));
   }
 
   bool _tcpIsListening(int handle) {
@@ -1301,7 +923,7 @@ base class WASIPreview2SocketsHost {
   }
 
   ComponentValueData _tcpAddressFamily(int handle) {
-    return _addressFamilyData(_requireTcpSocket(handle).family);
+    return socketFamilyData(_requireTcpSocket(handle).family);
   }
 
   int _tcpSubscribe(int handle) {
@@ -1317,7 +939,7 @@ base class WASIPreview2SocketsHost {
   }
 
   ComponentValueData _udpAddressFamily(int handle) {
-    return _addressFamilyData(_requireUdpSocket(handle).family);
+    return socketFamilyData(_requireUdpSocket(handle).family);
   }
 
   int _udpSubscribe(int handle) {
@@ -1438,7 +1060,7 @@ base class WASIPreview2SocketsHost {
     if (!_supportsTcpSocketOptions) {
       return _errorResult('not-supported');
     }
-    return _ok(_boolData(read(socket)));
+    return wit.ok(wit.booleanData(read(socket)));
   }
 
   ComponentValueData _tcpSetBoolOption(
@@ -1454,7 +1076,7 @@ base class WASIPreview2SocketsHost {
       return _errorResult('not-supported');
     }
     write(socket, value);
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _tcpU8Option(
@@ -1468,7 +1090,7 @@ base class WASIPreview2SocketsHost {
     if (!_supportsTcpSocketOptions) {
       return _errorResult('not-supported');
     }
-    return _ok(_integerData(read(socket)));
+    return wit.ok(wit.integerData(read(socket)));
   }
 
   ComponentValueData _tcpSetU8Option(
@@ -1487,7 +1109,7 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     write(socket, value);
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _tcpU32Option(
@@ -1501,7 +1123,7 @@ base class WASIPreview2SocketsHost {
     if (!_supportsTcpSocketOptions) {
       return _errorResult('not-supported');
     }
-    return _ok(_integerData(read(socket)));
+    return wit.ok(wit.integerData(read(socket)));
   }
 
   ComponentValueData _tcpSetU32Option(
@@ -1520,7 +1142,7 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     write(socket, value);
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _tcpU64Option(
@@ -1534,7 +1156,7 @@ base class WASIPreview2SocketsHost {
     if (!_supportsTcpSocketOptions) {
       return _errorResult('not-supported');
     }
-    return _ok(_integerData(read(socket)));
+    return wit.ok(wit.integerData(read(socket)));
   }
 
   ComponentValueData _tcpSetU64Option(
@@ -1553,7 +1175,7 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     write(socket, value);
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _tcpSetPositiveU64(int handle, BigInt value) {
@@ -1575,7 +1197,7 @@ base class WASIPreview2SocketsHost {
     if (!_supportsUdpSocketOptions) {
       return _errorResult('not-supported');
     }
-    return _ok(_integerData(read(socket)));
+    return wit.ok(wit.integerData(read(socket)));
   }
 
   ComponentValueData _udpSetU8Option(
@@ -1594,7 +1216,7 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     write(socket, value);
-    return _ok();
+    return wit.ok();
   }
 
   ComponentValueData _udpU64Option(
@@ -1608,7 +1230,7 @@ base class WASIPreview2SocketsHost {
     if (!_supportsUdpSocketOptions) {
       return _errorResult('not-supported');
     }
-    return _ok(_integerData(read(socket)));
+    return wit.ok(wit.integerData(read(socket)));
   }
 
   ComponentValueData _udpSetU64Option(
@@ -1627,7 +1249,7 @@ base class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     write(socket, value);
-    return _ok();
+    return wit.ok();
   }
 
   void _dropTcpSocket(_WASIPreview2TcpSocket socket) {
@@ -1818,9 +1440,9 @@ final class _WASIPreview2Network {
 
 final class _WASIPreview2ResolveAddressStream {
   _WASIPreview2ResolveAddressStream(
-    FutureOr<Iterable<WASIPreview2IpAddress>> addresses,
+    FutureOr<Iterable<WASIIpAddress>> addresses,
   ) {
-    if (addresses is Future<Iterable<WASIPreview2IpAddress>>) {
+    if (addresses is Future<Iterable<WASIIpAddress>>) {
       addresses.then(_complete, onError: _fail);
     } else {
       _complete(addresses);
@@ -1833,7 +1455,7 @@ final class _WASIPreview2ResolveAddressStream {
   }
 
   final Completer<void> _ready = Completer<void>();
-  List<WASIPreview2IpAddress> _addresses = const [];
+  List<WASIIpAddress> _addresses = const [];
   String? _errorCode;
   int _offset = 0;
 
@@ -1841,32 +1463,28 @@ final class _WASIPreview2ResolveAddressStream {
 
   Future<void> waitReady() => isReady ? Future<void>.value() : _ready.future;
 
-  WASIPreview2SocketResult<WASIPreview2IpAddress?> next() {
+  WASISocketResult<WASIIpAddress?> next() {
     if (!isReady) {
-      return const WASIPreview2SocketResult<WASIPreview2IpAddress?>.error(
-        'would-block',
-      );
+      return const WASISocketResult<WASIIpAddress?>.error('would-block');
     }
     final errorCode = _errorCode;
     if (errorCode != null) {
-      return WASIPreview2SocketResult<WASIPreview2IpAddress?>.error(errorCode);
+      return WASISocketResult<WASIIpAddress?>.error(errorCode);
     }
     if (_offset >= _addresses.length) {
-      return const WASIPreview2SocketResult<WASIPreview2IpAddress?>.ok(null);
+      return const WASISocketResult<WASIIpAddress?>.ok(null);
     }
-    return WASIPreview2SocketResult<WASIPreview2IpAddress?>.ok(
-      _addresses[_offset++],
-    );
+    return WASISocketResult<WASIIpAddress?>.ok(_addresses[_offset++]);
   }
 
-  void _complete(Iterable<WASIPreview2IpAddress> addresses) {
+  void _complete(Iterable<WASIIpAddress> addresses) {
     if (isReady) {
       return;
     }
     try {
-      _addresses = <WASIPreview2IpAddress>[
+      _addresses = <WASIIpAddress>[
         for (final address in addresses)
-          if (!_isIpv4MappedIpv6(address)) address,
+          if (!isIpv4Mapped(address)) address,
       ];
       if (_addresses.isEmpty) {
         _errorCode = 'name-unresolvable';
@@ -1905,17 +1523,18 @@ final class _WASIPreview2TcpSocket {
     WASIPreview2TcpConnection connection,
   ) : state = _TcpSocketState.connected,
       connection = connection,
-      localAddress = connection.localAddress._toWit(),
-      remoteAddress = connection.remoteAddress._toWit();
+      localAddress = connection.localAddress,
+      remoteAddress = connection.remoteAddress;
 
-  final WASIPreview2IpAddressFamily family;
+  final WASIIpAddressFamily family;
   _TcpSocketState state = _TcpSocketState.unbound;
-  ComponentValueData? localAddress;
-  ComponentValueData? remoteAddress;
-  WASIPreview2SocketOperation<WASIPreview2IpSocketAddress>? pendingBind;
-  WASIPreview2SocketOperation<WASIPreview2TcpConnection>? pendingConnect;
-  WASIPreview2SocketOperation<WASIPreview2TcpListener>? pendingListen;
-  WASIPreview2TcpListener? listener;
+  WASIIpSocketAddress? localAddress;
+  WASIIpSocketAddress? remoteAddress;
+  WASISocketOperation<WASIIpSocketAddress>? pendingBind;
+  WASISocketOperation<WASIPreview2TcpConnection>? pendingConnect;
+  WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>>?
+  pendingListen;
+  WASITcpListener<WASIPreview2TcpConnection>? listener;
   WASIPreview2TcpConnection? connection;
   int? networkId;
   int? pendingNetworkId;
@@ -1927,19 +1546,16 @@ final class _WASIPreview2TcpSocket {
   int hopLimit = 64;
   BigInt receiveBuffer = BigInt.from(65536);
   BigInt sendBuffer = BigInt.from(65536);
-
-  WASIPreview2IpSocketAddress? get localAddressAddress =>
-      WASIPreview2IpSocketAddress._fromWit(localAddress);
 }
 
 final class _WASIPreview2UdpSocket {
   _WASIPreview2UdpSocket(this.family);
 
-  final WASIPreview2IpAddressFamily family;
+  final WASIIpAddressFamily family;
   bool bound = false;
-  ComponentValueData? localAddress;
-  ComponentValueData? remoteAddress;
-  WASIPreview2SocketOperation<WASIPreview2UdpBinding>? pendingBind;
+  WASIIpSocketAddress? localAddress;
+  WASIIpSocketAddress? remoteAddress;
+  WASISocketOperation<WASIPreview2UdpBinding>? pendingBind;
   WASIPreview2UdpBinding? binding;
   int? networkId;
   int? pendingNetworkId;
@@ -1957,7 +1573,7 @@ final class _WASIPreview2IncomingDatagramStream {
   );
 
   final WASIPreview2UdpBinding binding;
-  final WASIPreview2IpSocketAddress? remoteAddress;
+  final WASIIpSocketAddress? remoteAddress;
   final _WASIPreview2UdpStreamGeneration generation;
 }
 
@@ -1969,7 +1585,7 @@ final class _WASIPreview2OutgoingDatagramStream {
   );
 
   final WASIPreview2UdpBinding binding;
-  final WASIPreview2IpSocketAddress? remoteAddress;
+  final WASIIpSocketAddress? remoteAddress;
   final _WASIPreview2UdpStreamGeneration generation;
   BigInt? sendPermit;
 }
@@ -2003,523 +1619,8 @@ final class _WASIPreview2UdpStreamGeneration {
   }
 }
 
-Iterable<WASIPreview2IpAddress> _defaultAddressResolver(String name) {
-  final literal = WASIPreview2IpAddress._parseLiteral(name);
-  if (literal != null) {
-    return <WASIPreview2IpAddress>[literal];
-  }
-  if (name == 'localhost') {
-    return <WASIPreview2IpAddress>[
-      WASIPreview2IpAddress.ipv6(0, 0, 0, 0, 0, 0, 0, 1),
-      WASIPreview2IpAddress.ipv4(127, 0, 0, 1),
-    ];
-  }
-  return const <WASIPreview2IpAddress>[];
-}
-
-WASIPreview2IpAddress? _parseIpv4Literal(String name) {
-  final parts = name.split('.');
-  if (parts.length != 4) {
-    return null;
-  }
-  final parsed = <int>[];
-  for (final part in parts) {
-    if (part.isEmpty || !_decimalDigits.hasMatch(part)) {
-      return null;
-    }
-    final value = int.tryParse(part);
-    if (value == null || value < 0 || value > 0xff) {
-      return null;
-    }
-    parsed.add(value);
-  }
-  return WASIPreview2IpAddress._(WASIPreview2IpAddressFamily.ipv4, parsed);
-}
-
-WASIPreview2IpAddress? _parseIpv6Literal(String name) {
-  if (!name.contains(':') || name.contains('%') || name.contains(':::')) {
-    return null;
-  }
-  final halves = name.split('::');
-  if (halves.length > 2) {
-    return null;
-  }
-  final hasCompression = halves.length == 2;
-  if (hasCompression && halves[0].contains('.')) {
-    return null;
-  }
-  final head = _parseIpv6Half(halves[0]);
-  final tail = halves.length == 1 ? const <int>[] : _parseIpv6Half(halves[1]);
-  if (head == null || tail == null) {
-    return null;
-  }
-  final zeroFill = 8 - head.length - tail.length;
-  if ((!hasCompression && zeroFill != 0) || (hasCompression && zeroFill < 1)) {
-    return null;
-  }
-  final parts = <int>[...head, for (var i = 0; i < zeroFill; i++) 0, ...tail];
-  if (parts.length != 8) {
-    return null;
-  }
-  return WASIPreview2IpAddress._(WASIPreview2IpAddressFamily.ipv6, parts);
-}
-
-List<int>? _parseIpv6Half(String half) {
-  if (half.isEmpty) {
-    return const <int>[];
-  }
-  final segments = half.split(':');
-  final parts = <int>[];
-  for (var index = 0; index < segments.length; index++) {
-    final segment = segments[index];
-    if (segment.isEmpty) {
-      return null;
-    }
-    if (segment.contains('.')) {
-      if (index != segments.length - 1) {
-        return null;
-      }
-      final ipv4 = _parseIpv4Literal(segment);
-      if (ipv4 == null) {
-        return null;
-      }
-      final octets = ipv4.parts;
-      parts
-        ..add((octets[0] << 8) | octets[1])
-        ..add((octets[2] << 8) | octets[3]);
-      continue;
-    }
-    if (segment.length > 4 || !_hexDigits.hasMatch(segment)) {
-      return null;
-    }
-    parts.add(int.parse(segment, radix: 16));
-  }
-  return parts;
-}
-
-// A dependency-free ToASCII path: normalize IDNA dot variants, case-fold,
-// validate conservatively, then apply RFC 3492 per non-ASCII label. Without
-// Unicode normalization tables, decomposed LTR labels are rejected instead of
-// producing a non-canonical A-label.
-String? _toAsciiDomainName(String name) {
-  if (name.isEmpty || name.contains('\u0000')) {
-    return null;
-  }
-  if (name.contains(':') || name.startsWith('[') || name.endsWith(']')) {
-    return null;
-  }
-  final normalized = name
-      .replaceAll('\u3002', '.')
-      .replaceAll('\uff0e', '.')
-      .replaceAll('\uff61', '.');
-  if (_invalidIpv4Candidate.hasMatch(normalized)) {
-    return null;
-  }
-  final trailingDot = normalized.endsWith('.');
-  final domain = normalized.endsWith('.')
-      ? normalized.substring(0, normalized.length - 1)
-      : normalized;
-  if (domain.isEmpty) {
-    return null;
-  }
-  final asciiLabels = <String>[];
-  for (final label in domain.split('.')) {
-    final asciiLabel = _toAsciiDomainLabel(label);
-    if (asciiLabel == null) {
-      return null;
-    }
-    asciiLabels.add(asciiLabel);
-  }
-  final asciiDomain = asciiLabels.join('.');
-  if (asciiDomain.length > 253) {
-    return null;
-  }
-  return trailingDot ? '$asciiDomain.' : asciiDomain;
-}
-
-String? _toAsciiDomainLabel(String label) {
-  if (label.isEmpty) {
-    return null;
-  }
-  final folded = label.toLowerCase();
-  if (folded.startsWith('-') || folded.endsWith('-')) {
-    return null;
-  }
-  final runes = folded.runes.toList(growable: false);
-  if (folded.startsWith('xn--')) {
-    final decoded = _punycodeDecode(folded.substring(4));
-    if (decoded == null ||
-        !_validConservativeIdnaRunes(decoded, requireNonAscii: true) ||
-        'xn--${_punycodeEncode(decoded)}' != folded) {
-      return null;
-    }
-    return folded.length <= 63 ? folded : null;
-  }
-  if (!_validConservativeIdnaRunes(runes)) {
-    return null;
-  }
-  final hasNonAscii = runes.any((rune) => rune > 0x7f);
-  final ascii = hasNonAscii ? 'xn--${_punycodeEncode(runes)}' : folded;
-  if (ascii.isEmpty || ascii.length > 63) {
-    return null;
-  }
-  if (ascii.length >= 4 &&
-      ascii[2] == '-' &&
-      ascii[3] == '-' &&
-      !ascii.startsWith('xn--')) {
-    return null;
-  }
-  return ascii;
-}
-
-bool _validConservativeIdnaRunes(
-  List<int> runes, {
-  bool requireNonAscii = false,
-}) {
-  if (runes.isEmpty ||
-      runes.first == 0x2d ||
-      runes.last == 0x2d ||
-      _isCombiningMark(runes.first) ||
-      (runes.length >= 4 && runes[2] == 0x2d && runes[3] == 0x2d) ||
-      !_hasSupportedCombiningMarks(runes) ||
-      !_hasValidMinimalBidi(runes)) {
-    return false;
-  }
-  var hasNonAscii = false;
-  for (final rune in runes) {
-    if (rune <= 0x7f) {
-      if (!_asciiDomainRune(rune)) {
-        return false;
-      }
-      continue;
-    }
-    hasNonAscii = true;
-    if (!_isConservativeIdnaRune(rune)) {
-      return false;
-    }
-  }
-  return !requireNonAscii || hasNonAscii;
-}
-
-bool _asciiDomainRune(int rune) {
-  return (rune >= 0x30 && rune <= 0x39) ||
-      (rune >= 0x41 && rune <= 0x5a) ||
-      (rune >= 0x61 && rune <= 0x7a) ||
-      rune == 0x2d;
-}
-
-bool _isConservativeIdnaRune(int rune) {
-  return _isCombiningMark(rune) ||
-      (rune >= 0x00c0 && rune <= 0x00d6) ||
-      (rune >= 0x00d8 && rune <= 0x00f6) ||
-      (rune >= 0x00f8 && rune <= 0x02af) ||
-      (rune >= 0x0370 && rune <= 0x0373) ||
-      (rune >= 0x0376 && rune <= 0x0377) ||
-      (rune >= 0x037b && rune <= 0x037d) ||
-      rune == 0x037f ||
-      rune == 0x0386 ||
-      (rune >= 0x0388 && rune <= 0x038a) ||
-      rune == 0x038c ||
-      (rune >= 0x038e && rune <= 0x03a1) ||
-      (rune >= 0x03a3 && rune <= 0x03f5) ||
-      (rune >= 0x03f7 && rune <= 0x0481) ||
-      (rune >= 0x048a && rune <= 0x052f) ||
-      (rune >= 0x0531 && rune <= 0x0556) ||
-      (rune >= 0x0560 && rune <= 0x0588) ||
-      (rune >= 0x05d0 && rune <= 0x05ea) ||
-      (rune >= 0x05ef && rune <= 0x05f2) ||
-      (rune >= 0x0620 && rune <= 0x063f) ||
-      (rune >= 0x0641 && rune <= 0x064a) ||
-      (rune >= 0x0660 && rune <= 0x0669) ||
-      (rune >= 0x066e && rune <= 0x066f) ||
-      (rune >= 0x0671 && rune <= 0x06d3) ||
-      rune == 0x06d5 ||
-      (rune >= 0x06ee && rune <= 0x06fc) ||
-      rune == 0x06ff ||
-      (rune >= 0x06f0 && rune <= 0x06f9) ||
-      (rune >= 0x3041 && rune <= 0x3096) ||
-      (rune >= 0x30a1 && rune <= 0x30fa) ||
-      (rune >= 0x3400 && rune <= 0x4dbf) ||
-      (rune >= 0x4e00 && rune <= 0x9fff) ||
-      (rune >= 0xac00 && rune <= 0xd7a3);
-}
-
-bool _isCombiningMark(int rune) {
-  return (rune >= 0x0300 && rune <= 0x036f) ||
-      (rune >= 0x0483 && rune <= 0x0489) ||
-      (rune >= 0x0591 && rune <= 0x05bd) ||
-      rune == 0x05bf ||
-      (rune >= 0x05c1 && rune <= 0x05c2) ||
-      (rune >= 0x05c4 && rune <= 0x05c5) ||
-      rune == 0x05c7 ||
-      (rune >= 0x0610 && rune <= 0x061a) ||
-      (rune >= 0x064b && rune <= 0x065f) ||
-      rune == 0x0670 ||
-      (rune >= 0x06d6 && rune <= 0x06ed) ||
-      (rune >= 0x1ab0 && rune <= 0x1aff) ||
-      (rune >= 0x1dc0 && rune <= 0x1dff) ||
-      (rune >= 0x20d0 && rune <= 0x20ff) ||
-      (rune >= 0xfe20 && rune <= 0xfe2f);
-}
-
-bool _hasSupportedCombiningMarks(List<int> runes) {
-  final rtl = runes.any(_isRtlRune);
-  var previousWasMark = false;
-  for (final rune in runes) {
-    final mark = _isCombiningMark(rune);
-    if (mark &&
-        (!rtl || previousWasMark || (rune >= 0x0653 && rune <= 0x0655))) {
-      return false;
-    }
-    previousWasMark = mark;
-  }
-  return true;
-}
-
-bool _hasValidMinimalBidi(List<int> runes) {
-  if (!runes.any(_isRtlRune)) {
-    return true;
-  }
-  if (!_isRtlLetter(runes.first)) {
-    return false;
-  }
-  var last = runes.last;
-  for (
-    var index = runes.length - 1;
-    index >= 0 && _isCombiningMark(last);
-    index--
-  ) {
-    if (index == 0) {
-      return false;
-    }
-    last = runes[index - 1];
-  }
-  if (!_isRtlLetter(last) && !_isIdnaDigit(last)) {
-    return false;
-  }
-  if (runes.any(_isLtrLetter)) {
-    return false;
-  }
-  final hasArabicIndic = runes.any((rune) => rune >= 0x0660 && rune <= 0x0669);
-  final hasExtendedArabicIndic = runes.any(
-    (rune) => rune >= 0x06f0 && rune <= 0x06f9,
-  );
-  return !(hasArabicIndic && hasExtendedArabicIndic);
-}
-
-bool _isRtlRune(int rune) {
-  return (rune >= 0x0590 && rune <= 0x08ff) ||
-      (rune >= 0xfb1d && rune <= 0xfdff) ||
-      (rune >= 0xfe70 && rune <= 0xfeff) ||
-      (rune >= 0x1ee00 && rune <= 0x1eeff);
-}
-
-bool _isRtlLetter(int rune) {
-  return _isRtlRune(rune) &&
-      !_isCombiningMark(rune) &&
-      !_isIdnaDigit(rune) &&
-      rune != 0x060c &&
-      rune != 0x061b &&
-      rune != 0x061f;
-}
-
-bool _isLtrLetter(int rune) {
-  return (rune >= 0x41 && rune <= 0x5a) ||
-      (rune >= 0x61 && rune <= 0x7a) ||
-      (rune >= 0x00c0 && rune <= 0x02af) ||
-      (rune >= 0x0370 && rune <= 0x058f);
-}
-
-bool _isIdnaDigit(int rune) {
-  return (rune >= 0x30 && rune <= 0x39) ||
-      (rune >= 0x0660 && rune <= 0x0669) ||
-      (rune >= 0x06f0 && rune <= 0x06f9);
-}
-
-List<int>? _punycodeDecode(String input) {
-  const base = 36;
-  const tMin = 1;
-  const tMax = 26;
-  const initialBias = 72;
-  const initialCodePoint = 0x80;
-  const maxDelta = 0x7fffffff;
-
-  if (input.isEmpty) {
-    return null;
-  }
-  final output = <int>[];
-  final delimiter = input.lastIndexOf('-');
-  var inputIndex = 0;
-  if (delimiter >= 0) {
-    for (var index = 0; index < delimiter; index++) {
-      final code = input.codeUnitAt(index);
-      if (code > 0x7f) {
-        return null;
-      }
-      output.add(code);
-    }
-    inputIndex = delimiter + 1;
-  }
-
-  var codePoint = initialCodePoint;
-  var delta = 0;
-  var bias = initialBias;
-  while (inputIndex < input.length) {
-    final oldDelta = delta;
-    var weight = 1;
-    for (var k = base; ; k += base) {
-      if (inputIndex >= input.length) {
-        return null;
-      }
-      final digit = _punycodeDigitValue(input.codeUnitAt(inputIndex++));
-      if (digit == null || digit > (maxDelta - delta) ~/ weight) {
-        return null;
-      }
-      delta += digit * weight;
-      final threshold = k <= bias
-          ? tMin
-          : k >= bias + tMax
-          ? tMax
-          : k - bias;
-      if (digit < threshold) {
-        break;
-      }
-      final factor = base - threshold;
-      if (weight > maxDelta ~/ factor) {
-        return null;
-      }
-      weight *= factor;
-    }
-
-    final outputLength = output.length + 1;
-    bias = _adaptPunycodeBias(delta - oldDelta, outputLength, oldDelta == 0);
-    final increment = delta ~/ outputLength;
-    if (increment > 0x10ffff - codePoint) {
-      return null;
-    }
-    codePoint += increment;
-    if (codePoint >= 0xd800 && codePoint <= 0xdfff) {
-      return null;
-    }
-    delta %= outputLength;
-    output.insert(delta, codePoint);
-    delta++;
-  }
-  return output;
-}
-
-int? _punycodeDigitValue(int code) {
-  if (code >= 0x61 && code <= 0x7a) {
-    return code - 0x61;
-  }
-  if (code >= 0x30 && code <= 0x39) {
-    return code - 0x30 + 26;
-  }
-  return null;
-}
-
-String _punycodeEncode(List<int> input) {
-  const base = 36;
-  const tMin = 1;
-  const tMax = 26;
-  const initialBias = 72;
-  const initialCodePoint = 0x80;
-
-  final output = StringBuffer();
-  for (final codePoint in input) {
-    if (codePoint < initialCodePoint) {
-      output.writeCharCode(codePoint);
-    }
-  }
-  final basicCount = output.length;
-  var handled = basicCount;
-  if (basicCount != 0) {
-    output.write('-');
-  }
-
-  var codePoint = initialCodePoint;
-  var delta = 0;
-  var bias = initialBias;
-  while (handled < input.length) {
-    var next = 0x110000;
-    for (final candidate in input) {
-      if (candidate >= codePoint && candidate < next) {
-        next = candidate;
-      }
-    }
-    delta += (next - codePoint) * (handled + 1);
-    codePoint = next;
-    for (final candidate in input) {
-      if (candidate < codePoint) {
-        delta++;
-      }
-      if (candidate != codePoint) {
-        continue;
-      }
-      var quotient = delta;
-      for (var k = base; ; k += base) {
-        final threshold = k <= bias
-            ? tMin
-            : k >= bias + tMax
-            ? tMax
-            : k - bias;
-        if (quotient < threshold) {
-          break;
-        }
-        output.write(
-          _punycodeDigit(
-            threshold + (quotient - threshold) % (base - threshold),
-          ),
-        );
-        quotient = (quotient - threshold) ~/ (base - threshold);
-      }
-      output.write(_punycodeDigit(quotient));
-      bias = _adaptPunycodeBias(delta, handled + 1, handled == basicCount);
-      delta = 0;
-      handled++;
-    }
-    delta++;
-    codePoint++;
-  }
-  return output.toString();
-}
-
-int _adaptPunycodeBias(int delta, int codePointCount, bool firstTime) {
-  const base = 36;
-  const tMin = 1;
-  const tMax = 26;
-  const skew = 38;
-  const damp = 700;
-
-  var adapted = firstTime ? delta ~/ damp : delta ~/ 2;
-  adapted += adapted ~/ codePointCount;
-  var offset = 0;
-  while (adapted > ((base - tMin) * tMax) ~/ 2) {
-    adapted ~/= base - tMin;
-    offset += base;
-  }
-  return offset + ((base - tMin + 1) * adapted) ~/ (adapted + skew);
-}
-
-String _punycodeDigit(int digit) {
-  return String.fromCharCode(digit < 26 ? 0x61 + digit : 0x30 + digit - 26);
-}
-
-bool _isIpv4MappedIpv6(WASIPreview2IpAddress address) {
-  if (address.family != WASIPreview2IpAddressFamily.ipv6) {
-    return false;
-  }
-  final parts = address.parts;
-  return parts[0] == 0 &&
-      parts[1] == 0 &&
-      parts[2] == 0 &&
-      parts[3] == 0 &&
-      parts[4] == 0 &&
-      parts[5] == 0xffff;
-}
-
 String _addressResolverErrorCode(Object error) {
-  if (error is WASIPreview2AddressResolverError &&
+  if (error is WASIAddressResolverError &&
       _resolverErrorCodes.contains(error.errorCode)) {
     return error.errorCode;
   }
@@ -2532,175 +1633,27 @@ const Set<String> _resolverErrorCodes = <String>{
   'permanent-resolver-failure',
 };
 
-final RegExp _decimalDigits = RegExp(r'^[0-9]+$');
-final RegExp _hexDigits = RegExp(r'^[0-9a-fA-F]+$');
-final RegExp _invalidIpv4Candidate = RegExp(
-  r'^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$',
-);
-
-WASIPreview2IpAddressFamily? _addressFamilyFromData(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.enumeration) {
-    return null;
-  }
-  final label = value.label;
-  final index = value.index;
-  if (label == 'ipv4' || (label == null && index == 0)) {
-    return WASIPreview2IpAddressFamily.ipv4;
-  }
-  if (label == 'ipv6' || (label == null && index == 1)) {
-    return WASIPreview2IpAddressFamily.ipv6;
-  }
-  return null;
-}
-
-WASIPreview2IpSocketAddress? _ipSocketAddressFromData(Object? value) {
-  return WASIPreview2IpSocketAddress._fromWit(value);
-}
-
-({bool valid, WASIPreview2IpSocketAddress? address})
-_optionalIpSocketAddressFromData(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.option) {
-    return (valid: false, address: null);
-  }
-  final isSome = value.isSome ?? value.label == 'some' || value.index == 1;
-  if (!isSome) {
-    return (valid: true, address: null);
-  }
-  final address = WASIPreview2IpSocketAddress._fromWit(value.associatedValue);
-  return address == null
-      ? (valid: false, address: null)
-      : (valid: true, address: address);
-}
-
-int _validatePart(int value, int max, String name) {
-  if (value < 0 || value > max) {
-    throw RangeError.range(value, 0, max, name);
-  }
-  return value;
-}
-
-int _handle(Object? value) {
-  return switch (value) {
-    int() when value >= 0 => value,
-    BigInt() when value >= BigInt.zero => value.toInt(),
-    _ => throw StateError('Expected WASI sockets resource handle, got $value.'),
-  };
-}
-
-int _u8(Object? value) {
-  return switch (value) {
-    int() when value >= 0 && value <= 0xff => value,
-    BigInt() when value >= BigInt.zero && value <= BigInt.from(0xff) =>
-      value.toInt(),
-    _ => throw StateError('Expected u8 value, got $value.'),
-  };
-}
-
-int _u32(Object? value) {
-  return switch (value) {
-    int() when value >= 0 => value,
-    BigInt() when value >= BigInt.zero && value <= BigInt.from(0xffffffff) =>
-      value.toInt(),
-    _ => throw StateError('Expected u32 value, got $value.'),
-  };
-}
-
-BigInt _u64(Object? value) {
-  return switch (value) {
-    BigInt() when value >= BigInt.zero => value,
-    int() when value >= 0 => BigInt.from(value),
-    _ => throw StateError('Expected u64 value, got $value.'),
-  };
-}
-
-int? _u16Data(ComponentValueData value) {
-  final integer = value.kind == ComponentValueDataKind.integer
-      ? value.integer
-      : null;
-  return switch (integer) {
-    int() when integer >= 0 && integer <= 0xffff => integer,
-    BigInt() when integer >= BigInt.zero && integer <= BigInt.from(0xffff) =>
-      integer.toInt(),
-    _ => null,
-  };
-}
-
-int? _u32Data(ComponentValueData value) {
-  final integer = value.kind == ComponentValueDataKind.integer
-      ? value.integer
-      : null;
-  return switch (integer) {
-    int() when integer >= 0 && integer <= 0xffffffff => integer,
-    BigInt()
-        when integer >= BigInt.zero && integer <= BigInt.from(0xffffffff) =>
-      integer.toInt(),
-    _ => null,
-  };
-}
-
-List<int>? _u8Tuple(ComponentValueData value, int length) {
-  if (value.kind != ComponentValueDataKind.tuple ||
-      value.items.length != length) {
-    return null;
-  }
-  final parts = <int>[];
-  for (final item in value.items) {
-    final integer = item.kind == ComponentValueDataKind.integer
-        ? item.integer
-        : null;
-    final part = switch (integer) {
-      int() when integer >= 0 && integer <= 0xff => integer,
-      BigInt() when integer >= BigInt.zero && integer <= BigInt.from(0xff) =>
-        integer.toInt(),
-      _ => null,
-    };
-    if (part == null) {
-      return null;
-    }
-    parts.add(part);
-  }
-  return parts;
-}
-
-List<int>? _u16Tuple(ComponentValueData value, int length) {
-  if (value.kind != ComponentValueDataKind.tuple ||
-      value.items.length != length) {
-    return null;
-  }
-  final parts = <int>[];
-  for (final item in value.items) {
-    final part = _u16Data(item);
-    if (part == null) {
-      return null;
-    }
-    parts.add(part);
-  }
-  return parts;
-}
-
-List<WASIPreview2OutgoingDatagram>? _outgoingDatagramsFromData(
+List<WASIDatagram>? _outgoingDatagramsFromData(
   Object? value,
-  WASIPreview2IpSocketAddress? streamRemoteAddress,
-  WASIPreview2IpAddressFamily family,
+  WASIIpSocketAddress? streamRemoteAddress,
+  WASIIpAddressFamily family,
 ) {
   if (value is! ComponentValueData ||
       value.kind != ComponentValueDataKind.list) {
     return null;
   }
-  final datagrams = <WASIPreview2OutgoingDatagram>[];
+  final datagrams = <WASIDatagram>[];
   for (final item in value.items) {
     if (item.kind != ComponentValueDataKind.record || item.items.length != 2) {
       return null;
     }
-    final data = _u8ListFromData(item.items[0]);
-    final remoteResult = _optionalIpSocketAddressFromData(item.items[1]);
+    final data = datagramBytes(item.items[0]);
+    final remoteResult = optionalSocketAddress(item.items[1]);
     if (data == null || !remoteResult.valid) {
       return null;
     }
     final providedRemoteAddress = remoteResult.address;
-    final WASIPreview2IpSocketAddress remoteAddress;
+    final WASIIpSocketAddress remoteAddress;
     if (streamRemoteAddress == null) {
       if (providedRemoteAddress == null) {
         return null;
@@ -2708,7 +1661,7 @@ List<WASIPreview2OutgoingDatagram>? _outgoingDatagramsFromData(
       remoteAddress = providedRemoteAddress;
     } else {
       if (providedRemoteAddress != null &&
-          !_sameAddress(providedRemoteAddress, streamRemoteAddress)) {
+          providedRemoteAddress != streamRemoteAddress) {
         return null;
       }
       remoteAddress = streamRemoteAddress;
@@ -2717,81 +1670,30 @@ List<WASIPreview2OutgoingDatagram>? _outgoingDatagramsFromData(
         !_isValidUdpRemoteAddress(remoteAddress)) {
       return null;
     }
-    datagrams.add(
-      WASIPreview2OutgoingDatagram(
-        data: Uint8List.fromList(data),
-        remoteAddress: remoteAddress,
-      ),
-    );
+    datagrams.add(WASIDatagram(data: data, remoteAddress: remoteAddress));
   }
   return datagrams;
 }
 
-List<int>? _u8ListFromData(ComponentValueData value) {
-  if (value.kind != ComponentValueDataKind.list) {
-    return null;
-  }
-  final bytes = <int>[];
-  for (final item in value.items) {
-    final integer = item.kind == ComponentValueDataKind.integer
-        ? item.integer
-        : null;
-    final byte = switch (integer) {
-      int() when integer >= 0 && integer <= 0xff => integer,
-      BigInt() when integer >= BigInt.zero && integer <= BigInt.from(0xff) =>
-        integer.toInt(),
-      _ => null,
-    };
-    if (byte == null) {
-      return null;
-    }
-    bytes.add(byte);
-  }
-  return bytes;
-}
-
-bool _sameAddress(
-  WASIPreview2IpSocketAddress a,
-  WASIPreview2IpSocketAddress b,
-) {
-  if (a.family != b.family ||
-      a.port != b.port ||
-      a.flowInfo != b.flowInfo ||
-      a.scopeId != b.scopeId) {
-    return false;
-  }
-  final left = a.address.parts;
-  final right = b.address.parts;
-  if (left.length != right.length) {
-    return false;
-  }
-  for (var i = 0; i < left.length; i++) {
-    if (left[i] != right[i]) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool _isValidUdpRemoteAddress(WASIPreview2IpSocketAddress address) {
+bool _isValidUdpRemoteAddress(WASIIpSocketAddress address) {
   return address.port != 0 && !_isAnyAddress(address.address);
 }
 
-bool _isValidTcpRemoteAddress(WASIPreview2IpSocketAddress address) {
+bool _isValidTcpRemoteAddress(WASIIpSocketAddress address) {
   if (!_isValidUdpRemoteAddress(address)) {
     return false;
   }
   final parts = address.address.parts;
-  if (address.family == WASIPreview2IpAddressFamily.ipv4) {
+  if (address.family == WASIIpAddressFamily.ipv4) {
     final multicast = parts[0] >= 224 && parts[0] <= 239;
     final limitedBroadcast = parts.every((part) => part == 0xff);
     return !multicast && !limitedBroadcast;
   }
   final multicast = parts[0] & 0xff00 == 0xff00;
-  return !multicast && !_isIpv4MappedIpv6(address.address);
+  return !multicast && !isIpv4Mapped(address.address);
 }
 
-bool _isAnyAddress(WASIPreview2IpAddress address) {
+bool _isAnyAddress(WASIIpAddress address) {
   return address.parts.every((part) => part == 0);
 }
 
@@ -2804,137 +1706,13 @@ String _caseLabelFromData(Object? value) {
   return 'unknown';
 }
 
-ComponentValueData _addressFamilyData(WASIPreview2IpAddressFamily? family) {
-  return _enumData(
-    family == WASIPreview2IpAddressFamily.ipv6 ? 'ipv6' : 'ipv4',
-  );
-}
-
-ComponentValueData _ok([ComponentValueData? associatedValue]) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.result,
-    rawBytes: Uint8List(0),
-    index: 0,
-    label: 'ok',
-    isOk: true,
-    associatedValue: associatedValue,
-  );
-}
-
 ComponentValueData _errorResult(String code) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.result,
-    rawBytes: Uint8List(0),
-    index: 1,
-    label: 'error',
-    isOk: false,
-    associatedValue: _enumData(code),
+  final index = _networkErrorCodeIndexes[code];
+  return wit.result(
+    false,
+    wit.enumData(index == null ? 'unknown' : code, index ?? 0),
   );
 }
-
-ComponentValueData _enumData(String label) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.enumeration,
-    rawBytes: Uint8List(0),
-    index: _caseIndex(label),
-    label: label,
-  );
-}
-
-ComponentValueData _variantData(
-  String label, [
-  ComponentValueData? associatedValue,
-]) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.variant,
-    rawBytes: Uint8List(0),
-    index: _caseIndex(label),
-    label: label,
-    associatedValue: associatedValue,
-  );
-}
-
-ComponentValueData _some(ComponentValueData value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.option,
-    rawBytes: Uint8List(0),
-    index: 1,
-    label: 'some',
-    isSome: true,
-    associatedValue: value,
-  );
-}
-
-ComponentValueData _none() {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.option,
-    rawBytes: Uint8List(0),
-    index: 0,
-    label: 'none',
-    isSome: false,
-  );
-}
-
-ComponentValueData _tupleData(List<ComponentValueData> items) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.tuple,
-    rawBytes: Uint8List(0),
-    items: items,
-  );
-}
-
-ComponentValueData _recordData(List<ComponentValueData> items) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.record,
-    rawBytes: Uint8List(0),
-    items: items,
-  );
-}
-
-ComponentValueData _listData(List<ComponentValueData> items) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.list,
-    rawBytes: Uint8List(0),
-    items: items,
-  );
-}
-
-ComponentValueData _u8ListData(List<int> bytes) {
-  return _listData([for (final byte in bytes) _integerData(byte)]);
-}
-
-ComponentValueData _integerData(Object value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.integer,
-    rawBytes: Uint8List(0),
-    integer: value,
-  );
-}
-
-ComponentValueData _boolData(bool value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.boolean,
-    rawBytes: Uint8List(0),
-    boolean: value,
-  );
-}
-
-int _caseIndex(String label) {
-  return _networkErrorCodeIndexes[label] ??
-      _addressFamilyIndexes[label] ??
-      _ipAddressVariantIndexes[label] ??
-      0;
-}
-
-const Map<String, int> _addressFamilyIndexes = <String, int>{
-  'ipv4': 0,
-  'ipv6': 1,
-};
-
-const Map<String, int> _ipAddressVariantIndexes = <String, int>{
-  'ipv4': 0,
-  'ipv6': 1,
-};
 
 const Map<String, int> _networkErrorCodeIndexes = <String, int>{
   'unknown': 0,

@@ -2,11 +2,11 @@ import '../../component/host.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
 import '../../host/random.dart';
+import '../../host/sockets.dart';
 import '../../host/stdio.dart';
 import '../component/host.dart';
 import '../component/random.dart';
 import '../component/versions.dart';
-import '../network.dart';
 import 'cli.dart';
 import 'clocks.dart';
 import 'filesystem.dart';
@@ -51,7 +51,7 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
     bool? terminalStdin,
     bool? terminalStdout,
     bool? terminalStderr,
-    WASIPreview2AddressResolver? resolveAddresses,
+    WASIAddressResolver? resolveAddresses,
   }) : _cliHostOverride = cliHost,
        _cliArgs = List<String>.unmodifiable(args),
        _cliEnv = Map<String, String>.unmodifiable(env),
@@ -108,7 +108,7 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
   final Map<String, String> _filesystemPreopens;
   final bool _filesystemCanMutatePreopens;
   final Set<WASINetworkAccess> _network;
-  final WASIPreview2AddressResolver? _resolveAddresses;
+  final WASIAddressResolver? _resolveAddresses;
   final WASIPreview2ClocksHost? _clocksHostOverride;
   final WASIPreview2IoErrorHost? _errorHostOverride;
   final WASIPreview2FilesystemHost? _filesystemHostOverride;

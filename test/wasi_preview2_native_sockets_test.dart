@@ -3,19 +3,51 @@ library;
 
 import 'dart:async';
 import 'dart:io' as io;
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
-import 'package:wasd/src/wasi/preview2/native/sockets.dart' as native;
+import 'package:wasd/src/host/native/sockets.dart' as sockets;
 import 'package:wasd/wasi.dart';
 
 import 'support/preview2_sockets.dart' as p2;
+import 'support/socket_connect.dart';
 
 void main() {
   group('WASI 0.2.12 native sockets', () {
+    test('dropping a pending TCP connection cancels the system task', () async {
+      final overrides = TrackingSocketStartConnectOverrides();
+      await io.IOOverrides.runWithIOOverrides(() async {
+        final host = WASIPreview2NativeSocketsHost();
+        final imports = host.imports;
+        final network =
+            imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
+                  const [],
+                )!
+                as int;
+        final tcp = p2.resultHandle(
+          imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!([
+                p2.enumValue('ipv4', 0),
+              ])!
+              as ComponentValueData,
+        );
+        final result =
+            imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!([
+                  tcp,
+                  network,
+                  p2.ipv4SocketAddress(port: 80),
+                ])!
+                as ComponentValueData;
+        expect(p2.resultError(result), isNull);
+        host.table.dropNamed('wasi:sockets/tcp@0.2.0.tcp-socket', tcp);
+        await Future<void>.delayed(Duration.zero);
+        expect(overrides.cancelled, isTrue);
+      }, overrides);
+    });
+
     test('native DNS classifies Dart resolver failures', () {
       expect(
-        native.resolverErrorCode(
+        sockets.resolverErrorCode(
           const io.SocketException(
             'Temporary failure in name resolution',
             osError: io.OSError('EAI_AGAIN', -3),
@@ -24,7 +56,7 @@ void main() {
         'temporary-resolver-failure',
       );
       expect(
-        native.resolverErrorCode(
+        sockets.resolverErrorCode(
           const io.SocketException(
             'Non-recoverable resolver failure',
             osError: io.OSError('EAI_FAIL', -4),
@@ -33,15 +65,69 @@ void main() {
         'permanent-resolver-failure',
       );
       expect(
-        native.resolverErrorCode(
+        sockets.resolverErrorCode(
           const io.SocketException('No address associated with hostname'),
         ),
         'name-unresolvable',
       );
       expect(
-        native.resolverErrorCode(StateError('unclassified resolver failure')),
+        sockets.resolverErrorCode(StateError('unclassified resolver failure')),
         'name-unresolvable',
       );
+    });
+
+    test('native UDP rejects IPv6 metadata it cannot preserve', () async {
+      final sockets = WASIPreview2NativeSocketsHost();
+      final imports = sockets.imports;
+      final network =
+          imports['wasi:sockets/instance-network@0.2.0.instance-network']!([])
+              as int;
+      final socket = p2.resultHandle(
+        imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!([
+              p2.enumValue('ipv6', 1),
+            ])
+            as ComponentValueData,
+      );
+      addTearDown(
+        () => sockets.table.dropNamed(
+          'wasi:sockets/udp@0.2.0.udp-socket',
+          socket,
+        ),
+      );
+      for (final (flowInfo, scopeId) in [(1, 0), (0, 1)]) {
+        final start =
+            imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!([
+                  socket,
+                  network,
+                  p2.ipv6SocketAddress(
+                    port: 0,
+                    flowInfo: flowInfo,
+                    scopeId: scopeId,
+                  ),
+                ])
+                as ComponentValueData;
+        expect(p2.resultError(start), isNull);
+        expect(
+          p2.resultError(await p2.finishUdpBind(sockets, socket)),
+          'not-supported',
+        );
+      }
+    });
+
+    test('native UDP pauses a full queue and resumes after a read', () async {
+      final socket = _DatagramSource();
+      final endpoint = sockets.NativeDatagramSocket(socket);
+      addTearDown(endpoint.close);
+      socket.add(io.RawSocketEvent.read);
+      expect(socket.readEventsEnabled, isFalse);
+      expect(socket.received, 256);
+      expect(endpoint.read()!.data, [0]);
+      expect(socket.readEventsEnabled, isTrue);
+      socket.add(io.RawSocketEvent.read);
+      expect(socket.received, 257);
+      expect(endpoint.read()!.data, [1]);
+      endpoint.close();
+      expect(endpoint.read(), isNull);
     });
 
     test('native UDP receive accepts the maximum u64 result count', () async {
@@ -104,7 +190,12 @@ void main() {
         backlog: 1,
       );
       addTearDown(server.close);
-      final listener = native.NativeTcpListener(server);
+      final listener = sockets.NativeTcpListener<io.Socket>(
+        server,
+        backlog: 4,
+        connect: (socket) => socket,
+        dispose: (socket) => socket.destroy(),
+      );
       addTearDown(listener.close);
       final client = await io.Socket.connect(
         io.InternetAddress.loopbackIPv4,
@@ -129,7 +220,7 @@ void main() {
 
       final accept = listener.accept();
       expect(accept.isOk, isTrue, reason: accept.errorCode);
-      accept.value!.dispose!();
+      accept.value!.destroy();
       await clientClosed.future.timeout(const Duration(seconds: 5));
       final exhausted = listener.accept();
       expect(exhausted.isOk, isFalse);
@@ -363,4 +454,42 @@ Future<io.RawDatagramSocket> _bindUdpEventually(int port) async {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
   }
+}
+
+final class _DatagramSource extends Stream<io.RawSocketEvent>
+    implements io.RawDatagramSocket {
+  final _controller = StreamController<io.RawSocketEvent>(sync: true);
+  int received = 0;
+  @override
+  final address = io.InternetAddress.loopbackIPv4;
+  @override
+  final int port = 9000;
+  @override
+  bool readEventsEnabled = true;
+
+  void add(io.RawSocketEvent event) => _controller.add(event);
+
+  @override
+  io.Datagram? receive() => received >= 257
+      ? null
+      : io.Datagram(Uint8List.fromList([received++]), address, port);
+
+  @override
+  StreamSubscription<io.RawSocketEvent> listen(
+    void Function(io.RawSocketEvent)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _controller.stream.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  void close() => unawaited(_controller.close());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

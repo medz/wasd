@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Both component profiles validate DNS names before calling the resolver.
+  Native UDP uses a bounded receive queue, filters IPv4-mapped traffic
+  on IPv6 sockets and rejects unrepresentable endpoint metadata. Dropping
+  a pending Preview2 TCP connection now cancels the system connection task.
 - Fixed secure random bytes and words returning zero for WASI components
   compiled with dart2wasm. Web Crypto now writes through to Dart buffers.
 - Both component profiles reject user information in HTTP and HTTPS
@@ -11,6 +15,12 @@
 
 ### Migration
 
+- Socket backends share `WASIIpAddress`, `WASIIpSocketAddress`,
+  `WASIAddressResolver`, `WASISocketOperation<T>`, `WASISocketResult<T>`,
+  and `WASITcpListener<T>`. Use `WASIDatagram` for reads and writes.
+  Preview2 bindings now send one datagram per call. The host handles
+  destination selection, send permits and partial progress. Preview3
+  bindings expose `isClosed` directly.
 - HTTP fields, entries, methods, schemes, request options and results now
   use the same `WASIHttp*` types for both component profiles. Resource
   handles still belong to the table and profile that created them.

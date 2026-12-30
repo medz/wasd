@@ -531,6 +531,11 @@ native adapter returns `not-supported` instead of reporting simulated success.
 Preview2 native TCP bind and listen are unavailable. Preview2 native TCP
 connect and UDP bind and connect remain available.
 
+Both profiles use the same resolver, IP values and native datagram queue.
+Each native UDP socket buffers up to 256 datagrams. At capacity the host
+pauses reads until a datagram is consumed. Dropping a pending TCP connection
+cancels the underlying connection task.
+
 Preview3 synchronous socket imports may return pending Dart callbacks. The
 component runner waits for them before returning to the guest. The
 Linux/macOS backend uses native sockets for explicitly bound TCP endpoints.
@@ -538,6 +543,7 @@ Unbound TCP listen and connect continue to use `dart:io`. These operations wait
 for real OS endpoints before reporting success. Native UDP bind and implicit UDP
 connect likewise wait for a real `RawDatagramSocket`. TCP and UDP option values
 are applied through native raw socket options when an active endpoint exists.
+
 `RawDatagramSocket` has no IPv6-only bind option, so an IPv6 wildcard UDP socket
 may also reserve the matching IPv4 port. IPv4 and IPv4-mapped datagrams are
 discarded before they reach that IPv6 guest socket. Native addresses with

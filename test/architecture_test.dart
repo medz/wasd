@@ -60,10 +60,7 @@ bool _allows(String source, String target) {
       to == 'wasm' || to == 'host' || target == 'src/wasi/exit.dart',
     'preview2' || 'preview3' || 'bindings' =>
       const {'component', 'host', 'bindings'}.contains(to) ||
-          const {
-            'src/wasi/exit.dart',
-            'src/wasi/network.dart',
-          }.contains(target),
+          target == 'src/wasi/exit.dart',
     'wasi' => true,
     _ => false,
   };

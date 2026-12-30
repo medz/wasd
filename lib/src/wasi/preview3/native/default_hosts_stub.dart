@@ -1,7 +1,8 @@
+import '../../../component/resource_table.dart';
+import '../../../host/sockets.dart';
 import '../filesystem.dart';
 import '../http.dart';
 import '../sockets.dart';
-import '../../../component/resource_table.dart';
 
 /// Creates the default portable Preview3 filesystem host.
 WASIPreview3FilesystemHost createDefaultPreview3FilesystemHost({
@@ -21,7 +22,7 @@ WASIPreview3FilesystemHost createDefaultPreview3FilesystemHost({
 /// Creates the default portable Preview3 sockets host.
 WASIPreview3SocketsHost createDefaultPreview3SocketsHost({
   required ComponentResourceTable table,
-  WASIPreview3AddressResolver? resolveAddresses,
+  WASIAddressResolver? resolveAddresses,
 }) => WASIPreview3SocketsHost(table: table, resolveAddresses: resolveAddresses);
 
 /// Creates the default portable Preview3 HTTP host.

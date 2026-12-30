@@ -6,7 +6,7 @@ final class _PosixTcpBinding implements WASIPreview3TcpBinding {
   _PosixTcpEndpoint? _endpoint;
 
   @override
-  final WASIPreview3IpSocketAddress localAddress;
+  final WASIIpSocketAddress localAddress;
 
   _PosixTcpEndpoint take() {
     final endpoint = _endpoint;
@@ -35,7 +35,7 @@ final class _PosixTcpEndpoint {
     }
   }
 
-  static _PosixTcpEndpoint bind(WASIPreview3IpSocketAddress address) {
+  static _PosixTcpEndpoint bind(WASIIpSocketAddress address) {
     final family = address.family;
     final endpoint = _PosixTcpEndpoint(
       _posix.check(_posix.socket(_posix.addressFamily(family), 1, 6)),
@@ -43,7 +43,7 @@ final class _PosixTcpEndpoint {
     );
     try {
       endpoint.setOption(_posix.socketLevel, _posix.darwin ? 4 : 2, 1);
-      if (family == WASIPreview3IpAddressFamily.ipv6) {
+      if (family == WASIIpAddressFamily.ipv6) {
         endpoint.setOption(41, _posix.darwin ? 27 : 26, 1); // IPV6_V6ONLY
       }
       _withSockaddr(address, (pointer, length) {
@@ -57,14 +57,14 @@ final class _PosixTcpEndpoint {
   }
 
   final int fd;
-  final WASIPreview3IpAddressFamily family;
+  final WASIIpAddressFamily family;
   final _SocketPoller _poller;
   bool closed = false;
 
-  WASIPreview3IpSocketAddress get localAddress => _address(peer: false);
-  WASIPreview3IpSocketAddress get remoteAddress => _address(peer: true);
+  WASIIpSocketAddress get localAddress => _address(peer: false);
+  WASIIpSocketAddress get remoteAddress => _address(peer: true);
 
-  WASIPreview3IpSocketAddress _address({required bool peer}) {
+  WASIIpSocketAddress _address({required bool peer}) {
     final address = calloc<ffi.Uint8>(28);
     final length = calloc<ffi.Uint32>()..value = 28;
     try {
@@ -74,10 +74,10 @@ final class _PosixTcpEndpoint {
             : _posix.getsockname(fd, address, length),
       );
       final bytes = address.asTypedList(length.value);
-      return _socketAddress(
+      return socketEndpoint(
         io.InternetAddress.fromRawAddress(
           Uint8List.fromList(
-            family == WASIPreview3IpAddressFamily.ipv4
+            family == WASIIpAddressFamily.ipv4
                 ? bytes.sublist(4, 8)
                 : bytes.sublist(8, 24),
           ),
@@ -90,8 +90,8 @@ final class _PosixTcpEndpoint {
     }
   }
 
-  Future<void> connect(WASIPreview3IpSocketAddress remote) async {
-    _internetAddress(remote);
+  Future<void> connect(WASIIpSocketAddress remote) async {
+    nativeInternetAddress(remote);
     final result = _withSockaddr(
       remote,
       (pointer, length) => _posix.connect(fd, pointer, length),
@@ -136,10 +136,7 @@ final class _PosixTcpEndpoint {
     }
   }
 
-  void applyOptions(
-    WASIPreview3TcpSocketOptions options,
-    NativeSocketOptionAbi abi,
-  ) {
+  void applyOptions(WASITcpSocketOptions options, NativeSocketOptionAbi abi) {
     setOption(
       _posix.socketLevel,
       abi.socketKeepAlive,
@@ -153,10 +150,8 @@ final class _PosixTcpEndpoint {
     );
     setOption(6, abi.tcpKeepCount!, options.keepAliveCount);
     setOption(
-      family == WASIPreview3IpAddressFamily.ipv4 ? 0 : 41,
-      family == WASIPreview3IpAddressFamily.ipv4
-          ? abi.ipv4Ttl
-          : abi.ipv6UnicastHops,
+      family == WASIIpAddressFamily.ipv4 ? 0 : 41,
+      family == WASIIpAddressFamily.ipv4 ? abi.ipv4Ttl : abi.ipv6UnicastHops,
       options.hopLimit,
     );
     setOption(
@@ -180,23 +175,21 @@ final class _PosixTcpEndpoint {
   }
 }
 
-final class _PosixTcpListener implements WASIPreview3TcpListener {
+final class _PosixTcpListener
+    implements WASITcpListener<WASIPreview3TcpConnection> {
   _PosixTcpListener(this._endpoint, this._createConnection)
     : localAddress = _endpoint.localAddress;
 
   final _PosixTcpEndpoint _endpoint;
   final WASIPreview3TcpConnection Function(_PosixTcpEndpoint) _createConnection;
-  WASIPreview3TcpSocketOptions? _options;
+  WASITcpSocketOptions? _options;
   NativeSocketOptionAbi? _optionAbi;
   bool _ready = true;
 
   @override
-  final WASIPreview3IpSocketAddress localAddress;
+  final WASIIpSocketAddress localAddress;
 
-  void applyOptions(
-    WASIPreview3TcpSocketOptions options,
-    NativeSocketOptionAbi abi,
-  ) {
+  void applyOptions(WASITcpSocketOptions options, NativeSocketOptionAbi abi) {
     _endpoint.applyOptions(options, abi);
     _options = options;
     _optionAbi = abi;
@@ -215,9 +208,9 @@ final class _PosixTcpListener implements WASIPreview3TcpListener {
   }
 
   @override
-  WASIPreview3SocketResult<WASIPreview3TcpConnection> accept() {
+  WASISocketResult<WASIPreview3TcpConnection> accept() {
     if (_endpoint.closed) {
-      return const WASIPreview3SocketResult.error('connection-aborted');
+      return const WASISocketResult.error('connection-aborted');
     }
     while (true) {
       final fd = _posix.accept(_endpoint.fd, ffi.nullptr, ffi.nullptr);
@@ -225,20 +218,20 @@ final class _PosixTcpListener implements WASIPreview3TcpListener {
         final error = _posix.errno;
         if (error == 4) continue;
         _ready = false;
-        return WASIPreview3SocketResult.error(
+        return WASISocketResult.error(
           _posix.wouldBlock(error)
               ? 'would-block'
-              : _socketErrorCode(io.OSError('accept', error)),
+              : socketErrorCode(io.OSError('accept', error)),
         );
       }
       final connection = _PosixTcpEndpoint(fd, _endpoint.family);
       try {
         final options = _options;
         if (options != null) connection.applyOptions(options, _optionAbi!);
-        return WASIPreview3SocketResult.ok(_createConnection(connection));
+        return WASISocketResult.ok(_createConnection(connection));
       } on Object catch (error) {
         connection.close();
-        return WASIPreview3SocketResult.error(_socketErrorCode(error));
+        return WASISocketResult.error(socketErrorCode(error));
       }
     }
   }
@@ -248,12 +241,12 @@ final class _PosixTcpListener implements WASIPreview3TcpListener {
 }
 
 WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
-  final done = Completer<WASIPreview3SocketResult<void>>();
+  final done = Completer<WASISocketResult<void>>();
   var receiveClosed = false;
   var sendClosed = false;
   late final ComponentStream<int> incoming;
 
-  void finishIncoming(WASIPreview3SocketResult<void> result) {
+  void finishIncoming(WASISocketResult<void> result) {
     if (!incoming.writable.isClosed) incoming.writable.close();
     if (!done.isCompleted) done.complete(result);
   }
@@ -263,7 +256,7 @@ WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
     receiveClosed = true;
     _posix.shutdown(endpoint.fd, 0);
     endpoint._poller.cancel(endpoint.fd, events: 1);
-    finishIncoming(const WASIPreview3SocketResult.ok());
+    finishIncoming(const WASISocketResult.ok());
   }
 
   incoming = ComponentStream<int>(
@@ -290,7 +283,7 @@ WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
           continue;
         }
         if (count == 0) {
-          finishIncoming(const WASIPreview3SocketResult.ok());
+          finishIncoming(const WASISocketResult.ok());
           return;
         }
         final error = _posix.errno;
@@ -299,25 +292,23 @@ WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
         bytesSinceYield = 0;
         if (!await endpoint._poller.wait(endpoint.fd, 1)) {
           if (!endpoint.closed && !receiveClosed) {
-            finishIncoming(
-              const WASIPreview3SocketResult.error('connection-aborted'),
-            );
+            finishIncoming(const WASISocketResult.error('connection-aborted'));
           }
           return;
         }
       }
     } on Object catch (error) {
       if (!receiveClosed && !endpoint.closed) {
-        finishIncoming(WASIPreview3SocketResult.error(_socketErrorCode(error)));
+        finishIncoming(WASISocketResult.error(socketErrorCode(error)));
       }
     } finally {
       malloc.free(buffer);
     }
   }
 
-  Future<WASIPreview3SocketResult<void>> write(Uint8List bytes) async {
+  Future<WASISocketResult<void>> write(Uint8List bytes) async {
     if (endpoint.closed || sendClosed) {
-      return const WASIPreview3SocketResult.error('connection-broken');
+      return const WASISocketResult.error('connection-broken');
     }
     final buffer = malloc<ffi.Uint8>(bytes.length);
     buffer.asTypedList(bytes.length).setAll(0, bytes);
@@ -325,7 +316,7 @@ WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
       var offset = 0;
       while (offset < bytes.length) {
         if (endpoint.closed) {
-          return const WASIPreview3SocketResult.error('connection-aborted');
+          return const WASISocketResult.error('connection-aborted');
         }
         final count = _posix.send(
           endpoint.fd,
@@ -343,12 +334,12 @@ WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
           throw io.OSError('send', count == 0 ? 32 : error);
         }
         if (!await endpoint._poller.wait(endpoint.fd, 4)) {
-          return const WASIPreview3SocketResult.error('connection-aborted');
+          return const WASISocketResult.error('connection-aborted');
         }
       }
-      return const WASIPreview3SocketResult.ok();
+      return const WASISocketResult.ok();
     } on Object catch (error) {
-      return WASIPreview3SocketResult.error(_socketErrorCode(error));
+      return WASISocketResult.error(socketErrorCode(error));
     } finally {
       malloc.free(buffer);
     }
@@ -360,14 +351,14 @@ WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
     write: write,
     finishSend: () {
       if (endpoint.closed || sendClosed) {
-        return const WASIPreview3SocketResult.error('invalid-state');
+        return const WASISocketResult.error('invalid-state');
       }
       sendClosed = true;
       try {
         _posix.check(_posix.shutdown(endpoint.fd, 1));
-        return const WASIPreview3SocketResult.ok();
+        return const WASISocketResult.ok();
       } on Object catch (error) {
-        return WASIPreview3SocketResult.error(_socketErrorCode(error));
+        return WASISocketResult.error(socketErrorCode(error));
       }
     },
     closeReceive: closeReceive,
@@ -376,9 +367,7 @@ WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
     close: () {
       if (endpoint.closed) return;
       endpoint.close();
-      finishIncoming(
-        const WASIPreview3SocketResult.error('connection-aborted'),
-      );
+      finishIncoming(const WASISocketResult.error('connection-aborted'));
     },
   );
   unawaited(receive());
@@ -393,10 +382,10 @@ int _posixBounded(BigInt value) =>
     value > BigInt.from(0x7fffffff) ? 0x7fffffff : value.toInt();
 
 T _withSockaddr<T>(
-  WASIPreview3IpSocketAddress address,
+  WASIIpSocketAddress address,
   T Function(ffi.Pointer<ffi.Uint8>, int) use,
 ) {
-  final ipv4 = address.family == WASIPreview3IpAddressFamily.ipv4;
+  final ipv4 = address.family == WASIIpAddressFamily.ipv4;
   final length = ipv4 ? 16 : 28;
   final pointer = calloc<ffi.Uint8>(length);
   try {
@@ -410,7 +399,7 @@ T _withSockaddr<T>(
     }
     bytes[2] = address.port >> 8;
     bytes[3] = address.port & 0xff;
-    bytes.setAll(ipv4 ? 4 : 8, _internetAddress(address).rawAddress);
+    bytes.setAll(ipv4 ? 4 : 8, nativeInternetAddress(address).rawAddress);
     return use(pointer, length);
   } finally {
     calloc.free(pointer);
@@ -627,8 +616,8 @@ final class _PosixSockets {
   final ffi.DynamicLibrary _library;
   bool get darwin => io.Platform.isMacOS;
   int get socketLevel => darwin ? 0xffff : 1;
-  int addressFamily(WASIPreview3IpAddressFamily family) =>
-      family == WASIPreview3IpAddressFamily.ipv4 ? 2 : (darwin ? 30 : 10);
+  int addressFamily(WASIIpAddressFamily family) =>
+      family == WASIIpAddressFamily.ipv4 ? 2 : (darwin ? 30 : 10);
   bool wouldBlock(int error) => error == (darwin ? 35 : 11);
   int get errno => _errno().value;
   int check(int result) {

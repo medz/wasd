@@ -1,3 +1,4 @@
+import '../../../host/sockets.dart';
 import '../filesystem.dart';
 import '../http.dart';
 import '../io.dart';
@@ -22,7 +23,7 @@ WASIPreview2FilesystemHost createDefaultPreview2FilesystemHost({
 WASIPreview2SocketsHost createDefaultPreview2SocketsHost({
   required WASIPreview2PollHost pollHost,
   required WASIPreview2StreamsHost streamsHost,
-  WASIPreview2AddressResolver? resolveAddresses,
+  WASIAddressResolver? resolveAddresses,
 }) => WASIPreview2SocketsHost(
   pollHost: pollHost,
   streamsHost: streamsHost,

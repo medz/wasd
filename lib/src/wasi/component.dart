@@ -1,3 +1,17 @@
+export '../host/sockets.dart'
+    show
+        WASIAddressResolver,
+        WASIAddressResolverError,
+        WASIDatagram,
+        WASIIpAddress,
+        WASIIpAddressFamily,
+        WASIIpSocketAddress,
+        WASISocketOperation,
+        WASISocketResult,
+        WASINetworkAccess,
+        WASITcpListener,
+        WASITcpSocketOptions,
+        WASIUdpSocketOptions;
 export '../host/http.dart'
     show
         WASIHttpFieldEntry,
@@ -86,20 +100,10 @@ export 'preview2/poll.dart' show WASIPreview2PollHost, WASIPreview2Pollable;
 export '../host/random.dart' show WASIRandomHost;
 export 'preview2/sockets.dart'
     show
-        WASIPreview2AddressResolver,
-        WASIPreview2AddressResolverError,
-        WASIPreview2IncomingDatagram,
-        WASIPreview2IpAddress,
-        WASIPreview2IpAddressFamily,
-        WASIPreview2IpSocketAddress,
-        WASIPreview2OutgoingDatagram,
-        WASIPreview2SocketOperation,
         WASIPreview2SocketOptionsBackend,
-        WASIPreview2SocketResult,
         WASIPreview2SocketsBackend,
         WASIPreview2SocketsHost,
         WASIPreview2TcpConnection,
-        WASIPreview2TcpListener,
         WASIPreview2UdpBinding,
         WASIPreview2UnsupportedSocketsBackend;
 export 'preview3/cli.dart' show WASIPreview3CliHost;
@@ -125,24 +129,12 @@ export 'preview3/native/sockets_stub.dart'
     show WASIPreview3NativeSocketsHost;
 export 'preview3/sockets.dart'
     show
-        WASIPreview3AddressResolver,
-        WASIPreview3AddressResolverError,
-        WASIPreview3IncomingDatagram,
-        WASIPreview3IpAddress,
-        WASIPreview3IpAddressFamily,
-        WASIPreview3IpSocketAddress,
-        WASIPreview3SocketOperation,
         WASIPreview3SocketOptionsBackend,
-        WASIPreview3SocketResult,
         WASIPreview3SocketsBackend,
         WASIPreview3SocketsHost,
         WASIPreview3TcpBinding,
         WASIPreview3TcpConnection,
         WASIPreview3TcpFinishSend,
-        WASIPreview3TcpListener,
-        WASIPreview3TcpSocketOptions,
         WASIPreview3TcpWrite,
         WASIPreview3UdpBinding,
-        WASIPreview3UdpBindingLifecycle,
-        WASIPreview3UdpSocketOptions,
         WASIPreview3UnsupportedSocketsBackend;

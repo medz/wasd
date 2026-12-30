@@ -3,11 +3,11 @@ import '../../component/host.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
 import '../../host/random.dart';
+import '../../host/sockets.dart';
 import '../../host/stdio.dart';
 import '../component/host.dart';
 import '../component/random.dart';
 import '../component/versions.dart';
-import '../network.dart';
 import 'cli.dart';
 import 'clocks.dart';
 import 'filesystem.dart';
@@ -49,7 +49,7 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
     bool? terminalStdin,
     bool? terminalStdout,
     bool? terminalStderr,
-    WASIPreview3AddressResolver? resolveAddresses,
+    WASIAddressResolver? resolveAddresses,
     WASIPreview3HttpBackend? handlerBackend,
   }) {
     final host = resolveComponentHost(componentHost, maxHandles, {
