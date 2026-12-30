@@ -119,18 +119,18 @@ Instance _tableInstance(String fixture, [Table? table]) => Instance(
   table == null
       ? const {}
       : {
-          'host': {'table': ImportExportKind.table(table)},
+          'host': {'table': table},
         },
 );
 
 Table _exportTable(Instance instance, [String name = 'values']) =>
-    (instance.exports[name]! as TableImportExportValue).ref;
+    instance.exports[name] as Table;
 
 Object? _tableCall(
   Instance instance,
   String name, [
   List<Object?> args = const [],
-]) => (instance.exports[name]! as FunctionImportExportValue).ref(args);
+]) => (instance.exports[name] as FuncRef)(args);
 
 Future<Object?> _tableInvoke(
   Instance instance,
@@ -199,9 +199,9 @@ void _publicTableTests() {
           expect(
             () => Instance(module, {
               'host': {
-                'table': ImportExportKind.table(table),
-                'memory': ImportExportKind.memory(memory),
-                'started': ImportExportKind.function((_) {
+                'table': table,
+                'memory': memory,
+                'started': FuncRef((_) {
                   starts++;
                   return null;
                 }),
@@ -241,7 +241,7 @@ void _publicTableTests() {
         Module(hostTableFixture('private_funcref').buffer),
         {
           'host': {
-            'tick': ImportExportKind.function((_) {
+            'tick': FuncRef((_) {
               ticks++;
               return null;
             }),
@@ -253,9 +253,7 @@ void _publicTableTests() {
       final relay = Instance(
         Module(hostGlobalFixture('reference_import_call').buffer),
         {
-          'host': {
-            'relay': instance.exports['run']! as FunctionImportExportValue,
-          },
+          'host': {'relay': instance.exports['run'] as FuncRef},
         },
       );
       expect(_tableCall(relay, 'call', [41]), 42);
@@ -296,13 +294,11 @@ void _publicTableTests() {
       () async {
         final source = _tableInstance('funcref_owned');
         final independent = _tableInstance('funcref_owned');
-        final increment =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
-        final wrong =
-            (source.exports['wrong']! as FunctionImportExportValue).ref;
+        final increment = (source.exports['increment'] as FuncRef).ref;
+        final wrong = (source.exports['wrong'] as FuncRef).ref;
         final exported = _exportTable(source);
         expect(exported.get(0), same(increment));
-        expect(ValueKind.funcref(increment)([7]), 8);
+        expect((source.exports['increment'] as FuncRef)([7]), 8);
         expect(_tableCall(source, 'get', [0]), same(increment));
         final first = _tableInstance('funcref_import', exported);
         final second = _tableInstance(
@@ -354,8 +350,7 @@ void _publicTableTests() {
       'bound funcref rejects ordinary closures without changing slots or size',
       () {
         final source = _tableInstance('funcref_owned');
-        final increment =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
+        final increment = (source.exports['increment'] as FuncRef).ref;
         final table = _functionTable(value: increment);
         _tableInstance('funcref_import', table);
         Object? ordinary(List<Object?> args) => args.single;
@@ -377,19 +372,18 @@ void _publicTableTests() {
           Module(hostGlobalFixture('reference_host_callbacks').buffer),
           {
             'host': {
-              'tick': ImportExportKind.function((List<Object?> _) async {
+              'tick': FuncRef((List<Object?> _) async {
                 entered++;
                 await Future<void>.value();
                 settled++;
                 return null;
               }),
-              'echo': ImportExportKind.function((args) => args.single),
-              'fail': ImportExportKind.function((_) => null),
+              'echo': FuncRef((args) => args.single),
+              'fail': FuncRef((_) => null),
             },
           },
         );
-        final increment =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
+        final increment = (source.exports['increment'] as FuncRef).ref;
         final table = _functionTable(value: increment);
         final instance = _tableInstance('funcref_import', table);
         expect(table.get(0), same(increment));
@@ -398,8 +392,7 @@ void _publicTableTests() {
         expect(settled, 1);
         expect(await _tableInvoke(source, 'calls'), 1);
         final pure = _tableInstance('funcref_owned');
-        final pureIncrement =
-            (pure.exports['increment']! as FunctionImportExportValue).ref;
+        final pureIncrement = (pure.exports['increment'] as FuncRef).ref;
         table.set(0, pureIncrement);
         // A former occupant must not force later synchronous calls to suspend.
         expect(_tableCall(instance, 'call', [0, 9]), 10);
@@ -418,19 +411,17 @@ void _publicTableTests() {
           await Future<void>.value();
           settled++;
         });
-        final asyncIncrement =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
+        final asyncIncrement = (source.exports['increment'] as FuncRef).ref;
         final pure = _tableInstance('funcref_owned');
-        final pureIncrement =
-            (pure.exports['increment']! as FunctionImportExportValue).ref;
+        final pureIncrement = (pure.exports['increment'] as FuncRef).ref;
         final table = _functionTable(value: pureIncrement);
         final index = mutation == 'set' ? 0 : 1;
         final instance = Instance(
           Module(hostTableFixture('funcref_midcall').buffer),
           {
             'host': {
-              'table': ImportExportKind.table(table),
-              'tick': ImportExportKind.function((_) {
+              'table': table,
+              'tick': FuncRef((_) {
                 callbacks++;
                 if (mutation == 'set') {
                   table.set(0, asyncIncrement);
@@ -458,8 +449,7 @@ void _publicTableTests() {
           await Future<void>.value();
           settled++;
         });
-        final increment =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
+        final increment = (source.exports['increment'] as FuncRef).ref;
         final sourceTable = _functionTable(value: increment);
         final target = _tableInstance('funcref_owned');
         final targetTable = _exportTable(target);
@@ -490,14 +480,12 @@ void _publicTableTests() {
         Module(hostTableFixture('table64_export').buffer),
         {
           'host': {
-            'memory': ImportExportKind.memory(
-              Memory(const MemoryDescriptor(initial: 1)),
-            ),
-            'started': ImportExportKind.function((_) => null),
+            'memory': Memory(const MemoryDescriptor(initial: 1)),
+            'started': FuncRef((_) => null),
           },
         },
       );
-      final table = (instance.exports['values']! as TableImportExportValue).ref;
+      final table = instance.exports['values'] as Table;
       expect(table.grow(3), 1);
       expect(table.length, 4);
       expect(() => table.grow(1), throwsRangeError);
@@ -514,15 +502,14 @@ void _publicTableTests() {
         var starts = 0;
         final instance = Instance(module, {
           'host': {
-            'memory': ImportExportKind.memory(memory),
-            'started': ImportExportKind.function((_) {
+            'memory': memory,
+            'started': FuncRef((_) {
               starts++;
               return null;
             }),
           },
         });
-        final table =
-            (instance.exports['values']! as TableImportExportValue).ref;
+        final table = instance.exports['values'] as Table;
         if (fixture == 'nonnullable_export') {
           expect(() => table.set(0, null), throwsArgumentError);
           expect((table.get(0) as WasmFunction)([41]), 42);
@@ -543,8 +530,8 @@ void _publicTableTests() {
         Module(hostTableFixture('private_funcref').buffer),
         {
           'host': {
-            'table': ImportExportKind.table(table),
-            'tick': ImportExportKind.function((_) {
+            'table': table,
+            'tick': FuncRef((_) {
               ticks++;
               return null;
             }),
@@ -569,10 +556,10 @@ void _publicTableTests() {
           expect(
             () => Instance(Module(hostTableFixture('limits_effect').buffer), {
               'host': {
-                'table': ImportExportKind.table(table),
-                'memory': ImportExportKind.memory(memory),
+                'table': table,
+                'memory': memory,
                 if (failedImport == 'limits')
-                  'started': ImportExportKind.function((_) {
+                  'started': FuncRef((_) {
                     starts++;
                     return null;
                   }),
@@ -596,8 +583,7 @@ void _publicTableTests() {
       'VM full bound funcref grow validates fill without changing state',
       () {
         final source = _tableInstance('funcref_owned');
-        final increment =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
+        final increment = (source.exports['increment'] as FuncRef).ref;
         final table = _functionTable(initial: 4, value: increment);
         _tableInstance('funcref_import', table);
         Object? ordinary(List<Object?> args) => args.single;
@@ -634,9 +620,9 @@ void _publicTableTests() {
         final memory = Memory(const MemoryDescriptor(initial: 1));
         Instance(Module(hostTableFixture('limits_effect').buffer), {
           'host': {
-            'table': ImportExportKind.table(table),
-            'memory': ImportExportKind.memory(memory),
-            'started': ImportExportKind.function((_) {
+            'table': table,
+            'memory': memory,
+            'started': FuncRef((_) {
               starts++;
               return null;
             }),
@@ -667,11 +653,11 @@ void _publicTableTests() {
 Instance _asyncTableSource(Future<void> Function() tick) =>
     Instance(Module(hostGlobalFixture('reference_host_callbacks').buffer), {
       'host': {
-        'tick': ImportExportKind.function((List<Object?> _) async {
+        'tick': FuncRef((List<Object?> _) async {
           await tick();
           return null;
         }),
-        'echo': ImportExportKind.function((args) => args.single),
-        'fail': ImportExportKind.function((_) => null),
+        'echo': FuncRef((args) => args.single),
+        'fail': FuncRef((_) => null),
       },
     });

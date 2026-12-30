@@ -1,7 +1,6 @@
-import '../../module.dart' show WasmFunction;
 import '../../store.dart';
-import '../../table.dart' as wasm;
-import '../../value.dart';
+import '../../bindings.dart' hide Table;
+import '../../bindings.dart' as wasm show Table;
 import 'interpreter/module.dart' as ir;
 import 'interpreter/table.dart';
 import 'reference_values.dart';
@@ -29,13 +28,13 @@ class Table<T extends Value<T, V>, V extends Object?>
   }
 
   ir.WasmRefType get _refType =>
-      identical(descriptor.element, wasm.TableKind.funcref)
+      identical(descriptor.element, TableKind.funcref)
       ? ir.WasmRefType.funcref
       : ir.WasmRefType.externref;
 
   Table._fromRuntime(this.descriptor, WasmTable binding) : _host = binding;
 
-  final wasm.TableDescriptor<T, V> descriptor;
+  final TableDescriptor<T, V> descriptor;
   List<V?>? _values;
   WasmTable? _host;
 
@@ -138,7 +137,7 @@ void _checkGrowth(int length, int delta, int? maximum) {
   }
 }
 
-int _initialSize(wasm.TableDescriptor descriptor) {
+int _initialSize(TableDescriptor descriptor) {
   if (descriptor.initial < 0) {
     throw ArgumentError.value(descriptor.initial, 'initial', 'must be >= 0');
   }
@@ -157,22 +156,21 @@ Table fromRuntime(WasmTable binding) {
       binding.refTypeSignature ??
       (binding.refType == ir.WasmRefType.externref ? '6f' : '70');
   Table<T, V> wrap<T extends Value<T, V>, V extends Object?>(
-    wasm.TableKind<T, V> kind,
+    TableKind<T, V> kind,
   ) => Table<T, V>._fromRuntime(
     binding.isTable64
-        ? wasm.TableDescriptor<T, V>.i64(kind, binding.length, binding.max)
-        : wasm.TableDescriptor<T, V>(kind, binding.length, binding.max),
+        ? TableDescriptor<T, V>.i64(kind, binding.length, binding.max)
+        : TableDescriptor<T, V>(kind, binding.length, binding.max),
     binding,
   );
   final kind = ReferenceValues.kind(signature, binding.types);
   if (kind == ValueKind.externref) {
-    return wrap<ExternRef, Object?>(wasm.TableKind.externref);
+    return wrap<ExternRef, Object?>(TableKind.externref);
   }
   if (kind == ValueKind.funcref) {
-    return wrap<FuncRef, WasmFunction?>(wasm.TableKind.funcref);
+    return wrap<FuncRef, WasmFunction?>(TableKind.funcref);
   }
   return wrap<ReferenceValue, Object?>(
-    wasm.TableKind.values.byName(kind.name)
-        as wasm.TableKind<ReferenceValue, Object?>,
+    TableKind.values.byName(kind.name) as TableKind<ReferenceValue, Object?>,
   );
 }

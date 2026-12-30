@@ -118,12 +118,11 @@ void main() {
         'public exact $names function imports retain export types async=$asynchronous',
         () async {
           final decoded = _module('exact_$names');
-          final imports = <String, public_api.ModuleImports>{};
+          final imports = <String, public_api.ModuleBindings>{};
           for (var i = 0; i < decoded.imports.length; i++) {
             final import = decoded.imports[i];
             final Object result = i == 0 ? 11 : BigInt.from(22);
-            (imports[import.module] ??=
-                {})[import.name] = public_api.ImportExportKind.function(
+            (imports[import.module] ??= {})[import.name] = public_api.FuncRef(
               asynchronous
                   ? (List<Object?> _) async => result
                   : (List<Object?> _) => result,
@@ -138,15 +137,11 @@ void main() {
             ),
             imports,
           );
-          final first =
-              instance.exports['first']!
-                  as public_api.FunctionImportExportValue;
-          final second =
-              instance.exports['second']!
-                  as public_api.FunctionImportExportValue;
-          expect(await Future<Object?>.sync(() => first.ref([])), 11);
+          final first = instance.exports['first'] as public_api.FuncRef;
+          final second = instance.exports['second'] as public_api.FuncRef;
+          expect(await Future<Object?>.sync(() => first([])), 11);
           expect(
-            _integer(await Future<Object?>.sync(() => second.ref([]))),
+            _integer(await Future<Object?>.sync(() => second([]))),
             BigInt.from(22),
           );
         },

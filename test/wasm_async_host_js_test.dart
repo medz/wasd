@@ -19,15 +19,14 @@ void main() {
       wasiStartModuleBytes().buffer,
       {
         'wasi_snapshot_preview1': {
-          'proc_exit': ImportExportKind.function((_) async {
+          'proc_exit': FuncRef((_) async {
             calls++;
             return _UnencodableList(marker, stack);
           }),
         },
       },
     );
-    final start =
-        (runtime.instance.exports['_start']! as FunctionImportExportValue).ref;
+    final start = (runtime.instance.exports['_start'] as FuncRef).ref;
     try {
       await (start(const []) as Future<Object?>);
       fail('Expected the original result encoding error.');
@@ -50,15 +49,13 @@ void main() {
         expect(assembly[capability], isNull);
         try {
           final unused = {
-            'unused': {
-              'callback': ImportExportKind.function((_) async => null),
-            },
+            'unused': {'callback': FuncRef((_) async => null)},
           };
           final sync = (await WebAssembly.instantiate(
             simpleAddModuleBytes().buffer,
             unused,
           )).instance;
-          final add = (sync.exports['add']! as FunctionImportExportValue).ref;
+          final add = (sync.exports['add'] as FuncRef).ref;
           expect(add([20, 22]), 42);
 
           final bytes = wasiStartModuleBytes();
@@ -66,7 +63,7 @@ void main() {
           var calls = 0;
           final imports = {
             'wasi_snapshot_preview1': {
-              'proc_exit': ImportExportKind.function((_) async {
+              'proc_exit': FuncRef((_) async {
                 calls++;
                 return null;
               }),

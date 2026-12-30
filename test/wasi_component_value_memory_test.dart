@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 import 'package:wasd/src/component/string_memory.dart';
 import 'package:wasd/src/component/value_memory.dart';
 import 'package:wasd/src/component/model.dart';
-import 'package:wasd/src/wasm/memory.dart';
+import 'package:wasd/src/wasm/bindings.dart';
 
 import 'support/component_fixtures.dart' as component_fixtures;
 

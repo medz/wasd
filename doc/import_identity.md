@@ -6,8 +6,8 @@ survive linking. For example, these two functions are independent.
 
 ```dart
 final instance = Instance(module, {
-  'a': {'b::c': ImportExportKind.function((_) => 11)},
-  'a::b': {'c': ImportExportKind.function((_) => 22)},
+  'a': {'b::c': FuncRef((_) => 11)},
+  'a::b': {'c': FuncRef((_) => 22)},
 });
 ```
 

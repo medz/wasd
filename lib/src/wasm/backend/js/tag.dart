@@ -3,11 +3,11 @@ library;
 
 import 'dart:js_interop';
 
-import '../../tag.dart' as wasm;
-import '../../value.dart';
+import '../../bindings.dart' hide Tag;
+import '../../bindings.dart' as wasm show Tag;
 
 class Tag implements wasm.Tag {
-  Tag(wasm.TagDescriptor descriptor)
+  Tag(TagDescriptor descriptor)
     : _parameters = _copyParameters(descriptor.parameters),
       _loadType = null,
       host = JSTag(
@@ -22,11 +22,11 @@ class Tag implements wasm.Tag {
   Tag.fromHost(this.host, this._loadType);
 
   final JSTag host;
-  final wasm.TagDescriptor Function()? _loadType;
+  final TagDescriptor Function()? _loadType;
   List<ValueKind>? _parameters;
 
   @override
-  wasm.TagDescriptor type() => wasm.TagDescriptor(
+  TagDescriptor type() => TagDescriptor(
     parameters: _copyParameters(
       _parameters ??= _copyParameters(_loadType!().parameters),
     ),

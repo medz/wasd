@@ -3,8 +3,7 @@ library;
 
 import 'dart:js_interop';
 
-import '../../module.dart' show WasmFunction;
-import '../../value.dart';
+import '../../bindings.dart';
 import 'instance.dart' as instance;
 
 @JS('WeakMap')

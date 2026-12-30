@@ -1,5 +1,5 @@
 import '../../exception.dart' as wasm;
-import '../../tag.dart' as wasm_tag;
+import '../../bindings.dart' as wasm_tag;
 import 'interpreter/module.dart' as ir;
 import 'interpreter/value.dart';
 import 'interpreter/vm.dart';

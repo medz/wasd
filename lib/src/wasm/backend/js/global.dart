@@ -3,9 +3,9 @@ library;
 
 import 'dart:js_interop';
 
-import '../../global.dart' as wasm;
-import '../../module.dart' show WasmFunction;
-import '../../value.dart';
+import '../../bindings.dart' hide Global;
+import '../../bindings.dart' as wasm show Global;
+
 import 'value_codec.dart' as codec;
 
 wasm.Global fromHost(JSGlobal host, String signature) => switch (signature) {
@@ -19,7 +19,7 @@ wasm.Global fromHost(JSGlobal host, String signature) => switch (signature) {
 
 class Global<T extends Value<T, V>, V extends Object?>
     implements wasm.Global<T, V> {
-  Global(wasm.GlobalDescriptor<T, V> descriptor, V value)
+  Global(GlobalDescriptor<T, V> descriptor, V value)
     : _kind = descriptor.value,
       host = JSGlobal(
         JSGlobalDescriptor(

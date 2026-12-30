@@ -4,6 +4,7 @@ import 'backend/native/instance.dart'
     if (dart.library.js_interop) 'backend/js/instance.dart'
     as backend;
 import 'module.dart';
+import 'bindings.dart';
 
 /// Minimal WebAssembly instance interface.
 abstract interface class Instance {
@@ -13,6 +14,6 @@ abstract interface class Instance {
       ? interpreter.Instance(module, imports)
       : backend.Instance(module, imports);
 
-  /// Exported values of this instance.
-  Exports get exports;
+  /// Read-only names bound to this instance's exported values.
+  ModuleBindings get exports;
 }

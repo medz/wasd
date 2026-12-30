@@ -12,7 +12,7 @@ import 'package:wasd/src/component/task.dart';
 import 'package:wasd/src/component/thread.dart';
 import 'package:wasd/src/component/waitable_set.dart';
 import 'package:wasd/src/component/model.dart';
-import 'package:wasd/src/wasm/memory.dart';
+import 'package:wasd/src/wasm/bindings.dart';
 
 import '../test/support/component_fixtures.dart' as component_fixtures;
 

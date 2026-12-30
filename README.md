@@ -67,11 +67,11 @@ Future<void> main() async {
   final Uint8List wasmBytes = loadYourModuleBytes();
   final runtime = await WebAssembly.instantiate(wasmBytes.buffer);
   final addExport = runtime.instance.exports['add'];
-  if (addExport is! FunctionImportExportValue) {
+  if (addExport is! FuncRef) {
     throw StateError('Expected `add` export to be a function.');
   }
 
-  final result = (addExport.ref([20, 22]) as num).toInt();
+  final result = (addExport([20, 22]) as num).toInt();
   print(result); // 42
 }
 
@@ -88,8 +88,8 @@ Compiled modules can be shared across isolated execution budgets.
 final module = Module.interpreted(wasmBytes.buffer);
 final store = WasmStore(fuel: 10000, maxMemoryBytes: 16 * 65536);
 final instance = store.instantiate(module);
-final add = instance.exports['add'] as FunctionImportExportValue;
-print(add.ref([20, 22])); // 42
+final add = instance.exports['add'] as FuncRef;
+print(add([20, 22])); // 42
 ```
 
 [Interpreter options and limits](https://github.com/medz/wasd/blob/main/doc/core_features.md) include instruction
@@ -126,7 +126,16 @@ limits.
 
 ## Host Function Imports
 
-Provide host callbacks with `Imports` and `ImportExportKind.function`:
+Pass `Memory`, `Global`, `Table` and `Tag` objects directly. To link two
+modules, pass a provider's exports as the consumer's namespace with
+`Instance(consumer, {'env': provider.exports})`.
+
+An instance's exports and a Preview1 host's imports are read-only maps.
+To add a binding, spread the existing entries into a new map. Memory, tables
+and mutable globals still share their contents across linked instances.
+
+Use `FuncRef` for a Dart callback. Call an exported `FuncRef` directly with
+a list of arguments.
 
 ```dart
 import 'dart:typed_data';
@@ -134,9 +143,9 @@ import 'package:wasd/wasd.dart';
 
 Future<void> main() async {
   final wasmBytes = loadYourModuleBytes();
-  final imports = <String, ModuleImports>{
+  final Imports imports = {
     'env': {
-      'plus': ImportExportKind.function((args) {
+      'plus': FuncRef((args) {
         final a = args[0] as int;
         final b = args[1] as int;
         return a + b;
@@ -146,11 +155,11 @@ Future<void> main() async {
 
   final runtime = await WebAssembly.instantiate(wasmBytes.buffer, imports);
   final usePlus = runtime.instance.exports['use_plus'];
-  if (usePlus is! FunctionImportExportValue) {
+  if (usePlus is! FuncRef) {
     throw StateError('Expected `use_plus` export to be a function.');
   }
 
-  print(usePlus.ref([4, 5])); // 9
+  print(usePlus([4, 5])); // 9
 }
 
 Uint8List loadYourModuleBytes() => throw UnimplementedError();
@@ -163,7 +172,7 @@ one entry per result. Each declaration of a repeated import name uses its
 own signature.
 
 If a module imports a callback with a `Future` return type, its function exports
-return Futures too: use `await usePlus.ref([4, 5])`. Instances with only synchronous
+return Futures too: use `await usePlus([4, 5])`. Instances with only synchronous
 imports keep synchronous exports. A callback declared as `Object?` or
 `FutureOr<Object?>` that produces a Future is rejected without replaying the guest;
 adapt it with

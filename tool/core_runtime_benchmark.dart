@@ -7,7 +7,7 @@ import 'package:wasd/wasm.dart';
 import '../test/support/wasm_fixtures.dart';
 
 WasmFunction _export(Instance instance, String name) =>
-    (instance.exports[name]! as FunctionImportExportValue).ref;
+    (instance.exports[name]! as FuncRef).ref;
 
 Future<void> main() async {
   final calls = Module(directCallModuleBytes().buffer);
@@ -24,7 +24,7 @@ Future<void> main() async {
   );
   final run = _export(
     Instance(host, {
-      'h': {'f': ImportExportKind.function((_) async => 42)},
+      'h': {'f': FuncRef((_) async => 42)},
     }),
     'run',
   );

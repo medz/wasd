@@ -12,7 +12,7 @@ import 'package:wasd/src/component/string_memory.dart';
 import 'package:wasd/src/component/value_memory.dart';
 import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/component/model.dart';
-import 'package:wasd/src/wasm/memory.dart' as wasm;
+import 'package:wasd/src/wasm/bindings.dart' as wasm;
 
 import 'support/component_fixtures.dart';
 

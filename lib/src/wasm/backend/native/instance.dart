@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:collection';
 
 import '../../store.dart';
 import '../../errors.dart';
 import '../../host_control_flow.dart';
 import '../../instance.dart' as wasm;
 import '../../module.dart' as wasm;
+import '../../bindings.dart' as wasm;
 import 'interpreter/imports.dart' as ir_imports;
 import 'interpreter/instance.dart' as ir_instance;
 import 'interpreter/memory.dart' as ir_memory;
@@ -70,13 +72,13 @@ class Instance implements wasm.Instance {
 
   final wasm.Module _module;
   late final ir_instance.WasmInstance _runtime;
-  late final wasm.Exports _exports;
+  late final wasm.ModuleBindings _exports;
   Map<String, native_tag.Tag>? _tagBindings;
   Map<ir_table.WasmTable, native_table.Table>? _tableBindings;
   Map<native_table.Table, ir_table.WasmTable>? _tableImports;
 
   @override
-  wasm.Exports get exports => _exports;
+  wasm.ModuleBindings get exports => _exports;
 
   ir_imports.WasmImports _buildImports(
     wasm.Module module,
@@ -98,7 +100,7 @@ class Instance implements wasm.Instance {
         case (
           ir_module.WasmImportKind.function ||
               ir_module.WasmImportKind.exactFunction,
-          wasm.FunctionImportExportValue(:final ref),
+          wasm.FuncRef(:final ref),
         ):
           final reference = ReferenceValues.functionReference(ref);
           if (reference == null) {
@@ -106,47 +108,15 @@ class Instance implements wasm.Instance {
           } else {
             functionReferences[key] = reference;
           }
-        case (
-          ir_module.WasmImportKind.memory,
-          wasm.MemoryImportExportValue(:final ref),
-        ):
-          if (ref is! native_memory.Memory) {
-            throw LinkError(
-              'Memory import `$key` must be created by native backend.',
-            );
-          }
+        case (ir_module.WasmImportKind.memory, final native_memory.Memory ref):
           memories[key] = ref.host;
-        case (
-          ir_module.WasmImportKind.global,
-          wasm.GlobalImportExportValue(:final ref),
-        ):
-          if (ref is! native_global.Global) {
-            throw LinkError(
-              'Global import `$key` must be created by native backend.',
-            );
-          }
+        case (ir_module.WasmImportKind.global, final native_global.Global ref):
           globals[key] = ref.host;
-        case (
-          ir_module.WasmImportKind.tag,
-          wasm.TagImportExportValue(:final ref),
-        ):
-          if (ref is! native_tag.Tag) {
-            throw LinkError(
-              'Tag import `$key` must be created by native backend.',
-            );
-          }
+        case (ir_module.WasmImportKind.tag, final native_tag.Tag ref):
           final binding = ref.host;
           tags[key] = binding;
           (_tagBindings ??= {})[binding.nominalTypeKey] = ref;
-        case (
-          ir_module.WasmImportKind.table,
-          wasm.TableImportExportValue(:final ref),
-        ):
-          if (ref is! native_table.Table) {
-            throw LinkError(
-              'Table import `$key` must be created by native backend.',
-            );
-          }
+        case (ir_module.WasmImportKind.table, final native_table.Table ref):
           final binding = (_tableImports ??= {}).putIfAbsent(
             ref,
             ref.prepareBinding,
@@ -154,7 +124,9 @@ class Instance implements wasm.Instance {
           tables[key] = binding;
           (_tableBindings ??= {})[binding] = ref;
         default:
-          throw LinkError('Incompatible import `$key`.');
+          throw LinkError(
+            'Import `$key` must match the declared kind and use the native backend.',
+          );
       }
     }
 
@@ -231,45 +203,41 @@ class Instance implements wasm.Instance {
     _tableImports = null;
   }
 
-  wasm.Exports _buildExports() {
-    final result = <String, wasm.ExportValue>{};
+  wasm.ModuleBindings _buildExports() {
+    final result = <String, wasm.WasmExtern>{};
     for (final descriptor in wasm.Module.exports(_module)) {
       final name = descriptor.name;
       switch (descriptor.kind) {
-        case wasm.ImportExportKind.function:
+        case wasm.ExternKind.function:
           final reference = _runtime.exportedFunctionReference(name);
-          result[name] = wasm.ImportExportKind.function(
+          result[name] = wasm.FuncRef(
             ReferenceValues.function(
               reference,
               alwaysAsync: _runtime.hasAsyncOnlyHostImports,
             ),
           );
-        case wasm.ImportExportKind.memory:
+        case wasm.ExternKind.memory:
           final memory = _runtime.exportedMemory(name);
-          result[name] = wasm.ImportExportKind.memory(
-            native_memory.Memory.fromRuntime(memory),
-          );
-        case wasm.ImportExportKind.global:
+          result[name] = native_memory.Memory.fromRuntime(memory);
+        case wasm.ExternKind.global:
           final binding = _runtime.exportedGlobalBinding(name);
-          result[name] = wasm.ImportExportKind.global(
-            native_global.fromRuntime(binding),
-          );
-        case wasm.ImportExportKind.tag:
+          result[name] = native_global.fromRuntime(binding);
+        case wasm.ExternKind.tag:
           final binding = _runtime.exportedTagImport(name);
           final tag = (_tagBindings ??= {}).putIfAbsent(
             binding.nominalTypeKey,
             () => native_tag.Tag.fromRuntime(binding),
           );
-          result[name] = wasm.ImportExportKind.tag(tag);
-        case wasm.ImportExportKind.table:
+          result[name] = tag;
+        case wasm.ExternKind.table:
           final binding = _runtime.exportedTable(name);
           final table = (_tableBindings ??= {}).putIfAbsent(
             binding,
             () => native_table.fromRuntime(binding),
           );
-          result[name] = wasm.ImportExportKind.table(table);
+          result[name] = table;
       }
     }
-    return result;
+    return UnmodifiableMapView(result);
   }
 }

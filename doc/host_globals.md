@@ -1,10 +1,7 @@
 # Host globals
 
-Version `0.6.0` includes numeric host-global bindings, first published in
-`0.6.0-dev.1`. Version `0.6.2` also binds nullable `externref` and `funcref`
-globals on the Dart VM through the
-existing `GlobalImportExportValue` wrapper, without a new public type or
-import-map format.
+Pass a `Global` directly under the import's module and field names.
+An exported global can be passed to another instance in the same way.
 
 ```dart
 import 'package:wasd/wasm.dart';
@@ -15,7 +12,7 @@ final seed = Global<Int32, int>(
 );
 final module = Module(bytes.buffer, features: {CoreFeature.multiMemory});
 final instance = Instance(module, {
-  'spectest': {'global_i32': ImportExportKind.global(seed)},
+  'spectest': {'global_i32': seed},
 });
 ```
 
@@ -115,7 +112,7 @@ individually. Record values preserve their fields, including nested object
 references.
 
 Use `funcref` to call an exported guest function indirectly. Calling
-`ValueKind.funcref(increment)([41])` uses the same argument list as
+`FuncRef(increment)([41])` uses the same argument list as
 `increment([41])`. A plain Dart closure can be a host import or an
 `externref`. It cannot populate a guest function slot.
 Use the interpreter for typed GC references or for indirect calls that can

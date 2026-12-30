@@ -16,7 +16,7 @@ import 'package:wasd/src/component/wit_document.dart';
 import 'package:wasd/src/wasi/preview2/component_host.dart';
 import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/component/model.dart';
-import 'package:wasd/src/wasm/memory.dart';
+import 'package:wasd/src/wasm/bindings.dart';
 
 import '../test/support/component_fixtures.dart' as component_fixtures;
 

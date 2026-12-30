@@ -4,13 +4,14 @@ library;
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
-import '../../table.dart' as wasm;
-import '../../value.dart';
+import '../../bindings.dart' hide Table;
+import '../../bindings.dart' as wasm show Table;
+
 import 'value_codec.dart' as codec;
 
 class Table<T extends Value<T, V>, V extends Object?>
     implements wasm.Table<T, V> {
-  Table(wasm.TableDescriptor<T, V> descriptor, [V? value])
+  Table(TableDescriptor<T, V> descriptor, [V? value])
     : _kind = descriptor.element.value,
       _is64 = descriptor.is64,
       host = createHost(
@@ -52,7 +53,7 @@ class Table<T extends Value<T, V>, V extends Object?>
 }
 
 JSTable createHost<T extends Value<T, V>, V extends Object?>(
-  wasm.TableDescriptor<T, V> descriptor,
+  TableDescriptor<T, V> descriptor,
   JSAny? value,
 ) {
   final tableDescriptor = _toHostTableDescriptor(descriptor);
@@ -73,7 +74,7 @@ extension type JSTable._(JSObject _) implements JSObject {
 }
 
 JSObject _toHostTableDescriptor<T extends Value<T, V>, V extends Object?>(
-  wasm.TableDescriptor<T, V> descriptor,
+  TableDescriptor<T, V> descriptor,
 ) {
   final object = JSObject()
     ..['element'] = (descriptor.element.alias ?? descriptor.element.name).toJS

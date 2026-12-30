@@ -1,7 +1,4 @@
-import 'value.dart';
-import 'backend/native/table.dart'
-    if (dart.library.js_interop) 'backend/js/table.dart'
-    as backend;
+part of 'bindings.dart';
 
 /// Element kind marker for WebAssembly tables.
 enum TableKind<T extends Value<T, V>, V extends Object?> {
@@ -75,7 +72,8 @@ class TableDescriptor<T extends Value<T, V>, V extends Object?> {
 }
 
 /// Minimal table interface.
-abstract interface class Table<T extends Value<T, V>, V extends Object?> {
+abstract interface class Table<T extends Value<T, V>, V extends Object?>
+    implements WasmExtern {
   /// Creates a table from [descriptor] and optional initial [value].
   factory Table(TableDescriptor<T, V> descriptor, [V? value]) =
       backend.Table<T, V>;

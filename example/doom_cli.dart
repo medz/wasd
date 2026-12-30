@@ -91,7 +91,7 @@ Future<int> _run(List<String> args) async {
       'DOOMWADPATH': guestRoot,
     },
   );
-  final imports = <String, ModuleImports>{
+  final imports = <String, ModuleBindings>{
     ...wasi.imports,
     'env': monitor.imports,
   };
@@ -101,8 +101,8 @@ Future<int> _run(List<String> args) async {
     imports,
   );
   final memoryValue = result.instance.exports['memory'];
-  if (memoryValue is MemoryImportExportValue) {
-    monitor.bindMemory(memoryValue.ref);
+  if (memoryValue is Memory) {
+    monitor.bindMemory(memoryValue);
   }
 
   if (mode == 'instantiate') {
@@ -173,15 +173,14 @@ Map<String, String> _parseArgs(List<String> args) {
   return result;
 }
 
-ModuleImports _buildDoomEnvImports(
-  _DoomFrameMonitor monitor,
-) => <String, ImportValue>{
-  'ZwareDoomOpenWindow': ImportExportKind.function(monitor.onOpenWindow),
-  'ZwareDoomSetPalette': ImportExportKind.function(monitor.onSetPalette),
-  'ZwareDoomRenderFrame': ImportExportKind.function(monitor.onRenderFrame),
-  'ZwareDoomPendingEvent': ImportExportKind.function(monitor.onPendingEvent),
-  'ZwareDoomNextEvent': ImportExportKind.function(monitor.onNextEvent),
-};
+ModuleBindings _buildDoomEnvImports(_DoomFrameMonitor monitor) =>
+    <String, WasmExtern>{
+      'ZwareDoomOpenWindow': FuncRef(monitor.onOpenWindow),
+      'ZwareDoomSetPalette': FuncRef(monitor.onSetPalette),
+      'ZwareDoomRenderFrame': FuncRef(monitor.onRenderFrame),
+      'ZwareDoomPendingEvent': FuncRef(monitor.onPendingEvent),
+      'ZwareDoomNextEvent': FuncRef(monitor.onNextEvent),
+    };
 
 int _parsePositiveInt(String? raw, int fallback) {
   final parsed = raw == null ? fallback : int.tryParse(raw) ?? fallback;
@@ -238,7 +237,7 @@ final class _DoomFrameMonitor {
   int frameCount = 0;
   int paletteUpdates = 0;
 
-  ModuleImports get imports => _buildDoomEnvImports(this);
+  ModuleBindings get imports => _buildDoomEnvImports(this);
 
   bool get isHealthy => frameCount > 0 && writtenFrames.isNotEmpty;
 

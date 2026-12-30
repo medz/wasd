@@ -89,19 +89,15 @@ Future<void> main(List<String> args) async {
         features: {CoreFeature.multiMemory},
       );
       Instance instantiate(Module module) => Instance(module, {
-        for (final entry in registry.entries)
-          entry.key: {
-            for (final export in entry.value.exports.entries)
-              export.key: export.value as ImportValue,
-          },
+        for (final entry in registry.entries) entry.key: entry.value.exports,
         if (Module.imports(module).any((import) => import.module == 'spectest'))
           'spectest': {
             for (final import in Module.imports(
               module,
             ).where((import) => import.module == 'spectest'))
               import.name: switch (import.name) {
-                'memory' => ImportExportKind.memory(spectestMemory),
-                'global_i32' => ImportExportKind.global(spectestGlobal),
+                'memory' => spectestMemory,
+                'global_i32' => spectestGlobal,
                 _ => throw UnsupportedError(
                   'Unsupported spectest import ${import.name}',
                 ),
@@ -115,9 +111,8 @@ Future<void> main(List<String> args) async {
         final instance = command['module'] == null
             ? current!
             : named[command['module']]!;
-        final function =
-            instance.exports[command['field']]! as FunctionImportExportValue;
-        return function.ref([
+        final function = instance.exports[command['field']]! as FuncRef;
+        return function([
           for (final arg in command['args'] as List) _scalar(arg as Map),
         ]);
       }

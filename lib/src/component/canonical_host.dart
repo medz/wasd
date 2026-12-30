@@ -1,5 +1,5 @@
 import 'model.dart';
-import '../wasm/memory.dart' as wasm;
+import '../wasm/bindings.dart' as wasm;
 import 'adapter_host.dart';
 import 'string_memory.dart';
 import 'async_host.dart';

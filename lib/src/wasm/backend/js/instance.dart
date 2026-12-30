@@ -2,13 +2,14 @@
 library;
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import '../../errors.dart' as wasm;
 import '../../instance.dart' as wasm;
 import '../../module.dart' as wasm;
-import '../../value.dart';
+import '../../bindings.dart';
 import '../native/interpreter/module.dart' show FunctionBinding;
 import 'errors.dart' as js_errors;
 import 'exception.dart' as js_exception;
@@ -20,7 +21,7 @@ import 'tag.dart' as js_tag;
 import 'value_codec.dart' as codec;
 
 class Instance implements wasm.Instance {
-  factory Instance(wasm.Module module, [wasm.Imports imports = const {}]) {
+  factory Instance(wasm.Module module, [Imports imports = const {}]) {
     final bindings = linkImports(module, imports);
     return Instance.fromHost(
       module,
@@ -37,7 +38,7 @@ class Instance implements wasm.Instance {
   final JSImportInstance host;
 
   @override
-  late final wasm.Exports exports = _createExports(
+  late final ModuleBindings exports = _createExports(
     _module as js_module.Module,
     host.exports,
     _asynchronous,
@@ -62,36 +63,35 @@ class Instance implements wasm.Instance {
   }
 }
 
-wasm.Exports _createExports(
+ModuleBindings _createExports(
   js_module.Module module,
   JSObject exportObject,
   bool asynchronous,
 ) {
-  final result = <String, wasm.ExportValue>{};
+  final result = <String, WasmExtern>{};
   for (final descriptor in wasm.Module.exports(module)) {
     final name = descriptor.name;
     final raw = exportObject[name];
     if (raw == null) continue;
     result[name] = switch (descriptor.kind) {
-      wasm.ImportExportKind.function => wasm.ImportExportKind.function(
+      ExternKind.function => FuncRef(
         wrapFunction(
           raw as JSFunction,
           type: module.function(name),
           asynchronous: asynchronous,
         ),
       ),
-      wasm.ImportExportKind.global => wasm.ImportExportKind.global(
-        js_global.fromHost(raw as js_global.JSGlobal, module.global(name)),
+      ExternKind.global => js_global.fromHost(
+        raw as js_global.JSGlobal,
+        module.global(name),
       ),
-      wasm.ImportExportKind.memory => wasm.ImportExportKind.memory(
-        js_memory.Memory.fromHost(
-          raw as js_memory.JSMemory,
-          module.memory64(name),
-        ),
+      ExternKind.memory => js_memory.Memory.fromHost(
+        raw as js_memory.JSMemory,
+        module.memory64(name),
       ),
-      wasm.ImportExportKind.table => wasm.ImportExportKind.table(
+      ExternKind.table =>
         module.functionTable(name)
-            ? js_table.Table<FuncRef, wasm.WasmFunction?>.fromHost(
+            ? js_table.Table<FuncRef, WasmFunction?>.fromHost(
                 raw as js_table.JSTable,
                 ValueKind.funcref,
               )
@@ -99,20 +99,17 @@ wasm.Exports _createExports(
                 raw as js_table.JSTable,
                 ValueKind.externref,
               ),
-      ),
-      wasm.ImportExportKind.tag => wasm.ImportExportKind.tag(
-        js_tag.Tag.fromHost(
-          raw as js_tag.JSTag,
-          () => module.exportedTagType(name),
-        ),
+      ExternKind.tag => js_tag.Tag.fromHost(
+        raw as js_tag.JSTag,
+        () => module.exportedTagType(name),
       ),
     };
   }
-  return result;
+  return UnmodifiableMapView(result);
 }
 
 // A synchronous function inferred as Never is also a subtype of Future<...>.
-bool _isAsync(wasm.WasmFunction function) =>
+bool _isAsync(WasmFunction function) =>
     function is Future<Object?> Function(List<Object?>) &&
     function is! Never Function(List<Object?>);
 
@@ -120,9 +117,9 @@ bool _isAsync(wasm.WasmFunction function) =>
 /// different backend, and cannot turn a synchronous module into an async one.
 ({JSObject object, bool asynchronous}) linkImports(
   wasm.Module module,
-  wasm.Imports imports,
+  Imports imports,
 ) {
-  final selected = <String, wasm.ModuleImports>{};
+  final selected = <String, ModuleBindings>{};
   var asynchronous = false;
   for (final descriptor in wasm.Module.imports(module)) {
     final binding = imports[descriptor.module]?[descriptor.name];
@@ -132,8 +129,8 @@ bool _isAsync(wasm.WasmFunction function) =>
       );
     }
     (selected[descriptor.module] ??= {})[descriptor.name] = binding;
-    if (descriptor.kind == wasm.ImportExportKind.function &&
-        binding is wasm.FunctionImportExportValue &&
+    if (descriptor.kind == ExternKind.function &&
+        binding is FuncRef &&
         _isAsync(binding.ref)) {
       asynchronous = true;
     }
@@ -153,7 +150,7 @@ bool _isAsync(wasm.WasmFunction function) =>
     final namespace = _dictionary(null);
     for (final field in entry.value.entries) {
       final binding = field.value;
-      if (binding is! wasm.FunctionImportExportValue) {
+      if (binding is! FuncRef) {
         namespace[field.key] = _encodeImport(binding);
         continue;
       }
@@ -206,15 +203,12 @@ external JSObject _defineProperty(
   JSObject descriptor,
 );
 
-JSAny? _encodeImport(wasm.ImportValue value) => switch (value) {
-  wasm.IntImportValue(:final ref) => ref.toJS,
-  wasm.FunctionImportExportValue() => throw StateError(
-    'Expected a data import.',
-  ),
-  wasm.GlobalImportExportValue(:final ref) => (ref as js_global.Global).host,
-  wasm.MemoryImportExportValue(:final ref) => (ref as js_memory.Memory).host,
-  wasm.TableImportExportValue(:final ref) => (ref as js_table.Table).host,
-  wasm.TagImportExportValue(:final ref) => (ref as js_tag.Tag).host,
+JSAny? _encodeImport(WasmExtern value) => switch (value) {
+  js_global.Global(:final host) => host,
+  js_memory.Memory(:final host) => host,
+  js_table.Table(:final host) => host,
+  js_tag.Tag(:final host) => host,
+  _ => throw wasm.LinkError('The import belongs to a different backend.'),
 };
 
 // Keep the original WebAssembly function for re-import and call_indirect.
@@ -224,13 +218,13 @@ final _origins = Expando<JSFunction>();
 
 JSFunction? functionReference(Function value) => _origins[value];
 
-wasm.WasmFunction wrapFunction(
+WasmFunction wrapFunction(
   JSFunction raw, {
   FunctionBinding type = const (params: <String>[], results: <String>[]),
   bool asynchronous = false,
 }) {
   final known = _functions.get(raw);
-  if (known != null) return known.toDart as wasm.WasmFunction;
+  if (known != null) return known.toDart as WasmFunction;
   final wrapper = asynchronous
       ? _wrapAsyncFunction(raw, type)
       : _wrapFunction(raw, type);
@@ -239,7 +233,7 @@ wasm.WasmFunction wrapFunction(
   return wrapper;
 }
 
-wasm.WasmFunction _wrapAsyncFunction(JSFunction raw, FunctionBinding type) {
+WasmFunction _wrapAsyncFunction(JSFunction raw, FunctionBinding type) {
   // promising only accepts a raw Wasm function. Cache one wrapper per export.
   final promising = _jsPromising(raw);
   return (List<Object?> args) async {
@@ -266,7 +260,7 @@ Never translateCallError(Object error, StackTrace stack) {
   js_errors.translateJsError(error, stack);
 }
 
-wasm.WasmFunction _wrapFunction(JSFunction jsFunc, FunctionBinding type) =>
+WasmFunction _wrapFunction(JSFunction jsFunc, FunctionBinding type) =>
     (List<Object?> args) {
       final jsArgs = codec.encodeArguments(args, type.params);
       if (_dart2wasm && _tryCall != null) {
@@ -334,7 +328,7 @@ JSAny? _invoke(JSFunction target, List<JSAny?> args) {
 // references. Dart's fixed-arity JS callbacks cannot distinguish omitted
 // arguments from explicit nulls.
 JSAny _hostFuncToJS(
-  wasm.WasmFunction hostFn,
+  WasmFunction hostFn,
   bool asynchronous,
   FunctionBinding type,
 ) {

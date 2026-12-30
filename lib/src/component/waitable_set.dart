@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'canonical_trap.dart';
 import 'model.dart';
-import '../wasm/memory.dart' as wasm;
+import '../wasm/bindings.dart' as wasm;
 import 'execution.dart';
 import 'resource_table.dart';
 

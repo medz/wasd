@@ -31,7 +31,7 @@ import 'package:wasd/src/wasi/preview3/cli.dart';
 import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/wasi/preview3/filesystem.dart';
 import 'package:wasd/src/wasi/preview3/http.dart';
-import 'package:wasd/src/wasm/memory.dart';
+import 'package:wasd/src/wasm/bindings.dart';
 
 import 'package:wasd/src/host/sockets.dart';
 import 'support/component_fixtures.dart';

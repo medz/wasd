@@ -1,11 +1,12 @@
-import '../../tag.dart' as wasm;
-import '../../value.dart';
+import '../../bindings.dart' hide Tag;
+import '../../bindings.dart' as wasm show Tag;
+
 import 'interpreter/imports.dart';
 import 'interpreter/module.dart' as ir;
 import 'reference_values.dart';
 
 class Tag implements wasm.Tag {
-  Tag(wasm.TagDescriptor descriptor)
+  Tag(TagDescriptor descriptor)
     : _parameters = List<ValueKind>.unmodifiable(descriptor.parameters);
 
   Tag.fromRuntime(WasmTagImport binding)
@@ -43,8 +44,8 @@ class Tag implements wasm.Tag {
   String parameterSignature(int index) => host.type.paramTypeSignatures[index];
 
   @override
-  wasm.TagDescriptor type() =>
-      wasm.TagDescriptor(parameters: List<ValueKind>.of(_parameters));
+  TagDescriptor type() =>
+      TagDescriptor(parameters: List<ValueKind>.of(_parameters));
 
   static List<ValueKind> _runtimeParameters(WasmTagImport binding) =>
       List.unmodifiable([

@@ -93,7 +93,7 @@ Future<int> _run(List<String> args) async {
     'read_wasm',
     () => wasmFile.readAsBytes(),
   );
-  final imports = <String, ModuleImports>{
+  final imports = <String, ModuleBindings>{
     ...wasi.imports,
     'env': _doomEnvImports(),
   };
@@ -205,15 +205,15 @@ Map<String, Object?> _moduleStats(native_ir.WasmModule module) {
   };
 }
 
-ModuleImports _doomEnvImports() {
+ModuleBindings _doomEnvImports() {
   Object? ok(List<Object?> _) => 0;
 
-  return <String, ImportValue>{
-    'ZwareDoomOpenWindow': ImportExportKind.function(ok),
-    'ZwareDoomSetPalette': ImportExportKind.function(ok),
-    'ZwareDoomRenderFrame': ImportExportKind.function(ok),
-    'ZwareDoomPendingEvent': ImportExportKind.function(ok),
-    'ZwareDoomNextEvent': ImportExportKind.function(ok),
+  return <String, WasmExtern>{
+    'ZwareDoomOpenWindow': FuncRef(ok),
+    'ZwareDoomSetPalette': FuncRef(ok),
+    'ZwareDoomRenderFrame': FuncRef(ok),
+    'ZwareDoomPendingEvent': FuncRef(ok),
+    'ZwareDoomNextEvent': FuncRef(ok),
   };
 }
 

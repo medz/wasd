@@ -6,6 +6,7 @@ import 'backend/native/webassembly.dart'
     as backend;
 import 'instance.dart';
 import 'module.dart';
+import 'bindings.dart';
 
 /// A compiled [module] and the [instance] linked from it.
 final class WebAssembly {

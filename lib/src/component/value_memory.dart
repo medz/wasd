@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'model.dart';
-import '../wasm/memory.dart' as wasm;
+import '../wasm/bindings.dart' as wasm;
 import 'canonical_trap.dart';
 import 'integer_bounds.dart';
 import 'string_memory.dart';

@@ -924,12 +924,9 @@ class ExceptionOptions
   const ExceptionOptions({bool traceStack = false})
   final bool traceStack
 
-ExportValue [wasd, wasm]
-sealed class ExportValue<T extends Object, R extends ExportValue<T, R>> extends ImportExportValue<T>
-  abstract ImportExportKind<T, R> get kind
-
-Exports [wasd, wasm]
-typedef Exports = Map<String, ExportValue<Object, ExportValue<Object, dynamic>>>
+ExternKind [wasd, wasm]
+enum ExternKind
+  values: function, table, memory, global, tag
 
 ExternRef [wasd, wasm]
 final class ExternRef extends Value<ExternRef, Object?>
@@ -944,16 +941,13 @@ final class Float64 extends Value<Float64, double>
   ValueKind<Float64, double> get kind
 
 FuncRef [wasd, wasm]
-final class FuncRef extends Value<FuncRef, WasmFunction>
+final class FuncRef extends Value<FuncRef, WasmFunction> implements WasmExtern
   Object? call(List<Object?> arguments)
   ValueKind<FuncRef, WasmFunction> get kind
-
-FunctionImportExportValue [wasd, wasm]
-final class FunctionImportExportValue extends ExportValue<WasmFunction, FunctionImportExportValue> implements ImportValue<WasmFunction>
-  ImportExportKind<WasmFunction, FunctionImportExportValue> get kind
+  const FuncRef(WasmFunction ref)
 
 Global [wasd, wasm]
-abstract interface class Global<T extends Value<T, V>, V extends Object?>
+abstract interface class Global<T extends Value<T, V>, V extends Object?> implements WasmExtern
   abstract V get value
   abstract set value(V value)
   factory Global<T, V>(GlobalDescriptor<T, V> descriptor, V value)
@@ -964,28 +958,12 @@ class GlobalDescriptor<T extends Value<T, V>, V extends Object?>
   final ValueKind<T, V> value
   final bool mutable
 
-GlobalImportExportValue [wasd, wasm]
-final class GlobalImportExportValue extends ExportValue<Global<Value<dynamic, Object?>, Object?>, GlobalImportExportValue> implements ImportValue<Global<Value<dynamic, Object?>, Object?>>
-  ImportExportKind<Global<Value<dynamic, Object?>, Object?>, GlobalImportExportValue> get kind
-
-ImportExportKind [wasd, wasm]
-enum ImportExportKind<T extends Object, R extends ExportValue<T, R>>
-  values: ImportExportKind<WasmFunction, FunctionImportExportValue> function, ImportExportKind<Global<Value<dynamic, Object?>, Object?>, GlobalImportExportValue> global, ImportExportKind<Memory, MemoryImportExportValue> memory, ImportExportKind<Table<Value<dynamic, Object?>, Object?>, TableImportExportValue> table, ImportExportKind<Tag, TagImportExportValue> tag
-  R call(T ref)
-
-ImportExportValue [wasd, wasm]
-sealed class ImportExportValue<T extends Object>
-  final T ref
-
-ImportValue [wasd, wasm]
-sealed class ImportValue<T extends Object> extends ImportExportValue<T>
-
 Imports [wasd, wasm]
-typedef Imports = Map<String, ModuleImports>
+typedef Imports = Map<String, ModuleBindings>
 
 Instance [wasd, wasm]
 abstract interface class Instance
-  abstract Exports get exports
+  abstract ModuleBindings get exports
   factory Instance(Module module, [Imports imports = const {}])
 
 Int32 [wasd, wasm]
@@ -996,15 +974,12 @@ Int64 [wasd, wasm]
 final class Int64 extends Value<Int64, BigInt>
   ValueKind<Int64, BigInt> get kind
 
-IntImportValue [wasd, wasm]
-final class IntImportValue extends ImportValue<int>
-
 LinkError [wasd, wasm]
 class LinkError extends WasmError
   LinkError(String message, {Object? cause})
 
 Memory [wasd, wasm]
-abstract interface class Memory
+abstract interface class Memory implements WasmExtern
   abstract ByteBuffer get buffer
   abstract int grow(int delta)
   factory Memory(MemoryDescriptor descriptor)
@@ -1018,10 +993,6 @@ class MemoryDescriptor
   final int initial
   final int? maximum
 
-MemoryImportExportValue [wasd, wasm]
-final class MemoryImportExportValue extends ExportValue<Memory, MemoryImportExportValue> implements ImportValue<Memory>
-  ImportExportKind<Memory, MemoryImportExportValue> get kind
-
 Module [wasd, wasm]
 abstract interface class Module
   factory Module(ByteBuffer bytes, {Set<CoreFeature> features})
@@ -1031,21 +1002,21 @@ abstract interface class Module
   static List<ModuleImportDescriptor> imports(Module module)
   static Set<CoreFeature> get supportedFeatures
 
+ModuleBindings [wasd, wasm]
+typedef ModuleBindings = Map<String, WasmExtern>
+
 ModuleExportDescriptor [wasd, wasm]
 class ModuleExportDescriptor
-  const ModuleExportDescriptor({required ImportExportKind<Object, ExportValue<Object, dynamic>> kind, required String name})
-  final ImportExportKind<Object, ExportValue<Object, dynamic>> kind
+  const ModuleExportDescriptor({required ExternKind kind, required String name})
+  final ExternKind kind
   final String name
 
 ModuleImportDescriptor [wasd, wasm]
 class ModuleImportDescriptor
-  const ModuleImportDescriptor({required ImportExportKind<Object, ExportValue<Object, dynamic>> kind, required String module, required String name})
-  final ImportExportKind<Object, ExportValue<Object, dynamic>> kind
+  const ModuleImportDescriptor({required ExternKind kind, required String module, required String name})
+  final ExternKind kind
   final String module
   final String name
-
-ModuleImports [wasd, wasm]
-typedef ModuleImports = Map<String, ImportValue<Object>>
 
 ReferenceValue [wasd, wasm]
 final class ReferenceValue extends Value<ReferenceValue, Object?>
@@ -1056,7 +1027,7 @@ class RuntimeError extends WasmError
   RuntimeError(String message, {Object? cause})
 
 Table [wasd, wasm]
-abstract interface class Table<T extends Value<T, V>, V extends Object?>
+abstract interface class Table<T extends Value<T, V>, V extends Object?> implements WasmExtern
   abstract V? get(int index)
   abstract int get length
   abstract int grow(int delta, [V? value])
@@ -1072,10 +1043,6 @@ class TableDescriptor<T extends Value<T, V>, V extends Object?>
   final int initial
   final int? maximum
 
-TableImportExportValue [wasd, wasm]
-final class TableImportExportValue extends ExportValue<Table<Value<dynamic, Object?>, Object?>, TableImportExportValue> implements ImportValue<Table<Value<dynamic, Object?>, Object?>>
-  ImportExportKind<Table<Value<dynamic, Object?>, Object?>, TableImportExportValue> get kind
-
 TableKind [wasd, wasm]
 enum TableKind<T extends Value<T, V>, V extends Object?>
   values: TableKind<FuncRef, WasmFunction> funcref, TableKind<ExternRef, Object?> externref, TableKind<ReferenceValue, Object?> anyref, TableKind<ReferenceValue, Object?> eqref, TableKind<ReferenceValue, Object?> i31ref, TableKind<ReferenceValue, Object?> structref, TableKind<ReferenceValue, Object?> arrayref, TableKind<ReferenceValue, Object?> exnref, TableKind<ReferenceValue, Object?> nullref, TableKind<ReferenceValue, Object?> nullexternref, TableKind<ReferenceValue, Object?> nullfuncref, TableKind<ReferenceValue, Object?> nullexnref
@@ -1083,7 +1050,7 @@ enum TableKind<T extends Value<T, V>, V extends Object?>
   final ValueKind<T, V> value
 
 Tag [wasd, wasm]
-abstract interface class Tag
+abstract interface class Tag implements WasmExtern
   abstract TagDescriptor type()
   factory Tag(TagDescriptor descriptor)
 
@@ -1091,10 +1058,6 @@ TagDescriptor [wasd, wasm]
 class TagDescriptor
   const TagDescriptor({required List<ValueKind<Value<dynamic, Object?>, Object?>> parameters})
   final List<ValueKind<Value<dynamic, Object?>, Object?>> parameters
-
-TagImportExportValue [wasd, wasm]
-final class TagImportExportValue extends ExportValue<Tag, TagImportExportValue> implements ImportValue<Tag>
-  ImportExportKind<Tag, TagImportExportValue> get kind
 
 Value [wasd, wasm]
 sealed class Value<T extends Value<T, V>, V extends Object?>
@@ -1392,9 +1355,9 @@ typedef WASIOutputSink = void Function(Uint8List)
 
 WASIPreview1Host [wasd, wasi]
 final class WASIPreview1Host
-  Imports get imports
   WASIPreview1Host({List<String> args = const [], Map<String, String> env = const {}, Map<String, String?> preopens = const {}, Map<String, Uint8List> files = const {}, bool returnOnExit = true, int stdin = 0, List<int> stdinData = const <int>[], int stdout = 1, int stderr = 2, Map<int, WASIPreview1Socket> sockets = const <int, WASIPreview1Socket>{}, WASIOutputSink? stdoutSink, WASIOutputSink? stderrSink, WASIProcRaiseHandler? procRaiseHandler, bool allowProcessSignals = false, int? maxDescriptors, bool canMutatePreopens = true})
   int start(Instance instance)
+  late final Imports imports
   void finalizeBindings(Instance instance, {Memory? memory})
   void initialize(Instance instance)
 
@@ -1960,6 +1923,10 @@ abstract class WasmError extends Error
   WasmError(String message, {Object? cause})
   final Object? cause
   final String message
+
+WasmExtern [wasd, wasm]
+sealed class WasmExtern
+  WasmExtern()
 
 WasmFunction [wasd, wasm]
 typedef WasmFunction = Object? Function(List<Object?>)

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'canonical_trap.dart';
 import 'model.dart';
-import '../wasm/memory.dart' as wasm;
+import '../wasm/bindings.dart' as wasm;
 import 'adapter_plan.dart';
 import 'backpressure.dart';
 import 'current.dart';

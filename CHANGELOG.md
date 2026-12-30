@@ -1,5 +1,10 @@
 ## Unreleased
 
+- **Breaking** Imports and exports share `ModuleBindings`. Supply memories,
+  globals, tables and tags directly. Wrap callbacks with `FuncRef(callback)`
+  and call an exported `FuncRef` with its argument list. Module descriptors
+  use `ExternKind`. Instance exports and Preview1 imports are read-only.
+
 - **Breaking** `FuncRef` wraps a `WasmFunction`. Call it with one list of
   positional Wasm arguments. The JS adapter preserves guest function identity
   and Dart objects across calls, globals, tables and exception payloads.

@@ -20,10 +20,10 @@ Module _module(String name, {bool exceptionFixture = false}) => Module(
 );
 
 Tag _tag(Instance instance, [String name = 'tag']) =>
-    (instance.exports[name]! as TagImportExportValue).ref;
+    instance.exports[name] as Tag;
 
 WasmFunction _function(Instance instance, String name) =>
-    (instance.exports[name]! as FunctionImportExportValue).ref;
+    (instance.exports[name] as FuncRef).ref;
 
 WasmFunction _tick(bool asyncHost) =>
     asyncHost ? (List<Object?> _) async => null : (List<Object?> _) => null;
@@ -317,10 +317,7 @@ void main() {
               ? (List<Object?> _) async => throw error
               : (List<Object?> _) => throw error;
           final instance = Instance(_module(entry.key), {
-            'host': {
-              'tick': ImportExportKind.function(tick),
-              'tag': ImportExportKind.tag(tag),
-            },
+            'host': {'tick': FuncRef(tick), 'tag': tag},
           });
           final result = await Future<Object?>.sync(
             () => _function(instance, 'catch')(payload),
@@ -343,10 +340,7 @@ void main() {
             ? (List<Object?> _) async => throw error
             : (List<Object?> _) => throw error;
         final instance = Instance(_module('i32'), {
-          'host': {
-            'tick': ImportExportKind.function(tick),
-            'tag': ImportExportKind.tag(expected),
-          },
+          'host': {'tick': FuncRef(tick), 'tag': expected},
         });
         final escaped = await _thrownBy(
           () => _function(instance, 'catch')([1]),
@@ -364,7 +358,7 @@ void main() {
         final instance = Instance(
           _module('mixed_throw', exceptionFixture: true),
           {
-            'host': {'tick': ImportExportKind.function(_tick(asyncHost))},
+            'host': {'tick': FuncRef(_tick(asyncHost))},
           },
         );
         final tag = _tag(instance);
@@ -398,7 +392,7 @@ void main() {
         'Dart rethrows guest exception across instances $calleeAsync/$catcherAsync',
         () async {
           final provider = Instance(_module('provider'), {
-            'host': {'tick': ImportExportKind.function(_tick(calleeAsync))},
+            'host': {'tick': FuncRef(_tick(calleeAsync))},
           });
           final tag = _tag(provider);
           final escaped = await _thrownBy(
@@ -409,9 +403,9 @@ void main() {
               : (List<Object?> _) => throw escaped;
           final receiver = Instance(_module('consumer'), {
             'host': {
-              'tick': ImportExportKind.function(_tick(catcherAsync)),
-              'source': ImportExportKind.function(source),
-              'tag': ImportExportKind.tag(tag),
+              'tick': FuncRef(_tick(catcherAsync)),
+              'source': FuncRef(source),
+              'tag': tag,
             },
           });
           expect(escaped.isTag(_tag(receiver)), isTrue);
@@ -422,11 +416,9 @@ void main() {
           );
           final mismatch = Instance(_module('consumer'), {
             'host': {
-              'tick': ImportExportKind.function(_tick(catcherAsync)),
-              'source': ImportExportKind.function(source),
-              'tag': ImportExportKind.tag(
-                Tag(const TagDescriptor(parameters: [ValueKind.i32])),
-              ),
+              'tick': FuncRef(_tick(catcherAsync)),
+              'source': FuncRef(source),
+              'tag': Tag(const TagDescriptor(parameters: [ValueKind.i32])),
             },
           });
           final rethrown = await _thrownBy(
@@ -443,9 +435,9 @@ void main() {
           Instance instance(bool asyncHost, WasmFunction source) =>
               Instance(_module('f32_bits', exceptionFixture: true), {
                 'host': {
-                  'tick': ImportExportKind.function(_tick(asyncHost)),
-                  'source': ImportExportKind.function(source),
-                  'tag': ImportExportKind.tag(tag),
+                  'tick': FuncRef(_tick(asyncHost)),
+                  'source': FuncRef(source),
+                  'tag': tag,
                 },
               });
           final provider = instance(calleeAsync, (List<Object?> _) => null);
@@ -474,9 +466,7 @@ void main() {
       final tag = Tag(const TagDescriptor(parameters: [ValueKind.i32]));
       final error = Exception(tag, [43]);
       final imports = {
-        'host': {
-          'tick': ImportExportKind.function((List<Object?> _) => throw error),
-        },
+        'host': {'tick': FuncRef((List<Object?> _) => throw error)},
       };
       final bytes = hostExceptionFixture('host_start');
       final module = Module(bytes.buffer);
@@ -510,10 +500,7 @@ void main() {
               ? (List<Object?> _) async => throwWithStack()
               : (List<Object?> _) => throwWithStack();
           final instance = Instance(_module('i32'), {
-            'host': {
-              'tick': ImportExportKind.function(tick),
-              'tag': ImportExportKind.tag(expected),
-            },
+            'host': {'tick': FuncRef(tick), 'tag': expected},
           });
           try {
             await Future<Object?>.sync(() => _function(instance, 'catch')([0]));
@@ -532,7 +519,7 @@ void main() {
     () async {
       final tag = Tag(const TagDescriptor(parameters: [ValueKind.i32]));
       final imports = {
-        'host': {'tag': ImportExportKind.tag(tag)},
+        'host': {'tag': tag},
       };
       final module = _module('start', exceptionFixture: true);
       final syncError = await _thrownBy(() => Instance(module, imports));
@@ -556,10 +543,8 @@ void main() {
             : (List<Object?> _) => throw marker;
         final instance = Instance(_module('empty'), {
           'host': {
-            'tick': ImportExportKind.function(tick),
-            'tag': ImportExportKind.tag(
-              Tag(const TagDescriptor(parameters: [])),
-            ),
+            'tick': FuncRef(tick),
+            'tag': Tag(const TagDescriptor(parameters: [])),
           },
         });
         await expectLater(
@@ -583,8 +568,8 @@ void main() {
           : (List<Object?> _) => throw marker;
       final instance = Instance(_module('empty'), {
         'host': {
-          'tick': ImportExportKind.function(tick),
-          'tag': ImportExportKind.tag(Tag(const TagDescriptor(parameters: []))),
+          'tick': FuncRef(tick),
+          'tag': Tag(const TagDescriptor(parameters: [])),
         },
       });
       await expectLater(
@@ -598,14 +583,14 @@ void main() {
 void _referencePayloadTests() {
   Instance provider(bool asyncHost) =>
       Instance(_module('reference_provider', exceptionFixture: true), {
-        'host': {'tick': ImportExportKind.function(_tick(asyncHost))},
+        'host': {'tick': FuncRef(_tick(asyncHost))},
       });
 
   Instance receiver(String fixture, Tag tag, Exception error, bool asyncHost) =>
       Instance(_module(fixture, exceptionFixture: true), {
         'host': {
-          'tag': ImportExportKind.tag(tag),
-          'source': ImportExportKind.function(
+          'tag': tag,
+          'source': FuncRef(
             asyncHost
                 ? (List<Object?> _) async => throw error
                 : (List<Object?> _) => throw error,
@@ -859,8 +844,8 @@ void _referencePayloadTests() {
         Instance instance() =>
             Instance(_module('private_reference', exceptionFixture: true), {
               'host': {
-                'tick': ImportExportKind.function(_tick(asyncHost)),
-                'source': ImportExportKind.function(source),
+                'tick': FuncRef(_tick(asyncHost)),
+                'source': FuncRef(source),
               },
             });
         final owner = instance();
@@ -892,7 +877,7 @@ void _referencePayloadTests() {
         _module('reference_provider', exceptionFixture: true),
         {
           'host': {
-            'tick': ImportExportKind.function((List<Object?> _) async {
+            'tick': FuncRef((List<Object?> _) async {
               entered++;
               await Future<void>.value();
               settled++;
@@ -907,8 +892,8 @@ void _referencePayloadTests() {
         _module('funcref_consumer', exceptionFixture: true),
         {
           'host': {
-            'tag': ImportExportKind.tag(tag),
-            'source': ImportExportKind.function((List<Object?> _) {
+            'tag': tag,
+            'source': FuncRef((List<Object?> _) {
               callbacks++;
               throw error;
             }),

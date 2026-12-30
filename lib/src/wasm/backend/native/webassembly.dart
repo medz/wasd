@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../../errors.dart';
 import '../../instance.dart' as wasm;
 import '../../module.dart' as wasm;
+import '../../bindings.dart' as wasm;
 import 'instance.dart' as native_instance;
 import 'module.dart' as native_module;
 

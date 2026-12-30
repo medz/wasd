@@ -44,9 +44,9 @@ void main() {
         'AGFzbQEAAAABBQFgAAF/AwIBAAUFAQkDBgAHEAIFYnl0ZXMCAARncm93AAAKCAEGAEEBQAAL',
       ),
     );
-    final memory = (instance.exports['bytes']! as MemoryImportExportValue).ref;
+    final memory = instance.exports['bytes'] as Memory;
     expect(memory.buffer.lengthInBytes, 3);
-    expect((instance.exports['grow']! as FunctionImportExportValue).ref([]), 3);
+    expect((instance.exports['grow'] as FuncRef)([]), 3);
     expect(memory.buffer.lengthInBytes, 4);
   });
 
@@ -62,7 +62,7 @@ void main() {
     final instance = Instance(
       compile('AGFzbQEAAAABBwFgAn5+AX4DAgEABwgBBHdpZGUAAAoLAQkAIAAgAfwWfAs='),
     );
-    final wide = (instance.exports['wide']! as FunctionImportExportValue).ref;
+    final wide = (instance.exports['wide'] as FuncRef).ref;
     // (2^64 - 1) * 2 has a high word of 1 and a low word of -2.
     expect(wide([-BigInt.one, BigInt.two]), -1);
   });
@@ -289,13 +289,10 @@ void main() {
       final module = Module(consumer.buffer);
       void roundtrip(Memory memory, Table table) {
         final exports = Instance(module, {
-          'h': {
-            'm': ImportExportKind.memory(memory),
-            't': ImportExportKind.table(table),
-          },
+          'h': {'m': memory, 't': table},
         }).exports;
-        final m = (exports['m']! as MemoryImportExportValue).ref;
-        final t = (exports['t']! as TableImportExportValue).ref;
+        final m = exports['m'] as Memory;
+        final t = exports['t'] as Table;
         expect(m.grow(1), 1);
         expect(memory.buffer.lengthInBytes, 131072);
         expect(t.grow(1, 'next'), 1);
@@ -322,10 +319,7 @@ void main() {
         ),
       ]) {
         final exports = Instance(source).exports;
-        roundtrip(
-          (exports['m']! as MemoryImportExportValue).ref,
-          (exports['t']! as TableImportExportValue).ref,
-        );
+        roundtrip(exports['m'] as Memory, exports['t'] as Table);
       }
     },
   );
@@ -346,8 +340,8 @@ void main() {
       Module(simpleAddModuleBytes().buffer),
       Module(simpleAddModuleBytes().buffer, features: {}),
     ]) {
-      final add = Instance(module).exports['add']! as FunctionImportExportValue;
-      expect(add.ref([20, 22]), 42);
+      final add = Instance(module).exports['add'] as FuncRef;
+      expect(add([20, 22]), 42);
     }
   });
 
@@ -391,9 +385,9 @@ void main() {
       ),
     ).exports;
     Uint8List bytes(String name) =>
-        (exports[name]! as MemoryImportExportValue).ref.buffer.asUint8List();
-    final forward = (exports['forward']! as FunctionImportExportValue).ref;
-    final back = (exports['back']! as FunctionImportExportValue).ref;
+        (exports[name] as Memory).buffer.asUint8List();
+    final forward = (exports['forward'] as FuncRef).ref;
+    final back = (exports['back'] as FuncRef).ref;
     bytes('m32')[1] = 42;
     forward([BigInt.two, 1, 1]);
     expect(bytes('m64')[2], 42);
@@ -416,8 +410,7 @@ void main() {
         'AGFzbQEAAAABBwFgAX4Cf38DAgEABAUBcAUAAQUEAQUAAQcIAQRncm93AAAKEQEPACAAQACn0HAgAPwPAKcL',
       ).buffer,
     );
-    final grow =
-        (Instance(module).exports['grow']! as FunctionImportExportValue).ref;
+    final grow = (Instance(module).exports['grow'] as FuncRef).ref;
     expect(grow([BigInt.one << 63]), [-1, -1]);
     expect(grow([BigInt.one]), [0, 0]);
   });
@@ -449,14 +442,11 @@ void main() {
     options.clear();
     final instance = Instance(module, {
       'host': {
-        'tick': ImportExportKind.function((_) => null),
-        'tag': ImportExportKind.tag(Tag(const TagDescriptor(parameters: []))),
+        'tick': FuncRef((_) => null),
+        'tag': Tag(const TagDescriptor(parameters: [])),
       },
     });
-    expect(
-      (instance.exports['catch']! as FunctionImportExportValue).ref([]),
-      isNull,
-    );
+    expect((instance.exports['catch'] as FuncRef)([]), isNull);
   });
 
   test('VM tag-only declarations require explicit exception handling', () {
@@ -481,20 +471,13 @@ void main() {
       features: {CoreFeature.multiMemory},
     );
     final instance = Instance(module, {
-      'host': {
-        'tick': ImportExportKind.function((_) => null),
-        'left': ImportExportKind.memory(shared),
-        'right': ImportExportKind.memory(shared),
-      },
+      'host': {'tick': FuncRef((_) => null), 'left': shared, 'right': shared},
     });
-    final left = (instance.exports['left']! as MemoryImportExportValue).ref;
+    final left = instance.exports['left'] as Memory;
     expect(left.buffer.asUint8List().sublist(2, 6), [0x11, 0x22, 0x33, 0x44]);
-    (instance.exports['store']! as FunctionImportExportValue).ref([6, 42]);
+    (instance.exports['store'] as FuncRef)([6, 42]);
     expect(left.buffer.asByteData().getUint32(6, Endian.little), 42);
-    expect(
-      (instance.exports['grow']! as FunctionImportExportValue).ref([1]),
-      1,
-    );
+    expect((instance.exports['grow'] as FuncRef)([1]), 1);
     expect(left.buffer.lengthInBytes, 131072);
   });
 
@@ -506,13 +489,9 @@ void main() {
     expect(
       () => Instance(module, {
         'host': {
-          'tick': ImportExportKind.function((_) => null),
-          'left': ImportExportKind.memory(
-            Memory(const MemoryDescriptor(initial: 0, maximum: 2)),
-          ),
-          'right': ImportExportKind.memory(
-            Memory(const MemoryDescriptor(initial: 1, maximum: 3)),
-          ),
+          'tick': FuncRef((_) => null),
+          'left': Memory(const MemoryDescriptor(initial: 0, maximum: 2)),
+          'right': Memory(const MemoryDescriptor(initial: 1, maximum: 3)),
         },
       }),
       throwsA(isA<LinkError>()),
@@ -534,19 +513,15 @@ void main() {
         final tick = asyncHost
             ? (List<Object?> _) async => null
             : (List<Object?> _) => null;
-        final imports = <String, Map<String, ImportValue>>{
-          'host': {
-            'tick': ImportExportKind.function(tick),
-            'left': ImportExportKind.memory(left),
-            'right': ImportExportKind.memory(right),
-          },
+        final imports = <String, Map<String, WasmExtern>>{
+          'host': {'tick': FuncRef(tick), 'left': left, 'right': right},
         };
         final instance = Instance(module, imports);
         final second = Instance(module, imports);
         Memory memory(String name, [Instance? from]) =>
-            ((from ?? instance).exports[name]! as MemoryImportExportValue).ref;
+            ((from ?? instance).exports[name] as Memory);
         Future<Object?> call(String name, List<Object?> args) async =>
-            (instance.exports[name]! as FunctionImportExportValue).ref(args);
+            (instance.exports[name] as FuncRef)(args);
 
         memory('rightAlias').buffer.asUint8List()[20] = 0x55;
         expect(right.buffer.asUint8List()[20], 0x55);

@@ -131,14 +131,14 @@ final class DoomRuntime {
         },
       );
 
-      final imports = <String, ModuleImports>{
+      final imports = <String, ModuleBindings>{
         ...wasi.imports,
-        'env': <String, ImportValue>{
-          'ZwareDoomOpenWindow': ImportExportKind.function(_onOpenWindow),
-          'ZwareDoomSetPalette': ImportExportKind.function(_onSetPalette),
-          'ZwareDoomRenderFrame': ImportExportKind.function(_onRenderFrame),
-          'ZwareDoomPendingEvent': ImportExportKind.function(_onPendingEvent),
-          'ZwareDoomNextEvent': ImportExportKind.function(_onNextEvent),
+        'env': <String, WasmExtern>{
+          'ZwareDoomOpenWindow': FuncRef(_onOpenWindow),
+          'ZwareDoomSetPalette': FuncRef(_onSetPalette),
+          'ZwareDoomRenderFrame': FuncRef(_onRenderFrame),
+          'ZwareDoomPendingEvent': FuncRef(_onPendingEvent),
+          'ZwareDoomNextEvent': FuncRef(_onNextEvent),
         },
       };
 
@@ -149,8 +149,8 @@ final class DoomRuntime {
       enqueueBootstrapInputQueue(_queuedEvents);
       final result = await WebAssembly.instantiate(wasmBytes.buffer, imports);
       final memoryExport = result.instance.exports['memory'];
-      if (memoryExport is MemoryImportExportValue) {
-        _memory = memoryExport.ref;
+      if (memoryExport is Memory) {
+        _memory = memoryExport;
       }
 
       _emit(<String, Object?>{'type': 'log', 'line': 'running wasi _start...'});

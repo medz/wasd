@@ -37,11 +37,10 @@ Module _module(String fixture) => Module(
 WasmFunction _tick(bool asyncHost) =>
     asyncHost ? (List<Object?> _) async => null : (List<Object?> _) => null;
 
-Tag _tag(Instance instance, String name) =>
-    (instance.exports[name]! as TagImportExportValue).ref;
+Tag _tag(Instance instance, String name) => instance.exports[name] as Tag;
 
 WasmFunction _function(Instance instance, String name) =>
-    (instance.exports[name]! as FunctionImportExportValue).ref;
+    (instance.exports[name] as FuncRef).ref;
 
 // Type 0 is a function target for the concrete reference cases; type 1 is
 // the tag signature. Preserve encodings that WAT tools would canonicalize.
@@ -119,10 +118,7 @@ void main() {
       test('${payload.key} throw/catch and exports async=$asyncHost', () async {
         final tag = Tag(TagDescriptor(parameters: payload.value));
         final instance = Instance(_module(payload.key), {
-          'host': {
-            'tick': ImportExportKind.function(_tick(asyncHost)),
-            'tag': ImportExportKind.tag(tag),
-          },
+          'host': {'tick': FuncRef(_tick(asyncHost)), 'tag': tag},
         });
         expect(_tag(instance, 'tag'), same(tag));
         expect(_tag(instance, 'alias'), same(tag));
@@ -154,10 +150,7 @@ void main() {
         returned.clear();
         expect(tag.type().parameters, payload.value);
         final consumer = Instance(_module(payload.key), {
-          'host': {
-            'tick': ImportExportKind.function(_tick(false)),
-            'tag': ImportExportKind.tag(tag),
-          },
+          'host': {'tick': FuncRef(_tick(false)), 'tag': tag},
         });
         expect(_tag(consumer, 'tag'), same(tag));
         final args = payload.value.map(_sample).toList();
@@ -179,9 +172,9 @@ void main() {
       final tag = Tag(const TagDescriptor(parameters: [ValueKind.i32]));
       final instance = Instance(_module('identity'), {
         'host': {
-          'tick': ImportExportKind.function(_tick(asyncHost)),
-          'first': ImportExportKind.tag(tag),
-          'second': ImportExportKind.tag(tag),
+          'tick': FuncRef(_tick(asyncHost)),
+          'first': tag,
+          'second': tag,
         },
       });
       expect(_tag(instance, 'first'), same(_tag(instance, 'second')));
@@ -198,9 +191,9 @@ void main() {
         final second = Tag(const TagDescriptor(parameters: [ValueKind.i32]));
         final instance = Instance(_module('identity'), {
           'host': {
-            'tick': ImportExportKind.function(_tick(asyncHost)),
-            'first': ImportExportKind.tag(first),
-            'second': ImportExportKind.tag(second),
+            'tick': FuncRef(_tick(asyncHost)),
+            'first': first,
+            'second': second,
           },
         });
         expect(_tag(instance, 'first'), isNot(same(_tag(instance, 'second'))));
@@ -230,10 +223,10 @@ void main() {
               return null;
             };
       final provider = Instance(_module('provider'), {
-        'host': {'tick': ImportExportKind.function(tick)},
+        'host': {'tick': FuncRef(tick)},
       });
       final otherProvider = Instance(_module('provider'), {
-        'host': {'tick': ImportExportKind.function(_tick(mode.callee))},
+        'host': {'tick': FuncRef(_tick(mode.callee))},
       });
       final tag = _tag(provider, 'tag');
       expect(tag, same(_tag(provider, 'alias')));
@@ -241,9 +234,9 @@ void main() {
       final throwFunction = _function(provider, 'throw');
       Instance consumer(Tag tag) => Instance(_module('consumer'), {
         'host': {
-          'tick': ImportExportKind.function(_tick(mode.catcher)),
-          'source': ImportExportKind.function(throwFunction),
-          'tag': ImportExportKind.tag(tag),
+          'tick': FuncRef(_tick(mode.catcher)),
+          'source': FuncRef(throwFunction),
+          'tag': tag,
         },
       });
       final consumerInstance = consumer(tag);
@@ -269,7 +262,7 @@ void main() {
       expect(
         () => Instance(module, {
           'host': {
-            'tag': ImportExportKind.tag(Tag(TagDescriptor(parameters: [kind]))),
+            'tag': Tag(TagDescriptor(parameters: [kind])),
           },
         }),
         throwsA(isA<LinkError>()),
@@ -281,7 +274,7 @@ void main() {
     var calls = 0;
     final instance = Instance(_module('unsupported_export_start'), {
       'host': {
-        'tick': ImportExportKind.function((_) {
+        'tick': FuncRef((_) {
           calls++;
           return null;
         }),
@@ -294,9 +287,7 @@ void main() {
   test('plain host tags cannot satisfy non-final defined types', () {
     final imports = {
       'host': {
-        'tag': ImportExportKind.tag(
-          Tag(const TagDescriptor(parameters: [ValueKind.i32])),
-        ),
+        'tag': Tag(const TagDescriptor(parameters: [ValueKind.i32])),
       },
     };
     expect(
@@ -308,17 +299,14 @@ void main() {
 
   test('tag imports reject wrong kind, missing, and foreign tags', () {
     final module = _module('i32');
-    for (final value in <ImportValue?>[
+    for (final value in <WasmExtern?>[
       null,
-      ImportExportKind.function((_) => null),
-      ImportExportKind.tag(_ForeignTag()),
+      FuncRef((_) => null),
+      _ForeignTag(),
     ]) {
       expect(
         () => Instance(module, {
-          'host': {
-            'tick': ImportExportKind.function(_tick(false)),
-            'tag': ?value,
-          },
+          'host': {'tick': FuncRef(_tick(false)), 'tag': ?value},
         }),
         throwsA(isA<LinkError>()),
       );
@@ -339,10 +327,8 @@ void main() {
         expect(
           () => Instance(module, {
             'host': {
-              'tick': ImportExportKind.function(_tick(false)),
-              'tag': ImportExportKind.tag(
-                Tag(TagDescriptor(parameters: parameters)),
-              ),
+              'tick': FuncRef(_tick(false)),
+              'tag': Tag(TagDescriptor(parameters: parameters)),
             },
           }),
           throwsA(isA<LinkError>()),
@@ -360,8 +346,8 @@ void main() {
       expect(
         () => Instance(_module('i32'), {
           'host': {
-            'tick': ImportExportKind.function(_tick(false)),
-            'tag': ImportExportKind.tag(Tag(TagDescriptor(parameters: [kind]))),
+            'tick': FuncRef(_tick(false)),
+            'tag': Tag(TagDescriptor(parameters: [kind])),
           },
         }),
         throwsA(isA<LinkError>()),
@@ -372,9 +358,7 @@ void main() {
       expect(
         () => Instance(_module('${kind.name}_import'), {
           'host': {
-            'tag': ImportExportKind.tag(
-              Tag(const TagDescriptor(parameters: [ValueKind.i32])),
-            ),
+            'tag': Tag(const TagDescriptor(parameters: [ValueKind.i32])),
           },
         }),
         throwsA(isA<LinkError>()),
@@ -389,7 +373,7 @@ void main() {
       expect(tag.type().parameters, [kind]);
       expect(
         () => Instance(_module('${kind.name}_import'), {
-          'host': {'tag': ImportExportKind.tag(tag)},
+          'host': {'tag': tag},
         }),
         returnsNormally,
       );
@@ -399,7 +383,7 @@ void main() {
       final tag = Tag(TagDescriptor(parameters: [kind]));
       expect(
         () => Instance(_module('${kind.name}_import'), {
-          'host': {'tag': ImportExportKind.tag(tag)},
+          'host': {'tag': tag},
         }),
         returnsNormally,
       );
@@ -412,9 +396,7 @@ void main() {
       expect(
         () => Instance(_module('${kind.name}_import'), {
           'host': {
-            'tag': ImportExportKind.tag(
-              Tag(TagDescriptor(parameters: [other])),
-            ),
+            'tag': Tag(TagDescriptor(parameters: [other])),
           },
         }),
         throwsA(isA<LinkError>()),
@@ -426,9 +408,9 @@ void main() {
     final tag = Tag(const TagDescriptor(parameters: []));
     final instance = Instance(_module('empty'), {
       'host': {
-        'tick': ImportExportKind.function(_tick(false)),
-        'tag': ImportExportKind.tag(tag),
-        'extra': ImportExportKind.tag(_ForeignTag()),
+        'tick': FuncRef(_tick(false)),
+        'tag': tag,
+        'extra': _ForeignTag(),
       },
       'unused': {
         for (final kind in <ValueKind>[
@@ -436,9 +418,7 @@ void main() {
           ValueKind.funcref,
           ValueKind.v128,
         ])
-          kind.name: ImportExportKind.tag(
-            Tag(TagDescriptor(parameters: [kind])),
-          ),
+          kind.name: Tag(TagDescriptor(parameters: [kind])),
       },
     });
     expect(_function(instance, 'catch')([]), isNull);
@@ -467,7 +447,7 @@ void main() {
       );
       final tag = _tag(Instance(module(false)), 't');
       final linked = Instance(module(true), {
-        'host': {'tag': ImportExportKind.tag(tag)},
+        'host': {'tag': tag},
       });
       expect(_tag(linked, 't'), same(tag));
       if (entry.value.first == 0x64) {

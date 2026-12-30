@@ -1,8 +1,7 @@
 import 'dart:typed_data';
 
 import '../../host_control_flow.dart';
-import '../../value.dart';
-import '../../module.dart' show WasmFunction;
+import '../../bindings.dart';
 import 'exception.dart' as native_exception;
 import 'interpreter/module.dart';
 import 'interpreter/value.dart';
@@ -115,9 +114,15 @@ abstract final class ReferenceValues {
         _ => throw UnsupportedError('Unsupported heap type $heapType.'),
       };
 
-  static bool needsConversion(WasmFunctionType type) =>
-      type.paramTypeSignatures.any(_needsConversion) ||
-      type.resultTypeSignatures.any(_needsConversion);
+  static bool needsConversion(WasmFunctionType type) {
+    for (final signature in type.paramTypeSignatures) {
+      if (_needsConversion(signature)) return true;
+    }
+    for (final signature in type.resultTypeSignatures) {
+      if (_needsConversion(signature)) return true;
+    }
+    return false;
+  }
 
   static bool _needsConversion(String signature) =>
       !const {'7f', '7e', '7d', '7c'}.contains(signature);

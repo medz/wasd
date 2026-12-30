@@ -3,8 +3,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/component/model.dart';
-import 'package:wasd/wasm.dart'
-    show CompileError, Module, Instance, FunctionImportExportValue;
+import 'package:wasd/wasm.dart' show CompileError, Module, Instance, FuncRef;
 
 void main() {
   test('embedded modules use the component Core feature set', () {
@@ -1377,8 +1376,8 @@ void main() {
       expect(component.coreModuleAt(0), same(module));
       expect(Module.customSections(module, 'x').single.asUint8List(), [42]);
       expect(Module.exports(module).single.name, 'run');
-      final run = Instance(module).exports['run']! as FunctionImportExportValue;
-      expect(run.ref([]), isNull);
+      final run = Instance(module).exports['run'] as FuncRef;
+      expect(run([]), isNull);
     });
 
     test('decodes embedded core modules', () {

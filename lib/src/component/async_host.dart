@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'model.dart';
-import '../wasm/memory.dart' as wasm;
+import '../wasm/bindings.dart' as wasm;
 import 'async_values.dart';
 import 'backpressure.dart';
 import 'execution.dart';

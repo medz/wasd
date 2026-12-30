@@ -14,8 +14,8 @@ if (!Module.supportedFeatures.contains(CoreFeature.multiMemory)) {
 }
 final module = Module(bytes.buffer, features: {CoreFeature.multiMemory});
 final instance = Instance(module, imports);
-final read = instance.exports['read'] as FunctionImportExportValue;
-final result = read.ref([]);
+final read = instance.exports['read'] as FuncRef;
+final result = read([]);
 ```
 
 ## Interpreter selection and limits

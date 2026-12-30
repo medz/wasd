@@ -1,7 +1,4 @@
-import 'backend/native/tag.dart'
-    if (dart.library.js_interop) 'backend/js/tag.dart'
-    as backend;
-import 'value.dart';
+part of 'bindings.dart';
 
 /// Describes the payload signature of a WebAssembly exception tag.
 class TagDescriptor {
@@ -13,7 +10,7 @@ class TagDescriptor {
 }
 
 /// Represents a WebAssembly exception tag.
-abstract interface class Tag {
+abstract interface class Tag implements WasmExtern {
   /// Creates a tag from [descriptor].
   ///
   /// The tag snapshots the ordered parameters. Native module bindings currently

@@ -10,8 +10,7 @@ import '../../../host/native/process.dart'
 import '../../../host/random.dart';
 import '../../../host/stdio.dart';
 import '../../../wasm/instance.dart' as wasm;
-import '../../../wasm/memory.dart' as wasm;
-import '../../../wasm/module.dart' as wasm;
+import '../../../wasm/bindings.dart' as wasm;
 import '../../exit.dart';
 import '../socket.dart';
 import 'constants.dart' as wasi_common;
@@ -100,180 +99,174 @@ final class WASIPreview1Host {
   _MemoryView? _cachedMemoryView;
   wasm.Memory? _boundMemory;
 
-  /// The WASI import object to pass when instantiating a module.
-  wasm.Imports get imports {
-    final preview1 = <String, wasm.ImportValue>{
-      'proc_exit': _procExitImport,
-      'proc_raise': _procRaiseImport,
-      'args_sizes_get': _argsSizesGetImport,
-      'args_get': _argsGetImport,
-      'environ_sizes_get': _environSizesGetImport,
-      'environ_get': _environGetImport,
-      'random_get': _randomGetImport,
-      'sock_accept': _sockAcceptImport,
-      'sock_recv': _sockRecvImport,
-      'sock_send': _sockSendImport,
-      'sock_shutdown': _sockShutdownImport,
-      'clock_res_get': _clockResGetImport,
-      'fd_read': _fdReadImport,
-      'fd_write': _fdWriteImport,
-      'fd_advise': _fdAdviseImport,
-      'fd_datasync': _fdDatasyncImport,
-      'fd_pread': _fdPreadImport,
-      'fd_pwrite': _fdPwriteImport,
-      'fd_readdir': _fdReaddirImport,
-      'fd_renumber': _fdRenumberImport,
-      'fd_sync': _fdSyncImport,
-      'fd_allocate': _fdAllocateImport,
-      'fd_fdstat_get': _fdFdstatGetImport,
-      'fd_fdstat_set_flags': _fdFdstatSetFlagsImport,
-      'fd_fdstat_set_rights': _fdFdstatSetRightsImport,
-      'fd_filestat_get': _fdFilestatGetImport,
-      'fd_filestat_set_size': _fdFilestatSetSizeImport,
-      'fd_filestat_set_times': _fdFilestatSetTimesImport,
-      'fd_close': _fdCloseImport,
-      'fd_seek': _fdSeekImport,
-      'fd_tell': _fdTellImport,
-      'clock_time_get': _clockTimeGetImport,
-      'sched_yield': _schedYieldImport,
-      'fd_prestat_get': _fdPrestatGetImport,
-      'fd_prestat_dir_name': _fdPrestatDirNameImport,
-      'path_create_directory': _pathCreateDirectoryImport,
-      'path_filestat_get': _pathFilestatGetImport,
-      'path_filestat_set_times': _pathFilestatSetTimesImport,
-      'path_link': _pathLinkImport,
-      'path_open': _pathOpenImport,
-      'path_readlink': _pathReadlinkImport,
-      'path_remove_directory': _pathRemoveDirectoryImport,
-      'path_rename': _pathRenameImport,
-      'path_symlink': _pathSymlinkImport,
-      'path_unlink_file': _pathUnlinkFileImport,
-      'poll_oneoff': _pollOneoffImport,
-    };
-    return {'wasi_snapshot_preview1': preview1};
+  /// Read-only imports shared across instantiations with this host.
+  late final wasm.Imports imports = Map.unmodifiable({
+    'wasi_snapshot_preview1': Map<String, wasm.WasmExtern>.unmodifiable({
+      'proc_exit': wasm.FuncRef(_procExit),
+      'proc_raise': wasm.FuncRef(_procRaise),
+      'args_sizes_get': wasm.FuncRef(_argsSizesGet),
+      'args_get': wasm.FuncRef(_argsGet),
+      'environ_sizes_get': wasm.FuncRef(_environSizesGet),
+      'environ_get': wasm.FuncRef(_environGet),
+      'random_get': wasm.FuncRef(_randomGet),
+      'sock_accept': wasm.FuncRef(_sockAccept),
+      'sock_recv': wasm.FuncRef(_sockRecv),
+      'sock_send': wasm.FuncRef(_sockSend),
+      'sock_shutdown': wasm.FuncRef(_sockShutdown),
+      'clock_res_get': wasm.FuncRef(_clockResGet),
+      'fd_read': wasm.FuncRef(_fdRead),
+      'fd_write': wasm.FuncRef(_fdWrite),
+      'fd_advise': wasm.FuncRef(_fdAdvise),
+      'fd_datasync': wasm.FuncRef(_fdDatasync),
+      'fd_pread': wasm.FuncRef(_fdPread),
+      'fd_pwrite': wasm.FuncRef(_fdPwrite),
+      'fd_readdir': wasm.FuncRef(_fdReaddir),
+      'fd_renumber': wasm.FuncRef(_fdRenumber),
+      'fd_sync': wasm.FuncRef(_fdSync),
+      'fd_allocate': wasm.FuncRef(_fdAllocate),
+      'fd_fdstat_get': wasm.FuncRef(_fdFdstatGet),
+      'fd_fdstat_set_flags': wasm.FuncRef(_fdFdstatSetFlags),
+      'fd_fdstat_set_rights': wasm.FuncRef(_fdFdstatSetRights),
+      'fd_filestat_get': wasm.FuncRef(_fdFilestatGet),
+      'fd_filestat_set_size': wasm.FuncRef(_fdFilestatSetSize),
+      'fd_filestat_set_times': wasm.FuncRef(_fdFilestatSetTimes),
+      'fd_close': wasm.FuncRef(_fdClose),
+      'fd_seek': wasm.FuncRef(_fdSeek),
+      'fd_tell': wasm.FuncRef(_fdTell),
+      'clock_time_get': wasm.FuncRef(_clockTimeGet),
+      'sched_yield': wasm.FuncRef(_schedYield),
+      'fd_prestat_get': wasm.FuncRef(_fdPrestatGet),
+      'fd_prestat_dir_name': wasm.FuncRef(_fdPrestatDirName),
+      'path_create_directory': wasm.FuncRef(_pathCreateDirectory),
+      'path_filestat_get': wasm.FuncRef(_pathFilestatGet),
+      'path_filestat_set_times': wasm.FuncRef(_pathFilestatSetTimes),
+      'path_link': wasm.FuncRef(_pathLink),
+      'path_open': wasm.FuncRef(_pathOpen),
+      'path_readlink': wasm.FuncRef(_pathReadlink),
+      'path_remove_directory': wasm.FuncRef(_pathRemoveDirectory),
+      'path_rename': wasm.FuncRef(_pathRename),
+      'path_symlink': wasm.FuncRef(_pathSymlink),
+      'path_unlink_file': wasm.FuncRef(_pathUnlinkFile),
+      'poll_oneoff': wasm.FuncRef(_pollOneoff),
+    }),
+  });
+
+  Never _procExit(List<Object?> args) {
+    throw WASIExit(args.isEmpty ? 0 : asInt(args.first));
   }
 
-  wasm.FunctionImportExportValue get _procExitImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        throw WASIExit(args.isEmpty ? 0 : asInt(args.first));
-      });
+  int _procRaise(List<Object?> args) {
+    if (args.isEmpty) {
+      return wasi_common.errnoInval;
+    }
+    final code = asInt(args.first);
+    // The ABI reserves zero for no signal.
+    if (code <= 0 || code > WASIProcessSignal.values.length) {
+      return wasi_common.errnoInval;
+    }
+    final signal = WASIProcessSignal.values[code - 1];
+    final handler = _procRaiseHandler;
+    if (handler != null) {
+      handler(signal);
+      return wasi_common.errnoSuccess;
+    }
+    if (!_allowProcessSignals) return wasi_common.errnoNotcapable;
+    return switch (process.raiseProcessSignal(signal)) {
+      true => wasi_common.errnoSuccess,
+      false => wasi_common.errnoInval,
+      null => wasi_common.errnoNosys,
+    };
+  }
 
-  wasm.FunctionImportExportValue get _procRaiseImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.isEmpty) {
-          return wasi_common.errnoInval;
-        }
-        final code = asInt(args.first);
-        // The ABI reserves zero for no signal.
-        if (code <= 0 || code > WASIProcessSignal.values.length) {
-          return wasi_common.errnoInval;
-        }
-        final signal = WASIProcessSignal.values[code - 1];
-        final handler = _procRaiseHandler;
-        if (handler != null) {
-          handler(signal);
-          return wasi_common.errnoSuccess;
-        }
-        if (!_allowProcessSignals) return wasi_common.errnoNotcapable;
-        return switch (process.raiseProcessSignal(signal)) {
-          true => wasi_common.errnoSuccess,
-          false => wasi_common.errnoInval,
-          null => wasi_common.errnoNosys,
-        };
-      });
+  int _fdWrite(List<Object?> args) {
+    if (args.length < 4) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final iovs = asInt(args[1]);
+    final iovsLen = asInt(args[2]);
+    final nwrittenPtr = asInt(args[3]);
 
-  wasm.FunctionImportExportValue get _fdWriteImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 4) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final iovs = asInt(args[1]);
-        final iovsLen = asInt(args[2]);
-        final nwrittenPtr = asInt(args[3]);
-
-        final opened = _vfs.openFileForFd(fd);
-        final socket = _vfs.socketForFd(fd);
-        final stdioKind = _vfs.stdioKindForFd(fd);
-        final isOutput =
-            stdioKind == wasi_vfs.Preview1StdioDescriptorKind.stdout ||
-            stdioKind == wasi_vfs.Preview1StdioDescriptorKind.stderr;
-        if (!isOutput) {
-          if (_vfs.descriptorKindForFd(fd) == null) {
-            return wasi_common.errnoBadf;
-          }
-          final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdWrite);
-          if (right != wasi_common.errnoSuccess) {
-            return right;
-          }
-          if (opened == null && socket == null) {
-            return wasi_common.errnoBadf;
-          }
-          if (socket != null) {
-            final view = _memoryView();
-            if (view == null) {
-              return wasi_common.errnoInval;
-            }
-            return wasi_vfs.writeSocketFromIov(
-              socket: socket,
-              bytes: view.bytes,
-              data: view.data,
-              iovs: iovs,
-              iovsLen: iovsLen,
-              nwrittenPtr: nwrittenPtr,
-            );
-          }
-          return _writeOpenFileFromIov(
-            opened: opened!,
-            iovs: iovs,
-            iovsLen: iovsLen,
-            nwrittenPtr: nwrittenPtr,
-          );
-        }
-        final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdWrite);
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-
+    final opened = _vfs.openFileForFd(fd);
+    final socket = _vfs.socketForFd(fd);
+    final stdioKind = _vfs.stdioKindForFd(fd);
+    final isOutput =
+        stdioKind == wasi_vfs.Preview1StdioDescriptorKind.stdout ||
+        stdioKind == wasi_vfs.Preview1StdioDescriptorKind.stderr;
+    if (!isOutput) {
+      if (_vfs.descriptorKindForFd(fd) == null) {
+        return wasi_common.errnoBadf;
+      }
+      final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdWrite);
+      if (right != wasi_common.errnoSuccess) {
+        return right;
+      }
+      if (opened == null && socket == null) {
+        return wasi_common.errnoBadf;
+      }
+      if (socket != null) {
         final view = _memoryView();
         if (view == null) {
           return wasi_common.errnoInval;
         }
-        final bytes = view.bytes;
-        final data = view.data;
-        if (iovs < 0 ||
-            iovsLen < 0 ||
-            !_isU32InBounds(nwrittenPtr, bytes.length)) {
+        return wasi_vfs.writeSocketFromIov(
+          socket: socket,
+          bytes: view.bytes,
+          data: view.data,
+          iovs: iovs,
+          iovsLen: iovsLen,
+          nwrittenPtr: nwrittenPtr,
+        );
+      }
+      return _writeOpenFileFromIov(
+        opened: opened!,
+        iovs: iovs,
+        iovsLen: iovsLen,
+        nwrittenPtr: nwrittenPtr,
+      );
+    }
+    final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdWrite);
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    final bytes = view.bytes;
+    final data = view.data;
+    if (iovs < 0 || iovsLen < 0 || !_isU32InBounds(nwrittenPtr, bytes.length)) {
+      return wasi_common.errnoInval;
+    }
+    int totalBytes = 0;
+    final output = BytesBuilder();
+
+    for (var index = 0; index < iovsLen; index++) {
+      final entry = iovs + index * wasi_common.iovecEntrySize;
+      if (entry + wasi_common.iovecEntrySize > bytes.length) {
+        return wasi_common.errnoInval;
+      }
+
+      final buf = data.getUint32(entry, Endian.little);
+      final len = data.getUint32(entry + 4, Endian.little);
+      if (len > 0) {
+        if (buf + len > bytes.length) {
           return wasi_common.errnoInval;
         }
-        int totalBytes = 0;
-        final output = BytesBuilder();
+        output.add(Uint8List.sublistView(bytes, buf, buf + len));
+      }
 
-        for (var index = 0; index < iovsLen; index++) {
-          final entry = iovs + index * wasi_common.iovecEntrySize;
-          if (entry + wasi_common.iovecEntrySize > bytes.length) {
-            return wasi_common.errnoInval;
-          }
+      totalBytes += len;
+    }
 
-          final buf = data.getUint32(entry, Endian.little);
-          final len = data.getUint32(entry + 4, Endian.little);
-          if (len > 0) {
-            if (buf + len > bytes.length) {
-              return wasi_common.errnoInval;
-            }
-            output.add(Uint8List.sublistView(bytes, buf, buf + len));
-          }
+    if (totalBytes > 0) {
+      _writeStdio(stdioKind!, output.takeBytes());
+    }
 
-          totalBytes += len;
-        }
-
-        if (totalBytes > 0) {
-          _writeStdio(stdioKind!, output.takeBytes());
-        }
-
-        data.setUint32(nwrittenPtr, totalBytes, Endian.little);
-        return wasi_common.errnoSuccess;
-      });
+    data.setUint32(nwrittenPtr, totalBytes, Endian.little);
+    return wasi_common.errnoSuccess;
+  }
 
   void _writeStdio(
     wasi_vfs.Preview1StdioDescriptorKind stdioKind,
@@ -292,10 +285,7 @@ final class WASIPreview1Host {
     );
   }
 
-  wasm.FunctionImportExportValue
-  get _argsSizesGetImport => wasm.ImportExportKind.function((
-    List<Object?> args,
-  ) {
+  int _argsSizesGet(List<Object?> args) {
     if (args.length < 2) {
       return wasi_common.errnoInval;
     }
@@ -326,44 +316,38 @@ final class WASIPreview1Host {
       );
     }
     return wasi_common.errnoSuccess;
-  });
+  }
 
-  wasm.FunctionImportExportValue get _argsGetImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        final argvPtr = asInt(args[0]);
-        final argvBufPtr = asInt(args[1]);
-        final result = _writeStringVector(
-          strings: _argsData,
-          ptrTable: argvPtr,
-          ptrBuffer: argvBufPtr,
-        );
-        if (process.traceSyscalls && result == wasi_common.errnoSuccess) {
-          final view = _memoryView();
-          if (view != null) {
-            final guestArgs = <String>[];
-            for (var i = 0; i < _argsData.length; i++) {
-              final ptrEntry = argvPtr + i * 4;
-              if (!_isU32InBounds(ptrEntry, view.bytes.length)) {
-                continue;
-              }
-              final ptr = view.data.getUint32(ptrEntry, Endian.little);
-              guestArgs.add(_readCString(view.bytes, ptr));
-            }
-            process.trace(
-              '[wasi:args_get:guest] args=${guestArgs.join(' | ')}',
-            );
+  int _argsGet(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    final argvPtr = asInt(args[0]);
+    final argvBufPtr = asInt(args[1]);
+    final result = _writeStringVector(
+      strings: _argsData,
+      ptrTable: argvPtr,
+      ptrBuffer: argvBufPtr,
+    );
+    if (process.traceSyscalls && result == wasi_common.errnoSuccess) {
+      final view = _memoryView();
+      if (view != null) {
+        final guestArgs = <String>[];
+        for (var i = 0; i < _argsData.length; i++) {
+          final ptrEntry = argvPtr + i * 4;
+          if (!_isU32InBounds(ptrEntry, view.bytes.length)) {
+            continue;
           }
+          final ptr = view.data.getUint32(ptrEntry, Endian.little);
+          guestArgs.add(_readCString(view.bytes, ptr));
         }
-        return result;
-      });
+        process.trace('[wasi:args_get:guest] args=${guestArgs.join(' | ')}');
+      }
+    }
+    return result;
+  }
 
-  wasm.FunctionImportExportValue
-  get _environSizesGetImport => wasm.ImportExportKind.function((
-    List<Object?> args,
-  ) {
+  int _environSizesGet(List<Object?> args) {
     if (args.length < 2) {
       return wasi_common.errnoInval;
     }
@@ -394,324 +378,304 @@ final class WASIPreview1Host {
       );
     }
     return wasi_common.errnoSuccess;
-  });
+  }
 
-  wasm.FunctionImportExportValue get _environGetImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        final environPtr = asInt(args[0]);
-        final environBufPtr = asInt(args[1]);
-        return _writeStringVector(
-          strings: _envData,
-          ptrTable: environPtr,
-          ptrBuffer: environBufPtr,
-        );
-      });
+  int _environGet(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    final environPtr = asInt(args[0]);
+    final environBufPtr = asInt(args[1]);
+    return _writeStringVector(
+      strings: _envData,
+      ptrTable: environPtr,
+      ptrBuffer: environBufPtr,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _randomGetImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        final bufPtr = asInt(args[0]);
-        final len = asInt(args[1]);
+  int _randomGet(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    final bufPtr = asInt(args[0]);
+    final len = asInt(args[1]);
 
-        final view = _memoryView();
-        if (view == null) {
-          return wasi_common.errnoInval;
-        }
-        if (bufPtr < 0 || len < 0 || bufPtr + len > view.bytes.length) {
-          return wasi_common.errnoInval;
-        }
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    if (bufPtr < 0 || len < 0 || bufPtr + len > view.bytes.length) {
+      return wasi_common.errnoInval;
+    }
 
-        fillSecureRandom(
-          Uint8List.sublistView(view.bytes, bufPtr, bufPtr + len),
-        );
-        return wasi_common.errnoSuccess;
-      });
+    fillSecureRandom(Uint8List.sublistView(view.bytes, bufPtr, bufPtr + len));
+    return wasi_common.errnoSuccess;
+  }
 
-  wasm.FunctionImportExportValue get _sockAcceptImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 3) {
-          return wasi_common.errnoInval;
-        }
-        final view = _memoryView();
-        return wasi_socket.preview1SockAccept(
-          vfs: _vfs,
-          fd: asInt(args[0]),
-          flags: asInt(args[1]),
-          acceptedFdPtr: asInt(args[2]),
-          bytes: view?.bytes,
-          data: view?.data,
-        );
-      });
+  int _sockAccept(List<Object?> args) {
+    if (args.length < 3) {
+      return wasi_common.errnoInval;
+    }
+    final view = _memoryView();
+    return wasi_socket.preview1SockAccept(
+      vfs: _vfs,
+      fd: asInt(args[0]),
+      flags: asInt(args[1]),
+      acceptedFdPtr: asInt(args[2]),
+      bytes: view?.bytes,
+      data: view?.data,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _sockRecvImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 6) {
-          return wasi_common.errnoInval;
-        }
-        final view = _memoryView();
-        return wasi_socket.preview1SockRecv(
-          vfs: _vfs,
-          fd: asInt(args[0]),
-          iovs: asInt(args[1]),
-          iovsLen: asInt(args[2]),
-          flags: asInt(args[3]),
-          nreadPtr: asInt(args[4]),
-          roFlagsPtr: asInt(args[5]),
-          bytes: view?.bytes,
-          data: view?.data,
-        );
-      });
+  int _sockRecv(List<Object?> args) {
+    if (args.length < 6) {
+      return wasi_common.errnoInval;
+    }
+    final view = _memoryView();
+    return wasi_socket.preview1SockRecv(
+      vfs: _vfs,
+      fd: asInt(args[0]),
+      iovs: asInt(args[1]),
+      iovsLen: asInt(args[2]),
+      flags: asInt(args[3]),
+      nreadPtr: asInt(args[4]),
+      roFlagsPtr: asInt(args[5]),
+      bytes: view?.bytes,
+      data: view?.data,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _sockSendImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 5) {
-          return wasi_common.errnoInval;
-        }
-        final view = _memoryView();
-        return wasi_socket.preview1SockSend(
-          vfs: _vfs,
-          fd: asInt(args[0]),
-          iovs: asInt(args[1]),
-          iovsLen: asInt(args[2]),
-          flags: asInt(args[3]),
-          nwrittenPtr: asInt(args[4]),
-          bytes: view?.bytes,
-          data: view?.data,
-        );
-      });
+  int _sockSend(List<Object?> args) {
+    if (args.length < 5) {
+      return wasi_common.errnoInval;
+    }
+    final view = _memoryView();
+    return wasi_socket.preview1SockSend(
+      vfs: _vfs,
+      fd: asInt(args[0]),
+      iovs: asInt(args[1]),
+      iovsLen: asInt(args[2]),
+      flags: asInt(args[3]),
+      nwrittenPtr: asInt(args[4]),
+      bytes: view?.bytes,
+      data: view?.data,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _sockShutdownImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        return wasi_socket.preview1SockShutdown(
-          vfs: _vfs,
-          fd: asInt(args[0]),
-          how: asInt(args[1]),
-        );
-      });
+  int _sockShutdown(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    return wasi_socket.preview1SockShutdown(
+      vfs: _vfs,
+      fd: asInt(args[0]),
+      how: asInt(args[1]),
+    );
+  }
 
-  wasm.FunctionImportExportValue get _fdReadImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 4) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final iovs = asInt(args[1]);
-        final iovsLen = asInt(args[2]);
-        final nreadPtr = asInt(args[3]);
-        final opened = _vfs.openFileForFd(fd);
-        final socket = _vfs.socketForFd(fd);
-        final input =
-            _vfs.stdioKindForFd(fd) ==
-                wasi_vfs.Preview1StdioDescriptorKind.stdin
-            ? _stdinInput
-            : opened;
-        final isDirectory = _vfs.isOpenDirectoryFd(fd);
-        if (_vfs.descriptorKindForFd(fd) == null) {
-          return wasi_common.errnoBadf;
-        }
-        if (isDirectory) {
-          return wasi_common.errnoBadf;
-        }
-        final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdRead);
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        if (input == null && socket == null) {
-          return wasi_common.errnoBadf;
-        }
-        if (socket != null) {
-          final view = _memoryView();
-          if (view == null) {
-            return wasi_common.errnoInval;
-          }
-          return wasi_vfs.readSocketIntoIov(
-            socket: socket,
-            bytes: view.bytes,
-            data: view.data,
-            iovs: iovs,
-            iovsLen: iovsLen,
-            flags: 0,
-            nreadPtr: nreadPtr,
-            roFlagsPtr: null,
-          );
-        }
+  int _fdRead(List<Object?> args) {
+    if (args.length < 4) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final iovs = asInt(args[1]);
+    final iovsLen = asInt(args[2]);
+    final nreadPtr = asInt(args[3]);
+    final opened = _vfs.openFileForFd(fd);
+    final socket = _vfs.socketForFd(fd);
+    final input =
+        _vfs.stdioKindForFd(fd) == wasi_vfs.Preview1StdioDescriptorKind.stdin
+        ? _stdinInput
+        : opened;
+    final isDirectory = _vfs.isOpenDirectoryFd(fd);
+    if (_vfs.descriptorKindForFd(fd) == null) {
+      return wasi_common.errnoBadf;
+    }
+    if (isDirectory) {
+      return wasi_common.errnoBadf;
+    }
+    final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdRead);
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    if (input == null && socket == null) {
+      return wasi_common.errnoBadf;
+    }
+    if (socket != null) {
+      final view = _memoryView();
+      if (view == null) {
+        return wasi_common.errnoInval;
+      }
+      return wasi_vfs.readSocketIntoIov(
+        socket: socket,
+        bytes: view.bytes,
+        data: view.data,
+        iovs: iovs,
+        iovsLen: iovsLen,
+        flags: 0,
+        nreadPtr: nreadPtr,
+        roFlagsPtr: null,
+      );
+    }
 
-        return _readOpenFileIntoIov(
-          opened: input!,
-          iovs: iovs,
-          iovsLen: iovsLen,
-          nreadPtr: nreadPtr,
-        );
-      });
+    return _readOpenFileIntoIov(
+      opened: input!,
+      iovs: iovs,
+      iovsLen: iovsLen,
+      nreadPtr: nreadPtr,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _fdAdviseImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 4) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final offset = asInt(args[1]);
-        final len = asInt(args[2]);
-        final advice = asInt(args[3]);
-        final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdAdvise);
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        if (offset < 0 || len < 0 || advice < 0 || advice > 5) {
-          return wasi_common.errnoInval;
-        }
-        return wasi_common.errnoSuccess;
-      });
+  int _fdAdvise(List<Object?> args) {
+    if (args.length < 4) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final offset = asInt(args[1]);
+    final len = asInt(args[2]);
+    final advice = asInt(args[3]);
+    final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdAdvise);
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    if (offset < 0 || len < 0 || advice < 0 || advice > 5) {
+      return wasi_common.errnoInval;
+    }
+    return wasi_common.errnoSuccess;
+  }
 
-  wasm.FunctionImportExportValue get _fdDatasyncImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.isEmpty) {
-          return wasi_common.errnoInval;
-        }
-        return wasi_fd.preview1FdDatasync(vfs: _vfs, fd: asInt(args[0]));
-      });
+  int _fdDatasync(List<Object?> args) {
+    if (args.isEmpty) {
+      return wasi_common.errnoInval;
+    }
+    return wasi_fd.preview1FdDatasync(vfs: _vfs, fd: asInt(args[0]));
+  }
 
-  wasm.FunctionImportExportValue get _fdPreadImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 5) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final iovs = asInt(args[1]);
-        final iovsLen = asInt(args[2]);
-        final offset = asInt(args[3]);
-        final nreadPtr = asInt(args[4]);
-        final view = _memoryView();
+  int _fdPread(List<Object?> args) {
+    if (args.length < 5) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final iovs = asInt(args[1]);
+    final iovsLen = asInt(args[2]);
+    final offset = asInt(args[3]);
+    final nreadPtr = asInt(args[4]);
+    final view = _memoryView();
 
-        return wasi_fd.preview1FdPread(
-          vfs: _vfs,
-          fd: fd,
-          bytes: view?.bytes,
-          data: view?.data,
-          iovs: iovs,
-          iovsLen: iovsLen,
-          offset: offset,
-          nreadPtr: nreadPtr,
-        );
-      });
+    return wasi_fd.preview1FdPread(
+      vfs: _vfs,
+      fd: fd,
+      bytes: view?.bytes,
+      data: view?.data,
+      iovs: iovs,
+      iovsLen: iovsLen,
+      offset: offset,
+      nreadPtr: nreadPtr,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _fdPwriteImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 5) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final iovs = asInt(args[1]);
-        final iovsLen = asInt(args[2]);
-        final offset = asInt(args[3]);
-        final nwrittenPtr = asInt(args[4]);
-        final view = _memoryView();
+  int _fdPwrite(List<Object?> args) {
+    if (args.length < 5) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final iovs = asInt(args[1]);
+    final iovsLen = asInt(args[2]);
+    final offset = asInt(args[3]);
+    final nwrittenPtr = asInt(args[4]);
+    final view = _memoryView();
 
-        return wasi_fd.preview1FdPwrite(
-          vfs: _vfs,
-          fd: fd,
-          bytes: view?.bytes,
-          data: view?.data,
-          iovs: iovs,
-          iovsLen: iovsLen,
-          offset: offset,
-          nwrittenPtr: nwrittenPtr,
-        );
-      });
+    return wasi_fd.preview1FdPwrite(
+      vfs: _vfs,
+      fd: fd,
+      bytes: view?.bytes,
+      data: view?.data,
+      iovs: iovs,
+      iovsLen: iovsLen,
+      offset: offset,
+      nwrittenPtr: nwrittenPtr,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _fdReaddirImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 5) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final bufferPtr = asInt(args[1]);
-        final bufferLength = asInt(args[2]);
-        final cookie = asInt(args[3]);
-        final bufferUsedPtr = asInt(args[4]);
-        final directoryPath = _vfs.directoryPathForFd(fd);
-        if (directoryPath == null) {
-          return wasi_common.errnoBadf;
-        }
-        final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdReaddir);
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        if (cookie < 0) {
-          return wasi_common.errnoInval;
-        }
+  int _fdReaddir(List<Object?> args) {
+    if (args.length < 5) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final bufferPtr = asInt(args[1]);
+    final bufferLength = asInt(args[2]);
+    final cookie = asInt(args[3]);
+    final bufferUsedPtr = asInt(args[4]);
+    final directoryPath = _vfs.directoryPathForFd(fd);
+    if (directoryPath == null) {
+      return wasi_common.errnoBadf;
+    }
+    final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdReaddir);
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    if (cookie < 0) {
+      return wasi_common.errnoInval;
+    }
 
-        final view = _memoryView();
-        if (view == null) {
-          return wasi_common.errnoInval;
-        }
-        final bytes = view.bytes;
-        final data = view.data;
-        if (bufferPtr < 0 ||
-            bufferLength < 0 ||
-            bufferPtr + bufferLength > bytes.length ||
-            bufferUsedPtr < 0 ||
-            bufferUsedPtr + 4 > bytes.length) {
-          return wasi_common.errnoInval;
-        }
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    final bytes = view.bytes;
+    final data = view.data;
+    if (bufferPtr < 0 ||
+        bufferLength < 0 ||
+        bufferPtr + bufferLength > bytes.length ||
+        bufferUsedPtr < 0 ||
+        bufferUsedPtr + 4 > bytes.length) {
+      return wasi_common.errnoInval;
+    }
 
-        final entriesResult = _directoryEntriesForFd(fd, directoryPath);
-        if (entriesResult.errno != wasi_common.errnoSuccess) {
-          return entriesResult.errno;
-        }
-        final entries = entriesResult.entries;
-        if (entries == null) {
-          return wasi_common.errnoBadf;
-        }
+    final entriesResult = _directoryEntriesForFd(fd, directoryPath);
+    if (entriesResult.errno != wasi_common.errnoSuccess) {
+      return entriesResult.errno;
+    }
+    final entries = entriesResult.entries;
+    if (entries == null) {
+      return wasi_common.errnoBadf;
+    }
 
-        final written = wasi_vfs.writeDirectoryEntries(
-          entries: entries,
-          bytes: bytes,
-          data: data,
-          bufferPtr: bufferPtr,
-          bufferLength: bufferLength,
-          cookie: cookie,
-        );
-        data.setUint32(bufferUsedPtr, written, Endian.little);
-        return wasi_common.errnoSuccess;
-      });
+    final written = wasi_vfs.writeDirectoryEntries(
+      entries: entries,
+      bytes: bytes,
+      data: data,
+      bufferPtr: bufferPtr,
+      bufferLength: bufferLength,
+      cookie: cookie,
+    );
+    data.setUint32(bufferUsedPtr, written, Endian.little);
+    return wasi_common.errnoSuccess;
+  }
 
-  wasm.FunctionImportExportValue get _fdSyncImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.isEmpty) {
-          return wasi_common.errnoInval;
-        }
-        return wasi_fd.preview1FdSync(vfs: _vfs, fd: asInt(args[0]));
-      });
+  int _fdSync(List<Object?> args) {
+    if (args.isEmpty) {
+      return wasi_common.errnoInval;
+    }
+    return wasi_fd.preview1FdSync(vfs: _vfs, fd: asInt(args[0]));
+  }
 
-  wasm.FunctionImportExportValue get _fdAllocateImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 3) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final offset = asInt(args[1]);
-        final len = asInt(args[2]);
-        return wasi_fd.preview1FdAllocate(
-          vfs: _vfs,
-          fd: fd,
-          offset: offset,
-          length: len,
-        );
-      });
+  int _fdAllocate(List<Object?> args) {
+    if (args.length < 3) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final offset = asInt(args[1]);
+    final len = asInt(args[2]);
+    return wasi_fd.preview1FdAllocate(
+      vfs: _vfs,
+      fd: fd,
+      offset: offset,
+      length: len,
+    );
+  }
 
-  wasm.FunctionImportExportValue
-  get _fdFdstatGetImport => wasm.ImportExportKind.function((
-    List<Object?> args,
-  ) {
+  int _fdFdstatGet(List<Object?> args) {
     if (args.length < 2) {
       return wasi_common.errnoInval;
     }
@@ -767,315 +731,290 @@ final class WASIPreview1Host {
     setUint64(data, fdstatPtr + 8, rightsBase);
     setUint64(data, fdstatPtr + 16, rightsInheriting);
     return wasi_common.errnoSuccess;
-  });
+  }
 
-  wasm.FunctionImportExportValue get _fdFdstatSetFlagsImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        return wasi_fd.preview1FdFdstatSetFlags(
-          vfs: _vfs,
-          fd: asInt(args[0]),
-          flags: asInt(args[1]),
-        );
-      });
+  int _fdFdstatSetFlags(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    return wasi_fd.preview1FdFdstatSetFlags(
+      vfs: _vfs,
+      fd: asInt(args[0]),
+      flags: asInt(args[1]),
+    );
+  }
 
-  wasm.FunctionImportExportValue get _fdFdstatSetRightsImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 3) {
-          return wasi_common.errnoInval;
-        }
-        return _errnoFromFdRightsResult(
-          _vfs.setDescriptorRights(
-            fd: asInt(args[0]),
-            rightsBase: asInt(args[1]),
-            rightsInheriting: asInt(args[2]),
-          ),
-        );
-      });
+  int _fdFdstatSetRights(List<Object?> args) {
+    if (args.length < 3) {
+      return wasi_common.errnoInval;
+    }
+    return _errnoFromFdRightsResult(
+      _vfs.setDescriptorRights(
+        fd: asInt(args[0]),
+        rightsBase: asInt(args[1]),
+        rightsInheriting: asInt(args[2]),
+      ),
+    );
+  }
 
-  wasm.FunctionImportExportValue get _fdFilestatGetImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final bufPtr = asInt(args[1]);
+  int _fdFilestatGet(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final bufPtr = asInt(args[1]);
 
-        final opened = _vfs.openFileForFd(fd);
-        if (opened is HostOpenFile) {
-          opened.refreshMetadata();
-        }
-        final view = _memoryView();
-        return wasi_fd.preview1FdFilestatGet(
-          vfs: _vfs,
-          fd: fd,
-          bytes: view?.bytes,
-          data: view?.data,
-          filestatPtr: bufPtr,
-        );
-      });
+    final opened = _vfs.openFileForFd(fd);
+    if (opened is HostOpenFile) {
+      opened.refreshMetadata();
+    }
+    final view = _memoryView();
+    return wasi_fd.preview1FdFilestatGet(
+      vfs: _vfs,
+      fd: fd,
+      bytes: view?.bytes,
+      data: view?.data,
+      filestatPtr: bufPtr,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _fdFilestatSetSizeImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final size = asInt(args[1]);
-        return wasi_fd.preview1FdFilestatSetSize(vfs: _vfs, fd: fd, size: size);
-      });
+  int _fdFilestatSetSize(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final size = asInt(args[1]);
+    return wasi_fd.preview1FdFilestatSetSize(vfs: _vfs, fd: fd, size: size);
+  }
 
-  wasm.FunctionImportExportValue get _fdFilestatSetTimesImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 4) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final metadata = _vfs.metadataForFd(fd);
-        if (metadata == null) {
-          return wasi_common.errnoBadf;
-        }
-        final right = _vfs.checkDescriptorRight(
-          fd,
-          wasi_common.rightFdFilestatSetTimes,
-        );
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        final update = resolveFilestatTimeUpdate(
-          args[1],
-          args[2],
-          asInt(args[3]),
-        );
-        if (update == null) return wasi_common.errnoInval;
-        final opened = _vfs.openFileForFd(fd);
-        if (opened is HostOpenFile) {
-          return opened.setTimes(update);
-        }
-        return _applyFilestatTimes(metadata, update);
-      });
+  int _fdFilestatSetTimes(List<Object?> args) {
+    if (args.length < 4) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final metadata = _vfs.metadataForFd(fd);
+    if (metadata == null) {
+      return wasi_common.errnoBadf;
+    }
+    final right = _vfs.checkDescriptorRight(
+      fd,
+      wasi_common.rightFdFilestatSetTimes,
+    );
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    final update = resolveFilestatTimeUpdate(args[1], args[2], asInt(args[3]));
+    if (update == null) return wasi_common.errnoInval;
+    final opened = _vfs.openFileForFd(fd);
+    if (opened is HostOpenFile) {
+      return opened.setTimes(update);
+    }
+    return _applyFilestatTimes(metadata, update);
+  }
 
-  wasm.FunctionImportExportValue get _fdCloseImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.isEmpty) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args.first);
-        if (_vfs.close(fd)) {
-          return wasi_common.errnoSuccess;
-        }
-        return wasi_common.errnoBadf;
-      });
+  int _fdClose(List<Object?> args) {
+    if (args.isEmpty) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args.first);
+    if (_vfs.close(fd)) {
+      return wasi_common.errnoSuccess;
+    }
+    return wasi_common.errnoBadf;
+  }
 
-  wasm.FunctionImportExportValue get _fdRenumberImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        return switch (_vfs.renumberDescriptor(
-          fromFd: asInt(args[0]),
-          toFd: asInt(args[1]),
-        )) {
-          wasi_vfs.Preview1FdRenumberResult.success => wasi_common.errnoSuccess,
-          wasi_vfs.Preview1FdRenumberResult.invalid => wasi_common.errnoInval,
-          wasi_vfs.Preview1FdRenumberResult.badf => wasi_common.errnoBadf,
-        };
-      });
+  int _fdRenumber(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    return switch (_vfs.renumberDescriptor(
+      fromFd: asInt(args[0]),
+      toFd: asInt(args[1]),
+    )) {
+      wasi_vfs.Preview1FdRenumberResult.success => wasi_common.errnoSuccess,
+      wasi_vfs.Preview1FdRenumberResult.invalid => wasi_common.errnoInval,
+      wasi_vfs.Preview1FdRenumberResult.badf => wasi_common.errnoBadf,
+    };
+  }
 
-  wasm.FunctionImportExportValue get _fdSeekImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 4) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final offset = asInt(args[1]);
-        final whence = asInt(args[2]);
-        final newOffsetPtr = asInt(args[3]);
+  int _fdSeek(List<Object?> args) {
+    if (args.length < 4) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final offset = asInt(args[1]);
+    final whence = asInt(args[2]);
+    final newOffsetPtr = asInt(args[3]);
 
-        final view = _memoryView();
-        return wasi_fd.preview1FdSeek(
-          vfs: _vfs,
-          fd: fd,
-          offset: offset,
-          whence: whence,
-          bytes: view?.bytes,
-          data: view?.data,
-          newOffsetPtr: newOffsetPtr,
-        );
-      });
+    final view = _memoryView();
+    return wasi_fd.preview1FdSeek(
+      vfs: _vfs,
+      fd: fd,
+      offset: offset,
+      whence: whence,
+      bytes: view?.bytes,
+      data: view?.data,
+      newOffsetPtr: newOffsetPtr,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _fdTellImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final offsetPtr = asInt(args[1]);
+  int _fdTell(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final offsetPtr = asInt(args[1]);
 
-        final view = _memoryView();
-        return wasi_fd.preview1FdTell(
-          vfs: _vfs,
-          fd: fd,
-          bytes: view?.bytes,
-          data: view?.data,
-          offsetPtr: offsetPtr,
-        );
-      });
+    final view = _memoryView();
+    return wasi_fd.preview1FdTell(
+      vfs: _vfs,
+      fd: fd,
+      bytes: view?.bytes,
+      data: view?.data,
+      offsetPtr: offsetPtr,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _clockTimeGetImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 3) {
-          return wasi_common.errnoInval;
-        }
-        final clockId = asInt(args[0]);
-        final timePtr = asInt(args[2]);
-        final view = _memoryView();
-        if (view == null) {
-          return wasi_common.errnoInval;
-        }
-        if (timePtr < 0 || timePtr + 8 > view.bytes.length) {
-          return wasi_common.errnoInval;
-        }
+  int _clockTimeGet(List<Object?> args) {
+    if (args.length < 3) {
+      return wasi_common.errnoInval;
+    }
+    final clockId = asInt(args[0]);
+    final timePtr = asInt(args[2]);
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    if (timePtr < 0 || timePtr + 8 > view.bytes.length) {
+      return wasi_common.errnoInval;
+    }
 
-        if (clockId == wasi_common.clockProcessCpuTimeId ||
-            clockId == wasi_common.clockThreadCpuTimeId) {
-          final cpuNanos = process.cpuClockNanos(
-            thread: clockId == wasi_common.clockThreadCpuTimeId,
-          );
-          if (cpuNanos == null) return wasi_common.errnoInval;
-          setBigUint64(view.data, timePtr, cpuNanos);
-        } else {
-          if (clockId != wasi_common.clockRealtime &&
-              clockId != wasi_common.clockMonotonic) {
-            return wasi_common.errnoInval;
-          }
-          setUint64(view.data, timePtr, _clockNowNanos(clockId));
-        }
-        return wasi_common.errnoSuccess;
-      });
-
-  wasm.FunctionImportExportValue get _clockResGetImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        final clockId = asInt(args[0]);
-        final resolutionPtr = asInt(args[1]);
-        final view = _memoryView();
-        if (view == null) {
-          return wasi_common.errnoInval;
-        }
-        if (resolutionPtr < 0 || resolutionPtr + 8 > view.bytes.length) {
-          return wasi_common.errnoInval;
-        }
-
-        final resolutionNanos = _clockResolutionNanos(clockId);
-        if (resolutionNanos == null) return wasi_common.errnoInval;
-        setUint64(view.data, resolutionPtr, resolutionNanos);
-        return wasi_common.errnoSuccess;
-      });
-
-  wasm.FunctionImportExportValue get _schedYieldImport =>
-      wasm.ImportExportKind.function(
-        (List<Object?> _) => wasi_common.errnoSuccess,
+    if (clockId == wasi_common.clockProcessCpuTimeId ||
+        clockId == wasi_common.clockThreadCpuTimeId) {
+      final cpuNanos = process.cpuClockNanos(
+        thread: clockId == wasi_common.clockThreadCpuTimeId,
       );
+      if (cpuNanos == null) return wasi_common.errnoInval;
+      setBigUint64(view.data, timePtr, cpuNanos);
+    } else {
+      if (clockId != wasi_common.clockRealtime &&
+          clockId != wasi_common.clockMonotonic) {
+        return wasi_common.errnoInval;
+      }
+      setUint64(view.data, timePtr, _clockNowNanos(clockId));
+    }
+    return wasi_common.errnoSuccess;
+  }
 
-  wasm.FunctionImportExportValue get _fdPrestatGetImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 2) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final prestatPtr = asInt(args[1]);
-        if (process.traceSyscalls) {
-          process.trace('[wasi:fd_prestat_get] fd=$fd');
-        }
-        final path = _vfs.preopenPathBytesForFd(fd);
-        if (path == null) {
-          return wasi_common.errnoBadf;
-        }
+  int _clockResGet(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    final clockId = asInt(args[0]);
+    final resolutionPtr = asInt(args[1]);
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    if (resolutionPtr < 0 || resolutionPtr + 8 > view.bytes.length) {
+      return wasi_common.errnoInval;
+    }
 
-        final view = _memoryView();
-        if (view == null) {
-          return wasi_common.errnoInval;
-        }
-        final bytes = view.bytes;
-        final data = view.data;
-        if (prestatPtr < 0 ||
-            prestatPtr + wasi_common.prestatSize > bytes.length) {
-          return wasi_common.errnoInval;
-        }
+    final resolutionNanos = _clockResolutionNanos(clockId);
+    if (resolutionNanos == null) return wasi_common.errnoInval;
+    setUint64(view.data, resolutionPtr, resolutionNanos);
+    return wasi_common.errnoSuccess;
+  }
 
-        bytes.fillRange(prestatPtr, prestatPtr + wasi_common.prestatSize, 0);
-        bytes[prestatPtr] = wasi_common.preopenTypeDir;
-        data.setUint32(prestatPtr + 4, path.length, Endian.little);
-        return wasi_common.errnoSuccess;
-      });
+  int _schedYield(List<Object?> _) => wasi_common.errnoSuccess;
 
-  wasm.FunctionImportExportValue get _fdPrestatDirNameImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 3) {
-          return wasi_common.errnoInval;
-        }
-        final fd = asInt(args[0]);
-        final pathPtr = asInt(args[1]);
-        final pathLen = asInt(args[2]);
-        if (process.traceSyscalls) {
-          process.trace('[wasi:fd_prestat_dir_name] fd=$fd pathLen=$pathLen');
-        }
-        final path = _vfs.preopenPathBytesForFd(fd);
-        if (path == null) {
-          return wasi_common.errnoBadf;
-        }
+  int _fdPrestatGet(List<Object?> args) {
+    if (args.length < 2) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final prestatPtr = asInt(args[1]);
+    if (process.traceSyscalls) {
+      process.trace('[wasi:fd_prestat_get] fd=$fd');
+    }
+    final path = _vfs.preopenPathBytesForFd(fd);
+    if (path == null) {
+      return wasi_common.errnoBadf;
+    }
 
-        final view = _memoryView();
-        if (view == null) {
-          return wasi_common.errnoInval;
-        }
-        final bytes = view.bytes;
-        if (pathPtr < 0 ||
-            pathLen < path.length ||
-            pathPtr + pathLen > bytes.length) {
-          return wasi_common.errnoInval;
-        }
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    final bytes = view.bytes;
+    final data = view.data;
+    if (prestatPtr < 0 || prestatPtr + wasi_common.prestatSize > bytes.length) {
+      return wasi_common.errnoInval;
+    }
 
-        bytes.setRange(pathPtr, pathPtr + path.length, path);
-        return wasi_common.errnoSuccess;
-      });
+    bytes.fillRange(prestatPtr, prestatPtr + wasi_common.prestatSize, 0);
+    bytes[prestatPtr] = wasi_common.preopenTypeDir;
+    data.setUint32(prestatPtr + 4, path.length, Endian.little);
+    return wasi_common.errnoSuccess;
+  }
 
-  wasm.FunctionImportExportValue get _pathCreateDirectoryImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 3) {
-          return wasi_common.errnoInval;
-        }
-        final resolved = _resolvePath(
-          dirFd: asInt(args[0]),
-          pathPtr: asInt(args[1]),
-          pathLen: asInt(args[2]),
-        );
-        if (resolved.errno != wasi_common.errnoSuccess) {
-          return resolved.errno;
-        }
-        final right = _vfs.checkDescriptorRight(
-          asInt(args[0]),
-          wasi_common.rightPathCreateDirectory,
-        );
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        final hostPath = resolved.host?.hostPath;
-        if (hostPath != null) {
-          return _errnoFromPathMutationResult(_host.createDirectory(hostPath));
-        }
-        return _errnoFromPathMutationResult(
-          _vfs.createDirectory(resolved.path!),
-        );
-      });
+  int _fdPrestatDirName(List<Object?> args) {
+    if (args.length < 3) {
+      return wasi_common.errnoInval;
+    }
+    final fd = asInt(args[0]);
+    final pathPtr = asInt(args[1]);
+    final pathLen = asInt(args[2]);
+    if (process.traceSyscalls) {
+      process.trace('[wasi:fd_prestat_dir_name] fd=$fd pathLen=$pathLen');
+    }
+    final path = _vfs.preopenPathBytesForFd(fd);
+    if (path == null) {
+      return wasi_common.errnoBadf;
+    }
 
-  wasm.FunctionImportExportValue
-  get _pathOpenImport => wasm.ImportExportKind.function((List<Object?> args) {
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    final bytes = view.bytes;
+    if (pathPtr < 0 ||
+        pathLen < path.length ||
+        pathPtr + pathLen > bytes.length) {
+      return wasi_common.errnoInval;
+    }
+
+    bytes.setRange(pathPtr, pathPtr + path.length, path);
+    return wasi_common.errnoSuccess;
+  }
+
+  int _pathCreateDirectory(List<Object?> args) {
+    if (args.length < 3) {
+      return wasi_common.errnoInval;
+    }
+    final resolved = _resolvePath(
+      dirFd: asInt(args[0]),
+      pathPtr: asInt(args[1]),
+      pathLen: asInt(args[2]),
+    );
+    if (resolved.errno != wasi_common.errnoSuccess) {
+      return resolved.errno;
+    }
+    final right = _vfs.checkDescriptorRight(
+      asInt(args[0]),
+      wasi_common.rightPathCreateDirectory,
+    );
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    final hostPath = resolved.host?.hostPath;
+    if (hostPath != null) {
+      return _errnoFromPathMutationResult(_host.createDirectory(hostPath));
+    }
+    return _errnoFromPathMutationResult(_vfs.createDirectory(resolved.path!));
+  }
+
+  int _pathOpen(List<Object?> args) {
     if (args.length < 9) {
       return wasi_common.errnoInval;
     }
@@ -1203,422 +1142,408 @@ final class WASIPreview1Host {
       case wasi_vfs.Preview1VirtualOpenKind.notSupported:
         return wasi_common.errnoNotsup;
     }
-  });
+  }
 
-  wasm.FunctionImportExportValue get _pathRemoveDirectoryImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 3) {
-          return wasi_common.errnoInval;
-        }
-        final resolved = _resolvePath(
-          dirFd: asInt(args[0]),
-          pathPtr: asInt(args[1]),
-          pathLen: asInt(args[2]),
-        );
-        if (resolved.errno != wasi_common.errnoSuccess) {
-          return resolved.errno;
-        }
-        final right = _vfs.checkDescriptorRight(
-          asInt(args[0]),
-          wasi_common.rightPathRemoveDirectory,
-        );
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        final hostPath = resolved.host?.hostPath;
-        if (hostPath != null) {
-          final hostResult = _host.preopens.containsKey(resolved.path!)
-              ? wasi_vfs.Preview1PathMutationResult.notEmpty
-              : _host.removeDirectory(hostPath);
-          if (hostResult == wasi_vfs.Preview1PathMutationResult.success) {
-            _vfs.detachOpenDirectoryFdsForPath(resolved.path!);
-          }
-          if (hostResult != wasi_vfs.Preview1PathMutationResult.noEntry ||
-              _vfs.pathEntry(resolved.path!, followSymlinks: false) == null) {
-            return _errnoFromPathMutationResult(hostResult);
-          }
-        }
-        return _errnoFromPathMutationResult(
-          _vfs.removeDirectory(resolved.path!),
-        );
-      });
+  int _pathRemoveDirectory(List<Object?> args) {
+    if (args.length < 3) {
+      return wasi_common.errnoInval;
+    }
+    final resolved = _resolvePath(
+      dirFd: asInt(args[0]),
+      pathPtr: asInt(args[1]),
+      pathLen: asInt(args[2]),
+    );
+    if (resolved.errno != wasi_common.errnoSuccess) {
+      return resolved.errno;
+    }
+    final right = _vfs.checkDescriptorRight(
+      asInt(args[0]),
+      wasi_common.rightPathRemoveDirectory,
+    );
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    final hostPath = resolved.host?.hostPath;
+    if (hostPath != null) {
+      final hostResult = _host.preopens.containsKey(resolved.path!)
+          ? wasi_vfs.Preview1PathMutationResult.notEmpty
+          : _host.removeDirectory(hostPath);
+      if (hostResult == wasi_vfs.Preview1PathMutationResult.success) {
+        _vfs.detachOpenDirectoryFdsForPath(resolved.path!);
+      }
+      if (hostResult != wasi_vfs.Preview1PathMutationResult.noEntry ||
+          _vfs.pathEntry(resolved.path!, followSymlinks: false) == null) {
+        return _errnoFromPathMutationResult(hostResult);
+      }
+    }
+    return _errnoFromPathMutationResult(_vfs.removeDirectory(resolved.path!));
+  }
 
-  wasm.FunctionImportExportValue get _pathRenameImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 6) {
-          return wasi_common.errnoInval;
-        }
-        final oldPath = _resolvePath(
-          dirFd: asInt(args[0]),
-          pathPtr: asInt(args[1]),
-          pathLen: asInt(args[2]),
-        );
-        if (oldPath.errno != wasi_common.errnoSuccess) {
-          return oldPath.errno;
-        }
-        final newPath = _resolvePath(
-          dirFd: asInt(args[3]),
-          pathPtr: asInt(args[4]),
-          pathLen: asInt(args[5]),
-        );
-        if (newPath.errno != wasi_common.errnoSuccess) {
-          return newPath.errno;
-        }
-        final oldRight = _vfs.checkDescriptorRight(
-          asInt(args[0]),
-          wasi_common.rightPathRenameSource,
-        );
-        if (oldRight != wasi_common.errnoSuccess) {
-          return oldRight;
-        }
-        final newRight = _vfs.checkDescriptorRight(
-          asInt(args[3]),
-          wasi_common.rightPathRenameTarget,
-        );
-        if (newRight != wasi_common.errnoSuccess) {
-          return newRight;
-        }
+  int _pathRename(List<Object?> args) {
+    if (args.length < 6) {
+      return wasi_common.errnoInval;
+    }
+    final oldPath = _resolvePath(
+      dirFd: asInt(args[0]),
+      pathPtr: asInt(args[1]),
+      pathLen: asInt(args[2]),
+    );
+    if (oldPath.errno != wasi_common.errnoSuccess) {
+      return oldPath.errno;
+    }
+    final newPath = _resolvePath(
+      dirFd: asInt(args[3]),
+      pathPtr: asInt(args[4]),
+      pathLen: asInt(args[5]),
+    );
+    if (newPath.errno != wasi_common.errnoSuccess) {
+      return newPath.errno;
+    }
+    final oldRight = _vfs.checkDescriptorRight(
+      asInt(args[0]),
+      wasi_common.rightPathRenameSource,
+    );
+    if (oldRight != wasi_common.errnoSuccess) {
+      return oldRight;
+    }
+    final newRight = _vfs.checkDescriptorRight(
+      asInt(args[3]),
+      wasi_common.rightPathRenameTarget,
+    );
+    if (newRight != wasi_common.errnoSuccess) {
+      return newRight;
+    }
 
-        final oldHostPath = oldPath.host?.hostPath;
-        final newHostPath = newPath.host?.hostPath;
-        if (oldHostPath != null && newHostPath != null) {
-          final hostResult = _host.renamePath(
-            oldGuestPath: oldPath.path!,
-            newGuestPath: newPath.path!,
-            oldHostPath: oldHostPath,
-            newHostPath: newHostPath,
-          );
-          if (hostResult == wasi_vfs.Preview1PathMutationResult.success) {
-            _vfs.renameOpenDirectoryFdsForHostRename(
-              oldGuestPath: oldPath.path!,
-              newGuestPath: newPath.path!,
-              oldHostPath: oldHostPath,
-              newHostPath: newHostPath,
-            );
-          }
-          if (hostResult != wasi_vfs.Preview1PathMutationResult.noEntry ||
-              _vfs.pathEntry(oldPath.path!, followSymlinks: false) == null) {
-            return _errnoFromPathMutationResult(hostResult);
-          }
-        }
-        return _errnoFromPathMutationResult(
-          _vfs.renamePath(oldPath: oldPath.path!, newPath: newPath.path!),
+    final oldHostPath = oldPath.host?.hostPath;
+    final newHostPath = newPath.host?.hostPath;
+    if (oldHostPath != null && newHostPath != null) {
+      final hostResult = _host.renamePath(
+        oldGuestPath: oldPath.path!,
+        newGuestPath: newPath.path!,
+        oldHostPath: oldHostPath,
+        newHostPath: newHostPath,
+      );
+      if (hostResult == wasi_vfs.Preview1PathMutationResult.success) {
+        _vfs.renameOpenDirectoryFdsForHostRename(
+          oldGuestPath: oldPath.path!,
+          newGuestPath: newPath.path!,
+          oldHostPath: oldHostPath,
+          newHostPath: newHostPath,
         );
-      });
+      }
+      if (hostResult != wasi_vfs.Preview1PathMutationResult.noEntry ||
+          _vfs.pathEntry(oldPath.path!, followSymlinks: false) == null) {
+        return _errnoFromPathMutationResult(hostResult);
+      }
+    }
+    return _errnoFromPathMutationResult(
+      _vfs.renamePath(oldPath: oldPath.path!, newPath: newPath.path!),
+    );
+  }
 
-  wasm.FunctionImportExportValue get _pathLinkImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 7) {
-          return wasi_common.errnoInval;
-        }
-        final lookupFlags = asInt(args[1]);
-        if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
-          return wasi_common.errnoInval;
-        }
-        final oldPathFollowSymlinks =
-            (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0;
-        final oldPath = _resolvePath(
-          followSymlinks: oldPathFollowSymlinks,
-          dirFd: asInt(args[0]),
-          pathPtr: asInt(args[2]),
-          pathLen: asInt(args[3]),
-        );
-        if (oldPath.errno != wasi_common.errnoSuccess) {
-          return oldPath.errno;
-        }
-        final oldRight = _vfs.checkDescriptorRight(
-          asInt(args[0]),
-          wasi_common.rightPathLinkSource,
-        );
-        if (oldRight != wasi_common.errnoSuccess) {
-          return oldRight;
-        }
-        final newPath = _resolvePath(
-          dirFd: asInt(args[4]),
-          pathPtr: asInt(args[5]),
-          pathLen: asInt(args[6]),
-        );
-        if (newPath.errno != wasi_common.errnoSuccess) {
-          return newPath.errno;
-        }
-        final newRight = _vfs.checkDescriptorRight(
-          asInt(args[4]),
-          wasi_common.rightPathLinkTarget,
-        );
-        if (newRight != wasi_common.errnoSuccess) {
-          return newRight;
-        }
+  int _pathLink(List<Object?> args) {
+    if (args.length < 7) {
+      return wasi_common.errnoInval;
+    }
+    final lookupFlags = asInt(args[1]);
+    if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
+      return wasi_common.errnoInval;
+    }
+    final oldPathFollowSymlinks =
+        (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0;
+    final oldPath = _resolvePath(
+      followSymlinks: oldPathFollowSymlinks,
+      dirFd: asInt(args[0]),
+      pathPtr: asInt(args[2]),
+      pathLen: asInt(args[3]),
+    );
+    if (oldPath.errno != wasi_common.errnoSuccess) {
+      return oldPath.errno;
+    }
+    final oldRight = _vfs.checkDescriptorRight(
+      asInt(args[0]),
+      wasi_common.rightPathLinkSource,
+    );
+    if (oldRight != wasi_common.errnoSuccess) {
+      return oldRight;
+    }
+    final newPath = _resolvePath(
+      dirFd: asInt(args[4]),
+      pathPtr: asInt(args[5]),
+      pathLen: asInt(args[6]),
+    );
+    if (newPath.errno != wasi_common.errnoSuccess) {
+      return newPath.errno;
+    }
+    final newRight = _vfs.checkDescriptorRight(
+      asInt(args[4]),
+      wasi_common.rightPathLinkTarget,
+    );
+    if (newRight != wasi_common.errnoSuccess) {
+      return newRight;
+    }
 
-        final oldHostPreopen = oldPath.host;
-        final newHostPath = newPath.host?.hostPath;
-        if (oldHostPreopen != null && newHostPath != null) {
-          final hostResult = _host.linkPath(
-            oldHostPath: oldHostPreopen.hostPath,
-            oldHostRoot: oldHostPreopen.hostRoot,
-            oldPathFollowSymlinks: oldPathFollowSymlinks,
-            newHostPath: newHostPath,
-            newPathHasTrailingSeparator: newPath.hasTrailingSeparator,
-          );
-          if (hostResult != wasi_vfs.Preview1PathMutationResult.noEntry ||
-              _vfs.pathEntry(
-                    oldPath.path!,
-                    followSymlinks: oldPathFollowSymlinks,
-                  ) ==
-                  null) {
-            return _errnoFromPathMutationResult(hostResult);
-          }
-        }
+    final oldHostPreopen = oldPath.host;
+    final newHostPath = newPath.host?.hostPath;
+    if (oldHostPreopen != null && newHostPath != null) {
+      final hostResult = _host.linkPath(
+        oldHostPath: oldHostPreopen.hostPath,
+        oldHostRoot: oldHostPreopen.hostRoot,
+        oldPathFollowSymlinks: oldPathFollowSymlinks,
+        newHostPath: newHostPath,
+        newPathHasTrailingSeparator: newPath.hasTrailingSeparator,
+      );
+      if (hostResult != wasi_vfs.Preview1PathMutationResult.noEntry ||
+          _vfs.pathEntry(
+                oldPath.path!,
+                followSymlinks: oldPathFollowSymlinks,
+              ) ==
+              null) {
+        return _errnoFromPathMutationResult(hostResult);
+      }
+    }
 
-        return _errnoFromPathMutationResult(
-          _vfs.linkPath(
-            oldPath: oldPath.path!,
-            newPath: newPath.path!,
-            oldPathFollowSymlinks: oldPathFollowSymlinks,
-            newPathHasTrailingSeparator: newPath.hasTrailingSeparator,
-          ),
-        );
-      });
+    return _errnoFromPathMutationResult(
+      _vfs.linkPath(
+        oldPath: oldPath.path!,
+        newPath: newPath.path!,
+        oldPathFollowSymlinks: oldPathFollowSymlinks,
+        newPathHasTrailingSeparator: newPath.hasTrailingSeparator,
+      ),
+    );
+  }
 
-  wasm.FunctionImportExportValue get _pathReadlinkImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 6) {
-          return wasi_common.errnoInval;
-        }
-        final resolved = _resolvePath(
-          dirFd: asInt(args[0]),
-          pathPtr: asInt(args[1]),
-          pathLen: asInt(args[2]),
-        );
-        if (resolved.errno != wasi_common.errnoSuccess) {
-          return resolved.errno;
-        }
-        final right = _vfs.checkDescriptorRight(
-          asInt(args[0]),
-          wasi_common.rightPathReadlink,
-        );
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
+  int _pathReadlink(List<Object?> args) {
+    if (args.length < 6) {
+      return wasi_common.errnoInval;
+    }
+    final resolved = _resolvePath(
+      dirFd: asInt(args[0]),
+      pathPtr: asInt(args[1]),
+      pathLen: asInt(args[2]),
+    );
+    if (resolved.errno != wasi_common.errnoSuccess) {
+      return resolved.errno;
+    }
+    final right = _vfs.checkDescriptorRight(
+      asInt(args[0]),
+      wasi_common.rightPathReadlink,
+    );
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
 
-        final bufferPtr = asInt(args[3]);
-        final bufferLength = asInt(args[4]);
-        final bufferUsedPtr = asInt(args[5]);
-        final view = _memoryView();
-        if (view == null) {
-          return wasi_common.errnoInval;
-        }
-        final bytes = view.bytes;
-        final data = view.data;
-        if (bufferPtr < 0 ||
-            bufferLength < 0 ||
-            bufferPtr + bufferLength > bytes.length ||
-            bufferUsedPtr < 0 ||
-            bufferUsedPtr + 4 > bytes.length) {
-          return wasi_common.errnoInval;
-        }
+    final bufferPtr = asInt(args[3]);
+    final bufferLength = asInt(args[4]);
+    final bufferUsedPtr = asInt(args[5]);
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    final bytes = view.bytes;
+    final data = view.data;
+    if (bufferPtr < 0 ||
+        bufferLength < 0 ||
+        bufferPtr + bufferLength > bytes.length ||
+        bufferUsedPtr < 0 ||
+        bufferUsedPtr + 4 > bytes.length) {
+      return wasi_common.errnoInval;
+    }
 
-        final symlink = _vfs.symlinkForPath(resolved.path!);
-        final hostPath = resolved.host?.hostPath;
-        if (hostPath != null) {
-          final hostSymlink = _host.readSymlink(hostPath);
-          if (hostSymlink.errno == wasi_common.errnoSuccess) {
-            final targetBytes = hostSymlink.targetBytes!;
-            final bytesToWrite = math.min(bufferLength, targetBytes.length);
-            if (bytesToWrite > 0) {
-              bytes.setRange(bufferPtr, bufferPtr + bytesToWrite, targetBytes);
-            }
-            data.setUint32(bufferUsedPtr, bytesToWrite, Endian.little);
-            return wasi_common.errnoSuccess;
-          }
-          if (hostSymlink.errno != wasi_common.errnoNoent || symlink == null) {
-            return hostSymlink.errno;
-          }
-        }
-        if (symlink == null) {
-          return _vfs.pathEntry(resolved.path!) == null
-              ? wasi_common.errnoNoent
-              : wasi_common.errnoInval;
-        }
-
-        final bytesToWrite = math.min(bufferLength, symlink.targetBytes.length);
+    final symlink = _vfs.symlinkForPath(resolved.path!);
+    final hostPath = resolved.host?.hostPath;
+    if (hostPath != null) {
+      final hostSymlink = _host.readSymlink(hostPath);
+      if (hostSymlink.errno == wasi_common.errnoSuccess) {
+        final targetBytes = hostSymlink.targetBytes!;
+        final bytesToWrite = math.min(bufferLength, targetBytes.length);
         if (bytesToWrite > 0) {
-          bytes.setRange(
-            bufferPtr,
-            bufferPtr + bytesToWrite,
-            symlink.targetBytes,
-          );
+          bytes.setRange(bufferPtr, bufferPtr + bytesToWrite, targetBytes);
         }
         data.setUint32(bufferUsedPtr, bytesToWrite, Endian.little);
         return wasi_common.errnoSuccess;
-      });
+      }
+      if (hostSymlink.errno != wasi_common.errnoNoent || symlink == null) {
+        return hostSymlink.errno;
+      }
+    }
+    if (symlink == null) {
+      return _vfs.pathEntry(resolved.path!) == null
+          ? wasi_common.errnoNoent
+          : wasi_common.errnoInval;
+    }
 
-  wasm.FunctionImportExportValue get _pathSymlinkImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 5) {
-          return wasi_common.errnoInval;
-        }
-        final targetPtr = asInt(args[0]);
-        final targetLength = asInt(args[1]);
-        final view = _memoryView();
-        if (view == null) {
-          return wasi_common.errnoInval;
-        }
-        final bytes = view.bytes;
-        if (targetPtr < 0 ||
-            targetLength < 0 ||
-            targetPtr + targetLength > bytes.length) {
-          return wasi_common.errnoInval;
-        }
-        final targetInfo = wasi_vfs.resolveSymlinkTargetInfo(
-          bytes: bytes,
-          targetPtr: targetPtr,
-          targetLen: targetLength,
-        );
-        if (targetInfo == null) {
-          return wasi_common.errnoInval;
-        }
-        final targetErrno = wasi_vfs.errnoForSymlinkTargetInfo(targetInfo);
-        if (targetErrno != null) {
-          return targetErrno;
-        }
-        final target = targetInfo.target;
+    final bytesToWrite = math.min(bufferLength, symlink.targetBytes.length);
+    if (bytesToWrite > 0) {
+      bytes.setRange(bufferPtr, bufferPtr + bytesToWrite, symlink.targetBytes);
+    }
+    data.setUint32(bufferUsedPtr, bytesToWrite, Endian.little);
+    return wasi_common.errnoSuccess;
+  }
 
-        final linkPath = _resolvePath(
-          dirFd: asInt(args[2]),
-          pathPtr: asInt(args[3]),
-          pathLen: asInt(args[4]),
-        );
-        if (linkPath.errno != wasi_common.errnoSuccess) {
-          return linkPath.errno;
-        }
-        final right = _vfs.checkDescriptorRight(
-          asInt(args[2]),
-          wasi_common.rightPathSymlink,
-        );
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        final hostPath = linkPath.host?.hostPath;
-        if (hostPath != null) {
-          return _errnoFromPathMutationResult(
-            _host.createSymlink(
-              target: target,
-              linkHostPath: hostPath,
-              hasTrailingSeparator: linkPath.hasTrailingSeparator,
-            ),
-          );
-        }
-        return _errnoFromPathMutationResult(
-          _vfs.createSymlink(
-            target: target,
-            linkPath: linkPath.path!,
-            hasTrailingSeparator: linkPath.hasTrailingSeparator,
-          ),
-        );
-      });
+  int _pathSymlink(List<Object?> args) {
+    if (args.length < 5) {
+      return wasi_common.errnoInval;
+    }
+    final targetPtr = asInt(args[0]);
+    final targetLength = asInt(args[1]);
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    final bytes = view.bytes;
+    if (targetPtr < 0 ||
+        targetLength < 0 ||
+        targetPtr + targetLength > bytes.length) {
+      return wasi_common.errnoInval;
+    }
+    final targetInfo = wasi_vfs.resolveSymlinkTargetInfo(
+      bytes: bytes,
+      targetPtr: targetPtr,
+      targetLen: targetLength,
+    );
+    if (targetInfo == null) {
+      return wasi_common.errnoInval;
+    }
+    final targetErrno = wasi_vfs.errnoForSymlinkTargetInfo(targetInfo);
+    if (targetErrno != null) {
+      return targetErrno;
+    }
+    final target = targetInfo.target;
 
-  wasm.FunctionImportExportValue get _pathUnlinkFileImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 3) {
-          return wasi_common.errnoInval;
-        }
-        final resolved = _resolvePath(
-          dirFd: asInt(args[0]),
-          pathPtr: asInt(args[1]),
-          pathLen: asInt(args[2]),
-        );
-        if (resolved.errno != wasi_common.errnoSuccess) {
-          return resolved.errno;
-        }
-        final right = _vfs.checkDescriptorRight(
-          asInt(args[0]),
-          wasi_common.rightPathUnlinkFile,
-        );
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        final hostPath = resolved.host?.hostPath;
-        if (hostPath != null) {
-          final hostResult = _host.unlinkFile(
-            hostPath,
-            hasTrailingSeparator: resolved.hasTrailingSeparator,
-          );
-          if (hostResult != wasi_vfs.Preview1PathMutationResult.noEntry ||
-              _vfs.pathEntry(resolved.path!, followSymlinks: false) == null) {
-            return _errnoFromPathMutationResult(hostResult);
-          }
-        }
-        return _errnoFromPathMutationResult(
-          _vfs.unlinkFile(
-            resolved.path!,
-            hasTrailingSeparator: resolved.hasTrailingSeparator,
-          ),
-        );
-      });
+    final linkPath = _resolvePath(
+      dirFd: asInt(args[2]),
+      pathPtr: asInt(args[3]),
+      pathLen: asInt(args[4]),
+    );
+    if (linkPath.errno != wasi_common.errnoSuccess) {
+      return linkPath.errno;
+    }
+    final right = _vfs.checkDescriptorRight(
+      asInt(args[2]),
+      wasi_common.rightPathSymlink,
+    );
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    final hostPath = linkPath.host?.hostPath;
+    if (hostPath != null) {
+      return _errnoFromPathMutationResult(
+        _host.createSymlink(
+          target: target,
+          linkHostPath: hostPath,
+          hasTrailingSeparator: linkPath.hasTrailingSeparator,
+        ),
+      );
+    }
+    return _errnoFromPathMutationResult(
+      _vfs.createSymlink(
+        target: target,
+        linkPath: linkPath.path!,
+        hasTrailingSeparator: linkPath.hasTrailingSeparator,
+      ),
+    );
+  }
 
-  wasm.FunctionImportExportValue get _pathFilestatGetImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 5) {
-          return wasi_common.errnoInval;
-        }
-        final dirFd = asInt(args[0]);
-        final lookupFlags = asInt(args[1]);
-        final pathPtr = asInt(args[2]);
-        final pathLen = asInt(args[3]);
-        final filestatPtr = asInt(args[4]);
-        if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
-          return wasi_common.errnoInval;
-        }
-        final resolved = _resolvePath(
-          dirFd: dirFd,
-          pathPtr: pathPtr,
-          pathLen: pathLen,
-          followSymlinks:
-              (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0,
-        );
-        if (resolved.errno != wasi_common.errnoSuccess) return resolved.errno;
-        final statPath = resolved.path!;
-        final right = _vfs.checkDescriptorRight(
-          dirFd,
-          wasi_common.rightPathFilestatGet,
-        );
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        final view = _memoryView()!;
-        final data = view.data;
-        if (filestatPtr < 0 ||
-            filestatPtr + wasi_common.filestatSize > view.bytes.length) {
-          return wasi_common.errnoInval;
-        }
-        final bytes = view.bytes;
-        final entry = _vfs.pathEntry(statPath, followSymlinks: false);
-        if (entry == null) {
-          final host = resolved.host;
-          if (host == null) return wasi_common.errnoNoent;
-          final hostEntry = _host.pathEntry(
-            host,
-            followSymlinks:
-                (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0,
-          );
-          if (hostEntry.errno != wasi_common.errnoSuccess) {
-            return hostEntry.errno;
-          }
-          return _writeFilestatEntry(
-            bytes: bytes,
-            data: data,
-            filestatPtr: filestatPtr,
-            entry: hostEntry.entry!,
-          );
-        }
+  int _pathUnlinkFile(List<Object?> args) {
+    if (args.length < 3) {
+      return wasi_common.errnoInval;
+    }
+    final resolved = _resolvePath(
+      dirFd: asInt(args[0]),
+      pathPtr: asInt(args[1]),
+      pathLen: asInt(args[2]),
+    );
+    if (resolved.errno != wasi_common.errnoSuccess) {
+      return resolved.errno;
+    }
+    final right = _vfs.checkDescriptorRight(
+      asInt(args[0]),
+      wasi_common.rightPathUnlinkFile,
+    );
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    final hostPath = resolved.host?.hostPath;
+    if (hostPath != null) {
+      final hostResult = _host.unlinkFile(
+        hostPath,
+        hasTrailingSeparator: resolved.hasTrailingSeparator,
+      );
+      if (hostResult != wasi_vfs.Preview1PathMutationResult.noEntry ||
+          _vfs.pathEntry(resolved.path!, followSymlinks: false) == null) {
+        return _errnoFromPathMutationResult(hostResult);
+      }
+    }
+    return _errnoFromPathMutationResult(
+      _vfs.unlinkFile(
+        resolved.path!,
+        hasTrailingSeparator: resolved.hasTrailingSeparator,
+      ),
+    );
+  }
 
-        return _writeFilestatEntry(
-          bytes: bytes,
-          data: data,
-          filestatPtr: filestatPtr,
-          entry: entry,
-        );
-      });
+  int _pathFilestatGet(List<Object?> args) {
+    if (args.length < 5) {
+      return wasi_common.errnoInval;
+    }
+    final dirFd = asInt(args[0]);
+    final lookupFlags = asInt(args[1]);
+    final pathPtr = asInt(args[2]);
+    final pathLen = asInt(args[3]);
+    final filestatPtr = asInt(args[4]);
+    if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
+      return wasi_common.errnoInval;
+    }
+    final resolved = _resolvePath(
+      dirFd: dirFd,
+      pathPtr: pathPtr,
+      pathLen: pathLen,
+      followSymlinks: (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0,
+    );
+    if (resolved.errno != wasi_common.errnoSuccess) return resolved.errno;
+    final statPath = resolved.path!;
+    final right = _vfs.checkDescriptorRight(
+      dirFd,
+      wasi_common.rightPathFilestatGet,
+    );
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    final view = _memoryView()!;
+    final data = view.data;
+    if (filestatPtr < 0 ||
+        filestatPtr + wasi_common.filestatSize > view.bytes.length) {
+      return wasi_common.errnoInval;
+    }
+    final bytes = view.bytes;
+    final entry = _vfs.pathEntry(statPath, followSymlinks: false);
+    if (entry == null) {
+      final host = resolved.host;
+      if (host == null) return wasi_common.errnoNoent;
+      final hostEntry = _host.pathEntry(
+        host,
+        followSymlinks:
+            (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0,
+      );
+      if (hostEntry.errno != wasi_common.errnoSuccess) {
+        return hostEntry.errno;
+      }
+      return _writeFilestatEntry(
+        bytes: bytes,
+        data: data,
+        filestatPtr: filestatPtr,
+        entry: hostEntry.entry!,
+      );
+    }
+
+    return _writeFilestatEntry(
+      bytes: bytes,
+      data: data,
+      filestatPtr: filestatPtr,
+      entry: entry,
+    );
+  }
 
   int _writeFilestatEntry({
     required Uint8List bytes,
@@ -1637,110 +1562,101 @@ final class WASIPreview1Host {
     return wasi_common.errnoSuccess;
   }
 
-  wasm.FunctionImportExportValue get _pathFilestatSetTimesImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 7) {
-          return wasi_common.errnoInval;
-        }
-        final lookupFlags = asInt(args[1]);
-        if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
-          return wasi_common.errnoInval;
-        }
-        final followSymlinks =
-            (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0;
-        final resolved = _resolvePath(
-          followSymlinks: followSymlinks,
-          dirFd: asInt(args[0]),
-          pathPtr: asInt(args[2]),
-          pathLen: asInt(args[3]),
-        );
-        if (resolved.errno != wasi_common.errnoSuccess) {
-          return resolved.errno;
-        }
-        final right = _vfs.checkDescriptorRight(
-          asInt(args[0]),
-          wasi_common.rightPathFilestatSetTimes,
-        );
-        if (right != wasi_common.errnoSuccess) {
-          return right;
-        }
-        final entry = _vfs.pathEntry(
-          resolved.path!,
-          followSymlinks: followSymlinks,
-        );
-        final hostPreopen = entry == null ? resolved.host : null;
-        if (entry == null && hostPreopen == null) return wasi_common.errnoNoent;
-        final update = resolveFilestatTimeUpdate(
-          args[4],
-          args[5],
-          asInt(args[6]),
-        );
-        if (update == null) return wasi_common.errnoInval;
-        if (entry != null) return _applyFilestatTimes(entry.metadata, update);
-        return _host.applyPathFilestatTimes(
-          hostPath: hostPreopen!.hostPath,
-          hostRoot: hostPreopen.hostRoot,
-          followSymlinks: followSymlinks,
-          update: update,
-        );
-      });
+  int _pathFilestatSetTimes(List<Object?> args) {
+    if (args.length < 7) {
+      return wasi_common.errnoInval;
+    }
+    final lookupFlags = asInt(args[1]);
+    if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
+      return wasi_common.errnoInval;
+    }
+    final followSymlinks =
+        (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0;
+    final resolved = _resolvePath(
+      followSymlinks: followSymlinks,
+      dirFd: asInt(args[0]),
+      pathPtr: asInt(args[2]),
+      pathLen: asInt(args[3]),
+    );
+    if (resolved.errno != wasi_common.errnoSuccess) {
+      return resolved.errno;
+    }
+    final right = _vfs.checkDescriptorRight(
+      asInt(args[0]),
+      wasi_common.rightPathFilestatSetTimes,
+    );
+    if (right != wasi_common.errnoSuccess) {
+      return right;
+    }
+    final entry = _vfs.pathEntry(
+      resolved.path!,
+      followSymlinks: followSymlinks,
+    );
+    final hostPreopen = entry == null ? resolved.host : null;
+    if (entry == null && hostPreopen == null) return wasi_common.errnoNoent;
+    final update = resolveFilestatTimeUpdate(args[4], args[5], asInt(args[6]));
+    if (update == null) return wasi_common.errnoInval;
+    if (entry != null) return _applyFilestatTimes(entry.metadata, update);
+    return _host.applyPathFilestatTimes(
+      hostPath: hostPreopen!.hostPath,
+      hostRoot: hostPreopen.hostRoot,
+      followSymlinks: followSymlinks,
+      update: update,
+    );
+  }
 
-  wasm.FunctionImportExportValue get _pollOneoffImport =>
-      wasm.ImportExportKind.function((List<Object?> args) {
-        if (args.length < 4) {
-          return wasi_common.errnoInval;
-        }
-        final inPtr = asInt(args[0]);
-        final outPtr = asInt(args[1]);
-        final nsubscriptions = asInt(args[2]);
-        final neventsPtr = asInt(args[3]);
+  int _pollOneoff(List<Object?> args) {
+    if (args.length < 4) {
+      return wasi_common.errnoInval;
+    }
+    final inPtr = asInt(args[0]);
+    final outPtr = asInt(args[1]);
+    final nsubscriptions = asInt(args[2]);
+    final neventsPtr = asInt(args[3]);
 
-        final view = _memoryView();
-        if (view == null) {
-          return wasi_common.errnoInval;
-        }
-        final bytes = view.bytes;
-        final data = view.data;
-        if (nsubscriptions < 0 ||
-            neventsPtr < 0 ||
-            neventsPtr + 4 > bytes.length) {
-          return wasi_common.errnoInval;
-        }
-        if (nsubscriptions == 0) {
-          return wasi_common.errnoInval;
-        }
-        if (inPtr < 0 ||
-            outPtr < 0 ||
-            inPtr + nsubscriptions * wasi_common.subscriptionSize >
-                bytes.length ||
-            outPtr + nsubscriptions * wasi_common.eventSize > bytes.length) {
-          return wasi_common.errnoInval;
-        }
+    final view = _memoryView();
+    if (view == null) {
+      return wasi_common.errnoInval;
+    }
+    final bytes = view.bytes;
+    final data = view.data;
+    if (nsubscriptions < 0 || neventsPtr < 0 || neventsPtr + 4 > bytes.length) {
+      return wasi_common.errnoInval;
+    }
+    if (nsubscriptions == 0) {
+      return wasi_common.errnoInval;
+    }
+    if (inPtr < 0 ||
+        outPtr < 0 ||
+        inPtr + nsubscriptions * wasi_common.subscriptionSize > bytes.length ||
+        outPtr + nsubscriptions * wasi_common.eventSize > bytes.length) {
+      return wasi_common.errnoInval;
+    }
 
-        final pollStartMonotonic = _clockNowNanos(wasi_common.clockMonotonic);
-        var waitNanos = _writePollEvents(
-          bytes: bytes,
-          data: data,
-          inPtr: inPtr,
-          outPtr: outPtr,
-          nsubscriptions: nsubscriptions,
-          neventsPtr: neventsPtr,
-          pollStartMonotonic: pollStartMonotonic,
-        );
-        // A synchronous sleep can return before its deadline.
-        while (waitNanos > 0 && process.sleepForNanos(waitNanos)) {
-          waitNanos = _writePollEvents(
-            bytes: bytes,
-            data: data,
-            inPtr: inPtr,
-            outPtr: outPtr,
-            nsubscriptions: nsubscriptions,
-            neventsPtr: neventsPtr,
-            pollStartMonotonic: pollStartMonotonic,
-          );
-        }
-        return wasi_common.errnoSuccess;
-      });
+    final pollStartMonotonic = _clockNowNanos(wasi_common.clockMonotonic);
+    var waitNanos = _writePollEvents(
+      bytes: bytes,
+      data: data,
+      inPtr: inPtr,
+      outPtr: outPtr,
+      nsubscriptions: nsubscriptions,
+      neventsPtr: neventsPtr,
+      pollStartMonotonic: pollStartMonotonic,
+    );
+    // A synchronous sleep can return before its deadline.
+    while (waitNanos > 0 && process.sleepForNanos(waitNanos)) {
+      waitNanos = _writePollEvents(
+        bytes: bytes,
+        data: data,
+        inPtr: inPtr,
+        outPtr: outPtr,
+        nsubscriptions: nsubscriptions,
+        neventsPtr: neventsPtr,
+        pollStartMonotonic: pollStartMonotonic,
+      );
+    }
+    return wasi_common.errnoSuccess;
+  }
 
   int _checkDirectoryFd(int fd) {
     return switch (_vfs.descriptorKindForFd(fd)) {
@@ -2109,11 +2025,11 @@ final class WASIPreview1Host {
   int start(wasm.Instance instance) {
     finalizeBindings(instance);
     final startExport = instance.exports['_start'];
-    if (startExport is! wasm.FunctionImportExportValue) {
+    if (startExport is! wasm.FuncRef) {
       throw StateError('WASI start target _start is missing.');
     }
     try {
-      startExport.ref(const []);
+      startExport(const []);
       return 0;
     } on WASIExit catch (error) {
       if (_returnOnExit) {
@@ -2127,10 +2043,10 @@ final class WASIPreview1Host {
   void initialize(wasm.Instance instance) {
     finalizeBindings(instance);
     final initializeExport = instance.exports['_initialize'];
-    if (initializeExport is! wasm.FunctionImportExportValue) {
+    if (initializeExport is! wasm.FuncRef) {
       throw StateError('WASI initialize target _initialize is missing.');
     }
-    initializeExport.ref(const []);
+    initializeExport(const []);
   }
 
   /// Binds the WASI runtime to an instance's memory.
@@ -2148,8 +2064,8 @@ final class WASIPreview1Host {
     }
 
     final exportedMemory = instance.exports['memory'];
-    if (exportedMemory is wasm.MemoryImportExportValue) {
-      _boundMemory = exportedMemory.ref;
+    if (exportedMemory is wasm.Memory) {
+      _boundMemory = exportedMemory;
       _cachedMemoryBuffer = null;
       _cachedMemoryView = null;
       return;

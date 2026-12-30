@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../../errors.dart';
 import '../../module.dart' as wasm;
+import '../../bindings.dart' as wasm;
 import '../../features.dart';
 import 'interpreter/module.dart' as native_ir;
 import 'interpreter/validator.dart' as native_validator;
@@ -41,7 +42,7 @@ class Module implements wasm.Module {
 List<wasm.ModuleImportDescriptor> imports(wasm.Module module) => [
   for (final imp in (module as Module).decoded.imports)
     wasm.ModuleImportDescriptor(
-      kind: _toImportKind(imp.kind),
+      kind: _kind(imp.kind),
       module: imp.module,
       name: imp.name,
     ),
@@ -49,7 +50,7 @@ List<wasm.ModuleImportDescriptor> imports(wasm.Module module) => [
 
 List<wasm.ModuleExportDescriptor> exports(wasm.Module module) => [
   for (final exp in (module as Module).decoded.exports)
-    wasm.ModuleExportDescriptor(kind: _toExportKind(exp.kind), name: exp.name),
+    wasm.ModuleExportDescriptor(kind: _kind(exp.kind), name: exp.name),
 ];
 
 List<ByteBuffer> customSections(wasm.Module module, String name) => [
@@ -58,21 +59,12 @@ List<ByteBuffer> customSections(wasm.Module module, String name) => [
     Uint8List.fromList(payload).buffer,
 ];
 
-wasm.ImportExportKind _toImportKind(int kind) => switch (kind) {
+wasm.ExternKind _kind(int kind) => switch (kind) {
   native_ir.WasmImportKind.function ||
-  native_ir.WasmImportKind.exactFunction => wasm.ImportExportKind.function,
-  native_ir.WasmImportKind.table => wasm.ImportExportKind.table,
-  native_ir.WasmImportKind.memory => wasm.ImportExportKind.memory,
-  native_ir.WasmImportKind.global => wasm.ImportExportKind.global,
-  native_ir.WasmImportKind.tag => wasm.ImportExportKind.tag,
-  _ => throw UnsupportedError('Unsupported import kind: $kind'),
-};
-
-wasm.ImportExportKind _toExportKind(int kind) => switch (kind) {
-  native_ir.WasmExportKind.function => wasm.ImportExportKind.function,
-  native_ir.WasmExportKind.table => wasm.ImportExportKind.table,
-  native_ir.WasmExportKind.memory => wasm.ImportExportKind.memory,
-  native_ir.WasmExportKind.global => wasm.ImportExportKind.global,
-  native_ir.WasmExportKind.tag => wasm.ImportExportKind.tag,
-  _ => throw UnsupportedError('Unsupported export kind: $kind'),
+  native_ir.WasmImportKind.exactFunction => wasm.ExternKind.function,
+  native_ir.WasmImportKind.table => wasm.ExternKind.table,
+  native_ir.WasmImportKind.memory => wasm.ExternKind.memory,
+  native_ir.WasmImportKind.global => wasm.ExternKind.global,
+  native_ir.WasmImportKind.tag => wasm.ExternKind.tag,
+  _ => throw UnsupportedError('Unsupported external kind: $kind'),
 };

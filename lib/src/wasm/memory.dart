@@ -1,8 +1,4 @@
-import 'dart:typed_data';
-
-import 'backend/native/memory.dart'
-    if (dart.library.js_interop) 'backend/js/memory.dart'
-    as backend;
+part of 'bindings.dart';
 
 /// Describes limits and behavior of a WebAssembly linear memory.
 class MemoryDescriptor {
@@ -28,7 +24,7 @@ class MemoryDescriptor {
 }
 
 /// Minimal linear memory interface.
-abstract interface class Memory {
+abstract interface class Memory implements WasmExtern {
   /// Creates a memory from [descriptor].
   factory Memory(MemoryDescriptor descriptor) = backend.Memory;
 

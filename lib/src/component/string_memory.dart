@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'canonical_trap.dart';
 import 'model.dart';
-import '../wasm/memory.dart' as wasm;
+import '../wasm/bindings.dart' as wasm;
 
 /// Canonical string encoding used by Component Model memory adapters.
 enum ComponentCanonicalStringEncoding {

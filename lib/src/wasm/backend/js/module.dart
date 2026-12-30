@@ -7,8 +7,7 @@ import 'dart:typed_data';
 import '../../errors.dart';
 import '../../features.dart';
 import '../../module.dart' as wasm;
-import '../../tag.dart' as wasm;
-import '../../value.dart';
+import '../../bindings.dart';
 import '../native/interpreter/module.dart' as ir;
 import 'errors.dart' as js_errors;
 import 'export_metadata.dart';
@@ -26,14 +25,14 @@ class Module implements wasm.Module {
 
   bool memory64(String name) => _types.memory64.contains(name);
 
-  wasm.TagDescriptor exportedTagType(String name) {
+  TagDescriptor exportedTagType(String name) {
     final type = _types.tags[name];
     if (type == null) {
       throw UnsupportedError(
         'The exported tag payload signature is unavailable.',
       );
     }
-    return wasm.TagDescriptor(
+    return TagDescriptor(
       parameters: List<ValueKind>.generate(type.length, (index) {
         final signature = type[index];
         return switch (signature) {
@@ -114,12 +113,12 @@ List<ByteBuffer> customSections(wasm.Module module, String name) =>
       name,
     ).toDart.map((b) => b.toDart).toList(growable: false);
 
-wasm.ImportExportKind _parseKind(String kind) => switch (kind) {
-  'function' => wasm.ImportExportKind.function,
-  'global' => wasm.ImportExportKind.global,
-  'memory' => wasm.ImportExportKind.memory,
-  'table' => wasm.ImportExportKind.table,
-  'tag' => wasm.ImportExportKind.tag,
+ExternKind _parseKind(String kind) => switch (kind) {
+  'function' => ExternKind.function,
+  'global' => ExternKind.global,
+  'memory' => ExternKind.memory,
+  'table' => ExternKind.table,
+  'tag' => ExternKind.tag,
   _ => throw UnsupportedError('Unsupported import/export kind: $kind'),
 };
 

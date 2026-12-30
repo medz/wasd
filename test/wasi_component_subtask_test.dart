@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 import 'package:wasd/src/component/subtask.dart';
 import 'package:wasd/src/component/waitable_set.dart';
 import 'package:wasd/src/component/model.dart';
-import 'package:wasd/src/wasm/memory.dart';
+import 'package:wasd/src/wasm/bindings.dart';
 
 void main() {
   for (final viaEvent in [false, true]) {

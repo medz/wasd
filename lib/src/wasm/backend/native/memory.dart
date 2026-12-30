@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import '../../store.dart';
-import '../../memory.dart' as wasm;
+import '../../bindings.dart' as wasm;
 import 'interpreter/memory.dart' as ir;
 
 class Memory implements wasm.Memory {

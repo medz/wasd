@@ -204,7 +204,7 @@ void main() {
       );
 
       expect(Module.imports(module), hasLength(1));
-      expect(Module.imports(module).single.kind, ImportExportKind.global);
+      expect(Module.imports(module).single.kind, ExternKind.global);
       expect(Module.exports(module).single.name, 'sum_globals');
     });
   });
@@ -225,10 +225,10 @@ void main() {
       expect(exports, hasLength(2));
 
       final memory = exports.firstWhere((e) => e.name == 'memory');
-      expect(memory.kind, ImportExportKind.memory);
+      expect(memory.kind, ExternKind.memory);
 
       final add = exports.firstWhere((e) => e.name == 'add');
-      expect(add.kind, ImportExportKind.function);
+      expect(add.kind, ExternKind.function);
     });
 
     test('customSections() returns empty for unknown name', () {
@@ -332,15 +332,14 @@ void main() {
         ).buffer,
       );
       Instance create(int result) => Instance(module, {
-        'h': {'f': ImportExportKind.function((_) => result)},
+        'h': {'f': FuncRef((_) => result)},
       });
       int byte(Instance instance) =>
-          (instance.exports['memory']! as MemoryImportExportValue).ref.buffer
-              .asUint8List()[0];
+          (instance.exports['memory'] as Memory).buffer.asUint8List()[0];
       final first = create(11);
       final second = create(22);
       for (final instance in [first, second]) {
-        (instance.exports['run']! as FunctionImportExportValue).ref(const []);
+        (instance.exports['run'] as FuncRef)(const []);
       }
       expect([byte(first), byte(second)], [11, 22]);
     });
@@ -395,7 +394,7 @@ void main() {
 
   group('Host control flow', () {
     WasmFunction function(Instance instance, String name) =>
-        (instance.exports[name]! as FunctionImportExportValue).ref;
+        (instance.exports[name] as FuncRef).ref;
 
     test('repeated host fields apply each declared result signature', () async {
       // host.both has (externref) -> externref and
@@ -406,7 +405,7 @@ void main() {
       final marker = [Object()];
       final instance = Instance(Module(bytes.buffer), {
         'host': {
-          'both': ImportExportKind.function((args) {
+          'both': FuncRef((args) {
             if (args.length == 1) return args.single;
             expect(args.last, isA<int>());
             return args;
@@ -428,9 +427,7 @@ void main() {
       final number = BigInt.one << 60;
       final instance = Instance(Module(bytes.buffer), {
         'host': {
-          'pair': ImportExportKind.function(
-            (args) async => [args.single, number],
-          ),
+          'pair': FuncRef((args) async => [args.single, number]),
         },
       });
       final result = await Future<Object?>.sync(
@@ -447,7 +444,7 @@ void main() {
       late List<Object?> received;
       final instance = Instance(Module(bytes.buffer), {
         'host': {
-          'receive': ImportExportKind.function((args) {
+          'receive': FuncRef((args) {
             received = args;
             return args.length;
           }),
@@ -470,10 +467,8 @@ void main() {
       );
       final instance = Instance(module, {
         'env': {
-          'toString': ImportExportKind.function((_) => 42),
-          'unused': ImportExportKind.memory(
-            WasmStore().memory(const MemoryDescriptor(initial: 0)),
-          ),
+          'toString': FuncRef((_) => 42),
+          'unused': WasmStore().memory(const MemoryDescriptor(initial: 0)),
         },
       });
       expect(function(instance, 'run')([]), 42);
@@ -488,7 +483,7 @@ void main() {
         var calls = 0;
         final imports = {
           'host': {
-            'op': ImportExportKind.function((args) async {
+            'op': FuncRef((args) async {
               calls++;
               expect(args, [41]);
               return await pending.future;
@@ -536,7 +531,7 @@ void main() {
 
     test('keeps ordinary synchronous host results synchronous', () {
       final instance = Instance(Module(_asyncHostValueBytes.buffer), {
-        'host': {'op': ImportExportKind.function((args) => args.single)},
+        'host': {'op': FuncRef((args) => args.single)},
       });
       expect(function(instance, 'run')(const []), 42);
       expect(function(instance, 'entries')(const []), 1);
@@ -545,7 +540,7 @@ void main() {
 
     test('unused async bindings do not change synchronous exports', () async {
       final instance = (await WebAssembly.instantiate(_wasmBytes.buffer, {
-        'unused': {'callback': ImportExportKind.function((_) async => 1)},
+        'unused': {'callback': FuncRef((_) async => 1)},
       })).instance;
       expect(function(instance, 'add')([20, 22]), 42);
     });
@@ -556,7 +551,7 @@ void main() {
       final module = Module(bytes.buffer);
       final imports = {
         'host': {
-          'tick': ImportExportKind.function((_) async {
+          'tick': FuncRef((_) async {
             calls++;
             return null;
           }),
@@ -592,11 +587,11 @@ void main() {
 
           final imports = {
             'h': {
-              'pause': ImportExportKind.function((_) async {
+              'pause': FuncRef((_) async {
                 asyncCalls++;
                 return null;
               }),
-              'op': ImportExportKind.function(failStart),
+              'op': FuncRef(failStart),
             },
           };
           for (final create in <Object? Function()>[
@@ -635,7 +630,7 @@ void main() {
 
         FutureOr<Object?> union(List<Object?> _) => erased(const []);
         final instance = Instance(Module(_asyncHostValueBytes.buffer), {
-          'host': {'op': ImportExportKind.function(futureOr ? union : erased)},
+          'host': {'op': FuncRef(futureOr ? union : erased)},
         });
         final failure = expectLater(
           Future<Object?>.sync(() => function(instance, 'run')(const [])),
@@ -669,10 +664,7 @@ void main() {
         }
 
         final instance = Instance(Module(_asyncHostMixedBytes.buffer), {
-          'host': {
-            'pause': ImportExportKind.function((_) async => null),
-            'op': ImportExportKind.function(erased),
-          },
+          'host': {'pause': FuncRef((_) async => null), 'op': FuncRef(erased)},
         });
         final failure = expectLater(
           Future<Object?>.sync(() => function(instance, name)(const [])),
@@ -698,8 +690,8 @@ void main() {
       var calls = 0;
       final instance = Instance(Module(_asyncHostMixedBytes.buffer), {
         'host': {
-          'pause': ImportExportKind.function((_) => pause.future),
-          'op': ImportExportKind.function((_) {
+          'pause': FuncRef((_) => pause.future),
+          'op': FuncRef((_) {
             calls++;
             throw marker;
           }),
@@ -731,8 +723,8 @@ void main() {
         var calls = 0;
         final instance = Instance(Module(_asyncHostMixedBytes.buffer), {
           'host': {
-            'pause': ImportExportKind.function((_) async => null),
-            'op': ImportExportKind.function((_) {
+            'pause': FuncRef((_) async => null),
+            'op': FuncRef((_) {
               calls++;
               Error.throwWithStackTrace(marker, stack);
             }),
@@ -762,11 +754,7 @@ void main() {
       });
       var calls = 0;
       final instance = Instance(Module(_asyncHostValueBytes.buffer), {
-        'host': {
-          'op': ImportExportKind.function(
-            (_) => (++calls == 1 ? first : second).future,
-          ),
-        },
+        'host': {'op': FuncRef((_) => (++calls == 1 ? first : second).future)},
       });
       final a = StateError('first asynchronous call');
       final b = _TestHostControlFlowException();
@@ -797,12 +785,9 @@ void main() {
     test('preserves synchronous host control-flow exceptions', () async {
       final marker = _TestHostControlFlowException();
       final result = await WebAssembly.instantiate(_wasiStartBytes.buffer, {
-        'wasi_snapshot_preview1': {
-          'proc_exit': ImportExportKind.function((_) => throw marker),
-        },
+        'wasi_snapshot_preview1': {'proc_exit': FuncRef((_) => throw marker)},
       });
-      final start =
-          (result.instance.exports['_start']! as FunctionImportExportValue).ref;
+      final start = (result.instance.exports['_start'] as FuncRef).ref;
 
       expect(() => start(const []), throwsA(same(marker)));
     });
@@ -811,11 +796,10 @@ void main() {
       final marker = _TestHostControlFlowException();
       final result = await WebAssembly.instantiate(_wasiStartBytes.buffer, {
         'wasi_snapshot_preview1': {
-          'proc_exit': ImportExportKind.function((_) async => throw marker),
+          'proc_exit': FuncRef((_) async => throw marker),
         },
       });
-      final start =
-          (result.instance.exports['_start']! as FunctionImportExportValue).ref;
+      final start = (result.instance.exports['_start'] as FuncRef).ref;
 
       await expectLater(
         Future<Object?>.sync(() => start(const [])),
@@ -829,8 +813,7 @@ void main() {
       'AGFzbQEAAAABBgFgAX8BfwMCAQAHCQEFcHJvYmUAAAoMAQoAIAAEQAALQSoL',
     );
     final result = await WebAssembly.instantiate(bytes.buffer);
-    final probe =
-        (result.instance.exports['probe']! as FunctionImportExportValue).ref;
+    final probe = (result.instance.exports['probe'] as FuncRef).ref;
     await expectLater(
       Future<Object?>.sync(() => probe([1])),
       throwsA(anything),
@@ -850,7 +833,7 @@ void main() {
       late Function addFn;
 
       setUp(() {
-        addFn = (instance.exports['add']! as FunctionImportExportValue).ref;
+        addFn = (instance.exports['add'] as FuncRef).ref;
       });
 
       test('2 + 3 = 5', () {
@@ -870,7 +853,7 @@ void main() {
       late Memory memory;
 
       setUp(() {
-        memory = (instance.exports['memory']! as MemoryImportExportValue).ref;
+        memory = instance.exports['memory'] as Memory;
       });
 
       test('initial buffer size is 1 page (64 KiB)', () {
@@ -920,15 +903,13 @@ void main() {
     });
 
     test('local.tee keeps the value on stack and writes the local', () {
-      final fn =
-          (instance.exports['tee_add']! as FunctionImportExportValue).ref;
+      final fn = (instance.exports['tee_add'] as FuncRef).ref;
       expect(fn([5]), 17);
       expect(fn([-3]), 1);
     });
 
     test('local.set writes the local without leaving an extra stack value', () {
-      final fn =
-          (instance.exports['set_add']! as FunctionImportExportValue).ref;
+      final fn = (instance.exports['set_add'] as FuncRef).ref;
       expect(fn([5]), 12);
       expect(fn([-3]), 4);
     });
@@ -943,9 +924,8 @@ void main() {
     });
 
     test('call executes the direct callee with correct results', () {
-      final inc = (instance.exports['inc']! as FunctionImportExportValue).ref;
-      final callTwice =
-          (instance.exports['call_twice']! as FunctionImportExportValue).ref;
+      final inc = (instance.exports['inc'] as FuncRef).ref;
+      final callTwice = (instance.exports['call_twice'] as FuncRef).ref;
 
       expect(inc([0]), 1);
       expect(inc([41]), 42);
@@ -964,8 +944,7 @@ void main() {
     });
 
     test('loop_count preserves block and loop branch semantics', () {
-      final loopCount =
-          (instance.exports['loop_count']! as FunctionImportExportValue).ref;
+      final loopCount = (instance.exports['loop_count'] as FuncRef).ref;
 
       expect(loopCount([0]), 0);
       expect(loopCount([1]), 1);

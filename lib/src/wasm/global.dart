@@ -1,7 +1,4 @@
-import 'value.dart';
-import 'backend/native/global.dart'
-    if (dart.library.js_interop) 'backend/js/global.dart'
-    as backend;
+part of 'bindings.dart';
 
 /// Describes a WebAssembly global variable.
 class GlobalDescriptor<T extends Value<T, V>, V extends Object?> {
@@ -16,7 +13,8 @@ class GlobalDescriptor<T extends Value<T, V>, V extends Object?> {
 }
 
 /// Represents a WebAssembly global variable instance.
-abstract interface class Global<T extends Value<T, V>, V extends Object?> {
+abstract interface class Global<T extends Value<T, V>, V extends Object?>
+    implements WasmExtern {
   /// Creates a global from [descriptor] and initial [value].
   factory Global(GlobalDescriptor<T, V> descriptor, V value) =
       backend.Global<T, V>;

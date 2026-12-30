@@ -15,9 +15,9 @@ import 'package:wasd/wasm.dart';
 final error = Tag(TagDescriptor(parameters: [ValueKind.i32]));
 final module = Module(bytes.buffer, features: {CoreFeature.exceptionHandling});
 final instance = Instance(module, {
-  'host': {'error': ImportExportKind.tag(error)},
+  'host': {'error': error},
 });
-final exported = (instance.exports['error'] as TagImportExportValue).ref;
+final exported = instance.exports['error'] as Tag;
 final parameters = exported.type().parameters;
 ```
 

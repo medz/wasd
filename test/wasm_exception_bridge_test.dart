@@ -72,24 +72,20 @@ void main() {
             ),
             {
               'host': {
-                'tick': wasm.ImportExportKind.function(
+                'tick': wasm.FuncRef(
                   asyncHost ? (args) async => fail(args) : fail,
                 ),
-                'tag': wasm.ImportExportKind.tag(
-                  caughtInGuest
-                      ? tag
-                      : wasm.Tag(
-                          const wasm.TagDescriptor(
-                            parameters: [wasm.ValueKind.i32],
-                          ),
+                'tag': caughtInGuest
+                    ? tag
+                    : wasm.Tag(
+                        const wasm.TagDescriptor(
+                          parameters: [wasm.ValueKind.i32],
                         ),
-                ),
+                      ),
               },
             },
           );
-          final run =
-              (instance.exports['catch']! as wasm.FunctionImportExportValue)
-                  .ref;
+          final run = (instance.exports['catch'] as wasm.FuncRef).ref;
           if (caughtInGuest) {
             expect(await Future<Object?>.sync(() => run([0])), 42);
           } else {

@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
-import '../../memory.dart' as wasm;
+import '../../bindings.dart' as wasm;
 import 'value_codec.dart' as codec;
 
 class Memory implements wasm.Memory {

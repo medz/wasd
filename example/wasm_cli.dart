@@ -65,11 +65,11 @@ Future<int> runWasmAdd(int left, int right) async {
     Uint8List.fromList(_wasmBinary).buffer,
   );
   final export = result.instance.exports['add'];
-  if (export is! FunctionImportExportValue) {
+  if (export is! FuncRef) {
     throw StateError('Expected `add` export to be a function.');
   }
 
-  return (export.ref([left, right]) as num).toInt();
+  return (export([left, right]) as num).toInt();
 }
 
 void main(List<String> args) async {

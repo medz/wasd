@@ -11,7 +11,7 @@ wasm.Module _module(String data) =>
     wasm.Module.interpreted(base64Decode(data).buffer);
 
 wasm.WasmFunction _function(wasm.Instance instance, String name) =>
-    (instance.exports[name]! as wasm.FunctionImportExportValue).ref;
+    (instance.exports[name] as wasm.FuncRef).ref;
 
 void main() {
   test('host functions follow declared supertypes across recursive groups', () {
@@ -24,7 +24,7 @@ void main() {
       features: {wasm.CoreFeature.gc},
     );
     final instance = wasm.Instance(module, {
-      'm': {'f': wasm.ImportExportKind.function((_) => 42)},
+      'm': {'f': wasm.FuncRef((_) => 42)},
     });
     expect(_function(instance, 'test')([]), [1, 0]);
     expect(_function(instance, 'parent')([]), 42);
@@ -82,9 +82,9 @@ void main() {
       data.setUint32(0, 42);
       final instance = store.instantiate(module, {
         'h': {
-          'tag': wasm.ImportExportKind.tag(tag),
-          'vector': wasm.ImportExportKind.global(vector),
-          'echo': wasm.ImportExportKind.function((args) async {
+          'tag': tag,
+          'vector': vector,
+          'echo': wasm.FuncRef((args) async {
             final copy = args.single as ByteData;
             copy.setUint8(15, 255);
             return copy;
@@ -97,8 +97,7 @@ void main() {
       expect((values.last as ByteData).getUint8(15), 255);
       expect(data.getUint8(15), 0);
       final out =
-          (instance.exports['out']! as wasm.GlobalImportExportValue).ref
-              as wasm.Global<wasm.Vector128, ByteData>;
+          instance.exports['out'] as wasm.Global<wasm.Vector128, ByteData>;
       out.value.setUint8(15, 0);
       expect(out.value.getUint8(15), 255);
       expect(() => out.value = ByteData(17), throwsArgumentError);
@@ -140,18 +139,15 @@ void main() {
       );
       wasm.Instance link(wasm.Memory m, wasm.Table t) =>
           store.instantiate(module, {
-            'h': {
-              'm': wasm.ImportExportKind.memory(m),
-              't': wasm.ImportExportKind.table(t),
-            },
+            'h': {'m': m, 't': t},
           });
       final instance = link(memory, table);
       expect(_function(instance, 'grow')([]), [1, 1]);
       expect(table.get(1), same(value));
       expect(memory.buffer.lengthInBytes, 131072);
       final second = link(
-        (instance.exports['m']! as wasm.MemoryImportExportValue).ref,
-        (instance.exports['t']! as wasm.TableImportExportValue).ref,
+        instance.exports['m'] as wasm.Memory,
+        instance.exports['t'] as wasm.Table,
       );
       expect(_function(second, 'grow')([]), [-1, -1]);
       expect(_function(second, 'read')([]), same(value));
@@ -196,13 +192,10 @@ void main() {
     () {
       final provider = _module('AGFzbQEAAAAFBgEFAYGABAcFAQFtAgA='); // max 65537
       final consumer = _module('AGFzbQEAAAACCwEBaAFtAgUBgIAE'); // max 65536
-      final memory =
-          (wasm.Instance(provider).exports['m']!
-                  as wasm.MemoryImportExportValue)
-              .ref;
+      final memory = (wasm.Instance(provider).exports['m'] as wasm.Memory);
       expect(
         () => wasm.Instance(consumer, {
-          'h': {'m': wasm.ImportExportKind.memory(memory)},
+          'h': {'m': memory},
         }),
         throwsA(isA<wasm.LinkError>()),
       );
@@ -242,7 +235,7 @@ void main() {
         );
         final function = _function(wasm.Instance(decode(provider)), name);
         final imports = {
-          'p': {name: wasm.ImportExportKind.function(function)},
+          'p': {name: wasm.FuncRef(function)},
         };
         expect(
           () => wasm.Instance(decode(conflict), imports),
@@ -267,9 +260,9 @@ void main() {
         'AGFzbQEAAAABGgVfAX8AYAFkAABgAWQAAX9gAW4Bb2ABbwFuAwQDAgMEBAYBYwABAQMNAwEAAQYKAWQAAUEq+wAACwckBgFlBAABZwMAAXQBAARyZWFkAAAEd3JhcAABBnVud3JhcAACChgDCAAgAPsCAAALBgAgAPsbCwYAIAD7Ggs=',
       ),
     );
-    final g = (instance.exports['g']! as wasm.GlobalImportExportValue).ref;
-    final t = (instance.exports['t']! as wasm.TableImportExportValue).ref;
-    final e = (instance.exports['e']! as wasm.TagImportExportValue).ref;
+    final g = instance.exports['g'] as wasm.Global;
+    final t = instance.exports['t'] as wasm.Table;
+    final e = instance.exports['e'] as wasm.Tag;
     final value = g.value;
     final bad = _function(
       wasm.Instance(
@@ -294,12 +287,8 @@ void main() {
     final external = _function(instance, 'wrap')([value]);
     expect(_function(instance, 'unwrap')([external]), same(value));
 
-    final imports = <String, Map<String, wasm.ImportValue>>{
-      'p': {
-        'g': wasm.ImportExportKind.global(g),
-        't': wasm.ImportExportKind.table(t),
-        'e': wasm.ImportExportKind.tag(e),
-      },
+    final imports = <String, Map<String, wasm.WasmExtern>>{
+      'p': {'g': g, 't': t, 'e': e},
     };
     // Same indices with a different field type must be rejected separately.
     for (final data in [
@@ -326,7 +315,7 @@ void main() {
       'AGFzbQEAAAABEANfAX8AYAFkAAFkAGAAAX8CCAEBcAJpZAABAwIBAgcIAQRyZWFkAAEKDwENAEEq+wAAEAD7AgAACw==',
     );
     final instance = wasm.Instance(module, {
-      'p': {'id': wasm.ImportExportKind.function((args) async => args.single)},
+      'p': {'id': wasm.FuncRef((args) async => args.single)},
     });
     await expectLater(_function(instance, 'read')([]), completion(42));
   });
@@ -349,7 +338,7 @@ void main() {
         'AGFzbQEAAAABDQNgAABgAWkBaWABaQADAwIBAg0DAQAABxQDAWUEAARlY2hvAAAFcmFpc2UAAQoMAgQAIAALBQAgAAoL',
       ),
     );
-    final e = (instance.exports['e']! as wasm.TagImportExportValue).ref;
+    final e = instance.exports['e'] as wasm.Tag;
     final exception = wasm.Exception(e, []);
     expect(_function(instance, 'echo')([exception]), same(exception));
     expect(
@@ -374,10 +363,7 @@ void main() {
       42,
     );
     final instance = store.instantiate(module, {
-      'env': {
-        'tag': wasm.ImportExportKind.tag(tag),
-        'g': wasm.ImportExportKind.global(global),
-      },
+      'env': {'tag': tag, 'g': global},
     });
     expect(
       () => _function(instance, 'fail')([]),
@@ -423,7 +409,7 @@ void main() {
       features: {wasm.CoreFeature.threads},
     );
     return store.instantiate(module, {
-      'm': {'mem': wasm.ImportExportKind.memory(memory)},
+      'm': {'mem': memory},
     });
   }
 
@@ -538,7 +524,7 @@ void main() {
     final store = wasm.WasmStore(fuel: 3);
     final run = _function(
       store.instantiate(module, {
-        'env': {'read': wasm.ImportExportKind.function((_) async => 41)},
+        'env': {'read': wasm.FuncRef((_) async => 41)},
       }),
       'run',
     );
@@ -559,8 +545,8 @@ void main() {
     final b = store.instantiate(module);
     expect(_function(a, 'grow')([]), [1, 2]);
     expect(_function(b, 'grow')([]), [-1, -1]);
-    final memory = (a.exports['mem']! as wasm.MemoryImportExportValue).ref;
-    final table = (a.exports['tab']! as wasm.TableImportExportValue).ref;
+    final memory = a.exports['mem'] as wasm.Memory;
+    final table = a.exports['tab'] as wasm.Table;
     expect(memory.grow(1), -1);
     expect(() => table.grow(1), throwsRangeError);
     expect(
@@ -583,10 +569,7 @@ void main() {
       const wasm.TableDescriptor(wasm.TableKind.funcref, 1),
     );
     final wasm.Imports imports = {
-      'env': {
-        'memory': wasm.ImportExportKind.memory(memory),
-        'table': wasm.ImportExportKind.table(table),
-      },
+      'env': {'memory': memory, 'table': table},
     };
     expect(_function(store.instantiate(module, imports), 'size')([]), [1, 1]);
     expect(memory.grow(1), -1);
@@ -605,7 +588,7 @@ void main() {
     final store = wasm.WasmStore(maxCallDepth: 20001);
     var calls = 0;
     final instance = store.instantiate(module, {
-      'h': {'f': wasm.ImportExportKind.function((_) async => ++calls)},
+      'h': {'f': wasm.FuncRef((_) async => ++calls)},
     });
     expect(
       await (_function(instance, 'run')([20000]) as Future<Object?>),
@@ -627,7 +610,7 @@ void main() {
       );
       wasm.WasmFunction link() => _function(
         store.instantiate(module, {
-          'h': {'t': wasm.ImportExportKind.table(table)},
+          'h': {'t': table},
         }),
         'run',
       );

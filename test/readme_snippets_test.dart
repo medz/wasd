@@ -83,8 +83,8 @@ void main() {
     final module = Module.interpreted(_quickStartModuleBytes.buffer);
     final store = WasmStore(fuel: 10000, maxMemoryBytes: 16 * 65536);
     final instance = store.instantiate(module);
-    final add = instance.exports['add'] as FunctionImportExportValue;
-    expect(add.ref([20, 22]), 42);
+    final add = instance.exports['add'] as FuncRef;
+    expect(add([20, 22]), 42);
     expect(store.remainingFuel, lessThan(10000));
   });
 
@@ -103,27 +103,16 @@ void main() {
       expect(await runWasmAdd(20, 22), 42);
     });
 
-    test(
-      'host imports style map works with ImportExportKind.function',
-      () async {
-        final imports = <String, ModuleImports>{
-          'env': {
-            'plus': ImportExportKind.function((args) {
-              final a = (args[0] as num).toInt();
-              final b = (args[1] as num).toInt();
-              return a + b;
-            }),
-          },
-        };
-        final runtime = await WebAssembly.instantiate(
-          _hostImportModuleBytes.buffer,
-          imports,
-        );
-        final usePlus = runtime.instance.exports['use_plus'];
-        expect(usePlus, isA<FunctionImportExportValue>());
-        expect((usePlus as FunctionImportExportValue).ref([4, 5]), 9);
-      },
-    );
+    test('a complete export namespace can be imported directly', () async {
+      final provider = Instance(Module(_quickStartModuleBytes.buffer));
+      final consumer = Instance(Module(_hostImportModuleBytes.buffer), {
+        'env': {...provider.exports, 'plus': provider.exports['add']!},
+      });
+      final usePlus = consumer.exports['use_plus'] as FuncRef;
+      expect(usePlus([4, 5]), 9);
+      expect(provider.exports['memory'], isA<Memory>());
+      expect(() => provider.exports.remove('add'), throwsUnsupportedError);
+    });
 
     test('async host adapter awaits a FutureOr callback', () async {
       FutureOr<int> callback(List<Object?> args) =>
@@ -131,16 +120,11 @@ void main() {
       final runtime = await WebAssembly.instantiate(
         _hostImportModuleBytes.buffer,
         {
-          'env': {
-            'plus': ImportExportKind.function(
-              (args) async => await callback(args),
-            ),
-          },
+          'env': {'plus': FuncRef((args) async => await callback(args))},
         },
       );
-      final usePlus =
-          runtime.instance.exports['use_plus']! as FunctionImportExportValue;
-      expect(await (usePlus.ref([4, 5]) as Future<Object?>), 9);
+      final usePlus = runtime.instance.exports['use_plus'] as FuncRef;
+      expect(await (usePlus([4, 5]) as Future<Object?>), 9);
     });
 
     test('module metadata snippet compiles and lists descriptors', () async {
@@ -151,11 +135,11 @@ void main() {
       expect(imports, hasLength(1));
       expect(imports.single.module, 'env');
       expect(imports.single.name, 'plus');
-      expect(imports.single.kind, ImportExportKind.function);
+      expect(imports.single.kind, ExternKind.function);
 
       expect(exports, hasLength(1));
       expect(exports.single.name, 'use_plus');
-      expect(exports.single.kind, ImportExportKind.function);
+      expect(exports.single.kind, ExternKind.function);
     });
 
     test('wasi snippet style start returns exit code', () async {

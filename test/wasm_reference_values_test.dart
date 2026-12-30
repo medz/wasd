@@ -14,24 +14,21 @@ void main() {
     final source = Instance(
       Module(hostGlobalFixture('externref_owned').buffer),
     );
-    final exported = source.exports['value']! as GlobalImportExportValue;
-    exported.ref.value = record;
+    final exported = source.exports['value'] as Global;
+    exported.value = record;
     final consumer = Instance(
       Module(hostGlobalFixture('reference_record_callback').buffer),
       {
-        'host': {
-          'value': exported,
-          'echo': ImportExportKind.function((args) => args.single),
-        },
+        'host': {'value': exported, 'echo': FuncRef((args) => args.single)},
       },
     );
-    (consumer.exports['run']! as FunctionImportExportValue).ref([]);
-    final copied = consumer.exports['copy']! as GlobalImportExportValue;
+    (consumer.exports['run'] as FuncRef)([]);
+    final copied = consumer.exports['copy'] as Global;
     expect(
-      (copied.ref as native.Global).host.value.raw,
-      (exported.ref as native.Global).host.value.raw,
+      (copied as native.Global).host.value.raw,
+      (exported as native.Global).host.value.raw,
     );
-    expect((copied.ref.value as ({Object value})).value, same(record.value));
+    expect((copied.value as ({Object value})).value, same(record.value));
   });
 
   test('externref preserves host identity and distinguishes null', () {

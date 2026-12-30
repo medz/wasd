@@ -5,14 +5,10 @@ import 'backend/native/module.dart' as interpreter;
 import 'backend/native/table.dart' as interpreter;
 import 'backend/native/tag.dart' as interpreter;
 import 'errors.dart';
-import 'global.dart';
+import 'bindings.dart';
 import 'host_control_flow.dart';
 import 'instance.dart';
-import 'memory.dart';
 import 'module.dart';
-import 'table.dart';
-import 'tag.dart';
-import 'value.dart';
 
 /// An exhausted embedding budget. Guest exception handlers cannot catch it.
 final class WasmLimitError extends RuntimeError

@@ -8,7 +8,7 @@ import 'package:wasd/src/component/subtask.dart';
 import 'package:wasd/src/component/task.dart';
 import 'package:wasd/src/component/waitable_set.dart';
 import 'package:wasd/src/component/model.dart';
-import 'package:wasd/src/wasm/memory.dart';
+import 'package:wasd/src/wasm/bindings.dart';
 
 void main() {
   group('ComponentTaskHost', () {

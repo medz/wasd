@@ -369,14 +369,14 @@ final class _BenchmarkContext {
     required this.data,
   });
 
-  final FunctionImportExportValue pathOpen;
-  final FunctionImportExportValue fdClose;
-  final FunctionImportExportValue fdPread;
-  final FunctionImportExportValue fdPwrite;
-  final FunctionImportExportValue fdReaddir;
-  final FunctionImportExportValue fdFilestatGet;
-  final FunctionImportExportValue fdFilestatSetSize;
-  final FunctionImportExportValue fdAllocate;
+  final FuncRef pathOpen;
+  final FuncRef fdClose;
+  final FuncRef fdPread;
+  final FuncRef fdPwrite;
+  final FuncRef fdReaddir;
+  final FuncRef fdFilestatGet;
+  final FuncRef fdFilestatSetSize;
+  final FuncRef fdAllocate;
   final Uint8List bytes;
   final ByteData data;
 
@@ -390,19 +390,18 @@ final class _BenchmarkContext {
       wasiHost.imports,
     );
     final instance = result.instance;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final memory = (instance.exports['memory'] as Memory);
     wasiHost.finalizeBindings(instance, memory: memory);
     final imports = wasiHost.imports['wasi_snapshot_preview1']!;
     return _BenchmarkContext._(
-      pathOpen: imports['path_open'] as FunctionImportExportValue,
-      fdClose: imports['fd_close'] as FunctionImportExportValue,
-      fdPread: imports['fd_pread'] as FunctionImportExportValue,
-      fdPwrite: imports['fd_pwrite'] as FunctionImportExportValue,
-      fdReaddir: imports['fd_readdir'] as FunctionImportExportValue,
-      fdFilestatGet: imports['fd_filestat_get'] as FunctionImportExportValue,
-      fdFilestatSetSize:
-          imports['fd_filestat_set_size'] as FunctionImportExportValue,
-      fdAllocate: imports['fd_allocate'] as FunctionImportExportValue,
+      pathOpen: imports['path_open'] as FuncRef,
+      fdClose: imports['fd_close'] as FuncRef,
+      fdPread: imports['fd_pread'] as FuncRef,
+      fdPwrite: imports['fd_pwrite'] as FuncRef,
+      fdReaddir: imports['fd_readdir'] as FuncRef,
+      fdFilestatGet: imports['fd_filestat_get'] as FuncRef,
+      fdFilestatSetSize: imports['fd_filestat_set_size'] as FuncRef,
+      fdAllocate: imports['fd_allocate'] as FuncRef,
       bytes: Uint8List.view(memory.buffer),
       data: ByteData.view(memory.buffer),
     );
@@ -411,7 +410,7 @@ final class _BenchmarkContext {
   int openFile(String path, int rights, {int oflags = 0}) {
     final pathBytes = utf8.encode(path);
     bytes.setAll(_pathPtr, pathBytes);
-    final errno = pathOpen.ref([
+    final errno = pathOpen([
       3,
       0,
       _pathPtr,
@@ -432,13 +431,7 @@ final class _BenchmarkContext {
       openFile(path, _directoryRights, oflags: wasi.oflagDirectory);
 
   int readdir(int fd) {
-    final errno = fdReaddir.ref([
-      fd,
-      _bufferPtr,
-      _direntBufferBytes,
-      0,
-      _countPtr,
-    ]);
+    final errno = fdReaddir([fd, _bufferPtr, _direntBufferBytes, 0, _countPtr]);
     if (errno != 0) {
       throw StateError('fd_readdir($fd) failed with errno $errno');
     }
@@ -469,7 +462,7 @@ final class _BenchmarkContext {
   int pread(int fd, {required int length, required int offset}) {
     data.setUint32(_iovPtr, _bufferPtr, Endian.little);
     data.setUint32(_iovPtr + 4, length, Endian.little);
-    final errno = fdPread.ref([fd, _iovPtr, 1, offset, _countPtr]);
+    final errno = fdPread([fd, _iovPtr, 1, offset, _countPtr]);
     if (errno != 0) {
       throw StateError('fd_pread($fd) failed with errno $errno');
     }
@@ -480,7 +473,7 @@ final class _BenchmarkContext {
     bytes.setAll(_bufferPtr, source);
     data.setUint32(_iovPtr, _bufferPtr, Endian.little);
     data.setUint32(_iovPtr + 4, source.length, Endian.little);
-    final errno = fdPwrite.ref([fd, _iovPtr, 1, offset, _countPtr]);
+    final errno = fdPwrite([fd, _iovPtr, 1, offset, _countPtr]);
     if (errno != 0) {
       throw StateError('fd_pwrite($fd) failed with errno $errno');
     }
@@ -488,7 +481,7 @@ final class _BenchmarkContext {
   }
 
   int fileSize(int fd) {
-    final errno = fdFilestatGet.ref([fd, _filestatPtr]);
+    final errno = fdFilestatGet([fd, _filestatPtr]);
     if (errno != 0) {
       throw StateError('fd_filestat_get($fd) failed with errno $errno');
     }
@@ -496,21 +489,21 @@ final class _BenchmarkContext {
   }
 
   void setSize(int fd, int size) {
-    final errno = fdFilestatSetSize.ref([fd, size]);
+    final errno = fdFilestatSetSize([fd, size]);
     if (errno != 0) {
       throw StateError('fd_filestat_set_size($fd) failed with errno $errno');
     }
   }
 
   void allocate(int fd, int offset, int length) {
-    final errno = fdAllocate.ref([fd, offset, length]);
+    final errno = fdAllocate([fd, offset, length]);
     if (errno != 0) {
       throw StateError('fd_allocate($fd) failed with errno $errno');
     }
   }
 
   void close(int fd) {
-    final errno = fdClose.ref([fd]);
+    final errno = fdClose([fd]);
     if (errno != 0) {
       throw StateError('fd_close($fd) failed with errno $errno');
     }

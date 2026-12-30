@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
-import '../../global.dart' as wasm;
-import '../../module.dart' show WasmFunction;
-import '../../value.dart';
+import '../../bindings.dart' hide Global;
+import '../../bindings.dart' as wasm show Global;
+
 import 'interpreter/module.dart' as ir;
 import 'interpreter/runtime_global.dart';
 import 'interpreter/value.dart';
@@ -22,7 +22,7 @@ class Global<T extends Value<T, V>, V extends Object?>
       _value = null,
       _host = binding;
 
-  final wasm.GlobalDescriptor<T, V> descriptor;
+  final GlobalDescriptor<T, V> descriptor;
   final bool _mutable;
   Object? _value;
   RuntimeGlobal? _host;
@@ -87,7 +87,7 @@ wasm.Global fromRuntime(RuntimeGlobal binding) {
   Global<T, V> wrap<T extends Value<T, V>, V extends Object?>(
     ValueKind<T, V> kind,
   ) => Global<T, V>._fromRuntime(
-    wasm.GlobalDescriptor<T, V>(value: kind, mutable: binding.type.mutable),
+    GlobalDescriptor<T, V>(value: kind, mutable: binding.type.mutable),
     binding,
   );
   final signature = binding.type.valueTypeSignature;

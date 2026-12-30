@@ -1,11 +1,9 @@
-import 'dart:typed_data';
-
-import 'module.dart' show WasmFunction;
+part of 'bindings.dart';
 
 /// Factory-backed kind marker for [Value] types.
 enum ValueKind<T extends Value<T, V>, V extends Object?> {
   /// Function reference type.
-  funcref(FuncRef._, 'anyfunc'),
+  funcref(FuncRef.new, 'anyfunc'),
 
   /// External reference type.
   externref(ExternRef._),
@@ -81,8 +79,9 @@ sealed class Value<T extends Value<T, V>, V extends Object?> {
 }
 
 /// Function reference value.
-final class FuncRef extends Value<FuncRef, WasmFunction> {
-  const FuncRef._(super.ref) : super._();
+final class FuncRef extends Value<FuncRef, WasmFunction> implements WasmExtern {
+  /// Wraps a Dart host callback or a guest function for use as a binding.
+  const FuncRef(super.ref) : super._();
 
   @override
   ValueKind<FuncRef, WasmFunction> get kind => .funcref;

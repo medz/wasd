@@ -4,8 +4,8 @@ import 'package:wasd/wasm.dart';
 
 void main() {
   final instance = Instance(Module.interpreted(_moduleBytes.buffer));
-  final sum = instance.exports['sum'] as FunctionImportExportValue;
-  final value = sum.ref(const [20, 22]);
+  final sum = instance.exports['sum'] as FuncRef;
+  final value = sum(const [20, 22]);
   if (value != 42) {
     throw StateError('wasm compile smoke failed: expected 42, got $value');
   }

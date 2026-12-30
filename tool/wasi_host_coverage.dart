@@ -312,7 +312,7 @@ final class _HostReport {
 }
 
 // Use the first executable expression inside each import callback. For
-// Preview1 the map refers to getters that wrap the callback in a Core import.
+// Preview1 the map binds each method directly in a FuncRef.
 final class _ImportBodies extends RecursiveAstVisitor<void> {
   final entries = <String, Expression>{};
   final aliases = <String, String>{};
@@ -321,10 +321,13 @@ final class _ImportBodies extends RecursiveAstVisitor<void> {
   @override
   void visitMapLiteralEntry(MapLiteralEntry node) {
     if (node.key case SimpleStringLiteral(:final value)) {
-      final callback = node.value;
-      if (value.startsWith('wasi:') ||
-          (callback is SimpleIdentifier && callback.name.endsWith('Import'))) {
-        entries[value] = callback;
+      if (value.startsWith('wasi:')) {
+        entries[value] = node.value;
+      } else if (node.value case MethodInvocation(
+        methodName: SimpleIdentifier(name: 'FuncRef'),
+        argumentList: ArgumentList(arguments: [final SimpleIdentifier method]),
+      )) {
+        entries[value] = method;
       }
     } else if (node.key
         case StringInterpolation(
@@ -362,15 +365,7 @@ final class _ImportBodies extends RecursiveAstVisitor<void> {
     if (expression is FunctionExpression) return _entry(expression.body);
     if (expression is! SimpleIdentifier) return null;
     final name = expression.name;
-    final method = methods[aliases[name] ?? name];
-    if (method case ExpressionFunctionBody(
-      expression: MethodInvocation(:final argumentList),
-    )) {
-      if (argumentList.arguments case [final FunctionExpression callback]) {
-        return _entry(callback.body);
-      }
-    }
-    return _entry(method);
+    return _entry(methods[aliases[name] ?? name]);
   }
 
   AstNode? _entry(FunctionBody? body) => switch (body) {

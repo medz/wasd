@@ -10,6 +10,7 @@ import '../native/module.dart' as interpreter;
 import '../native/instance.dart' as interpreter;
 import '../../instance.dart' as wasm;
 import '../../module.dart' as wasm;
+import '../../bindings.dart' as wasm;
 import 'errors.dart' as js_errors;
 import 'instance.dart' as js_instance;
 import 'module.dart' as js_module;

@@ -3,7 +3,7 @@ import 'backend/native/tag.dart' as interpreter;
 import 'backend/native/exception.dart'
     if (dart.library.js_interop) 'backend/js/exception.dart'
     as backend;
-import 'tag.dart';
+import 'bindings.dart';
 
 /// Options used when creating a WebAssembly [Exception].
 class ExceptionOptions {

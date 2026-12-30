@@ -1,5 +1,5 @@
 import 'model.dart';
-import '../wasm/memory.dart' as wasm;
+import '../wasm/bindings.dart' as wasm;
 import 'resource_table.dart';
 import 'string_memory.dart';
 

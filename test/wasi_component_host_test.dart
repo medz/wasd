@@ -12,7 +12,7 @@ import 'package:wasd/src/component/host.dart';
 import 'package:wasd/src/component/resource_host.dart';
 import 'package:wasd/src/component/waitable_set.dart';
 import 'package:wasd/src/component/model.dart';
-import 'package:wasd/src/wasm/memory.dart';
+import 'package:wasd/src/wasm/bindings.dart';
 
 import 'support/component_fixtures.dart' as component_fixtures;
 

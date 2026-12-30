@@ -6,7 +6,7 @@ import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import '../../exception.dart' as wasm;
-import '../../tag.dart';
+import '../../bindings.dart';
 import 'instance.dart' as js_instance;
 import 'module.dart' as js_module;
 import 'tag.dart' as backend;

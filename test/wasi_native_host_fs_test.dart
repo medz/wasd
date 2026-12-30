@@ -188,15 +188,14 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final fdRead = preview1['fd_read'] as FunctionImportExportValue;
-    final fdPread = preview1['fd_pread'] as FunctionImportExportValue;
-    final fdSeek = preview1['fd_seek'] as FunctionImportExportValue;
-    final fdTell = preview1['fd_tell'] as FunctionImportExportValue;
-    final fdFilestatGet =
-        preview1['fd_filestat_get'] as FunctionImportExportValue;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final fdRead = preview1['fd_read'] as FuncRef;
+    final fdPread = preview1['fd_pread'] as FuncRef;
+    final fdSeek = preview1['fd_seek'] as FuncRef;
+    final fdTell = preview1['fd_tell'] as FuncRef;
+    final fdFilestatGet = preview1['fd_filestat_get'] as FuncRef;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -213,7 +212,7 @@ void main() {
     bytes.setAll(pathPtr, path);
 
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -229,7 +228,7 @@ void main() {
     final fd = data.getUint32(openedFdPtr, Endian.little);
     expect(fd, greaterThanOrEqualTo(64));
 
-    expect(fdFilestatGet.ref([fd, filestatPtr]), 0);
+    expect(fdFilestatGet([fd, filestatPtr]), 0);
     expect(
       data.getUint64(filestatPtr + _filestatSizeOffset, Endian.little),
       'host-backed'.length,
@@ -237,32 +236,32 @@ void main() {
 
     data.setUint32(iovPtr, preadBufferPtr, Endian.little);
     data.setUint32(iovPtr + 4, 4, Endian.little);
-    expect(fdPread.ref([fd, iovPtr, 1, 5, nreadPtr]), 0);
+    expect(fdPread([fd, iovPtr, 1, 5, nreadPtr]), 0);
     var nread = data.getUint32(nreadPtr, Endian.little);
     expect(
       utf8.decode(bytes.sublist(preadBufferPtr, preadBufferPtr + nread)),
       'back',
     );
-    expect(fdTell.ref([fd, newOffsetPtr]), 0);
+    expect(fdTell([fd, newOffsetPtr]), 0);
     expect(data.getUint64(newOffsetPtr, Endian.little), 0);
 
-    expect(fdSeek.ref([fd, -'backed'.length, 2, newOffsetPtr]), 0);
+    expect(fdSeek([fd, -'backed'.length, 2, newOffsetPtr]), 0);
     expect(data.getUint64(newOffsetPtr, Endian.little), 5);
 
     data.setUint32(iovPtr, bufferPtr, Endian.little);
     data.setUint32(iovPtr + 4, 32, Endian.little);
-    expect(fdRead.ref([fd, iovPtr, 1, nreadPtr]), 0);
+    expect(fdRead([fd, iovPtr, 1, nreadPtr]), 0);
     nread = data.getUint32(nreadPtr, Endian.little);
     expect(utf8.decode(bytes.sublist(bufferPtr, bufferPtr + nread)), 'backed');
-    expect(fdTell.ref([fd, newOffsetPtr]), 0);
+    expect(fdTell([fd, newOffsetPtr]), 0);
     expect(data.getUint64(newOffsetPtr, Endian.little), 'host-backed'.length);
 
-    expect(fdClose.ref([fd]), 0);
+    expect(fdClose([fd]), 0);
 
     final directoryPath = utf8.encode('dir');
     bytes.setAll(pathPtr, directoryPath);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -275,7 +274,7 @@ void main() {
       ]),
       0,
     );
-    expect(fdClose.ref([data.getUint32(openedFdPtr, Endian.little)]), 0);
+    expect(fdClose([data.getUint32(openedFdPtr, Endian.little)]), 0);
   });
 
   test('native host files persist writes, resize, and create', () async {
@@ -294,16 +293,15 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final fdWrite = preview1['fd_write'] as FunctionImportExportValue;
-    final fdPwrite = preview1['fd_pwrite'] as FunctionImportExportValue;
-    final fdSeek = preview1['fd_seek'] as FunctionImportExportValue;
-    final fdTell = preview1['fd_tell'] as FunctionImportExportValue;
-    final fdFilestatSetSize =
-        preview1['fd_filestat_set_size'] as FunctionImportExportValue;
-    final fdAllocate = preview1['fd_allocate'] as FunctionImportExportValue;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final fdWrite = preview1['fd_write'] as FuncRef;
+    final fdPwrite = preview1['fd_pwrite'] as FuncRef;
+    final fdSeek = preview1['fd_seek'] as FuncRef;
+    final fdTell = preview1['fd_tell'] as FuncRef;
+    final fdFilestatSetSize = preview1['fd_filestat_set_size'] as FuncRef;
+    final fdAllocate = preview1['fd_allocate'] as FuncRef;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -318,7 +316,7 @@ void main() {
     bytes.setAll(pathPtr, path);
 
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -339,7 +337,7 @@ void main() {
     );
     final fd = data.getUint32(openedFdPtr, Endian.little);
 
-    expect(fdSeek.ref([fd, 0, 2, newOffsetPtr]), 0);
+    expect(fdSeek([fd, 0, 2, newOffsetPtr]), 0);
     _writeSingleIov(
       bytes: bytes,
       data: data,
@@ -347,10 +345,10 @@ void main() {
       bufferPtr: writeBufferPtr,
       value: '++',
     );
-    expect(fdWrite.ref([fd, iovPtr, 1, nwrittenPtr]), 0);
+    expect(fdWrite([fd, iovPtr, 1, nwrittenPtr]), 0);
     expect(data.getUint32(nwrittenPtr, Endian.little), 2);
     expect(file.readAsStringSync(), 'abcdef++');
-    expect(fdTell.ref([fd, newOffsetPtr]), 0);
+    expect(fdTell([fd, newOffsetPtr]), 0);
     expect(data.getUint64(newOffsetPtr, Endian.little), 8);
 
     _writeSingleIov(
@@ -360,25 +358,25 @@ void main() {
       bufferPtr: writeBufferPtr,
       value: 'XY',
     );
-    expect(fdPwrite.ref([fd, iovPtr, 1, 2, nwrittenPtr]), 0);
+    expect(fdPwrite([fd, iovPtr, 1, 2, nwrittenPtr]), 0);
     expect(data.getUint32(nwrittenPtr, Endian.little), 2);
     expect(file.readAsStringSync(), 'abXYef++');
-    expect(fdTell.ref([fd, newOffsetPtr]), 0);
+    expect(fdTell([fd, newOffsetPtr]), 0);
     expect(data.getUint64(newOffsetPtr, Endian.little), 8);
 
-    expect(fdFilestatSetSize.ref([fd, 5]), 0);
+    expect(fdFilestatSetSize([fd, 5]), 0);
     expect(file.readAsStringSync(), 'abXYe');
 
-    expect(fdAllocate.ref([fd, 8, 3]), 0);
+    expect(fdAllocate([fd, 8, 3]), 0);
     expect(file.lengthSync(), 11);
     expect(file.readAsBytesSync().take(5), utf8.encode('abXYe'));
 
-    expect(fdClose.ref([fd]), 0);
+    expect(fdClose([fd]), 0);
 
     final truncatePath = utf8.encode('truncate.txt');
     bytes.setAll(pathPtr, truncatePath);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -393,11 +391,11 @@ void main() {
     );
     final truncateFd = data.getUint32(openedFdPtr, Endian.little);
     expect(truncateFile.readAsStringSync(), isEmpty);
-    expect(fdClose.ref([truncateFd]), 0);
+    expect(fdClose([truncateFd]), 0);
 
     bytes.setAll(pathPtr, path);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -414,7 +412,7 @@ void main() {
     final createdPath = utf8.encode('created.txt');
     bytes.setAll(pathPtr, createdPath);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -435,14 +433,14 @@ void main() {
       bufferPtr: writeBufferPtr,
       value: 'created',
     );
-    expect(fdWrite.ref([createdFd, iovPtr, 1, nwrittenPtr]), 0);
+    expect(fdWrite([createdFd, iovPtr, 1, nwrittenPtr]), 0);
     expect(File('${temp.path}/created.txt').readAsStringSync(), 'created');
-    expect(fdClose.ref([createdFd]), 0);
+    expect(fdClose([createdFd]), 0);
 
     final appendPath = utf8.encode('append.txt');
     bytes.setAll(pathPtr, appendPath);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -463,12 +461,12 @@ void main() {
       bufferPtr: writeBufferPtr,
       value: '++',
     );
-    expect(fdPwrite.ref([appendFd, iovPtr, 1, 1, nwrittenPtr]), 0);
+    expect(fdPwrite([appendFd, iovPtr, 1, 1, nwrittenPtr]), 0);
     expect(data.getUint32(nwrittenPtr, Endian.little), 2);
     expect(appendFile.readAsStringSync(), 'base++');
-    expect(fdTell.ref([appendFd, newOffsetPtr]), 0);
+    expect(fdTell([appendFd, newOffsetPtr]), 0);
     expect(data.getUint64(newOffsetPtr, Endian.little), 0);
-    expect(fdClose.ref([appendFd]), 0);
+    expect(fdClose([appendFd]), 0);
   });
 
   test('native host read-write files remain readable', () async {
@@ -483,10 +481,10 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final fdRead = preview1['fd_read'] as FunctionImportExportValue;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final fdRead = preview1['fd_read'] as FuncRef;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -500,7 +498,7 @@ void main() {
     bytes.setAll(pathPtr, path);
 
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -517,14 +515,14 @@ void main() {
 
     data.setUint32(iovPtr, readBufferPtr, Endian.little);
     data.setUint32(iovPtr + 4, 32, Endian.little);
-    expect(fdRead.ref([fd, iovPtr, 1, nreadPtr]), 0);
+    expect(fdRead([fd, iovPtr, 1, nreadPtr]), 0);
     final nread = data.getUint32(nreadPtr, Endian.little);
     expect(
       utf8.decode(bytes.sublist(readBufferPtr, readBufferPtr + nread)),
       'read-write',
     );
 
-    expect(fdClose.ref([fd]), 0);
+    expect(fdClose([fd]), 0);
   });
 
   test(
@@ -546,14 +544,10 @@ void main() {
       );
       final instance = result.instance;
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-      final pathCreateDirectory =
-          preview1['path_create_directory'] as FunctionImportExportValue;
-      final pathUnlinkFile =
-          preview1['path_unlink_file'] as FunctionImportExportValue;
-      final pathRemoveDirectory =
-          preview1['path_remove_directory'] as FunctionImportExportValue;
-      final memory =
-          (instance.exports['memory'] as MemoryImportExportValue).ref;
+      final pathCreateDirectory = preview1['path_create_directory'] as FuncRef;
+      final pathUnlinkFile = preview1['path_unlink_file'] as FuncRef;
+      final pathRemoveDirectory = preview1['path_remove_directory'] as FuncRef;
+      final memory = instance.exports['memory'] as Memory;
       wasi.finalizeBindings(instance, memory: memory);
 
       final bytes = Uint8List.view(memory.buffer);
@@ -561,60 +555,54 @@ void main() {
 
       var path = utf8.encode('created-dir');
       bytes.setAll(pathPtr, path);
-      expect(pathCreateDirectory.ref([3, pathPtr, path.length]), 0);
+      expect(pathCreateDirectory([3, pathPtr, path.length]), 0);
       expect(Directory('${temp.path}/created-dir').existsSync(), isTrue);
 
-      expect(pathCreateDirectory.ref([3, pathPtr, path.length]), _errnoExist);
+      expect(pathCreateDirectory([3, pathPtr, path.length]), _errnoExist);
 
       path = utf8.encode('delete.txt');
       bytes.setAll(pathPtr, path);
-      expect(pathUnlinkFile.ref([3, pathPtr, path.length]), 0);
+      expect(pathUnlinkFile([3, pathPtr, path.length]), 0);
       expect(File('${temp.path}/delete.txt').existsSync(), isFalse);
 
       path = utf8.encode('slash.txt/');
       bytes.setAll(pathPtr, path);
-      expect(pathUnlinkFile.ref([3, pathPtr, path.length]), _errnoNotdir);
+      expect(pathUnlinkFile([3, pathPtr, path.length]), _errnoNotdir);
       expect(File('${temp.path}/slash.txt').existsSync(), isTrue);
 
       path = utf8.encode('created-dir');
       bytes.setAll(pathPtr, path);
-      expect(pathUnlinkFile.ref([3, pathPtr, path.length]), _errnoIsdir);
+      expect(pathUnlinkFile([3, pathPtr, path.length]), _errnoIsdir);
       expect(Directory('${temp.path}/created-dir').existsSync(), isTrue);
 
       path = utf8.encode('not-dir.txt');
       bytes.setAll(pathPtr, path);
-      expect(pathRemoveDirectory.ref([3, pathPtr, path.length]), _errnoNotdir);
+      expect(pathRemoveDirectory([3, pathPtr, path.length]), _errnoNotdir);
       expect(File('${temp.path}/not-dir.txt').existsSync(), isTrue);
 
       path = utf8.encode('non-empty');
       bytes.setAll(pathPtr, path);
-      expect(
-        pathRemoveDirectory.ref([3, pathPtr, path.length]),
-        _errnoNotempty,
-      );
+      expect(pathRemoveDirectory([3, pathPtr, path.length]), _errnoNotempty);
       expect(Directory('${temp.path}/non-empty').existsSync(), isTrue);
 
       path = utf8.encode('empty');
       bytes.setAll(pathPtr, path);
-      expect(pathRemoveDirectory.ref([3, pathPtr, path.length]), 0);
+      expect(pathRemoveDirectory([3, pathPtr, path.length]), 0);
       expect(Directory('${temp.path}/empty').existsSync(), isFalse);
 
       path = utf8.encode('created-dir');
       bytes.setAll(pathPtr, path);
-      expect(pathRemoveDirectory.ref([3, pathPtr, path.length]), 0);
+      expect(pathRemoveDirectory([3, pathPtr, path.length]), 0);
       expect(Directory('${temp.path}/created-dir').existsSync(), isFalse);
 
       path = utf8.encode('.');
       bytes.setAll(pathPtr, path);
-      expect(
-        pathRemoveDirectory.ref([3, pathPtr, path.length]),
-        _errnoNotempty,
-      );
+      expect(pathRemoveDirectory([3, pathPtr, path.length]), _errnoNotempty);
       expect(Directory(temp.path).existsSync(), isTrue);
 
       path = utf8.encode('missing');
       bytes.setAll(pathPtr, path);
-      expect(pathRemoveDirectory.ref([3, pathPtr, path.length]), _errnoNoent);
+      expect(pathRemoveDirectory([3, pathPtr, path.length]), _errnoNoent);
     },
   );
 
@@ -637,8 +625,8 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathRename = preview1['path_rename'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathRename = preview1['path_rename'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -650,7 +638,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathRename.ref([
+      pathRename([
         3,
         oldPathPtr,
         oldPath.length,
@@ -668,7 +656,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathRename.ref([
+      pathRename([
         3,
         oldPathPtr,
         oldPath.length,
@@ -686,7 +674,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathRename.ref([
+      pathRename([
         3,
         oldPathPtr,
         oldPath.length,
@@ -707,7 +695,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathRename.ref([
+      pathRename([
         3,
         oldPathPtr,
         oldPath.length,
@@ -728,7 +716,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathRename.ref([
+      pathRename([
         3,
         oldPathPtr,
         oldPath.length,
@@ -746,7 +734,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathRename.ref([
+      pathRename([
         3,
         oldPathPtr,
         oldPath.length,
@@ -763,7 +751,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathRename.ref([
+      pathRename([
         3,
         oldPathPtr,
         oldPath.length,
@@ -788,11 +776,11 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final pathRename = preview1['path_rename'] as FunctionImportExportValue;
-    final fdPread = preview1['fd_pread'] as FunctionImportExportValue;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final pathRename = preview1['path_rename'] as FuncRef;
+    final fdPread = preview1['fd_pread'] as FuncRef;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -812,7 +800,7 @@ void main() {
 
     var pathLen = writePath(pathPtr, 'source');
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -830,7 +818,7 @@ void main() {
     final oldPathLen = writePath(pathPtr, 'source');
     final newPathLen = writePath(secondPathPtr, 'renamed');
     expect(
-      pathRename.ref([3, pathPtr, oldPathLen, 3, secondPathPtr, newPathLen]),
+      pathRename([3, pathPtr, oldPathLen, 3, secondPathPtr, newPathLen]),
       0,
     );
     Directory('${temp.path}/source').createSync();
@@ -838,7 +826,7 @@ void main() {
 
     pathLen = writePath(pathPtr, 'child.txt');
     expect(
-      pathOpen.ref([
+      pathOpen([
         dirFd,
         0,
         pathPtr,
@@ -855,12 +843,12 @@ void main() {
 
     data.setUint32(iovPtr, bufferPtr, Endian.little);
     data.setUint32(iovPtr + 4, 8, Endian.little);
-    expect(fdPread.ref([childFd, iovPtr, 1, 0, nreadPtr]), 0);
+    expect(fdPread([childFd, iovPtr, 1, 0, nreadPtr]), 0);
     final nread = data.getUint32(nreadPtr, Endian.little);
     expect(utf8.decode(bytes.sublist(bufferPtr, bufferPtr + nread)), 'child');
 
-    expect(fdClose.ref([childFd]), 0);
-    expect(fdClose.ref([dirFd]), 0);
+    expect(fdClose([childFd]), 0);
+    expect(fdClose([dirFd]), 0);
   });
 
   test('native host path_link creates real hard links', () async {
@@ -879,16 +867,13 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final pathLink = preview1['path_link'] as FunctionImportExportValue;
-    final fdFilestatGet =
-        preview1['fd_filestat_get'] as FunctionImportExportValue;
-    final pathFilestatGet =
-        preview1['path_filestat_get'] as FunctionImportExportValue;
-    final pathUnlinkFile =
-        preview1['path_unlink_file'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final pathLink = preview1['path_link'] as FuncRef;
+    final fdFilestatGet = preview1['fd_filestat_get'] as FuncRef;
+    final pathFilestatGet = preview1['path_filestat_get'] as FuncRef;
+    final pathUnlinkFile = preview1['path_unlink_file'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -903,7 +888,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         oldPathPtr,
@@ -918,7 +903,7 @@ void main() {
     );
     final sourceFd = data.getUint32(openedFdPtr, Endian.little);
     expect(
-      pathLink.ref([
+      pathLink([
         3,
         0,
         oldPathPtr,
@@ -934,16 +919,13 @@ void main() {
 
     source.writeAsStringSync('changed');
     expect(linked.readAsStringSync(), 'changed');
-    expect(
-      pathFilestatGet.ref([3, 0, oldPathPtr, oldPath.length, filestatPtr]),
-      0,
-    );
+    expect(pathFilestatGet([3, 0, oldPathPtr, oldPath.length, filestatPtr]), 0);
     expect(_getUint64Le(data, filestatPtr + _filestatLinkCountOffset), 2);
-    expect(fdFilestatGet.ref([sourceFd, filestatPtr]), 0);
+    expect(fdFilestatGet([sourceFd, filestatPtr]), 0);
     expect(_getUint64Le(data, filestatPtr + _filestatLinkCountOffset), 2);
 
-    expect(fdClose.ref([sourceFd]), 0);
-    expect(pathUnlinkFile.ref([3, oldPathPtr, oldPath.length]), 0);
+    expect(fdClose([sourceFd]), 0);
+    expect(pathUnlinkFile([3, oldPathPtr, oldPath.length]), 0);
     expect(source.existsSync(), isFalse);
     expect(linked.readAsStringSync(), 'changed');
 
@@ -952,7 +934,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathLink.ref([
+      pathLink([
         3,
         0,
         oldPathPtr,
@@ -975,7 +957,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathLink.ref([
+      pathLink([
         3,
         _lookupflagSymlinkFollow,
         oldPathPtr,
@@ -994,10 +976,7 @@ void main() {
     expect(targetHard.readAsStringSync(), 'target');
     oldPath = utf8.encode('target.txt');
     bytes.setAll(oldPathPtr, oldPath);
-    expect(
-      pathFilestatGet.ref([3, 0, oldPathPtr, oldPath.length, filestatPtr]),
-      0,
-    );
+    expect(pathFilestatGet([3, 0, oldPathPtr, oldPath.length, filestatPtr]), 0);
     expect(_getUint64Le(data, filestatPtr + _filestatLinkCountOffset), 2);
     target.writeAsStringSync('target changed');
     expect(targetHard.readAsStringSync(), 'target changed');
@@ -1007,7 +986,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathLink.ref([
+      pathLink([
         3,
         0,
         oldPathPtr,
@@ -1024,7 +1003,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathLink.ref([
+      pathLink([
         3,
         0,
         oldPathPtr,
@@ -1041,7 +1020,7 @@ void main() {
     bytes.setAll(oldPathPtr, oldPath);
     bytes.setAll(newPathPtr, newPath);
     expect(
-      pathLink.ref([
+      pathLink([
         3,
         0,
         oldPathPtr,
@@ -1067,11 +1046,10 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathSymlink = preview1['path_symlink'] as FunctionImportExportValue;
-    final pathReadlink = preview1['path_readlink'] as FunctionImportExportValue;
-    final pathUnlinkFile =
-        preview1['path_unlink_file'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathSymlink = preview1['path_symlink'] as FuncRef;
+    final pathReadlink = preview1['path_readlink'] as FuncRef;
+    final pathUnlinkFile = preview1['path_unlink_file'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -1086,13 +1064,7 @@ void main() {
     bytes.setAll(targetPtr, target);
     bytes.setAll(linkPathPtr, linkPath);
     expect(
-      pathSymlink.ref([
-        targetPtr,
-        target.length,
-        3,
-        linkPathPtr,
-        linkPath.length,
-      ]),
+      pathSymlink([targetPtr, target.length, 3, linkPathPtr, linkPath.length]),
       0,
     );
     final link = Link('${temp.path}/link.txt');
@@ -1103,7 +1075,7 @@ void main() {
     expect(link.targetSync(), 'target.txt');
 
     expect(
-      pathReadlink.ref([
+      pathReadlink([
         3,
         linkPathPtr,
         linkPath.length,
@@ -1121,7 +1093,7 @@ void main() {
       'target.txt',
     );
 
-    expect(pathUnlinkFile.ref([3, linkPathPtr, linkPath.length]), 0);
+    expect(pathUnlinkFile([3, linkPathPtr, linkPath.length]), 0);
     expect(
       FileSystemEntity.typeSync(link.path, followLinks: false),
       FileSystemEntityType.notFound,
@@ -1131,17 +1103,11 @@ void main() {
     linkPath = utf8.encode('exists.txt');
     bytes.setAll(linkPathPtr, linkPath);
     expect(
-      pathSymlink.ref([
-        targetPtr,
-        target.length,
-        3,
-        linkPathPtr,
-        linkPath.length,
-      ]),
+      pathSymlink([targetPtr, target.length, 3, linkPathPtr, linkPath.length]),
       _errnoExist,
     );
     expect(
-      pathReadlink.ref([
+      pathReadlink([
         3,
         linkPathPtr,
         linkPath.length,
@@ -1157,13 +1123,7 @@ void main() {
     bytes.setAll(targetPtr, target);
     bytes.setAll(linkPathPtr, linkPath);
     expect(
-      pathSymlink.ref([
-        targetPtr,
-        target.length,
-        3,
-        linkPathPtr,
-        linkPath.length,
-      ]),
+      pathSymlink([targetPtr, target.length, 3, linkPathPtr, linkPath.length]),
       _errnoNotcapable,
     );
     expect(Link('${temp.path}/absolute-link.txt').existsSync(), isFalse);
@@ -1173,13 +1133,7 @@ void main() {
     bytes.setAll(targetPtr, target);
     bytes.setAll(linkPathPtr, linkPath);
     expect(
-      pathSymlink.ref([
-        targetPtr,
-        target.length,
-        3,
-        linkPathPtr,
-        linkPath.length,
-      ]),
+      pathSymlink([targetPtr, target.length, 3, linkPathPtr, linkPath.length]),
       _errnoNoent,
     );
   });
@@ -1221,13 +1175,12 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final pathFilestatGet =
-        preview1['path_filestat_get'] as FunctionImportExportValue;
-    final fdRead = preview1['fd_read'] as FunctionImportExportValue;
-    final fdReaddir = preview1['fd_readdir'] as FunctionImportExportValue;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final pathFilestatGet = preview1['path_filestat_get'] as FuncRef;
+    final fdRead = preview1['fd_read'] as FuncRef;
+    final fdReaddir = preview1['fd_readdir'] as FuncRef;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -1244,7 +1197,7 @@ void main() {
     final linkPath = utf8.encode('link.txt');
     bytes.setAll(pathPtr, linkPath);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -1258,20 +1211,14 @@ void main() {
       _errnoLoop,
     );
 
-    expect(
-      pathFilestatGet.ref([3, 0, pathPtr, linkPath.length, filestatPtr]),
-      0,
-    );
+    expect(pathFilestatGet([3, 0, pathPtr, linkPath.length, filestatPtr]), 0);
     expect(bytes[filestatPtr + _filestatFiletypeOffset], _filetypeSymbolicLink);
     expect(
       data.getUint64(filestatPtr + _filestatSizeOffset, Endian.little),
       'target.txt'.length,
     );
 
-    expect(
-      pathFilestatGet.ref([3, 1, pathPtr, linkPath.length, filestatPtr]),
-      0,
-    );
+    expect(pathFilestatGet([3, 1, pathPtr, linkPath.length, filestatPtr]), 0);
     expect(bytes[filestatPtr + _filestatFiletypeOffset], _filetypeRegularFile);
     expect(
       data.getUint64(filestatPtr + _filestatSizeOffset, Endian.little),
@@ -1279,7 +1226,7 @@ void main() {
     );
 
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         1,
         pathPtr,
@@ -1300,7 +1247,7 @@ void main() {
       bufferPtr: readBufferPtr,
       value: '------',
     );
-    expect(fdRead.ref([openedFd, iovPtr, 1, readCountPtr]), 0);
+    expect(fdRead([openedFd, iovPtr, 1, readCountPtr]), 0);
     expect(data.getUint32(readCountPtr, Endian.little), 'target'.length);
     expect(
       utf8.decode(
@@ -1308,17 +1255,17 @@ void main() {
       ),
       'target',
     );
-    expect(fdClose.ref([openedFd]), 0);
+    expect(fdClose([openedFd]), 0);
 
     final dirLinkPath = utf8.encode('dir_link');
     bytes.setAll(pathPtr, dirLinkPath);
     expect(
-      pathFilestatGet.ref([3, 1, pathPtr, dirLinkPath.length, filestatPtr]),
+      pathFilestatGet([3, 1, pathPtr, dirLinkPath.length, filestatPtr]),
       0,
     );
     expect(bytes[filestatPtr + _filestatFiletypeOffset], _filetypeDirectory);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         1,
         pathPtr,
@@ -1332,7 +1279,7 @@ void main() {
       0,
     );
     final dirFd = data.getUint32(openedFdPtr, Endian.little);
-    expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
+    expect(fdReaddir([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
     final bufused = data.getUint32(bufusedPtr, Endian.little);
     final entries = _readDirents(bytes, data, direntsPtr, bufused);
     expect(entries.map((entry) => entry.name).toList(), [
@@ -1349,7 +1296,7 @@ void main() {
       ..deleteSync()
       ..createSync(outsideDirectory.absolute.path);
     bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
-    expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
+    expect(fdReaddir([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
     final stableBufused = data.getUint32(bufusedPtr, Endian.little);
     final stableEntries = _readDirents(bytes, data, direntsPtr, stableBufused);
     expect(stableEntries.map((entry) => entry.name).toList(), [
@@ -1357,12 +1304,12 @@ void main() {
       '..',
       'child.txt',
     ]);
-    expect(fdClose.ref([dirFd]), 0);
+    expect(fdClose([dirFd]), 0);
 
     final escapePath = utf8.encode('escape.txt');
     bytes.setAll(pathPtr, escapePath);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         1,
         pathPtr,
@@ -1376,14 +1323,14 @@ void main() {
       _errnoNotcapable,
     );
     expect(
-      pathFilestatGet.ref([3, 1, pathPtr, escapePath.length, filestatPtr]),
+      pathFilestatGet([3, 1, pathPtr, escapePath.length, filestatPtr]),
       _errnoNotcapable,
     );
 
     final chainPath = utf8.encode('chain.txt');
     bytes.setAll(pathPtr, chainPath);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         1,
         pathPtr,
@@ -1397,7 +1344,7 @@ void main() {
       _errnoNoent,
     );
     expect(
-      pathFilestatGet.ref([3, 1, pathPtr, chainPath.length, filestatPtr]),
+      pathFilestatGet([3, 1, pathPtr, chainPath.length, filestatPtr]),
       _errnoNoent,
     );
 
@@ -1405,7 +1352,7 @@ void main() {
       final path = utf8.encode(name);
       bytes.setAll(pathPtr, path);
       expect(
-        pathOpen.ref([
+        pathOpen([
           3,
           1,
           pathPtr,
@@ -1420,7 +1367,7 @@ void main() {
         reason: name,
       );
       expect(
-        pathFilestatGet.ref([3, 1, pathPtr, path.length, filestatPtr]),
+        pathFilestatGet([3, 1, pathPtr, path.length, filestatPtr]),
         _errnoLoop,
         reason: name,
       );
@@ -1455,10 +1402,10 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final fdRead = preview1['fd_read'] as FunctionImportExportValue;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final fdRead = preview1['fd_read'] as FuncRef;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -1472,7 +1419,7 @@ void main() {
     bytes.setAll(pathPtr, path);
 
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         1,
         pathPtr,
@@ -1493,7 +1440,7 @@ void main() {
       bufferPtr: readBufferPtr,
       value: '-----------',
     );
-    expect(fdRead.ref([openedFd, iovPtr, 1, readCountPtr]), 0);
+    expect(fdRead([openedFd, iovPtr, 1, readCountPtr]), 0);
     expect(data.getUint32(readCountPtr, Endian.little), 'root target'.length);
     expect(
       utf8.decode(
@@ -1501,7 +1448,7 @@ void main() {
       ),
       'root target',
     );
-    expect(fdClose.ref([openedFd]), 0);
+    expect(fdClose([openedFd]), 0);
   });
 
   test('native root preopens map host filesystem children', () async {
@@ -1516,9 +1463,9 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -1529,7 +1476,7 @@ void main() {
     bytes.setAll(pathPtr, path);
 
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -1542,7 +1489,7 @@ void main() {
       ]),
       0,
     );
-    expect(fdClose.ref([data.getUint32(openedFdPtr, Endian.little)]), 0);
+    expect(fdClose([data.getUint32(openedFdPtr, Endian.little)]), 0);
   });
 
   test('native path_filestat_get reports host filesystem metadata', () async {
@@ -1558,9 +1505,8 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathFilestatGet =
-        preview1['path_filestat_get'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathFilestatGet = preview1['path_filestat_get'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -1570,10 +1516,7 @@ void main() {
 
     final filePath = utf8.encode('data.txt');
     bytes.setAll(pathPtr, filePath);
-    expect(
-      pathFilestatGet.ref([3, 0, pathPtr, filePath.length, filestatPtr]),
-      0,
-    );
+    expect(pathFilestatGet([3, 0, pathPtr, filePath.length, filestatPtr]), 0);
     expect(bytes[filestatPtr + _filestatFiletypeOffset], _filetypeRegularFile);
     expect(
       data.getUint64(filestatPtr + _filestatSizeOffset, Endian.little),
@@ -1583,7 +1526,7 @@ void main() {
     final directoryPath = utf8.encode('assets');
     bytes.setAll(pathPtr, directoryPath);
     expect(
-      pathFilestatGet.ref([3, 0, pathPtr, directoryPath.length, filestatPtr]),
+      pathFilestatGet([3, 0, pathPtr, directoryPath.length, filestatPtr]),
       0,
     );
     expect(bytes[filestatPtr + _filestatFiletypeOffset], _filetypeDirectory);
@@ -1591,7 +1534,7 @@ void main() {
     final missingPath = utf8.encode('missing.txt');
     bytes.setAll(pathPtr, missingPath);
     expect(
-      pathFilestatGet.ref([3, 0, pathPtr, missingPath.length, filestatPtr]),
+      pathFilestatGet([3, 0, pathPtr, missingPath.length, filestatPtr]),
       _errnoNoent,
     );
   });
@@ -1608,17 +1551,13 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final fdFilestatGet =
-        preview1['fd_filestat_get'] as FunctionImportExportValue;
-    final fdFilestatSetTimes =
-        preview1['fd_filestat_set_times'] as FunctionImportExportValue;
-    final pathFilestatGet =
-        preview1['path_filestat_get'] as FunctionImportExportValue;
-    final pathFilestatSetTimes =
-        preview1['path_filestat_set_times'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final fdFilestatGet = preview1['fd_filestat_get'] as FuncRef;
+    final fdFilestatSetTimes = preview1['fd_filestat_set_times'] as FuncRef;
+    final pathFilestatGet = preview1['path_filestat_get'] as FuncRef;
+    final pathFilestatSetTimes = preview1['path_filestat_set_times'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -1639,7 +1578,7 @@ void main() {
     bytes.setAll(pathPtr, path);
 
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -1655,17 +1594,17 @@ void main() {
     final fd = data.getUint32(openedFdPtr, Endian.little);
 
     expect(
-      fdFilestatSetTimes.ref([fd, fdAccessTime, fdModificationTime, timeFlags]),
+      fdFilestatSetTimes([fd, fdAccessTime, fdModificationTime, timeFlags]),
       0,
     );
     expect(_hostTimeNanos(file.lastAccessedSync()), fdAccessTime);
     expect(_hostTimeNanos(file.lastModifiedSync()), fdModificationTime);
-    expect(fdFilestatGet.ref([fd, filestatPtr]), 0);
+    expect(fdFilestatGet([fd, filestatPtr]), 0);
     expect(_getUint64Le(data, filestatPtr + 40), fdAccessTime);
     expect(_getUint64Le(data, filestatPtr + 48), fdModificationTime);
 
     expect(
-      pathFilestatSetTimes.ref([
+      pathFilestatSetTimes([
         3,
         0,
         pathPtr,
@@ -1678,7 +1617,7 @@ void main() {
     );
     expect(_hostTimeNanos(file.lastAccessedSync()), pathAccessTime);
     expect(_hostTimeNanos(file.lastModifiedSync()), pathModificationTime);
-    expect(pathFilestatGet.ref([3, 0, pathPtr, path.length, filestatPtr]), 0);
+    expect(pathFilestatGet([3, 0, pathPtr, path.length, filestatPtr]), 0);
     expect(_getUint64Le(data, filestatPtr + 40), pathAccessTime);
     expect(_getUint64Le(data, filestatPtr + 48), pathModificationTime);
     if (!Platform.isWindows) {
@@ -1687,7 +1626,7 @@ void main() {
       file.renameSync('${temp.path}/original.txt');
       file.writeAsStringSync('replacement');
       final before = file.lastModifiedSync();
-      final status = fdFilestatSetTimes.ref([
+      final status = fdFilestatSetTimes([
         fd,
         fdAccessTime,
         fdModificationTime,
@@ -1699,10 +1638,10 @@ void main() {
         _hostTimeNanos(File('${temp.path}/original.txt').lastModifiedSync()),
         fdModificationTime,
       );
-      expect(fdFilestatGet.ref([fd, filestatPtr]), 0);
+      expect(fdFilestatGet([fd, filestatPtr]), 0);
       expect(_getUint64Le(data, filestatPtr + 48), fdModificationTime);
     }
-    expect(fdClose.ref([fd]), 0);
+    expect(fdClose([fd]), 0);
   });
 
   test(
@@ -1730,12 +1669,10 @@ void main() {
       );
       final instance = result.instance;
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-      final pathFilestatGet =
-          preview1['path_filestat_get'] as FunctionImportExportValue;
+      final pathFilestatGet = preview1['path_filestat_get'] as FuncRef;
       final pathFilestatSetTimes =
-          preview1['path_filestat_set_times'] as FunctionImportExportValue;
-      final memory =
-          (instance.exports['memory'] as MemoryImportExportValue).ref;
+          preview1['path_filestat_set_times'] as FuncRef;
+      final memory = instance.exports['memory'] as Memory;
       wasi.finalizeBindings(instance, memory: memory);
 
       final bytes = Uint8List.view(memory.buffer);
@@ -1749,7 +1686,7 @@ void main() {
       final directoryPath = utf8.encode('assets');
       bytes.setAll(pathPtr, directoryPath);
       expect(
-        pathFilestatSetTimes.ref([
+        pathFilestatSetTimes([
           3,
           0,
           pathPtr,
@@ -1762,7 +1699,7 @@ void main() {
       );
       expect(_hostTimeNanos(directory.statSync().modified), directoryMtime);
       expect(
-        pathFilestatGet.ref([3, 0, pathPtr, directoryPath.length, filestatPtr]),
+        pathFilestatGet([3, 0, pathPtr, directoryPath.length, filestatPtr]),
         0,
       );
       expect(bytes[filestatPtr + _filestatFiletypeOffset], _filetypeDirectory);
@@ -1771,7 +1708,7 @@ void main() {
       final symlinkPath = utf8.encode('link.txt');
       bytes.setAll(pathPtr, symlinkPath);
       expect(
-        pathFilestatSetTimes.ref([
+        pathFilestatSetTimes([
           3,
           0,
           pathPtr,
@@ -1784,7 +1721,7 @@ void main() {
       );
       expect(_hostTimeNanos(target.lastModifiedSync()), targetModifiedBefore);
       expect(
-        pathFilestatGet.ref([3, 0, pathPtr, symlinkPath.length, filestatPtr]),
+        pathFilestatGet([3, 0, pathPtr, symlinkPath.length, filestatPtr]),
         0,
       );
       expect(
@@ -1810,16 +1747,13 @@ void main() {
     );
     final instance = result.instance;
     final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-    final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-    final pathCreateDirectory =
-        preview1['path_create_directory'] as FunctionImportExportValue;
-    final pathRemoveDirectory =
-        preview1['path_remove_directory'] as FunctionImportExportValue;
-    final pathUnlinkFile =
-        preview1['path_unlink_file'] as FunctionImportExportValue;
-    final fdReaddir = preview1['fd_readdir'] as FunctionImportExportValue;
-    final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-    final memory = (instance.exports['memory'] as MemoryImportExportValue).ref;
+    final pathOpen = preview1['path_open'] as FuncRef;
+    final pathCreateDirectory = preview1['path_create_directory'] as FuncRef;
+    final pathRemoveDirectory = preview1['path_remove_directory'] as FuncRef;
+    final pathUnlinkFile = preview1['path_unlink_file'] as FuncRef;
+    final fdReaddir = preview1['fd_readdir'] as FuncRef;
+    final fdClose = preview1['fd_close'] as FuncRef;
+    final memory = instance.exports['memory'] as Memory;
     wasi.finalizeBindings(instance, memory: memory);
 
     final bytes = Uint8List.view(memory.buffer);
@@ -1834,7 +1768,7 @@ void main() {
     bytes.setAll(pathPtr, path);
 
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -1849,7 +1783,7 @@ void main() {
     );
     final dirFd = data.getUint32(openedFdPtr, Endian.little);
 
-    expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
+    expect(fdReaddir([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
     final bufused = data.getUint32(bufusedPtr, Endian.little);
     final entries = _readDirents(bytes, data, direntsPtr, bufused);
     expect(entries.map((entry) => entry.name).toList(), [
@@ -1870,7 +1804,7 @@ void main() {
 
     File('${assets.path}/c.txt').writeAsStringSync('c');
     bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
-    expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
+    expect(fdReaddir([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
     final refreshedBufused = data.getUint32(bufusedPtr, Endian.little);
     final refreshedEntries = _readDirents(
       bytes,
@@ -1890,17 +1824,17 @@ void main() {
     for (final child in ['a.txt', 'b.txt', 'c.txt']) {
       final childPath = utf8.encode('assets/$child');
       bytes.setAll(recreatedPathPtr, childPath);
-      expect(pathUnlinkFile.ref([3, recreatedPathPtr, childPath.length]), 0);
+      expect(pathUnlinkFile([3, recreatedPathPtr, childPath.length]), 0);
     }
     final subPath = utf8.encode('assets/sub');
     bytes.setAll(recreatedPathPtr, subPath);
-    expect(pathRemoveDirectory.ref([3, recreatedPathPtr, subPath.length]), 0);
+    expect(pathRemoveDirectory([3, recreatedPathPtr, subPath.length]), 0);
     bytes.setAll(pathPtr, path);
-    expect(pathRemoveDirectory.ref([3, pathPtr, path.length]), 0);
+    expect(pathRemoveDirectory([3, pathPtr, path.length]), 0);
     expect(assets.existsSync(), isFalse);
 
     bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
-    expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
+    expect(fdReaddir([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
     final detachedBufused = data.getUint32(bufusedPtr, Endian.little);
     final detachedEntries = _readDirents(
       bytes,
@@ -1918,11 +1852,11 @@ void main() {
     ]);
 
     bytes.setAll(pathPtr, path);
-    expect(pathCreateDirectory.ref([3, pathPtr, path.length]), 0);
+    expect(pathCreateDirectory([3, pathPtr, path.length]), 0);
     final recreatedPath = utf8.encode('assets/recreated.txt');
     bytes.setAll(recreatedPathPtr, recreatedPath);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         recreatedPathPtr,
@@ -1935,11 +1869,11 @@ void main() {
       ]),
       0,
     );
-    expect(fdClose.ref([data.getUint32(openedFdPtr, Endian.little)]), 0);
+    expect(fdClose([data.getUint32(openedFdPtr, Endian.little)]), 0);
     final childName = utf8.encode('recreated.txt');
     bytes.setAll(childNamePtr, childName);
     expect(
-      pathOpen.ref([
+      pathOpen([
         dirFd,
         0,
         childNamePtr,
@@ -1955,15 +1889,15 @@ void main() {
 
     data.setUint32(bufusedPtr, 0xfeedface, Endian.little);
     bytes.fillRange(direntsPtr, direntsPtr + 32, 0xcc);
-    expect(fdReaddir.ref([dirFd, direntsPtr, 0, 0, bufusedPtr]), 0);
+    expect(fdReaddir([dirFd, direntsPtr, 0, 0, bufusedPtr]), 0);
     expect(data.getUint32(bufusedPtr, Endian.little), 0);
     expect(bytes.sublist(direntsPtr, direntsPtr + 32), everyElement(0xcc));
 
-    expect(fdClose.ref([dirFd]), 0);
+    expect(fdClose([dirFd]), 0);
 
     bytes.setAll(pathPtr, path);
     expect(
-      pathOpen.ref([
+      pathOpen([
         3,
         0,
         pathPtr,
@@ -1980,7 +1914,7 @@ void main() {
     assets.renameSync('${temp.path}/saved');
     assets.createSync();
     File('${assets.path}/private').writeAsStringSync('new');
-    expect(fdReaddir.ref([stale, direntsPtr, 256, 0, bufusedPtr]), 0);
+    expect(fdReaddir([stale, direntsPtr, 256, 0, bufusedPtr]), 0);
     final names = _readDirents(
       bytes,
       data,
@@ -1990,19 +1924,9 @@ void main() {
     expect(names, isNot(contains('private')));
     bytes.setAll(childNamePtr, 'private'.codeUnits);
     expect(
-      pathOpen.ref([
-        stale,
-        0,
-        childNamePtr,
-        7,
-        0,
-        _rightFdRead,
-        0,
-        0,
-        openedFdPtr,
-      ]),
+      pathOpen([stale, 0, childNamePtr, 7, 0, _rightFdRead, 0, 0, openedFdPtr]),
       _errnoNoent,
     );
-    expect(fdClose.ref([stale]), 0);
+    expect(fdClose([stale]), 0);
   });
 }

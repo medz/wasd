@@ -15,7 +15,7 @@ void main() {
         ).buffer,
       ),
     );
-    final copy = (instance.exports['copy']! as FunctionImportExportValue).ref;
+    final copy = (instance.exports['copy'] as FuncRef).ref;
     expect(
       () => copy([]),
       throwsA(

@@ -63,11 +63,8 @@ void main() {
             final tick = asyncHost
                 ? (List<Object?> _) async => null
                 : (List<Object?> _) => null;
-            final imports = <String, ModuleImports>{
-              'host': {
-                'tick': ImportExportKind.function(tick),
-                'value': ImportExportKind.global(global),
-              },
+            final imports = <String, ModuleBindings>{
+              'host': {'tick': FuncRef(tick), 'value': global},
             };
             final first = Instance(module, imports);
             final second = Instance(module, imports);
@@ -112,10 +109,7 @@ void main() {
             final global = _global(actualKind, mutable, 21);
             expect(
               () => Instance(module, {
-                'host': {
-                  'tick': ImportExportKind.function((_) => null),
-                  'value': ImportExportKind.global(global),
-                },
+                'host': {'tick': FuncRef((_) => null), 'value': global},
               }),
               throwsA(
                 isA<LinkError>().having(
@@ -139,10 +133,7 @@ void main() {
         final global = _global(kind, !mutable, 21);
         expect(
           () => Instance(module, {
-            'host': {
-              'tick': ImportExportKind.function((_) => null),
-              'value': ImportExportKind.global(global),
-            },
+            'host': {'tick': FuncRef((_) => null), 'value': global},
           }),
           throwsA(
             isA<LinkError>().having(
@@ -168,32 +159,17 @@ void main() {
       original,
     );
     final instance = Instance(Module(hostGlobalFixture('i64_mutable').buffer), {
-      'host': {
-        'tick': ImportExportKind.function((_) => null),
-        'value': ImportExportKind.global(value),
-      },
+      'host': {'tick': FuncRef((_) => null), 'value': value},
     });
     expect(value.value, original);
     final exported = _exportGlobal(instance);
     expect(exported.value, original);
     expect(_call(instance, 'get'), original);
-    expect(
-      (instance.exports['getLo']! as FunctionImportExportValue).ref([]),
-      0x76543210,
-    );
-    expect(
-      (instance.exports['getHi']! as FunctionImportExportValue).ref([]),
-      -19088744,
-    );
+    expect((instance.exports['getLo'] as FuncRef)([]), 0x76543210);
+    expect((instance.exports['getHi'] as FuncRef)([]), -19088744);
     exported.value = BigInt.parse('1234567887654321', radix: 16);
-    expect(
-      (instance.exports['getLo']! as FunctionImportExportValue).ref([]),
-      -2023406815,
-    );
-    expect(
-      (instance.exports['getHi']! as FunctionImportExportValue).ref([]),
-      0x12345678,
-    );
+    expect((instance.exports['getLo'] as FuncRef)([]), -2023406815);
+    expect((instance.exports['getHi'] as FuncRef)([]), 0x12345678);
   });
 
   _referenceGlobalTests();
@@ -208,20 +184,12 @@ void main() {
     final instance = Instance(
       Module(hostGlobalFixture('name_collision').buffer),
       {
-        'a': {'b::c': ImportExportKind.global(raw)},
-        'a::b': {
-          'c': ImportExportKind.global(_global(ValueKind.i32, false, 21)),
-        },
+        'a': {'b::c': raw},
+        'a::b': {'c': _global(ValueKind.i32, false, 21)},
       },
     );
-    expect(
-      (instance.exports['first']! as FunctionImportExportValue).ref([]),
-      1,
-    );
-    expect(
-      (instance.exports['second']! as FunctionImportExportValue).ref([]),
-      21,
-    );
+    expect((instance.exports['first'] as FuncRef)([]), 1);
+    expect((instance.exports['second'] as FuncRef)([]), 21);
     expect(raw.value, 1);
   });
 
@@ -233,17 +201,17 @@ void main() {
     final module = Module(hostGlobalFixture('name_boundary').buffer);
     expect(
       () => Instance(module, {
-        'a::b': {'c': ImportExportKind.global(raw)},
+        'a::b': {'c': raw},
       }),
       throwsA(isA<LinkError>()),
     );
     expect(raw.value, 0x100000001);
     final declared = _global(ValueKind.i32, false, 21);
     final instance = Instance(module, {
-      'a': {'b::c': ImportExportKind.global(declared)},
-      'a::b': {'c': ImportExportKind.global(raw)},
+      'a': {'b::c': declared},
+      'a::b': {'c': raw},
     });
-    expect((instance.exports['get']! as FunctionImportExportValue).ref([]), 21);
+    expect((instance.exports['get'] as FuncRef)([]), 21);
     expect(raw.value, 0x100000001);
   });
 
@@ -265,10 +233,7 @@ void main() {
       ),
     };
     Instance(Module(hostGlobalFixture('f32_export_bits').buffer), {
-      'unused': {
-        for (final entry in values.entries)
-          entry.key: ImportExportKind.global(entry.value),
-      },
+      'unused': {for (final entry in values.entries) entry.key: entry.value},
     });
     expect(values['i32']!.value, 0x100000001);
     expect(values['i64']!.value, wide);
@@ -279,20 +244,18 @@ void main() {
     final value = _global(ValueKind.i32, true, 21);
     final instance = Instance(Module(hostGlobalFixture('i32_mutable').buffer), {
       'host': {
-        'tick': ImportExportKind.function((_) => null),
-        'value': ImportExportKind.global(value),
-        'extra': ImportExportKind.global(
-          Global<ExternRef, Object?>(
-            const GlobalDescriptor<ExternRef, Object?>(
-              value: ValueKind.externref,
-            ),
-            null,
+        'tick': FuncRef((_) => null),
+        'value': value,
+        'extra': Global<ExternRef, Object?>(
+          const GlobalDescriptor<ExternRef, Object?>(
+            value: ValueKind.externref,
           ),
+          null,
         ),
       },
-      'unused': {'value': ImportExportKind.global(_ForeignGlobal())},
+      'unused': {'value': _ForeignGlobal()},
     });
-    expect((instance.exports['get']! as FunctionImportExportValue).ref([]), 21);
+    expect((instance.exports['get'] as FuncRef)([]), 21);
   });
 
   test('VM a global supplied for a function import remains standalone', () {
@@ -302,10 +265,7 @@ void main() {
     );
     expect(
       () => Instance(Module(hostGlobalFixture('i32_mutable').buffer), {
-        'host': {
-          'tick': ImportExportKind.global(value),
-          'value': ImportExportKind.global(_global(ValueKind.i32, true, 21)),
-        },
+        'host': {'tick': value, 'value': _global(ValueKind.i32, true, 21)},
       }),
       throwsA(isA<LinkError>()),
     );
@@ -320,23 +280,19 @@ void main() {
           final first = Instance(
             Module(hostGlobalFixture('${kind}_export_bits').buffer),
           );
-          final exported = first.exports['value']! as GlobalImportExportValue;
-          expect((exported.ref.value as double).isNaN, isTrue);
+          final exported = first.exports['value'] as Global;
+          expect((exported.value as double).isNaN, isTrue);
           final tick = asyncHost
               ? (List<Object?> _) async => null
               : (List<Object?> _) => null;
           final second = Instance(
             Module(hostGlobalFixture('${kind}_mutable').buffer),
             {
-              'host': {
-                'tick': ImportExportKind.function(tick),
-                'value': exported,
-              },
+              'host': {'tick': FuncRef(tick), 'value': exported},
             },
           );
           final bits = await Future<Object?>.sync(
-            () =>
-                (second.exports['bits']! as FunctionImportExportValue).ref([]),
+            () => (second.exports['bits'] as FuncRef)([]),
           );
           _expectValue(
             bits,
@@ -345,7 +301,7 @@ void main() {
                 : BigInt.parse('7ff0123456789abc', radix: 16),
           );
           _expectValue(
-            (first.exports['bits']! as FunctionImportExportValue).ref([]),
+            (first.exports['bits'] as FuncRef)([]),
             kind == 'f32'
                 ? 0x7fa12345
                 : BigInt.parse('7ff0123456789abc', radix: 16),
@@ -366,18 +322,12 @@ void main() {
       expect(value.value, raw);
       final module = Module(hostGlobalFixture('i32_mutable').buffer);
       final instance = Instance(module, {
-        'host': {
-          'tick': ImportExportKind.function((_) => null),
-          'value': ImportExportKind.global(value),
-        },
+        'host': {'tick': FuncRef((_) => null), 'value': value},
       });
       expect(value.value, 1);
       value.value = 0x1ffffffff;
       expect(value.value, -1);
-      expect(
-        (instance.exports['get']! as FunctionImportExportValue).ref([]),
-        -1,
-      );
+      expect((instance.exports['get'] as FuncRef)([]), -1);
     },
   );
 
@@ -399,10 +349,7 @@ void main() {
       'f32': float,
     }.entries) {
       Instance(Module(hostGlobalFixture('${entry.key}_immutable').buffer), {
-        'host': {
-          'tick': ImportExportKind.function((_) => null),
-          'value': ImportExportKind.global(entry.value),
-        },
+        'host': {'tick': FuncRef((_) => null), 'value': entry.value},
       });
     }
     expect(integer.value, BigInt.one);
@@ -413,10 +360,7 @@ void main() {
     final module = Module(hostGlobalFixture('i32_mutable').buffer);
     expect(
       () => Instance(module, {
-        'host': {
-          'tick': ImportExportKind.function((_) => null),
-          'value': ImportExportKind.global(_ForeignGlobal()),
-        },
+        'host': {'tick': FuncRef((_) => null), 'value': _ForeignGlobal()},
       }),
       throwsA(
         isA<LinkError>().having(
@@ -445,11 +389,7 @@ void main() {
             ? (List<Object?> _) async => null
             : (List<Object?> _) => null;
         Instance instance(Global global) => Instance(module, {
-          'host': {
-            'tick': ImportExportKind.function(tick),
-            'first': ImportExportKind.global(global),
-            'second': ImportExportKind.global(global),
-          },
+          'host': {'tick': FuncRef(tick), 'first': global, 'second': global},
         });
         final first = instance(shared),
             second = instance(shared),
@@ -458,13 +398,13 @@ void main() {
         expect(shared.value, 42);
         expect(await _callAsync(second, 'get', []), 42);
         expect(await _callAsync(third, 'get', []), 100);
-        final reexport = first.exports['second']! as GlobalImportExportValue;
-        reexport.ref.value = 63;
+        final reexport = first.exports['second'] as Global;
+        reexport.value = 63;
         expect(shared.value, 63);
         expect(await _callAsync(second, 'get', []), 63);
         final fourth = Instance(module, {
           'host': {
-            'tick': ImportExportKind.function(tick),
+            'tick': FuncRef(tick),
             'first': reexport,
             'second': reexport,
           },
@@ -472,14 +412,8 @@ void main() {
         await _callAsync(fourth, 'set', [84]);
         expect(shared.value, 84);
         await _callAsync(first, 'setOwned', [123]);
-        expect(
-          (first.exports['owned']! as GlobalImportExportValue).ref.value,
-          123,
-        );
-        expect(
-          (second.exports['owned']! as GlobalImportExportValue).ref.value,
-          9,
-        );
+        expect((first.exports['owned'] as Global).value, 123);
+        expect((second.exports['owned'] as Global).value, 9);
       },
     );
   }
@@ -492,7 +426,7 @@ void main() {
     );
     expect(
       () => Instance(module, {
-        'host': {'value': ImportExportKind.global(value)},
+        'host': {'value': value},
       }),
       throwsA(
         isA<LinkError>().having(
@@ -517,9 +451,9 @@ void main() {
     expect(
       () => Instance(module, {
         'host': {
-          'value': ImportExportKind.global(wrong),
-          'memory': ImportExportKind.memory(memory),
-          'started': ImportExportKind.function((_) {
+          'value': wrong,
+          'memory': memory,
+          'started': FuncRef((_) {
             starts++;
             return null;
           }),
@@ -544,7 +478,7 @@ Object? _call(
   Instance instance,
   String name, [
   List<Object?> args = const [],
-]) => (instance.exports[name]! as FunctionImportExportValue).ref(args);
+]) => (instance.exports[name] as FuncRef)(args);
 
 Future<Object?> _callAsync(
   Instance instance,
@@ -553,7 +487,7 @@ Future<Object?> _callAsync(
 ]) => Future<Object?>.sync(() => _call(instance, name, args));
 
 Global _exportGlobal(Instance instance, [String name = 'value']) =>
-    (instance.exports[name]! as GlobalImportExportValue).ref;
+    instance.exports[name] as Global;
 
 Global<ExternRef, Object?> _externGlobal(
   Object? value, {
@@ -572,10 +506,10 @@ Instance _referenceInstance(
   bool asyncHost = false,
 }) => Instance(Module(hostGlobalFixture(fixture).buffer), {
   'host': {
-    'tick': ImportExportKind.function(
+    'tick': FuncRef(
       asyncHost ? (List<Object?> _) async => null : (List<Object?> _) => null,
     ),
-    'value': ImportExportKind.global(global),
+    'value': global,
   },
 });
 
@@ -633,9 +567,9 @@ void _referenceGlobalTests() {
               Module(hostGlobalFixture('externref_start_effect').buffer),
               {
                 'host': {
-                  'value': ImportExportKind.global(wrong),
-                  'memory': ImportExportKind.memory(memory),
-                  'started': ImportExportKind.function((_) {
+                  'value': wrong,
+                  'memory': memory,
+                  'started': FuncRef((_) {
                     starts++;
                     return null;
                   }),
@@ -724,11 +658,7 @@ void _referenceGlobalTests() {
               ? (List<Object?> _) async => null
               : (List<Object?> _) => null;
           Instance instance(Global global) => Instance(module, {
-            'host': {
-              'tick': ImportExportKind.function(tick),
-              'first': ImportExportKind.global(global),
-              'second': ImportExportKind.global(global),
-            },
+            'host': {'tick': FuncRef(tick), 'first': global, 'second': global},
           });
           final first = instance(shared),
               second = instance(shared),
@@ -737,15 +667,15 @@ void _referenceGlobalTests() {
           expect(shared.value, same(replacement));
           expect(await _callAsync(second, 'get'), same(replacement));
           expect(await _callAsync(third, 'get'), same(isolated.value));
-          final reexport = first.exports['second']! as GlobalImportExportValue;
+          final reexport = first.exports['second'] as Global;
           final fourth = Instance(module, {
             'host': {
-              'tick': ImportExportKind.function(tick),
+              'tick': FuncRef(tick),
               'first': reexport,
               'second': reexport,
             },
           });
-          reexport.ref.value = original;
+          reexport.value = original;
           expect(await _callAsync(fourth, 'get'), same(original));
           await _callAsync(fourth, 'set', [replacement]);
           expect(shared.value, same(replacement));
@@ -786,8 +716,7 @@ void _referenceGlobalTests() {
           final source = Instance(
             Module(hostGlobalFixture('funcref_owned').buffer),
           );
-          final increment =
-              (source.exports['increment']! as FunctionImportExportValue).ref;
+          final increment = (source.exports['increment'] as FuncRef).ref;
           final value = Global<FuncRef, Function?>(
             const GlobalDescriptor<FuncRef, Function?>(
               value: ValueKind.funcref,
@@ -835,7 +764,7 @@ void _referenceGlobalTests() {
           hostGlobalFixture('reference_equivalent_externref').buffer,
         );
         final guest = Instance(module, {
-          'host': {'echo': ImportExportKind.function((args) => args.single)},
+          'host': {'echo': FuncRef((args) => args.single)},
         });
         expect(await _callAsync(guest, 'run', [marker]), same(marker));
       },
@@ -854,10 +783,9 @@ void _referenceGlobalTests() {
             Module(hostGlobalFixture('reference_duplicate_imports').buffer),
             {
               'host': {
-                'f':
-                    provider.exports['increment']! as FunctionImportExportValue,
-                'memory': ImportExportKind.memory(memory),
-                'started': ImportExportKind.function((_) {
+                'f': provider.exports['increment'] as FuncRef,
+                'memory': memory,
+                'started': FuncRef((_) {
                   starts++;
                   return null;
                 }),
@@ -892,23 +820,19 @@ void _referenceGlobalTests() {
                       'func_short',
                       'func_explicit',
                     ])
-                      name:
-                          provider.exports[name]! as FunctionImportExportValue,
+                      name: provider.exports[name] as FuncRef,
                   },
                 },
               );
               final payload = kind == 'extern'
                   ? Object()
-                  : (provider.exports['func_short']!
-                            as FunctionImportExportValue)
-                        .ref;
+                  : (provider.exports['func_short'] as FuncRef).ref;
               final name = '${kind}_${sourceEncoding}_$operation';
               expect(
                 await _callAsync(consumer, name, [payload]),
                 same(payload),
               );
-              final function =
-                  (consumer.exports[name]! as FunctionImportExportValue).ref;
+              final function = (consumer.exports[name] as FuncRef).ref;
               final reference = ReferenceValues.functionReference(function)!;
               for (final value in [payload, null]) {
                 final box =
@@ -948,28 +872,25 @@ void _referenceGlobalTests() {
         final synchronous = Instance(
           Module(hostGlobalFixture('funcref_owned').buffer),
         );
-        final syncIncrement =
-            (synchronous.exports['increment']! as FunctionImportExportValue)
-                .ref;
+        final syncIncrement = (synchronous.exports['increment'] as FuncRef).ref;
         final events = <String>[];
         final asynchronous = Instance(
           Module(hostGlobalFixture('reference_host_callbacks').buffer),
           {
             'host': {
-              'tick': ImportExportKind.function((List<Object?> _) async {
+              'tick': FuncRef((List<Object?> _) async {
                 events.add('entered');
                 await Future<void>.value();
                 events.add('settled');
                 return null;
               }),
-              'echo': ImportExportKind.function((args) => args.single),
-              'fail': ImportExportKind.function((_) => null),
+              'echo': FuncRef((args) => args.single),
+              'fail': FuncRef((_) => null),
             },
           },
         );
         final asyncIncrement =
-            (asynchronous.exports['increment']! as FunctionImportExportValue)
-                .ref;
+            (asynchronous.exports['increment'] as FuncRef).ref;
         final value = Global<FuncRef, Function?>(
           const GlobalDescriptor<FuncRef, Function?>(
             value: ValueKind.funcref,
@@ -1009,26 +930,23 @@ void _referenceGlobalTests() {
             Module(hostGlobalFixture('reference_host_callbacks').buffer),
             {
               'host': {
-                'tick': ImportExportKind.function((List<Object?> _) async {
+                'tick': FuncRef((List<Object?> _) async {
                   await Future<void>.delayed(Duration.zero);
                   settled++;
                   return null;
                 }),
-                'echo': ImportExportKind.function((args) => args.single),
-                'fail': ImportExportKind.function((_) => null),
+                'echo': FuncRef((args) => args.single),
+                'fail': FuncRef((_) => null),
               },
             },
           );
-          final function =
-              (asynchronous.exports['increment']! as FunctionImportExportValue)
-                  .ref;
+          final function = (asynchronous.exports['increment'] as FuncRef).ref;
           final value = Global<FuncRef, Function?>(
             const GlobalDescriptor<FuncRef, Function?>(
               value: ValueKind.funcref,
               mutable: true,
             ),
-            (synchronous.exports['increment']! as FunctionImportExportValue)
-                .ref,
+            (synchronous.exports['increment'] as FuncRef).ref,
           );
           Object? tick(List<Object?> _) {
             value.value = function;
@@ -1038,23 +956,19 @@ void _referenceGlobalTests() {
           final relay = Instance(
             Module(hostGlobalFixture('reference_relay').buffer),
             {
-              'host': {'value': ImportExportKind.global(value)},
+              'host': {'value': value},
             },
           );
           final consumer = route == 'global'
               ? Instance(Module(hostGlobalFixture('funcref_mutable').buffer), {
-                  'host': {
-                    'value': ImportExportKind.global(value),
-                    'tick': ImportExportKind.function(tick),
-                  },
+                  'host': {'value': value, 'tick': FuncRef(tick)},
                 })
               : Instance(
                   Module(hostGlobalFixture('reference_import_mutation').buffer),
                   {
                     'host': {
-                      'relay':
-                          relay.exports['call']! as FunctionImportExportValue,
-                      'tick': ImportExportKind.function(tick),
+                      'relay': relay.exports['call'] as FuncRef,
+                      'tick': FuncRef(tick),
                     },
                   },
                 );
@@ -1075,13 +989,13 @@ void _referenceGlobalTests() {
             Module(hostGlobalFixture('reference_host_callbacks').buffer),
             {
               'host': {
-                'tick': ImportExportKind.function((List<Object?> _) async {
+                'tick': FuncRef((List<Object?> _) async {
                   await Future<void>.delayed(Duration.zero);
                   ticks++;
                   return null;
                 }),
-                'echo': ImportExportKind.function((args) => args.single),
-                'fail': ImportExportKind.function((_) => null),
+                'echo': FuncRef((args) => args.single),
+                'fail': FuncRef((_) => null),
               },
             },
           );
@@ -1090,7 +1004,7 @@ void _referenceGlobalTests() {
               value: ValueKind.funcref,
               mutable: true,
             ),
-            (source.exports['increment']! as FunctionImportExportValue).ref,
+            (source.exports['increment'] as FuncRef).ref,
           );
           final consumer = Instance(
             Module(
@@ -1101,7 +1015,7 @@ void _referenceGlobalTests() {
               ).buffer,
             ),
             {
-              'host': {'value': ImportExportKind.global(value)},
+              'host': {'value': value},
             },
           );
           if (!duringStart) await _callAsync(consumer, 'stash');
@@ -1125,18 +1039,17 @@ void _referenceGlobalTests() {
               Module(hostGlobalFixture('reference_host_callbacks').buffer),
               {
                 'host': {
-                  'tick': ImportExportKind.function((List<Object?> _) async {
+                  'tick': FuncRef((List<Object?> _) async {
                     await Future<void>.delayed(Duration.zero);
                     ticks++;
                     return null;
                   }),
-                  'echo': ImportExportKind.function((args) => args.single),
-                  'fail': ImportExportKind.function((_) => null),
+                  'echo': FuncRef((args) => args.single),
+                  'fail': FuncRef((_) => null),
                 },
               },
             );
-            final function =
-                (source.exports['increment']! as FunctionImportExportValue).ref;
+            final function = (source.exports['increment'] as FuncRef).ref;
             final consumer = Instance(
               Module(
                 hostGlobalFixture(
@@ -1147,18 +1060,12 @@ void _referenceGlobalTests() {
               ),
               {
                 if (ownAsync)
-                  'host': {
-                    'tick': ImportExportKind.function(
-                      (List<Object?> _) async => null,
-                    ),
-                  },
+                  'host': {'tick': FuncRef((List<Object?> _) async => null)},
               },
             );
             if (privateStash) {
               final stash =
-                  (consumer.exports['reference']! as GlobalImportExportValue)
-                          .ref
-                          .value
+                  (consumer.exports['reference'] as Global).value
                       as WasmFunction;
               await Future<Object?>.sync(() => stash([function]));
             } else {
@@ -1181,18 +1088,17 @@ void _referenceGlobalTests() {
             Module(hostGlobalFixture('reference_host_callbacks').buffer),
             {
               'host': {
-                'tick': ImportExportKind.function((List<Object?> _) async {
+                'tick': FuncRef((List<Object?> _) async {
                   await Future<void>.delayed(Duration.zero);
                   ticks++;
                   return null;
                 }),
-                'echo': ImportExportKind.function((args) => args.single),
-                'fail': ImportExportKind.function((_) => null),
+                'echo': FuncRef((args) => args.single),
+                'fail': FuncRef((_) => null),
               },
             },
           );
-          final function =
-              (source.exports['increment']! as FunctionImportExportValue).ref;
+          final function = (source.exports['increment'] as FuncRef).ref;
           final consumer = Instance(
             Module(
               hostGlobalFixture(
@@ -1203,7 +1109,7 @@ void _referenceGlobalTests() {
             ),
             {
               if (route == 'host result')
-                'host': {'provide': ImportExportKind.function((_) => function)},
+                'host': {'provide': FuncRef((_) => function)},
             },
           );
           if (route == 'getter') {
@@ -1219,10 +1125,7 @@ void _referenceGlobalTests() {
             expect(await _callAsync(consumer, 'direct', [41]), 42);
             expect(ticks, 2);
             final hidden =
-                (consumer.exports['reference']! as GlobalImportExportValue)
-                        .ref
-                        .value
-                    as WasmFunction;
+                (consumer.exports['reference'] as Global).value as WasmFunction;
             expect(await Future<Object?>.sync(() => hidden([41])), 42);
             expect(ticks, 3);
           }
@@ -1242,13 +1145,13 @@ void _referenceGlobalTests() {
             Module(hostGlobalFixture('reference_host_callbacks').buffer),
             {
               'host': {
-                'tick': ImportExportKind.function((List<Object?> _) async {
+                'tick': FuncRef((List<Object?> _) async {
                   await Future<void>.delayed(Duration.zero);
                   ticks++;
                   return null;
                 }),
-                'echo': ImportExportKind.function((args) => args.single),
-                'fail': ImportExportKind.function((_) => null),
+                'echo': FuncRef((args) => args.single),
+                'fail': FuncRef((_) => null),
               },
             },
           );
@@ -1257,17 +1160,15 @@ void _referenceGlobalTests() {
               value: ValueKind.funcref,
               mutable: true,
             ),
-            (synchronous.exports['increment']! as FunctionImportExportValue)
-                .ref,
+            (synchronous.exports['increment'] as FuncRef).ref,
           );
           final relay = Instance(
             Module(hostGlobalFixture('reference_relay').buffer),
             {
-              'host': {'value': ImportExportKind.global(value)},
+              'host': {'value': value},
             },
           );
-          final relayFunction =
-              (relay.exports['call']! as FunctionImportExportValue).ref;
+          final relayFunction = (relay.exports['call'] as FuncRef).ref;
           final copied = Global<FuncRef, Function?>(
             const GlobalDescriptor<FuncRef, Function?>(
               value: ValueKind.funcref,
@@ -1281,14 +1182,14 @@ void _referenceGlobalTests() {
                     hostGlobalFixture('reference_table_async_start').buffer,
                   ),
                   {
-                    'host': {'value': ImportExportKind.global(copied)},
+                    'host': {'value': copied},
                   },
                 )
               : route == 'function import'
               ? Instance(
                   Module(hostGlobalFixture('reference_import_call').buffer),
                   {
-                    'host': {'relay': ImportExportKind.function(relayFunction)},
+                    'host': {'relay': FuncRef(relayFunction)},
                   },
                 )
               : Instance(
@@ -1303,9 +1204,7 @@ void _referenceGlobalTests() {
             );
           }
           expect(_call(consumer, 'call', [41]), 42);
-          value.value =
-              (asynchronous.exports['increment']! as FunctionImportExportValue)
-                  .ref;
+          value.value = (asynchronous.exports['increment'] as FuncRef).ref;
           expect(await _callAsync(consumer, 'call', [41]), 42);
           expect(ticks, 1);
         },
@@ -1318,31 +1217,21 @@ void _referenceGlobalTests() {
         final source = Instance(
           Module(hostGlobalFixture('funcref_owned').buffer),
         );
-        final function =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
+        final function = (source.exports['increment'] as FuncRef).ref;
         final module = Module(
           hostGlobalFixture('reference_import_alias').buffer,
         );
         final alias = Instance(module, {
-          'host': {'f': ImportExportKind.function(function)},
+          'host': {'f': FuncRef(function)},
         });
-        final global =
-            (alias.exports['reference']! as GlobalImportExportValue).ref;
+        final global = alias.exports['reference'] as Global;
         expect(global.value, same(function));
-        expect(
-          (alias.exports['direct']! as FunctionImportExportValue).ref,
-          same(function),
-        );
+        expect((alias.exports['direct'] as FuncRef).ref, same(function));
         expect(await _callAsync(alias, 'get'), same(function));
         final rebound = Instance(module, {
-          'host': {
-            'f': ImportExportKind.function(global.value as WasmFunction),
-          },
+          'host': {'f': FuncRef(global.value as WasmFunction)},
         });
-        expect(
-          (rebound.exports['reference']! as GlobalImportExportValue).ref.value,
-          same(function),
-        );
+        expect((rebound.exports['reference'] as Global).value, same(function));
         expect(await _callAsync(rebound, 'call', [41]), 42);
       },
     );
@@ -1351,16 +1240,15 @@ void _referenceGlobalTests() {
       final source = Instance(
         Module(hostGlobalFixture('funcref_owned').buffer),
       );
-      final function =
-          (source.exports['increment']! as FunctionImportExportValue).ref;
+      final function = (source.exports['increment'] as FuncRef).ref;
       var starts = 0;
       expect(
         () => Instance(
           Module(hostGlobalFixture('reference_import_signature').buffer),
           {
             'host': {
-              'f': ImportExportKind.function(function),
-              'started': ImportExportKind.function((_) {
+              'f': FuncRef(function),
+              'started': FuncRef((_) {
                 starts++;
                 return null;
               }),
@@ -1378,12 +1266,11 @@ void _referenceGlobalTests() {
         final source = Instance(
           Module(hostGlobalFixture('funcref_owned').buffer),
         );
-        final function =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
+        final function = (source.exports['increment'] as FuncRef).ref;
         final instance = Instance(
           Module(hostGlobalFixture('reference_import_start').buffer),
           {
-            'host': {'relay': ImportExportKind.function(function)},
+            'host': {'relay': FuncRef(function)},
           },
         );
         expect(_call(source, 'calls'), 1);
@@ -1397,13 +1284,9 @@ void _referenceGlobalTests() {
         Module(hostGlobalFixture('reference_hidden_signature').buffer),
       );
       final hidden =
-          (instance.exports['reference']! as GlobalImportExportValue).ref.value
-              as WasmFunction;
+          (instance.exports['reference'] as Global).value as WasmFunction;
       expect((hidden([]) as WasmFunction)([]), isNull);
-      expect(
-        (instance.exports['calls']! as GlobalImportExportValue).ref.value,
-        1,
-      );
+      expect((instance.exports['calls'] as Global).value, 1);
     });
 
     test(
@@ -1415,13 +1298,13 @@ void _referenceGlobalTests() {
           Module(hostGlobalFixture('reference_host_callbacks').buffer),
           {
             'host': {
-              'tick': ImportExportKind.function((_) => null),
-              'echo': ImportExportKind.function((args) {
+              'tick': FuncRef((_) => null),
+              'echo': FuncRef((args) {
                 expect(args, hasLength(1));
                 seen = args.single;
                 return result;
               }),
-              'fail': ImportExportKind.function((_) => null),
+              'fail': FuncRef((_) => null),
             },
           },
         );
@@ -1440,9 +1323,9 @@ void _referenceGlobalTests() {
         Module(hostGlobalFixture('reference_host_callbacks').buffer),
         {
           'host': {
-            'tick': ImportExportKind.function((_) => null),
-            'echo': ImportExportKind.function((args) => args.single),
-            'fail': ImportExportKind.function(fail),
+            'tick': FuncRef((_) => null),
+            'echo': FuncRef((args) => args.single),
+            'fail': FuncRef(fail),
           },
         },
       );
@@ -1454,10 +1337,8 @@ void _referenceGlobalTests() {
         final source = Instance(
           Module(hostGlobalFixture('funcref_owned').buffer),
         );
-        final increment =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
-        final wrong =
-            (source.exports['wrong']! as FunctionImportExportValue).ref;
+        final increment = (source.exports['increment'] as FuncRef).ref;
+        final wrong = (source.exports['wrong'] as FuncRef).ref;
         final exported = _exportGlobal(source);
         expect(exported.value, same(increment));
         expect(_call(source, 'get'), same(increment));
@@ -1505,8 +1386,7 @@ void _referenceGlobalTests() {
       final source = Instance(
         Module(hostGlobalFixture('funcref_owned').buffer),
       );
-      final increment =
-          (source.exports['increment']! as FunctionImportExportValue).ref;
+      final increment = (source.exports['increment'] as FuncRef).ref;
       final value = Global<FuncRef, Function?>(
         const GlobalDescriptor<FuncRef, Function?>(value: ValueKind.funcref),
         increment,
@@ -1527,8 +1407,7 @@ void _referenceGlobalTests() {
       final source = Instance(
         Module(hostGlobalFixture('funcref_owned').buffer),
       );
-      final increment =
-          (source.exports['increment']! as FunctionImportExportValue).ref;
+      final increment = (source.exports['increment'] as FuncRef).ref;
       Object? fake(List<Object?> args) => args.length;
       final standalone = Global<FuncRef, Function?>(
         const GlobalDescriptor<FuncRef, Function?>(
@@ -1582,8 +1461,7 @@ void _referenceGlobalTests() {
         final source = Instance(
           Module(hostGlobalFixture('funcref_owned').buffer),
         );
-        final increment =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
+        final increment = (source.exports['increment'] as FuncRef).ref;
         for (final wrong in <Global>[
           _externGlobal(null),
           _global(ValueKind.i32, true, 0),
@@ -1608,9 +1486,9 @@ void _referenceGlobalTests() {
               Module(hostGlobalFixture('funcref_start_effect').buffer),
               {
                 'host': {
-                  'value': ImportExportKind.global(wrong),
-                  'memory': ImportExportKind.memory(memory),
-                  'started': ImportExportKind.function((_) {
+                  'value': wrong,
+                  'memory': memory,
+                  'started': FuncRef((_) {
                     starts++;
                     return null;
                   }),
@@ -1633,9 +1511,7 @@ void _referenceGlobalTests() {
             final instance = Instance(
               Module(hostGlobalFixture('reference_equivalent_$kind').buffer),
               {
-                'host': {
-                  'echo': ImportExportKind.function((args) => args.single),
-                },
+                'host': {'echo': FuncRef((args) => args.single)},
               },
             );
             final consumer = guestImport
@@ -1644,11 +1520,7 @@ void _referenceGlobalTests() {
                       hostGlobalFixture('reference_equivalent_$kind').buffer,
                     ),
                     {
-                      'host': {
-                        'echo':
-                            instance.exports['run']!
-                                as FunctionImportExportValue,
-                      },
+                      'host': {'echo': instance.exports['run'] as FuncRef},
                     },
                   )
                 : instance;
@@ -1657,8 +1529,7 @@ void _referenceGlobalTests() {
             );
             final Object value = kind == 'externref'
                 ? Object()
-                : (source.exports['increment']! as FunctionImportExportValue)
-                      .ref;
+                : (source.exports['increment'] as FuncRef).ref;
             expect(await _callAsync(consumer, 'run', [value]), same(value));
             expect(await _callAsync(consumer, 'run', [null]), isNull);
           },
@@ -1685,16 +1556,15 @@ void _referenceGlobalTests() {
           Module(hostGlobalFixture('funcref_nonnullable_effect').buffer),
           {
             'host': {
-              'memory': ImportExportKind.memory(memory),
-              'started': ImportExportKind.function((_) {
+              'memory': memory,
+              'started': FuncRef((_) {
                 starts++;
                 return null;
               }),
             },
           },
         );
-        final global =
-            (instance.exports['value']! as GlobalImportExportValue).ref;
+        final global = instance.exports['value'] as Global;
         expect(() => global.value = null, throwsArgumentError);
         expect((global.value as WasmFunction)([41]), 42);
         expect(starts, 1);

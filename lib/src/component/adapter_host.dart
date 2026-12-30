@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'model.dart';
 import 'integer_bounds.dart';
-import '../wasm/memory.dart' as wasm;
+import '../wasm/bindings.dart' as wasm;
 import 'adapter_plan.dart';
 import 'async_host.dart';
 import 'async_values.dart';
