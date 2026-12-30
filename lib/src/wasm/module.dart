@@ -4,6 +4,7 @@ import 'backend/native/module.dart' as interpreter;
 import 'backend/native/module.dart'
     if (dart.library.js_interop) 'backend/js/module.dart'
     as backend;
+import 'features.dart';
 import 'global.dart';
 import 'memory.dart';
 import 'table.dart';
@@ -164,33 +165,6 @@ class ModuleExportDescriptor {
 
   /// Export name.
   final String name;
-}
-
-/// Optional Core extensions selectable through [Module].
-///
-/// This list is not a complete inventory of default instructions or a claim of
-/// conformance to a whole Core specification release.
-enum CoreFeature {
-  /// Multiple linear memories, including indexed memory instructions and data.
-  multiMemory,
-
-  /// Exception tags and exception-handling instructions.
-  exceptionHandling,
-
-  /// Multiple tables and indexed table operations.
-  multiTable,
-
-  /// Vector instructions, including relaxed SIMD.
-  simd,
-
-  /// Wasm garbage-collected objects and reference operations.
-  gc,
-
-  /// Experimental exact types and struct descriptors. Also enables [gc].
-  customDescriptors,
-
-  /// Shared memory declarations and atomic instructions.
-  threads,
 }
 
 /// Minimal module interface.

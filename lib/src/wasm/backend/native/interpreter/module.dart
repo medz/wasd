@@ -256,7 +256,8 @@ final class WasmElementSegment {
 }
 
 final class WasmModule {
-  const WasmModule({
+  const WasmModule._({
+    required this.features,
     required this.types,
     required this.imports,
     required this.functionTypeIndices,
@@ -278,6 +279,7 @@ final class WasmModule {
     this.branchHintCustomSections = const <Uint8List>[],
   });
 
+  final Set<CoreFeature> features;
   final List<WasmFunctionType> types;
   final List<WasmImport> imports;
   final List<int> functionTypeIndices;
@@ -361,13 +363,11 @@ final class WasmModule {
 
   static WasmModule decode(
     Uint8List wasmBytes, {
-    WasmFeatureSet features = const WasmFeatureSet(),
+    Set<CoreFeature> features = const {},
     Map<String, List<Uint8List>>? customSections,
   }) {
-    final reader = ByteReader(
-      wasmBytes,
-      customDescriptors: features.isEnabled('custom-descriptors'),
-    );
+    final options = Set<CoreFeature>.unmodifiable(features);
+    final reader = ByteReader(wasmBytes, features: options);
 
     final magic = reader.readBytes(4);
     if (magic.length != 4 ||
@@ -496,7 +496,8 @@ final class WasmModule {
     }
     _validateSuperTypeCompatibility(types);
 
-    return WasmModule(
+    return WasmModule._(
+      features: options,
       types: List.unmodifiable(types),
       imports: List.unmodifiable(imports),
       functionTypeIndices: List.unmodifiable(functionTypeIndices),
@@ -1433,7 +1434,7 @@ final class WasmModule {
     final signature = _typeEncodingSignature(
       reader.bytes.sublist(start, reader.offset),
     );
-    final limits = reader.readLimits();
+    final limits = reader.readLimits(memory: false);
     validateLimits(limits, memory: false);
     return WasmTableType(
       refType: ref.heapType == HeapType.func
@@ -1448,7 +1449,7 @@ final class WasmModule {
   }
 
   static WasmMemoryType _readMemoryType(ByteReader reader) {
-    final limits = reader.readLimits();
+    final limits = reader.readLimits(memory: true);
     validateLimits(limits, memory: true);
     return WasmMemoryType(
       minPages: limits.min,

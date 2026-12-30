@@ -249,7 +249,7 @@ bool? _matchesInvalidDiagnostic(
     'expected: (func)' =>
       r'Wasm component expected: \(func\), found: \(func .+\)',
     'type mismatch' =>
-      r'Validation failed in function [0-9]+: Validation failed: type mismatch \(.+\)',
+      r'Validation failed in function [0-9]+: type mismatch \(.+\)',
     'memory size must be at most' =>
       r'Wasm component memory size must be at most [0-9]+ pages',
     'transitively refers to resources' =>

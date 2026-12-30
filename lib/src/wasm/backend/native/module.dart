@@ -2,46 +2,22 @@ import 'dart:typed_data';
 
 import '../../errors.dart';
 import '../../module.dart' as wasm;
-import '../../features.dart' as native_features;
+import '../../features.dart';
 import 'interpreter/module.dart' as native_ir;
 import 'interpreter/validator.dart' as native_validator;
 
 class Module implements wasm.Module {
   Module.fromValidated(this.compiled, this._customSections);
 
-  Module(ByteBuffer bytes, {Set<wasm.CoreFeature> features = const {}})
+  Module(ByteBuffer bytes, {Set<CoreFeature> features = const {}})
     : _customSections = {} {
-    final descriptors = features.contains(wasm.CoreFeature.customDescriptors);
-    final options = native_features.WasmFeatureSet(
-      simd: features.contains(wasm.CoreFeature.simd),
-      gc: descriptors || features.contains(wasm.CoreFeature.gc),
-      threads: features.contains(wasm.CoreFeature.threads),
-      exceptionHandling: features.contains(wasm.CoreFeature.exceptionHandling),
-      additionalEnabled: {
-        if (descriptors) 'custom-descriptors',
-        if (features.contains(wasm.CoreFeature.multiMemory)) 'multi-memory',
-        if (features.contains(wasm.CoreFeature.multiTable)) 'multi-table',
-      },
-    );
     try {
       final decoded = native_ir.WasmModule.decode(
         bytes.asUint8List(),
-        features: options,
+        features: features,
         customSections: _customSections,
       );
-      if (!options.exceptionHandling &&
-          (decoded.tags.isNotEmpty ||
-              decoded.imports.any(
-                (import) => import.kind == native_ir.WasmImportKind.tag,
-              ))) {
-        throw UnsupportedError(
-          'Exception handling is not enabled for tag declarations.',
-        );
-      }
-      compiled = native_validator.WasmValidator.validateModule(
-        decoded,
-        features: options,
-      );
+      compiled = native_validator.WasmValidator.validateModule(decoded);
     } on FormatException catch (e) {
       throw CompileError(e.message, cause: e);
     } on UnsupportedError catch (e) {
@@ -52,8 +28,8 @@ class Module implements wasm.Module {
   }
 
   final Map<String, List<Uint8List>> _customSections;
-  static final supportedFeatures = Set<wasm.CoreFeature>.unmodifiable(
-    wasm.CoreFeature.values,
+  static final supportedFeatures = Set<CoreFeature>.unmodifiable(
+    CoreFeature.values,
   );
   late final native_validator.ValidatedModule compiled;
   native_ir.WasmModule get decoded => compiled.module;

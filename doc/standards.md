@@ -13,6 +13,8 @@ per commit. Each result below applies to its named inputs and runtime.
 | Public multi-memory | [16 selected official scripts](core_features.md#executable-acceptance-matrix) | 396 commands through `Module` and `Instance` |
 | Threads proposal | [Four pinned scripts](core_features.md#shared-memory-and-waiting) | 597 WASD commands and 22 external text assertions, plus separate cooperative wait/notify tests |
 | Custom descriptors proposal | [14 pinned scripts](https://github.com/WebAssembly/testsuite/tree/193e551ff22663995b1ac95dc62344133669e14b/proposals/custom-descriptors) | 860 WASD commands and 16 external text assertions with the proposal enabled |
+| Custom page sizes proposal | [5 pinned scripts](https://github.com/WebAssembly/testsuite/tree/193e551ff22663995b1ac95dc62344133669e14b/proposals/custom-page-sizes) | 203 WASD commands and 4 external text assertions |
+| Wide arithmetic proposal | [1 pinned script](https://github.com/WebAssembly/testsuite/tree/193e551ff22663995b1ac95dc62344133669e14b/proposals/wide-arithmetic) | 109 WASD commands |
 | Component Model | [WebAssembly/component-model at `0220da8`](https://github.com/WebAssembly/component-model/tree/0220da84209397d9067c19cac83dae969aa85a7b/test) | 74 files, 1,742 WASD commands and five external text assertions |
 | Preview1 | [Frozen WITX](https://github.com/WebAssembly/WASI/tree/fae981bae14809d91f9bc2d63852d461f331d161/preview1/witx) | 72 selected upstream guests on native AOT and five portable runtime profiles |
 | WASI 0.2.12 | [Stable WIT](https://github.com/WebAssembly/WASI/tree/281ba75fafcd50961ef55f9e52747afcc9b71ede) | CLI command and HTTP proxy components on VM, Node and Chrome |

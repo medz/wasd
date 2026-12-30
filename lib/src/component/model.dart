@@ -1068,10 +1068,10 @@ bool _componentTypeDefinitionNeedsFunctionIndexValidation(
 // Aliases and nested instances reuse the same validated code. A definition
 // may be decoded for inspection before its function bodies are validated.
 final class _CoreDefinition {
-  _CoreDefinition(Uint8List bytes, WasmFeatureSet features) {
+  _CoreDefinition(Uint8List bytes) {
     module = WasmModule.decode(
       bytes,
-      features: features,
+      features: _features,
       customSections: customSections,
     );
   }
@@ -1083,14 +1083,15 @@ final class _CoreDefinition {
     compiled,
     customSections,
   );
-  static final _features = WasmFeatureSet.layeredDefaults(
-    profile: WasmFeatureProfile.full,
-    additionalEnabled: const {'multi-memory', 'multi-table'},
-  );
-  late final ValidatedModule compiled = WasmValidator.validateModule(
-    module,
-    features: _features,
-  );
+  static const _features = {
+    CoreFeature.multiMemory,
+    CoreFeature.multiTable,
+    CoreFeature.exceptionHandling,
+    CoreFeature.simd,
+    CoreFeature.gc,
+    CoreFeature.threads,
+  };
+  late final ValidatedModule compiled = WasmValidator.validateModule(module);
 }
 
 extension ValidatedComponentModules on Component {
@@ -1645,17 +1646,7 @@ final class Component {
   ///
   /// Set [allowNestedNames] to enable nested namespaces and packages in
   /// interface names. Embedded components inherit this choice during linking.
-  static Component decode(
-    Uint8List bytes, {
-    WasmFeatureSet features = const WasmFeatureSet(componentModel: true),
-    bool allowNestedNames = false,
-  }) {
-    if (!features.componentModel) {
-      throw UnsupportedError(
-        'Component model decoding requires the component-model feature.',
-      );
-    }
-
+  static Component decode(Uint8List bytes, {bool allowNestedNames = false}) {
     final reader = ByteReader(bytes);
     final magic = reader.readBytes(4);
     if (magic[0] != 0x00 ||
@@ -1716,7 +1707,7 @@ final class Component {
       );
       switch (sectionId) {
         case _coreModuleSectionId:
-          coreModules.add(_CoreDefinition(payload, features));
+          coreModules.add(_CoreDefinition(payload));
           definitionEvents.add(
             _ComponentDefinitionEvent.coreModule(coreModules.length - 1),
           );
@@ -1738,11 +1729,7 @@ final class Component {
           }
         case _componentSectionId:
           components.add(
-            Component.decode(
-              payload,
-              features: features,
-              allowNestedNames: allowNestedNames,
-            ),
+            Component.decode(payload, allowNestedNames: allowNestedNames),
           );
           definitionEvents.add(
             _ComponentDefinitionEvent.component(components.length - 1),
@@ -9492,10 +9479,10 @@ ComponentCoreExternDescriptor _readCoreExternDescriptor(ByteReader reader) {
       return ComponentCoreExternDescriptor(
         kind: ComponentCoreSortKind.table,
         valueTypeSignature: _coreEncoding(reader, start),
-        limits: reader.readLimits(),
+        limits: reader.readLimits(memory: false),
       );
     case 0x02:
-      final limits = reader.readLimits();
+      final limits = reader.readLimits(memory: true);
       return ComponentCoreExternDescriptor(
         kind: ComponentCoreSortKind.memory,
         limits: limits,

@@ -76,18 +76,21 @@ jobs:
       - run: node --import 'data:text/javascript,globalThis.WebAssembly=undefined' tool/run_spec_player.mjs build/import-key-player.js build/import-key-manifest.json build/import-key-player.json
       - run: dart run tool/core_multi_memory_public_runner.dart --output=build/core-multi-memory-public.json
       - run: dart test test/wasm_gc_element_globals_test.dart test/wasm_f64_const_test.dart test/wasm_f32_const_test.dart test/wasm_gc_v128_defaults_test.dart test/wasm_gc_array_test.dart test/wasm_async_tail_call_test.dart test/wasm_test.dart test/wasm_memory_test.dart test/wasm_table_test.dart test/wasm_predecode_test.dart test/wasi_preview3_async_runtime_test.dart test/wasi_preview3_task_return_runner_test.dart
-      - name: Execute the pinned Core and threads suites
+      - name: Execute the pinned Core and proposal suites
         run: |
           dart run tool/spec_runner.dart --target=${{ matrix.sdk == '3.13.4' && 'all' || 'vm' }}
-          for report in build/conformance/core-*.json; do
-            jq -e '.totals | .files_passed == 261 and .commands_passed == 65336 and .external_text_assertions == 1248' "$report"
-          done
-          for report in build/conformance/threads-*.json; do
-            jq -e '.totals | .files_passed == 4 and .commands_passed == 619 and .external_text_assertions == 22' "$report"
-          done
-          for report in build/conformance/custom-descriptors-*.json; do
-            jq -e '.totals | .files_passed == 14 and .commands_passed == 876 and .external_text_assertions == 16' "$report"
-          done
+          check_suite() {
+            for report in build/conformance/"$1"-*.json; do
+              jq -e --argjson files "$2" --argjson passed "$3" --argjson external "$4" '
+                .totals | .files_passed == $files and .commands_passed == $passed
+                and .external_text_assertions == $external' "$report"
+            done
+          }
+          check_suite core 261 65336 1248
+          check_suite threads 4 619 22
+          check_suite custom-descriptors 14 876 16
+          check_suite custom-page-sizes 5 207 4
+          check_suite wide-arithmetic 1 109 0
       - run: dart run tool/component_spec_runner.dart --output-json=build/component-values.json
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

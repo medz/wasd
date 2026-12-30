@@ -13,7 +13,7 @@ void main() {
   setUp(() {
     instance = WasmInstance.fromBytes(
       File('test/fixtures/gc_array_v128.wasm').readAsBytesSync(),
-      features: const WasmFeatureSet(gc: true, simd: true),
+      features: const {CoreFeature.gc, CoreFeature.simd},
     );
   });
 
@@ -89,7 +89,7 @@ void main() {
         setUp(() {
           floatInstance = WasmInstance.fromBytes(
             File('test/fixtures/gc_array_f32.wasm').readAsBytesSync(),
-            features: const WasmFeatureSet(gc: true),
+            features: const {CoreFeature.gc},
           );
         });
 

@@ -78,7 +78,7 @@ void main() {
                 : 'gc_f32_const_bits';
             final instance = WasmInstance.fromBytes(
               File('test/fixtures/$fixture.wasm').readAsBytesSync(),
-              features: const WasmFeatureSet(gc: true),
+              features: const {CoreFeature.gc},
             );
             for (var i = 0; i < patterns.length; i++) {
               final value =

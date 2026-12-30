@@ -48,7 +48,7 @@ void validateLimits(WasmLimits limits, {required bool memory}) {
       'Invalid memory limits: shared memory requires a maximum.',
     );
   }
-  if (limits.pageSizeLog2 > 16) {
+  if (limits.pageSizeLog2 != 0 && limits.pageSizeLog2 != 16) {
     throw FormatException(
       'Invalid memory page size log2: ${limits.pageSizeLog2}.',
     );

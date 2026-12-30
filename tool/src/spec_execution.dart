@@ -136,12 +136,12 @@ final class _ExpectedValue {
 
 final class _ScriptExecutionState {
   _ScriptExecutionState({
-    required WasmFeatureSet features,
+    required Set<CoreFeature> features,
     required Uint8List Function(String filename) moduleLoader,
   }) : _features = features,
        _moduleLoader = moduleLoader;
 
-  final WasmFeatureSet _features;
+  final Set<CoreFeature> _features;
   final Uint8List Function(String filename) _moduleLoader;
 
   final _moduleDefinitions = <String, ValidatedModule>{};
@@ -220,7 +220,6 @@ final class _ScriptExecutionState {
 
   ValidatedModule _compile(Uint8List bytes) => WasmValidator.validateModule(
     WasmModule.decode(bytes, features: _features),
-    features: _features,
   );
 
   _CommandResult _handleModule(Map<String, Object?> command) {
@@ -1102,22 +1101,19 @@ final class _ScriptExecutionState {
   }
 }
 
-WasmFeatureSet _featuresForGroup(String group) {
-  final base = WasmFeatureSet.layeredDefaults(profile: WasmFeatureProfile.full);
-  final additionalEnabled = <String>{...base.additionalEnabled};
-  switch (group) {
-    case 'core':
-    case 'legacy':
-    case 'custom-page-sizes':
-      additionalEnabled.add('multi-memory');
-      additionalEnabled.add('multi-table');
-      break;
-    case 'custom-descriptors':
-      additionalEnabled.add('custom-descriptors');
-      break;
-  }
-  return base.copyWith(additionalEnabled: additionalEnabled);
-}
+Set<CoreFeature> _featuresForGroup(String group) => {
+  CoreFeature.simd,
+  CoreFeature.gc,
+  CoreFeature.exceptionHandling,
+  if (group == 'threads') CoreFeature.threads,
+  if (group == 'core' || group == 'legacy' || group == 'custom-page-sizes') ...{
+    CoreFeature.multiMemory,
+    CoreFeature.multiTable,
+  },
+  if (group == 'custom-descriptors') CoreFeature.customDescriptors,
+  if (group == 'custom-page-sizes') CoreFeature.customPageSizes,
+  if (group == 'wide-arithmetic') CoreFeature.wideArithmetic,
+};
 
 String? specArgument(List<String> args, String key) {
   for (var i = 0; i < args.length; i++) {

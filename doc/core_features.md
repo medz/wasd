@@ -1,12 +1,5 @@
 # Explicit Core options
 
-Version `0.6.0` includes the Dart VM multi-memory option,
-[numeric host globals](host_globals.md), and the
-[exception-handling option with public numeric tags and exceptions](host_tags.md).
-Multi-memory first shipped in `0.6.0-dev.1`; tag and exception bindings
-followed in `0.6.0-dev.2`. The floating-point and GC initialization fixes
-originally prepared for the unpublished `0.5.3` candidate are also included.
-
 `Module` accepts an optional set of Core extensions. Omitting the set, or passing
 an empty set, preserves the existing backend defaults. `supportedFeatures` is
 an immutable set of extensions that the selected backend can explicitly enable;
@@ -33,7 +26,7 @@ metadata queries follow the backend that produced the module. The regular
 JavaScript `Module` constructor uses the host engine. It rejects nonempty
 explicit options and reports an empty `Module.supportedFeatures` set.
 
-The interpreter exposes the following independent switches. Each enables
+The interpreter exposes these switches. Each enables
 specific instructions or declarations. Host value conversions and platform
 capabilities still apply.
 
@@ -46,6 +39,17 @@ capabilities still apply.
 | gc | Struct, array and other GC instructions |
 | customDescriptors | Experimental exact heap types, exact function imports and struct descriptors, including GC instructions |
 | threads | Shared memory declarations, atomic instructions and cooperative waits |
+| customPageSizes | Explicit page sizes of 1 byte or 64 KiB |
+| wideArithmetic | `i64.add128`, `i64.sub128`, `i64.mul_wide_s` and `i64.mul_wide_u` |
+
+The interpreter takes a snapshot of the selected options at compilation.
+Imported and defined memories use the same rules. Invalid page sizes fail
+compilation before any memory allocation. A 64 KiB page declaration needs
+`customPageSizes` only when the binary explicitly encodes the page size.
+
+Embedded modules in `Component.decode` use the component runtime's fixed
+Core configuration. It enables multiple memories and tables, exceptions,
+SIMD, GC and threads. The three experimental extensions remain disabled.
 
 The [custom descriptors proposal](https://github.com/WebAssembly/custom-descriptors/blob/main/proposals/custom-descriptors/Overview.md#binary-format)
 uses syntax outside Core 3.0. Pass `features: {CoreFeature.customDescriptors}`

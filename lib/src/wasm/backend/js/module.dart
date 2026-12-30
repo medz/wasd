@@ -5,6 +5,7 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import '../../errors.dart';
+import '../../features.dart';
 import '../../module.dart' as wasm;
 import '../../tag.dart' as wasm;
 import '../../value.dart';
@@ -14,7 +15,7 @@ import 'errors.dart' as js_errors;
 import 'export_metadata.dart';
 
 class Module implements wasm.Module {
-  Module(ByteBuffer bytes, {Set<wasm.CoreFeature> features = const {}})
+  Module(ByteBuffer bytes, {Set<CoreFeature> features = const {}})
     : _exportMetadata = snapshotExportMetadata(bytes),
       host = _compile(bytes, features);
 
@@ -60,12 +61,9 @@ class Module implements wasm.Module {
     return result;
   }
 
-  static const supportedFeatures = <wasm.CoreFeature>{};
+  static const supportedFeatures = <CoreFeature>{};
 
-  static JSImportModule _compile(
-    ByteBuffer bytes,
-    Set<wasm.CoreFeature> features,
-  ) {
+  static JSImportModule _compile(ByteBuffer bytes, Set<CoreFeature> features) {
     if (features.isNotEmpty) {
       throw CompileError(
         'Explicit Core options are unsupported by the JavaScript '

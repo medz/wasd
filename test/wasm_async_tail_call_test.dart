@@ -28,7 +28,7 @@ void main() {
   test('async tail calls discard the caller exception handlers', () async {
     final instance = WasmInstance.fromBytes(
       File('test/fixtures/async_tail_call.wasm').readAsBytesSync(),
-      features: const WasmFeatureSet(exceptionHandling: true, gc: true),
+      features: const {CoreFeature.exceptionHandling, CoreFeature.gc},
     );
     expect(await instance.invokeAsyncForced('call'), 99);
     for (final name in ['tail', 'tail-ref', 'tail-indirect']) {

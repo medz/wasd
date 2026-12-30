@@ -24,7 +24,7 @@ Future<void> main(List<String> args) async {
   if (args.contains('--help') || args.contains('-h')) {
     stdout.writeln(
       'Usage: dart run tool/spec_runner.dart '
-      '[--target=vm|js|wasm|all] [--suite=core|threads|custom-descriptors|all] '
+      '[--target=vm|js|wasm|all] [--suite=core|threads|custom-descriptors|custom-page-sizes|wide-arithmetic|all] '
       '[--output-dir=path] [--file=test/core/path.wast]',
     );
     return;
@@ -53,6 +53,8 @@ Future<void> main(List<String> args) async {
       'core',
       'threads',
       'custom-descriptors',
+      'custom-page-sizes',
+      'wide-arithmetic',
     ]);
     if (suites.length > 1 && specArgument(args, '--file') != null) {
       throw ArgumentError('--file needs a single suite.');

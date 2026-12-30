@@ -771,6 +771,8 @@ exit 1
   for (final (suite, files, commands, external) in const [
     ('threads', 4, 619, 22),
     ('custom-descriptors', 14, 876, 16),
+    ('custom-page-sizes', 5, 207, 4),
+    ('wide-arithmetic', 1, 109, 0),
   ]) {
     test(
       'the portable proposal matrix executes the pinned $suite scripts',

@@ -12,7 +12,7 @@ import 'package:wasd/src/wasm/backend/native/interpreter/runtime_global.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/value.dart';
 
 void main() {
-  const features = WasmFeatureSet(gc: true, additionalEnabled: {'multi-table'});
+  const features = {CoreFeature.gc, CoreFeature.multiTable};
   final patterns =
       {
         'f32': [
@@ -53,7 +53,6 @@ void main() {
     BigInt? seed64,
   }) => WasmInstance.fromModule(
     module,
-    features: features,
     imports: WasmImports(
       globalBindings: {
         WasmImports.key('env', 'seed32'): RuntimeGlobal(

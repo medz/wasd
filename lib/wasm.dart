@@ -1,7 +1,7 @@
 export 'src/wasm/errors.dart'
     show CompileError, LinkError, RuntimeError, WasmError;
 export 'src/wasm/exception.dart' show Exception, ExceptionOptions;
-export 'src/wasm/features.dart' show WasmFeatureProfile, WasmFeatureSet;
+export 'src/wasm/features.dart' show CoreFeature;
 export 'src/wasm/limits.dart' show WasmLimits;
 export 'src/wasm/global.dart' show Global, GlobalDescriptor;
 export 'src/wasm/host_control_flow.dart' show WasmHostControlFlowException;
@@ -9,7 +9,6 @@ export 'src/wasm/instance.dart' show Instance;
 export 'src/wasm/memory.dart' show Memory, MemoryDescriptor;
 export 'src/wasm/module.dart'
     show
-        CoreFeature,
         ExportValue,
         Exports,
         FunctionImportExportValue,

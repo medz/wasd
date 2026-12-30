@@ -120,7 +120,7 @@ abstract final class WasmPredecoder {
   static PredecodedFunction decode(
     WasmCodeBody body,
     List<WasmFunctionType> moduleTypes, {
-    WasmFeatureSet features = const WasmFeatureSet(),
+    Set<CoreFeature> features = const {},
     List<bool> memory64ByIndex = const <bool>[],
   }) {
     final localZeroValues = <WasmValue>[];
@@ -133,10 +133,7 @@ abstract final class WasmPredecoder {
       }
     }
 
-    final reader = ByteReader(
-      body.instructions,
-      customDescriptors: features.isEnabled('custom-descriptors'),
-    );
+    final reader = ByteReader(body.instructions, features: features);
     final instructions = <Instruction>[];
     final instructionOffsets = <int>[];
     final controlStack = <int>[];
@@ -151,7 +148,8 @@ abstract final class WasmPredecoder {
       }
 
       final opcode = reader.readByte();
-      if (_isExceptionHandlingOpcode(opcode) && !features.exceptionHandling) {
+      if (_isExceptionHandlingOpcode(opcode) &&
+          !features.contains(CoreFeature.exceptionHandling)) {
         throw UnsupportedError(
           'Exception-handling opcode 0x${opcode.toRadixString(16)} encountered but `exceptionHandling` feature is disabled.',
         );
@@ -482,7 +480,7 @@ abstract final class WasmPredecoder {
           _decodePrefixedInstruction(reader, instructions);
 
         case 0xfd:
-          if (!features.simd) {
+          if (!features.contains(CoreFeature.simd)) {
             throw UnsupportedError(
               'SIMD opcode prefix (0xFD) encountered but `simd` feature is disabled.',
             );
@@ -490,7 +488,7 @@ abstract final class WasmPredecoder {
           _decodeSimdInstruction(reader, instructions, memory64ByIndex);
 
         case 0xfe:
-          if (!features.threads) {
+          if (!features.contains(CoreFeature.threads)) {
             throw UnsupportedError(
               'Threads/atomics opcode prefix (0xFE) encountered but `threads` feature is disabled.',
             );
@@ -498,7 +496,7 @@ abstract final class WasmPredecoder {
           _decodeThreadInstruction(reader, instructions, memory64ByIndex);
 
         case 0xfb:
-          if (!features.gc) {
+          if (!features.contains(CoreFeature.gc) && !reader.customDescriptors) {
             throw UnsupportedError(
               'GC opcode prefix (0xFB) encountered but `gc` feature is disabled.',
             );
@@ -532,10 +530,14 @@ abstract final class WasmPredecoder {
       case Opcodes.i64TruncSatF32U:
       case Opcodes.i64TruncSatF64S:
       case Opcodes.i64TruncSatF64U:
+        instructions.add(_pureInstruction(pseudoOpcode));
       case Opcodes.i64Add128:
       case Opcodes.i64Sub128:
       case Opcodes.i64MulWideS:
       case Opcodes.i64MulWideU:
+        if (!reader.features.contains(CoreFeature.wideArithmetic)) {
+          throw const FormatException('Wide arithmetic is disabled.');
+        }
         instructions.add(_pureInstruction(pseudoOpcode));
 
       case Opcodes.dataDrop:

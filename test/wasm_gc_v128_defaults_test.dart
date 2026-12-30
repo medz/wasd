@@ -17,7 +17,7 @@ void main() {
         base64Decode(
           'AGFzbQEAAAABBQFgAAF/AwMCAAAHEQIEbnVsbAAABnZlY3RvcgABChICBwEBbyAA0QsIAQF7IAD9Uws=',
         ),
-        features: const WasmFeatureSet(simd: true),
+        features: const {CoreFeature.simd},
       );
       expect(instance.invoke(name), expected);
     });
@@ -31,7 +31,7 @@ void main() {
         setUp(() {
           instance = WasmInstance.fromBytes(
             File('test/fixtures/gc_v128_defaults.wasm').readAsBytesSync(),
-            features: const WasmFeatureSet(gc: true, simd: true),
+            features: const {CoreFeature.gc, CoreFeature.simd},
           );
         });
 

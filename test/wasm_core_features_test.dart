@@ -10,6 +10,63 @@ import 'support/runtime_environment.dart';
 import 'support/wasm_fixtures.dart';
 
 void main() {
+  test('proposal encodings require their own interpreter feature', () {
+    for (final entry in const {
+      'single byte pages':
+          'AGFzbQEAAAABBQFgAAF/AwIBAAUFAQkDBgAHEAIFYnl0ZXMCAARncm93AAAKCAEGAEEBQAAL',
+      'explicit 64 KiB pages': 'AGFzbQEAAAAFBQEJAQQQBwkBBWJ5dGVzAgA=',
+      'wide integer multiplication':
+          'AGFzbQEAAAABBwFgAn5+AX4DAgEABwgBBHdpZGUAAAoLAQkAIAAgAfwWfAs=',
+      'shared memory definition': 'AGFzbQEAAAAFBAEDAQEHBwEDbWVtAgA=',
+      'shared memory import': 'AGFzbQEAAAACCQEBeAF5AgMBAQ==',
+    }.entries) {
+      expect(
+        () => Module.interpreted(base64Decode(entry.value).buffer),
+        throwsA(isA<CompileError>()),
+        reason: entry.key,
+      );
+    }
+  });
+
+  test('explicit custom page sizes validate and grow in declared pages', () {
+    Module compile(String data) => Module.interpreted(
+      base64Decode(data).buffer,
+      features: {CoreFeature.customPageSizes},
+    );
+    for (final data in [
+      'AGFzbQEAAAAFBQEJAQQB',
+      'AGFzbQEAAAACCgEBeAF5AgkBAQI=',
+    ]) {
+      expect(() => compile(data), throwsA(isA<CompileError>()));
+    }
+    final instance = Instance(
+      compile(
+        'AGFzbQEAAAABBQFgAAF/AwIBAAUFAQkDBgAHEAIFYnl0ZXMCAARncm93AAAKCAEGAEEBQAAL',
+      ),
+    );
+    final memory = (instance.exports['bytes']! as MemoryImportExportValue).ref;
+    expect(memory.buffer.lengthInBytes, 3);
+    expect((instance.exports['grow']! as FunctionImportExportValue).ref([]), 3);
+    expect(memory.buffer.lengthInBytes, 4);
+  });
+
+  test('wide integer products keep both halves on the operand stack', () {
+    Module compile(String data) => Module.interpreted(
+      base64Decode(data).buffer,
+      features: {CoreFeature.wideArithmetic},
+    );
+    expect(
+      () => compile('AGFzbQEAAAABBAFgAAADAgEACg8BDQACQEEBQgH8FhoaCws='),
+      throwsA(isA<CompileError>()),
+    );
+    final instance = Instance(
+      compile('AGFzbQEAAAABBwFgAn5+AX4DAgEABwgBBHdpZGUAAAoLAQkAIAAgAfwWfAs='),
+    );
+    final wide = (instance.exports['wide']! as FunctionImportExportValue).ref;
+    // (2^64 - 1) * 2 has a high word of 1 and a low word of -2.
+    expect(wide([-BigInt.one, BigInt.two]), -1);
+  });
+
   test('function validation checks the entire typed stack', () {
     Module compile(String bytes) => Module.interpreted(
       base64Decode(bytes).buffer,

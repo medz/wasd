@@ -4,14 +4,22 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wasd/src/component/model.dart';
 import 'package:wasd/wasm.dart'
-    show
-        CompileError,
-        WasmFeatureSet,
-        Module,
-        Instance,
-        FunctionImportExportValue;
+    show CompileError, Module, Instance, FunctionImportExportValue;
 
 void main() {
+  test('embedded modules use the component Core feature set', () {
+    final bytes = _componentBytes([
+      _componentSection(
+        0x01,
+        base64Decode(
+          'AGFzbQEAAAABBwFgAn5+AX4DAgEABwgBBHdpZGUAAAoLAQkAIAAgAfwWfAs=',
+        ),
+      ),
+    ]);
+    final component = Component.decode(bytes);
+    expect(component.validate(), isNotEmpty);
+  });
+
   test('inline Core signatures reject reserved reference types', () {
     final bytes = _componentBytes([
       _componentSection(0x03, [1, 0x60, 1, 0x68, 0]),
@@ -3240,16 +3248,6 @@ void main() {
       expect(errors, hasLength(1));
       expect(errors.single.message, contains('function result type'));
       expect(errors.single.message, contains('borrow'));
-    });
-
-    test('rejects component decoding when the feature is disabled', () {
-      expect(
-        () => Component.decode(
-          _emptyComponentBytes(),
-          features: const WasmFeatureSet(),
-        ),
-        throwsA(isA<UnsupportedError>()),
-      );
     });
 
     test('rejects core module binaries as components', () {

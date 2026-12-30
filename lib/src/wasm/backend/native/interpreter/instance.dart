@@ -86,22 +86,20 @@ final class WasmInstance {
   factory WasmInstance.fromBytes(
     Uint8List wasmBytes, {
     WasmImports imports = const WasmImports(),
-    WasmFeatureSet features = const WasmFeatureSet(),
+    Set<CoreFeature> features = const {},
   }) {
     return WasmInstance.fromModule(
       WasmModule.decode(wasmBytes, features: features),
       imports: imports,
-      features: features,
     );
   }
 
   factory WasmInstance.fromModule(
     WasmModule module, {
     WasmImports imports = const WasmImports(),
-    WasmFeatureSet features = const WasmFeatureSet(),
     WasmStore? store,
   }) => WasmInstance.fromValidated(
-    WasmValidator.validateModule(module, features: features),
+    WasmValidator.validateModule(module),
     imports: imports,
     store: store,
   );
@@ -158,7 +156,6 @@ final class WasmInstance {
     void Function()? onImportsValidated,
   }) {
     final module = compiled.module;
-    final features = compiled.features;
     T phase<T>(String name, T Function() action) {
       final recorder = profile;
       if (recorder == null) {
@@ -324,7 +321,6 @@ final class WasmInstance {
             }
             _validateSupportedMemoryType(
               expected,
-              features: features,
               context: 'memory import `${import.key}`',
             );
             final expectedPageSize = 1 << expected.pageSizeLog2;
@@ -452,11 +448,7 @@ final class WasmInstance {
 
     phase('create_memories', () {
       for (final memoryType in module.memories) {
-        _validateSupportedMemoryType(
-          memoryType,
-          features: features,
-          context: 'defined memory',
-        );
+        _validateSupportedMemoryType(memoryType, context: 'defined memory');
         memories.add(
           WasmMemory(
             store: store,
@@ -1413,31 +1405,9 @@ final class WasmInstance {
 
   static void _validateSupportedMemoryType(
     WasmMemoryType memoryType, {
-    required WasmFeatureSet features,
     required String context,
   }) {
-    if (memoryType.pageSizeLog2 != 0 && memoryType.pageSizeLog2 != 16) {
-      throw FormatException(
-        'Invalid custom page size for $context: '
-        'log2=${memoryType.pageSizeLog2} (only log2=0 or log2=16 are supported).',
-      );
-    }
     final pageSizeBytes = 1 << memoryType.pageSizeLog2;
-    final maxPagesPerAddress = _maxPagesPerAddressType(memoryType);
-    if (BigInt.from(memoryType.minPages) > maxPagesPerAddress) {
-      throw FormatException(
-        '$context exceeds canonical memory size limits: '
-        'minPages=${memoryType.minPages}, '
-        'maxPagesPerAddress=$maxPagesPerAddress.',
-      );
-    }
-    final declaredMax = memoryType.maxPages;
-    if (declaredMax != null && BigInt.from(declaredMax) > maxPagesPerAddress) {
-      throw FormatException(
-        '$context exceeds canonical memory size limits: '
-        'maxPages=$declaredMax, maxPagesPerAddress=$maxPagesPerAddress.',
-      );
-    }
     final maxPagesSupported = wasmAddressSpaceBytes ~/ pageSizeBytes;
     if (memoryType.minPages > maxPagesSupported) {
       throw UnsupportedError(
@@ -1445,27 +1415,6 @@ final class WasmInstance {
         'maxSupportedPages=$maxPagesSupported.',
       );
     }
-    if (declaredMax != null &&
-        declaredMax > maxPagesSupported &&
-        !memoryType.isMemory64) {
-      throw UnsupportedError(
-        '$context exceeds runtime memory capacity: maxPages=$declaredMax, '
-        'maxSupportedPages=$maxPagesSupported.',
-      );
-    }
-    if (memoryType.shared && !features.threads) {
-      throw UnsupportedError(
-        '$context uses shared memory, but threads feature is disabled.',
-      );
-    }
-  }
-
-  static BigInt _maxPagesPerAddressType(WasmMemoryType memoryType) {
-    final addressBits = memoryType.isMemory64 ? 64 : 32;
-    if (memoryType.pageSizeLog2 > addressBits) {
-      return BigInt.zero;
-    }
-    return BigInt.one << (addressBits - memoryType.pageSizeLog2);
   }
 
   static int _constExprMemoryOffset(

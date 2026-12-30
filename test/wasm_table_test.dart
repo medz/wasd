@@ -477,7 +477,7 @@ void _publicTableTests() {
         // copying bridge uses IR; the source, target and final call stay public.
         final copier = WasmInstance.fromBytes(
           hostTableFixture('funcref_copy'),
-          features: const WasmFeatureSet(additionalEnabled: {'multi-table'}),
+          features: const {CoreFeature.multiTable},
           imports: WasmImports(
             tables: {
               WasmImports.key('host', 'source'):

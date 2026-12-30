@@ -14,10 +14,9 @@ const _stackBottomSignature = '*';
 
 /// Validation produces the exact code used by every instance of the module.
 final class ValidatedModule {
-  ValidatedModule._(this.module, this.features, this.functions);
+  ValidatedModule._(this.module, this.functions);
 
   final WasmModule module;
-  final WasmFeatureSet features;
   final List<PredecodedFunction> functions;
 }
 
@@ -25,7 +24,7 @@ final class ValidatedModule {
 // Table initializers see only imported globals. Global initializers see earlier
 // definitions as well, and segment expressions see every global.
 final class _ValidationContext {
-  _ValidationContext(this.module, this.customDescriptors) {
+  _ValidationContext(this.module) {
     for (final entry in module.imports) {
       switch (entry.kind) {
         case WasmImportKind.function:
@@ -61,7 +60,8 @@ final class _ValidationContext {
   }
 
   final WasmModule module;
-  final bool customDescriptors;
+  bool get customDescriptors =>
+      module.features.contains(CoreFeature.customDescriptors);
   final importedFunctions = <WasmImport>[];
   final declaredFunctions = <int>{};
   final globals = <WasmGlobalType>[];
@@ -90,19 +90,30 @@ final class _ValidationContext {
 }
 
 abstract final class WasmValidator {
-  static ValidatedModule validateModule(
-    WasmModule module, {
-    WasmFeatureSet features = const WasmFeatureSet(),
-  }) {
+  static ValidatedModule validateModule(WasmModule module) {
     _validateTypeReferences(module);
-    _validateTableArity(module, features: features);
-    _validateMemoryArity(module, features: features);
     _validateImportTypes(module);
     _validateExportBindings(module);
-    final context = _ValidationContext(
-      module,
-      features.isEnabled('custom-descriptors'),
-    );
+    final context = _ValidationContext(module);
+    final features = module.features;
+    if (context.tables.length > 1 &&
+        !features.contains(CoreFeature.multiTable)) {
+      throw const FormatException(
+        'Validation failed: multiple tables are not enabled.',
+      );
+    }
+    if (context.memory64.length > 1 &&
+        !features.contains(CoreFeature.multiMemory)) {
+      throw const FormatException(
+        'Validation failed: multiple memories are not enabled.',
+      );
+    }
+    if (context.tags.isNotEmpty &&
+        !features.contains(CoreFeature.exceptionHandling)) {
+      throw const FormatException(
+        'Exception handling is not enabled for tag declarations.',
+      );
+    }
     _validateStartFunction(context);
     _validateInitializers(context);
     final functions = <PredecodedFunction>[];
@@ -130,7 +141,7 @@ abstract final class WasmValidator {
     if (module.branchHintCustomSections.isNotEmpty) {
       _validateBranchHintCustomSections(module, functions);
     }
-    return ValidatedModule._(module, features, List.unmodifiable(functions));
+    return ValidatedModule._(module, List.unmodifiable(functions));
   }
 
   static void _validateBranchHintCustomSections(
@@ -314,30 +325,6 @@ abstract final class WasmValidator {
     }
   }
 
-  static void _validateTableArity(
-    WasmModule module, {
-    required WasmFeatureSet features,
-  }) {
-    final tableCount = module.importedTableCount + module.tables.length;
-    if (tableCount > 1 && !features.isEnabled('multi-table')) {
-      throw const FormatException(
-        'Validation failed: multiple tables are not enabled.',
-      );
-    }
-  }
-
-  static void _validateMemoryArity(
-    WasmModule module, {
-    required WasmFeatureSet features,
-  }) {
-    final memoryCount = module.importedMemoryCount + module.memories.length;
-    if (memoryCount > 1 && !features.isEnabled('multi-memory')) {
-      throw const FormatException(
-        'Validation failed: multiple memories are not enabled.',
-      );
-    }
-  }
-
   static void _validateImportTypes(WasmModule module) {
     for (final import in module.imports) {
       switch (import.kind) {
@@ -492,10 +479,7 @@ abstract final class WasmValidator {
     String expectedResult,
   ) {
     final module = context.module;
-    final reader = ByteReader(
-      expr,
-      customDescriptors: context.customDescriptors,
-    );
+    final reader = ByteReader(expr, features: module.features);
     final stack = <String>[];
 
     Never mismatch() => throw const FormatException(

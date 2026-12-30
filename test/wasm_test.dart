@@ -171,7 +171,7 @@ void main() {
   });
 
   group('native GC type validation', () {
-    const features = native_features.WasmFeatureSet(gc: true);
+    const features = {native_features.CoreFeature.gc};
 
     native_module.WasmModule moduleWithSupertypes(List<int> supertypes) {
       // Two non-final empty structs followed by a child with the given parents.
@@ -216,10 +216,7 @@ void main() {
     ]) {
       test('accepts ${supertypes.length} supertype', () {
         final module = moduleWithSupertypes(supertypes);
-        native_validator.WasmValidator.validateModule(
-          module,
-          features: features,
-        );
+        native_validator.WasmValidator.validateModule(module);
       });
     }
 
@@ -227,10 +224,7 @@ void main() {
       final module = moduleWithSupertypes([0, 1]);
       expect(module.types.last.superTypeIndices, [0, 1]);
       expect(
-        () => native_validator.WasmValidator.validateModule(
-          module,
-          features: features,
-        ),
+        () => native_validator.WasmValidator.validateModule(module),
         throwsA(
           isA<FormatException>().having(
             (error) => error.message,

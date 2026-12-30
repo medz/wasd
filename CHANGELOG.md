@@ -41,6 +41,13 @@
 
 ### Migration
 
+- Remove the `features` argument from `Component.decode`. Embedded modules use
+  a fixed Core configuration. `WasmFeatureSet` and `WasmFeatureProfile` have
+  been removed. Pass a set of `CoreFeature` values to `Module.interpreted`.
+- Enable `CoreFeature.threads` for shared memory declarations, including
+  imports. Use `CoreFeature.customPageSizes` for explicit page sizes and
+  `CoreFeature.wideArithmetic` for double-width integer operations.
+  The interpreter now rejects invalid page sizes at compile time.
 - Enable `CoreFeature.customDescriptors` for experimental exact function
   imports, exact heap types and struct descriptors. The interpreter and
   component decoder now reject reserved reference type codes. Type indices

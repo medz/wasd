@@ -3,18 +3,21 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../../features.dart';
 import '../../../limits.dart';
 
 final class ByteReader {
-  ByteReader(this._bytes, {this.customDescriptors = false}) : _compiled = false;
+  ByteReader(this._bytes, {this.features = const {}}) : _compiled = false;
 
   // Export metadata comes from a module the platform engine already accepted.
   // Its tag signatures can contain padded abstract types on some engines.
-  ByteReader.compiled(this._bytes) : customDescriptors = true, _compiled = true;
+  ByteReader.compiled(this._bytes) : features = const {}, _compiled = true;
 
   final bool _compiled;
 
-  final bool customDescriptors;
+  final Set<CoreFeature> features;
+  bool get customDescriptors =>
+      _compiled || features.contains(CoreFeature.customDescriptors);
 
   final Uint8List _bytes;
   int offset = 0;
@@ -58,7 +61,7 @@ final class ByteReader {
     final bytes = readBytesView(length);
     return _compiled
         ? ByteReader.compiled(bytes)
-        : ByteReader(bytes, customDescriptors: customDescriptors);
+        : ByteReader(bytes, features: features);
   }
 
   Uint8List readRemainingBytes() {
@@ -108,12 +111,22 @@ final class ByteReader {
     );
   }
 
-  WasmLimits readLimits() {
+  WasmLimits readLimits({required bool memory}) {
     final flags = readByte();
-    if (flags > 0x0f) {
+    final customPageSize = (flags & 8) != 0;
+    if (flags > 0x0f || (!memory && (flags & 0x0a) != 0)) {
       throw FormatException(
         'Invalid limits flags: 0x${flags.toRadixString(16)}.',
       );
+    }
+    if (customPageSize &&
+        !_compiled &&
+        !features.contains(CoreFeature.customPageSizes)) {
+      throw const FormatException('Custom page sizes are disabled.');
+    }
+    final shared = (flags & 2) != 0;
+    if (shared && !_compiled && !features.contains(CoreFeature.threads)) {
+      throw const FormatException('Shared memory requires threads.');
     }
     final wide = (flags & 4) != 0;
     return WasmLimits(
@@ -123,9 +136,9 @@ final class ByteReader {
           : wide
           ? readVarUint64()
           : readVarUint32(),
-      shared: (flags & 2) != 0,
+      shared: shared,
       memory64: wide,
-      pageSizeLog2: (flags & 8) == 0 ? 16 : readVarUint32(),
+      pageSizeLog2: customPageSize ? readVarUint32() : 16,
     );
   }
 

@@ -62,7 +62,7 @@ void main() {
               : 'gc_f64_const_bits';
           final instance = WasmInstance.fromBytes(
             File('test/fixtures/$fixture.wasm').readAsBytesSync(),
-            features: WasmFeatureSet(gc: !isCore),
+            features: {if (!isCore) CoreFeature.gc},
           );
           for (var i = 0; i < expected.length; i++) {
             final value = await invoke(
@@ -83,7 +83,7 @@ void main() {
           test('$operation preserves raw f64 data and field bits', () async {
             final instance = WasmInstance.fromBytes(
               File('test/fixtures/gc_array_f64.wasm').readAsBytesSync(),
-              features: const WasmFeatureSet(gc: true),
+              features: const {CoreFeature.gc},
             );
             for (var i = 0; i < expected.length; i++) {
               final value = await invoke(instance, '$operation-f64', [
@@ -110,16 +110,13 @@ void main() {
           ? 'forced async element instance isolation'
           : 'element instance isolation',
       () {
-        const features = WasmFeatureSet(
-          gc: true,
-          additionalEnabled: {'multi-table'},
-        );
+        const features = {CoreFeature.gc, CoreFeature.multiTable};
         WasmModule compiled(String fixture) => WasmModule.decode(
           File('test/fixtures/$fixture.wasm').readAsBytesSync(),
           features: features,
         );
         WasmInstance instantiate(WasmModule module) =>
-            WasmInstance.fromModule(module, features: features);
+            WasmInstance.fromModule(module);
         final changed = BigInt.parse('3ff0000000000000', radix: 16);
 
         for (final path in ['active', 'passive']) {

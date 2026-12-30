@@ -18,7 +18,7 @@ void main() {
       test(
         'exnref crosses instances and modes $captureAsync/$rethrowAsync',
         () async {
-          const features = WasmFeatureSet(exceptionHandling: true);
+          const features = {CoreFeature.exceptionHandling};
           final bytes = File(
             'test/fixtures/host_tags/exception_refs.wasm',
           ).readAsBytesSync();

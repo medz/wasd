@@ -16,10 +16,7 @@ import 'package:wasd/src/wasm/backend/native/interpreter/value.dart';
 import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart' as public_api;
 
-final _features = WasmFeatureSet.layeredDefaults(
-  profile: WasmFeatureProfile.full,
-  additionalEnabled: {'multi-memory', 'multi-table', 'custom-descriptors'},
-);
+final _features = CoreFeature.values.toSet();
 
 WasmModule _module(String name) => WasmModule.decode(
   File('test/fixtures/import_keys/$name.wasm').readAsBytesSync(),
@@ -27,7 +24,7 @@ WasmModule _module(String name) => WasmModule.decode(
 );
 
 WasmInstance _instantiate(WasmModule module, WasmImports imports) =>
-    WasmInstance.fromModule(module, features: _features, imports: imports);
+    WasmInstance.fromModule(module, imports: imports);
 
 BigInt _integer(Object? value) =>
     value is BigInt ? value : BigInt.from(value as int);
