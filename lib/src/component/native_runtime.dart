@@ -431,13 +431,6 @@ final class LinkedComponent implements ComponentRuntime {
         ),
       );
     }
-    for (final type in component.componentTypeIndexDefinitions) {
-      if (type.resource?.isAsync == true) {
-        throw const ComponentExecutionException(
-          'Asynchronous resource destructors are not executable yet.',
-        );
-      }
-    }
     final plan = _linker.prepare(component).withScheduler(_scheduleThread);
     if (plan.canBindWithAdapters) return plan;
     throw ComponentExecutionException(
@@ -1470,9 +1463,7 @@ final class LinkedComponent implements ComponentRuntime {
         );
       case ComponentCanonicalKind.waitableSetWait:
       case ComponentCanonicalKind.waitableSetPoll:
-        if (memory != null &&
-            result != 0 &&
-            result != ComponentWaitableEventCode.taskCancelled.value) {
+        if (memory != null && result != 0) {
           final data = ByteData.view(memory.buffer);
           final pointer = args[1] as int;
           data.setUint32(
@@ -1760,7 +1751,6 @@ final class LinkedComponent implements ComponentRuntime {
           )
         : null;
     final group = _ThreadGroup(() {
-      if (task != null) host.waitableHost.releaseTask(task);
       if (!_store.stopped && isAsync && !task!.state.isResolved) {
         throw ComponentExecutionException(
           'Canonical async lift $canonicalIndex exited before task.return.',
@@ -1874,6 +1864,9 @@ final class LinkedComponent implements ComponentRuntime {
                           ComponentTaskCancellationState.pending,
                     ),
                   );
+                  if (event.code == ComponentWaitableEventCode.taskCancelled) {
+                    task.deliverCancellation();
+                  }
                   packed = _asyncCallbackResult(
                     await _coreFunctions[callbackIndex!].invoke([
                       event.code.value,

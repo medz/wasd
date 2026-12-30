@@ -452,16 +452,19 @@ void main() {
         }
       });
 
-      test('accepts nested interface names on $boundary', () {
+      test('requires explicit nested interface names on $boundary', () {
         for (final interface in [
           'ns:sub:pkg/iface/child@1.2.3',
           'ns:sub:pkg/iface/child@0.2',
         ]) {
-          final component = Component.decode(
-            _nameAttributeComponent(boundary, 'primary', [(0, interface)]),
+          final bytes = _nameAttributeComponent(boundary, 'primary', [
+            (0, interface),
+          ]);
+          expect(Component.decode(bytes).validate(), isNotEmpty);
+          expect(
+            Component.decode(bytes, allowNestedNames: true).validate(),
+            isEmpty,
           );
-          expect(component.validate(), isEmpty);
-          expect(component.validate(allowNestedNames: false), isNotEmpty);
         }
         for (final interface in [
           'ns::pkg/iface/child',
@@ -471,6 +474,7 @@ void main() {
           expect(
             Component.decode(
               _nameAttributeComponent(boundary, 'primary', [(0, interface)]),
+              allowNestedNames: true,
             ).validate(),
             isNotEmpty,
           );
@@ -480,7 +484,7 @@ void main() {
       test('validates version suffixes on $boundary', () {
         for (final (name, suffix) in [
           ('a:b/c@1', '.2.3'),
-          ('ns:sub:pkg/iface/child@0.2', '.12'),
+          ('ns:pkg/iface@0.2', '.12'),
           ('a:b/c@0.0.3', '-rc.1+build.9'),
           ('a:b/c@0.0.0', ''),
         ]) {
@@ -1613,14 +1617,29 @@ void main() {
         ComponentCanonicalKind.threadSuspendThenPromote,
         ComponentCanonicalKind.threadYieldThenPromote,
       ]);
-      expect(definitions.map((definition) => definition.isCancellable), [
-        false,
-        false,
-        true,
-        false,
-        true,
-        false,
-      ]);
+    });
+
+    test('rejects nonzero reserved canonical immediates', () {
+      for (final kind in [0x0c, 0x20, 0x21, 0x29, 0x2a, 0x2b, 0x2c, 0x2d]) {
+        final bytes = _componentBytes([
+          _componentSection(0x08, [
+            1,
+            kind,
+            1,
+            if (kind == 0x20 || kind == 0x21) 0,
+          ]),
+        ]);
+        expect(
+          () => Component.decode(bytes),
+          throwsFormatException,
+          reason: 'opcode $kind',
+        );
+      }
+    });
+
+    test('rejects removed asynchronous resource types while decoding', () {
+      final bytes = _componentWithSingleTypeDefinitionBytes([0x3e, 0x7f, 0, 0]);
+      expect(() => Component.decode(bytes), throwsFormatException);
     });
 
     test('decodes component type definitions', () {
@@ -2314,15 +2333,6 @@ void main() {
       expect(
         invalidDestructor.single.message,
         contains('Unknown Wasm component core function index'),
-      );
-
-      final invalidCallback = Component.decode(
-        _asyncResourceCallbackOutOfRangeFunctionComponentBytes(),
-      ).validate();
-      expect(invalidCallback, hasLength(2));
-      expect(
-        invalidCallback.map((error) => error.message),
-        everyElement(contains('Unknown Wasm component core function index')),
       );
     });
 
@@ -6428,11 +6438,11 @@ Uint8List _canonicalThreadSchedulingComponentBytes() => _componentBytes([
     0x29,
     0x00,
     0x2a,
-    0x01,
+    0x00,
     0x2b,
     0x00,
     0x2c,
-    0x01,
+    0x00,
     0x2d,
     0x00,
   ]),
@@ -10313,41 +10323,6 @@ Uint8List _resourceDestructorOutOfRangeFunctionComponentBytes() =>
       0x7f,
       0x01,
       0x00,
-    ]);
-
-Uint8List _asyncResourceCallbackOutOfRangeFunctionComponentBytes() =>
-    Uint8List.fromList(const <int>[
-      0x00,
-      0x61,
-      0x73,
-      0x6d,
-      0x0d,
-      0x00,
-      0x01,
-      0x00,
-      0x07,
-      0x05,
-      0x01,
-      0x40,
-      0x00,
-      0x01,
-      0x00,
-      0x0a,
-      0x06,
-      0x01,
-      0x00,
-      0x01,
-      0x66,
-      0x01,
-      0x00,
-      0x07,
-      0x06,
-      0x01,
-      0x3e,
-      0x7f,
-      0x00,
-      0x01,
-      0x01,
     ]);
 
 Uint8List _ownedWrongSortTypeIndexComponentBytes() =>

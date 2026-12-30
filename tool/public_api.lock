@@ -10,7 +10,7 @@ final class Component
   List<ComponentFunctionType?> get componentFunctionIndexTypes
   List<ComponentFunctionTypeContext?> get componentFunctionIndexTypeContexts
   List<ComponentTypeDefinition> get componentTypeIndexDefinitions
-  List<ComponentValidationError> validate({bool allowNestedNames = true})
+  List<ComponentValidationError> validate()
   List<ComponentValueType?> get componentValueIndexTypes
   Module coreModuleAt(int index)
   final List<Component> components
@@ -26,7 +26,7 @@ final class Component
   final List<ComponentTypeDefinition> typeDefinitions
   final List<ComponentValueDefinition> valueDefinitions
   int get coreModuleCount
-  static Component decode(Uint8List bytes, {WasmFeatureSet features = const WasmFeatureSet(componentModel: true), bool allowLegacyAsync = true})
+  static Component decode(Uint8List bytes, {WasmFeatureSet features = const WasmFeatureSet(componentModel: true), bool allowNestedNames = false})
   static bool hasComponentPreamble(List<int> bytes)
 
 ComponentAlias [wasd, component]
@@ -240,12 +240,11 @@ enum ComponentCanonicalCapabilityArea
 
 ComponentCanonicalDefinition [wasd, component]
 final class ComponentCanonicalDefinition
-  const ComponentCanonicalDefinition({required ComponentCanonicalKind kind, int? coreFunctionIndex, int? functionIndex, int? typeIndex, int? tableIndex, int? memoryIndex, int? contextIndex, List<ComponentCanonicalOption> options = const <ComponentCanonicalOption>[], ComponentCanonicalResult? result, bool isAsync = false, bool isCancellable = false, bool isShared = false})
+  const ComponentCanonicalDefinition({required ComponentCanonicalKind kind, int? coreFunctionIndex, int? functionIndex, int? typeIndex, int? tableIndex, int? memoryIndex, int? contextIndex, List<ComponentCanonicalOption> options = const <ComponentCanonicalOption>[], ComponentCanonicalResult? result, bool isAsync = false, bool isShared = false})
   final ComponentCanonicalKind kind
   final ComponentCanonicalResult? result
   final List<ComponentCanonicalOption> options
   final bool isAsync
-  final bool isCancellable
   final bool isShared
   final int? contextIndex
   final int? coreFunctionIndex
@@ -653,11 +652,9 @@ final class ComponentResourceBinding
 
 ComponentResourceDefinition [wasd, component]
 final class ComponentResourceDefinition
-  const ComponentResourceDefinition({required int? representationTypeCode, int? destructorFunctionIndex, int? callbackFunctionIndex, bool isAsync = false, bool isAbstract = false})
+  const ComponentResourceDefinition({required int? representationTypeCode, int? destructorFunctionIndex, bool isAbstract = false})
   const ComponentResourceDefinition.abstract()
   final bool isAbstract
-  final bool isAsync
-  final int? callbackFunctionIndex
   final int? destructorFunctionIndex
   final int? representationTypeCode
 

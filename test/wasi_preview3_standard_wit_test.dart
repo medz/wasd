@@ -182,11 +182,15 @@ void main() {
       expect((wasi['packages']! as List<Object?>).length, 6);
       expect((wasi['worlds']! as List<Object?>).length, 8);
       expect(wasi['excluded'], ['wasi:clocks/timezone@0.3.0']);
-      expect(
-        componentModel['commit'],
-        '73b7ad51d3b5d6f1ef53c923d8c585e28b242bcc',
-      );
-      expect(componentModel['gate'], 'async');
+      final components =
+          jsonDecode(
+                File(
+                  'test/fixtures/component_spec/manifest.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, Object?>;
+      expect(componentModel['repository'], components['repository']);
+      expect(componentModel['commit'], components['revision']);
       expect(
         testsuite['source_commit'],
         '6600796756adce3632409d7e207a9834c9d99ff8',
@@ -257,21 +261,7 @@ void main() {
               )
               as Map<String, Object?>;
       final gateResults = manifest['gate_results']! as Map<String, Object?>;
-      final strictDecode =
-          gateResults['wasd_strict_decode']! as Map<String, Object?>;
-      final wasmTools =
-          gateResults['wasm_tools_validation']! as Map<String, Object?>;
-      final wasmtime =
-          gateResults['wasmtime_reference']! as Map<String, Object?>;
       final official = gateResults['wasi_testsuite']! as Map<String, Object?>;
-      expect(
-        wasmTools['version'],
-        '1.254.0',
-        reason:
-            'This frozen draft gate records its original validator; the '
-            'current Core converter may reject removed Component syntax.',
-      );
-
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final version = RegExp(
         r'^version:\s*(\S+)',
@@ -299,9 +289,6 @@ void main() {
       expect(installation, contains('wasd: ^$version'));
       expect(installation, contains('dart pub add wasd:^$version'));
 
-      final strictClaim = '${strictDecode['passed']}/${strictDecode['total']}';
-      final wasmToolsClaim = '${wasmTools['passed']}/${wasmTools['total']}';
-      final wasmtimeClaim = '${wasmtime['passed']}/${wasmtime['total']}';
       final officialClaim = '${official['passed']}/${official['total']}';
       final failedFixtures = official['failed_fixtures']! as List<Object?>;
       final inventory =
@@ -319,25 +306,12 @@ void main() {
         expect(document.replaceAll(',', ''), contains('$count commands'));
       }
 
-      for (final document in [changelog, support]) {
-        expect(document, contains(strictClaim));
-        expect(
-          RegExp(RegExp.escape(wasmToolsClaim)).allMatches(document).length,
-          greaterThanOrEqualTo(2),
-          reason: 'wasm-tools and Wasmtime must remain separate claims',
-        );
-      }
       for (final document in [changelog, readme, support]) {
         expect(document, contains(officialClaim));
         for (final fixture in failedFixtures) {
           expect(document, contains(fixture));
         }
       }
-      expect(wasmToolsClaim, wasmtimeClaim);
-      expect(support, contains('`wasm-tools` ${wasmTools['version']}'));
-      final wasmtimeToolchain =
-          '${wasmtime['version']} (${wasmtime['revision']})';
-      expect(support, contains(wasmtimeToolchain));
     });
 
     test('resolves all six packages and eight stable worlds', () {

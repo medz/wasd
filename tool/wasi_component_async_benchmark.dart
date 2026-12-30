@@ -49,8 +49,6 @@ Future<void> main(List<String> args) async {
   final waitableSetDelivery = await _benchmarkWaitableSetDelivery(
     options.iterations,
   );
-  final waitableSetTaskCancellation =
-      await _benchmarkWaitableSetTaskCancellation(options.iterations);
   final subtaskCancelDelivery = await _benchmarkSubtaskCancelDelivery(
     options.iterations,
   );
@@ -101,7 +99,6 @@ Future<void> main(List<String> args) async {
     'context_get_set': contextGetSet.toJson(),
     'thread_identity_context': threadIdentityContext.toJson(),
     'waitable_set_delivery': waitableSetDelivery.toJson(),
-    'waitable_set_task_cancellation': waitableSetTaskCancellation.toJson(),
     'subtask_cancel_delivery': subtaskCancelDelivery.toJson(),
     'task_return_cancel_delivery': taskReturnCancelDelivery.toJson(),
     'task_current_scope': taskCurrentScope.toJson(),
@@ -144,7 +141,6 @@ Future<void> _runWarmup(_Options options) async {
   _benchmarkContextGetSet(_warmupIterations);
   _benchmarkThreadIdentityContext(_warmupIterations);
   await _benchmarkWaitableSetDelivery(_warmupIterations);
-  await _benchmarkWaitableSetTaskCancellation(_warmupIterations);
   await _benchmarkSubtaskCancelDelivery(_warmupIterations);
   await _benchmarkTaskReturnCancelDelivery(_warmupIterations);
   await _benchmarkTaskCurrentScope(_warmupIterations);
@@ -546,52 +542,6 @@ Future<_Metric> _benchmarkWaitableSetDelivery(int iterations) async {
   );
 }
 
-Future<_Metric> _benchmarkWaitableSetTaskCancellation(int iterations) async {
-  final host = ComponentWaitableHost();
-  final memory = Memory(const MemoryDescriptor(initial: 1));
-  final data = ByteData.view(memory.buffer);
-  const outputPointer = 2048;
-  final set = host.waitableSetNew();
-  var checksum = 0;
-
-  final watch = Stopwatch()..start();
-  for (var i = 0; i < iterations; i++) {
-    host.requestTaskCancellation();
-    checksum += host.waitableSetPollToMemory(
-      set,
-      memory,
-      outputPointer,
-      cancellable: true,
-    );
-    checksum += data.getUint32(outputPointer, Endian.little);
-    checksum += data.getUint32(outputPointer + 4, Endian.little);
-
-    final pending = host.waitableSetWaitToMemory(
-      set,
-      memory,
-      outputPointer,
-      cancellable: true,
-    );
-    host.requestTaskCancellation();
-    checksum += await pending;
-    checksum += data.getUint32(outputPointer, Endian.little);
-    checksum += data.getUint32(outputPointer + 4, Endian.little);
-  }
-  watch.stop();
-
-  host.waitableSetDrop(set);
-  if (host.table.activeCount != 0) {
-    throw StateError(
-      'waitable set cancellation leaked ${host.table.activeCount} handles',
-    );
-  }
-  return _Metric(
-    operations: iterations * 2,
-    totalMicros: watch.elapsedMicroseconds,
-    checksum: checksum,
-  );
-}
-
 Future<_Metric> _benchmarkSubtaskCancelDelivery(int iterations) async {
   final host = ComponentSubtaskHost();
   final waitableHost = ComponentWaitableHost(
@@ -675,12 +625,11 @@ Future<_Metric> _benchmarkTaskReturnCancelDelivery(int iterations) async {
     table: subtaskHost.table,
     waitableResolvers: [subtaskHost.waitableForHandle],
   );
-  final taskHost = ComponentTaskHost(waitableHost: waitableHost);
+  final taskHost = ComponentTaskHost();
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final data = ByteData.view(memory.buffer);
   const outputPointer = 4096;
   final subtaskSet = waitableHost.waitableSetNew();
-  final cancellationSet = waitableHost.waitableSetNew();
   final taskReturn = taskHost.bindCanonicalDefinition(
     const ComponentCanonicalDefinition(
       kind: ComponentCanonicalKind.taskReturn,
@@ -743,17 +692,13 @@ Future<_Metric> _benchmarkTaskReturnCancelDelivery(int iterations) async {
     );
     checksum += data.getUint32(outputPointer + 4, Endian.little);
 
-    final pendingCancellation = waitableHost.waitableSetWaitToMemory(
-      cancellationSet,
-      memory,
-      outputPointer,
-      cancellable: true,
-    );
+    final pendingCancellation = cancelledTask.whenCancellationRequested;
     final blocked = subtaskCancel.subtaskCancel(cancelledHandle);
     if (blocked != componentSubtaskBlocked) {
       throw StateError('task cancellation subtask did not block: $blocked');
     }
-    checksum += await pendingCancellation;
+    await pendingCancellation;
+    cancelledTask.deliverCancellation();
     taskHost.runWithTask(cancelledTask, taskCancel.taskCancel);
     checksum += await waitableHost.waitableSetWaitToMemory(
       subtaskSet,
@@ -768,7 +713,6 @@ Future<_Metric> _benchmarkTaskReturnCancelDelivery(int iterations) async {
   watch.stop();
 
   waitableHost.waitableSetDrop(subtaskSet);
-  waitableHost.waitableSetDrop(cancellationSet);
   if (subtaskHost.table.activeCount != 0) {
     throw StateError(
       'task benchmark leaked ${subtaskHost.table.activeCount} handles',
@@ -1479,6 +1423,13 @@ Future<_Metric> _benchmarkHandleMemoryProgramSyncCancel(
       'future.cancel-read',
     );
     futureProgram.invoke(5, <Object?>[futureReadHandles.readable]);
+    checksum += _expectPackedValue(
+      futureProgram.invokeWithMemory(1, memory, [
+        futureReadHandles.writable,
+        futureInputPointer,
+      ]),
+      'future.write after cancellation',
+    );
     futureProgram.invoke(6, <Object?>[futureReadHandles.writable]);
 
     final futureWriteHandles = _unpackEndpointHandles(
@@ -1498,13 +1449,20 @@ Future<_Metric> _benchmarkHandleMemoryProgramSyncCancel(
       'future.cancel-write',
     );
     futureProgram.invoke(5, <Object?>[futureWriteHandles.readable]);
+    checksum += _expectPackedValue(
+      futureProgram.invokeWithMemory(1, memory, [
+        futureWriteHandles.writable,
+        futureInputPointer,
+      ]),
+      'future.write after cancellation',
+    );
     futureProgram.invoke(6, <Object?>[futureWriteHandles.writable]);
   }
   watch.stop();
 
   programs.expectNoLeaks();
   return _Metric(
-    operations: options.iterations * 21,
+    operations: options.iterations * 23,
     totalMicros: watch.elapsedMicroseconds,
     checksum: checksum,
   );
@@ -2108,7 +2066,6 @@ void _printText(Map<String, Object?> payload) {
     'context_get_set',
     'thread_identity_context',
     'waitable_set_delivery',
-    'waitable_set_task_cancellation',
     'subtask_cancel_delivery',
     'task_return_cancel_delivery',
     'task_current_scope',

@@ -39,7 +39,7 @@ final class ComponentCanonicalHost {
         asyncHost.waitableForHandle,
       ],
     );
-    taskHost = ComponentTaskHost(waitableHost: waitableHost);
+    taskHost = ComponentTaskHost();
     adapterHost = ComponentCanonicalAdapterHost(
       asyncHost: asyncHost,
       borrowLowering: (taskScoped) {
@@ -64,7 +64,6 @@ final class ComponentCanonicalHost {
     contextHost = ComponentContextHost(context: context);
     threadHost = ComponentThreadHost(
       contextHost: contextHost,
-      waitableHost: waitableHost,
       availableParallelism: availableParallelism,
     );
     errorContextHost = ComponentErrorContextHost(table: this.table);

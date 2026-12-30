@@ -4,7 +4,6 @@ import 'package:test/test.dart';
 import 'package:wasd/src/component/context.dart';
 import 'package:wasd/src/component/task.dart';
 import 'package:wasd/src/component/thread.dart';
-import 'package:wasd/src/component/waitable_set.dart';
 import 'package:wasd/src/component/model.dart';
 
 void main() {
@@ -29,35 +28,13 @@ void main() {
       expect(host.threadCount, 1);
     });
 
-    test('delivers pending cancellation only from cancellable yield', () async {
-      final waitableHost = ComponentWaitableHost();
-      final taskHost = ComponentTaskHost(waitableHost: waitableHost);
-      final threadHost = ComponentThreadHost(waitableHost: waitableHost);
-      final nonCancellable = threadHost.bindCanonicalDefinition(
-        const ComponentCanonicalDefinition(
-          kind: ComponentCanonicalKind.threadYield,
-        ),
-      );
-      final cancellable = threadHost.bindCanonicalDefinition(
-        const ComponentCanonicalDefinition(
-          kind: ComponentCanonicalKind.threadYield,
-          isCancellable: true,
-        ),
-      );
-      final task = taskHost.createTask(name: 'yield-cancellation')
-        ..markStarted();
-
-      await taskHost.runWithTaskAsync(task, () async {
-        task.requestCancellation();
-
-        expect(await nonCancellable.threadYield(), 0);
+    test('yield leaves cancellation pending for callback delivery', () async {
+      final task = ComponentTask(name: 'yield-cancellation')..markStarted();
+      task.requestCancellation();
+      final host = ComponentTaskHost();
+      await host.runWithTaskAsync(task, () async {
+        expect(await ComponentThreadHost().threadYield(), 0);
         expect(task.cancellationState, ComponentTaskCancellationState.pending);
-        expect(await cancellable.threadYield(), 1);
-        expect(
-          task.cancellationState,
-          ComponentTaskCancellationState.delivered,
-        );
-        expect(await cancellable.threadYield(), 0);
       });
     });
 

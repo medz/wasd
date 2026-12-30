@@ -15,6 +15,11 @@
 
 ### Migration
 
+- `Component.decode` rejects obsolete async resource destructors and nonzero
+  reserved bytes on scheduling instructions. Rebuild components using the
+  current binary grammar. Enable nested namespaces and packages at decode
+  time with `allowNestedNames: true`. `validate()` and the runtime use the
+  same setting for the whole component tree.
 - Socket backends share `WASIIpAddress`, `WASIIpSocketAddress`,
   `WASIAddressResolver`, `WASISocketOperation<T>`, `WASISocketResult<T>`,
   and `WASITcpListener<T>`. Use `WASIDatagram` for reads and writes.

@@ -9,7 +9,6 @@ import 'current.dart';
 import 'resource_table.dart';
 import 'string_memory.dart';
 import 'subtask.dart';
-import 'waitable_set.dart';
 
 const int _canonicalMaxFlatTaskReturnValues = 16;
 
@@ -46,22 +45,16 @@ enum ComponentTaskCancellationState {
 }
 
 /// Callee-side state for Component Model `task.*` canonical operations.
-final class ComponentTask
-    implements ComponentCancellationDelivery, ComponentCanonicalBorrowScope {
+final class ComponentTask implements ComponentCanonicalBorrowScope {
   /// Creates a task optionally linked to its caller-side [subtask].
-  ComponentTask({
-    String name = 'task',
-    ComponentSubtask? subtask,
-    void Function(ComponentTask task)? onCancellationRequested,
-  }) : _name = name,
-       _subtask = subtask,
-       _onCancellationRequested = onCancellationRequested {
+  ComponentTask({String name = 'task', ComponentSubtask? subtask})
+    : _name = name,
+      _subtask = subtask {
     subtask?.addCancellationListener((_) => requestCancellation());
   }
 
   final String _name;
   final ComponentSubtask? _subtask;
-  final void Function(ComponentTask task)? _onCancellationRequested;
   ComponentTaskState _state = ComponentTaskState.created;
   ComponentTaskCancellationState _cancellationState =
       ComponentTaskCancellationState.none;
@@ -166,11 +159,9 @@ final class ComponentTask
     }
     _cancellationState = ComponentTaskCancellationState.pending;
     _cancellationRequestedCompleter?.complete();
-    _onCancellationRequested?.call(this);
   }
 
-  /// Delivers a pending cancellation at a cancellable operation boundary.
-  @override
+  /// Marks the pending cancellation as delivered to this task.
   void deliverCancellation() {
     _requireNotResolved();
     if (_cancellationState != ComponentTaskCancellationState.pending) {
@@ -240,59 +231,25 @@ final class ComponentTask
 
 /// Host for canonical `task.*` operations for the current component task.
 final class ComponentTaskHost {
-  /// Creates a task host.
-  ComponentTaskHost({ComponentWaitableHost? waitableHost})
-    : _waitableHost = waitableHost;
-
-  final ComponentWaitableHost? _waitableHost;
   final ComponentCurrent<ComponentTask> _currentTask =
       ComponentCurrent<ComponentTask>();
 
   /// The task currently executing canonical `task.*` operations.
   ComponentTask? get currentTask => _currentTask.current;
 
-  /// Creates a task linked to [subtask] and this host's cancellation delivery.
-  ComponentTask createTask({String name = 'task', ComponentSubtask? subtask}) {
-    return ComponentTask(
-      name: name,
-      subtask: subtask,
-      onCancellationRequested: (task) =>
-          _waitableHost?.requestTaskCancellation(task),
-    );
-  }
+  /// Creates a task linked to [subtask].
+  ComponentTask createTask({String name = 'task', ComponentSubtask? subtask}) =>
+      ComponentTask(name: name, subtask: subtask);
 
   /// Runs [callback] with [task] as the current task.
-  T runWithTask<T>(ComponentTask task, T Function() callback) {
-    final waitableHost = _waitableHost;
-    if (waitableHost == null) {
-      return _currentTask.run(task, callback);
-    }
-    try {
-      return waitableHost.runWithTask(
-        task,
-        () => _currentTask.run(task, callback),
-      );
-    } finally {
-      if (task.state.isResolved) {
-        waitableHost.releaseTask(task);
-      }
-    }
-  }
+  T runWithTask<T>(ComponentTask task, T Function() callback) =>
+      _currentTask.run(task, callback);
 
   /// Runs [callback] with [task] as the current task until it completes.
   Future<T> runWithTaskAsync<T>(
     ComponentTask task,
     Future<T> Function() callback,
-  ) async {
-    final waitableHost = _waitableHost;
-    if (waitableHost == null) {
-      return await _currentTask.runAsync(task, callback);
-    }
-    return await waitableHost.runWithTaskAsync(
-      task,
-      () => _currentTask.runAsync(task, callback),
-    );
-  }
+  ) => _currentTask.runAsync(task, callback);
 
   /// Executes `task.return` on the current task.
   void taskReturn({Object? result, bool hasResult = false}) {

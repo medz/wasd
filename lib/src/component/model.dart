@@ -405,7 +405,6 @@ final class ComponentCanonicalDefinition {
     this.options = const <ComponentCanonicalOption>[],
     this.result,
     this.isAsync = false,
-    this.isCancellable = false,
     this.isShared = false,
   });
 
@@ -419,7 +418,6 @@ final class ComponentCanonicalDefinition {
   final List<ComponentCanonicalOption> options;
   final ComponentCanonicalResult? result;
   final bool isAsync;
-  final bool isCancellable;
   final bool isShared;
 }
 
@@ -535,22 +533,16 @@ final class ComponentResourceDefinition {
   const ComponentResourceDefinition({
     required this.representationTypeCode,
     this.destructorFunctionIndex,
-    this.callbackFunctionIndex,
-    this.isAsync = false,
     this.isAbstract = false,
   });
 
   const ComponentResourceDefinition.abstract()
     : representationTypeCode = null,
       destructorFunctionIndex = null,
-      callbackFunctionIndex = null,
-      isAsync = false,
       isAbstract = true;
 
   final int? representationTypeCode;
   final int? destructorFunctionIndex;
-  final int? callbackFunctionIndex;
-  final bool isAsync;
   final bool isAbstract;
 }
 
@@ -1070,8 +1062,7 @@ bool _componentTypeDefinitionNeedsFunctionIndexValidation(
   final resource = type.resource;
   return type.kind == ComponentTypeKind.resource &&
       resource != null &&
-      (resource.destructorFunctionIndex != null ||
-          resource.callbackFunctionIndex != null);
+      resource.destructorFunctionIndex != null;
 }
 
 // Aliases and nested instances reuse the same validated code. A definition
@@ -1109,6 +1100,7 @@ extension ValidatedComponentModules on Component {
 
 final class Component {
   Component._({
+    required bool allowNestedNames,
     required this.sections,
     required this.imports,
     required this.exports,
@@ -1124,7 +1116,8 @@ final class Component {
     required this.valueDefinitions,
     required List<_ComponentDefinitionEvent> definitionEvents,
     List<_ComponentOuterAliasScope> outerAliasScopes = const [],
-  }) : _coreDefinitions = coreDefinitions,
+  }) : _allowNestedNames = allowNestedNames,
+       _coreDefinitions = coreDefinitions,
        _definitionEvents = definitionEvents,
        _outerAliasScopes = outerAliasScopes;
 
@@ -1159,10 +1152,12 @@ final class Component {
   final List<ComponentTypeDefinition> typeDefinitions;
   final List<ComponentValueDefinition> valueDefinitions;
   final List<_ComponentDefinitionEvent> _definitionEvents;
+  final bool _allowNestedNames;
   final List<_ComponentOuterAliasScope> _outerAliasScopes;
 
   Component _withOuterAliasScopes(List<_ComponentOuterAliasScope> scopes) =>
       Component._(
+        allowNestedNames: _allowNestedNames,
         sections: sections,
         imports: imports,
         exports: exports,
@@ -1606,22 +1601,15 @@ final class Component {
   }
 
   /// Checks the entire component, including embedded modules and components.
-  ///
-  /// Set [allowNestedNames] to false for the base Component Model grammar,
-  /// which permits one namespace and one interface projection.
-  List<ComponentValidationError> validate({bool allowNestedNames = true}) =>
-      _validate(allowNestedNames, _ElementSizes());
+  List<ComponentValidationError> validate() => _validate(_ElementSizes());
 
-  List<ComponentValidationError> _validate(
-    bool allowNestedNames,
-    _ElementSizes sizes,
-  ) {
+  List<ComponentValidationError> _validate(_ElementSizes sizes) {
     final errors = <ComponentValidationError>[];
     final context = _ComponentValidationContext(
       typeDefinitions: typeDefinitions,
       coreTypes: coreTypes,
       outerAliasScopes: _outerAliasScopes,
-      allowNestedNames: allowNestedNames,
+      allowNestedNames: _allowNestedNames,
       sizes: sizes,
       errors: errors,
     );
@@ -1653,12 +1641,14 @@ final class Component {
         bytes[7] == 0x00;
   }
 
-  /// Set [allowLegacyAsync] to false to reject the earlier draft's async
-  /// resource destructor and nonzero cancellable immediates.
+  /// Decodes a component using the current Component Model binary grammar.
+  ///
+  /// Set [allowNestedNames] to enable nested namespaces and packages in
+  /// interface names. Embedded components inherit this choice during linking.
   static Component decode(
     Uint8List bytes, {
     WasmFeatureSet features = const WasmFeatureSet(componentModel: true),
-    bool allowLegacyAsync = true,
+    bool allowNestedNames = false,
   }) {
     if (!features.componentModel) {
       throw UnsupportedError(
@@ -1751,7 +1741,7 @@ final class Component {
             Component.decode(
               payload,
               features: features,
-              allowLegacyAsync: allowLegacyAsync,
+              allowNestedNames: allowNestedNames,
             ),
           );
           definitionEvents.add(
@@ -1774,10 +1764,7 @@ final class Component {
             );
           }
         case _typeSectionId:
-          final decodedTypeDefinitions = _decodeTypeDefinitions(
-            payload,
-            allowLegacyAsync,
-          );
+          final decodedTypeDefinitions = _decodeTypeDefinitions(payload);
           for (final typeDefinition in decodedTypeDefinitions) {
             typeDefinitions.add(typeDefinition);
             if (_componentTypeDefinitionNeedsFunctionIndexValidation(
@@ -1796,7 +1783,6 @@ final class Component {
         case _canonicalSectionId:
           final decodedCanonicalDefinitions = _decodeCanonicalDefinitions(
             payload,
-            allowLegacyAsync,
           );
           for (final canonicalDefinition in decodedCanonicalDefinitions) {
             canonicalDefinitions.add(canonicalDefinition);
@@ -1842,6 +1828,7 @@ final class Component {
     }
 
     return Component._(
+      allowNestedNames: allowNestedNames,
       sections: List.unmodifiable(sections),
       imports: List.unmodifiable(imports),
       exports: List.unmodifiable(exports),
@@ -2854,9 +2841,9 @@ final class _ComponentValidationContext {
     required this.coreTypes,
     required this.outerAliasScopes,
     required this.errors,
-    this.allowNestedNames = true,
-    _ElementSizes? sizes,
-  }) : sizes = sizes ?? _ElementSizes();
+    required this.allowNestedNames,
+    required this.sizes,
+  });
 
   final _ElementSizes sizes;
   final bool allowNestedNames;
@@ -6030,7 +6017,7 @@ final class _ComponentValidationContext {
           final child = components[event.index]._withOuterAliasScopes(
             childOuterAliasScopes,
           );
-          for (final error in child._validate(allowNestedNames, sizes)) {
+          for (final error in child._validate(sizes)) {
             errors.add(
               ComponentValidationError(
                 path: 'component[${event.index}].${error.path}',
@@ -7414,7 +7401,6 @@ final class _ComponentValidationContext {
           ),
         );
       } else if (signature != null &&
-          (!resource.isAsync || resource.callbackFunctionIndex == null) &&
           (signature.params.length != 1 ||
               signature.params.single != 0x7f ||
               signature.results.isNotEmpty)) {
@@ -7426,16 +7412,6 @@ final class _ComponentValidationContext {
           ),
         );
       }
-    }
-
-    final callbackFunctionIndex = resource.callbackFunctionIndex;
-    if (callbackFunctionIndex != null) {
-      validateCoreSortIndex(
-        callbackFunctionIndex,
-        '$path.resource.callback',
-        ComponentCoreSortKind.function,
-        core,
-      );
     }
   }
 
@@ -9006,24 +8982,18 @@ ComponentValueData _componentIntegerValue(Uint8List rawBytes, Object value) {
   );
 }
 
-List<ComponentTypeDefinition> _decodeTypeDefinitions(
-  Uint8List payload,
-  bool legacy,
-) {
+List<ComponentTypeDefinition> _decodeTypeDefinitions(Uint8List payload) {
   final reader = ByteReader(payload);
   final count = reader.readVarUint32();
   final types = <ComponentTypeDefinition>[];
   for (var i = 0; i < count; i++) {
-    types.add(_readComponentTypeDefinition(reader, legacy));
+    types.add(_readComponentTypeDefinition(reader));
   }
   reader.expectEof();
   return types;
 }
 
-ComponentTypeDefinition _readComponentTypeDefinition(
-  ByteReader reader,
-  bool legacy,
-) {
+ComponentTypeDefinition _readComponentTypeDefinition(ByteReader reader) {
   final lead = reader.readByte();
   switch (lead) {
     case 0x40:
@@ -9039,18 +9009,20 @@ ComponentTypeDefinition _readComponentTypeDefinition(
     case 0x41:
       return ComponentTypeDefinition(
         kind: ComponentTypeKind.component,
-        component: _readComponentType(reader, legacy),
+        component: _readComponentType(reader),
       );
     case 0x42:
       return ComponentTypeDefinition(
         kind: ComponentTypeKind.instance,
-        instance: _readInstanceType(reader, legacy),
+        instance: _readInstanceType(reader),
       );
     case 0x3f:
-    case 0x3e when legacy:
       return ComponentTypeDefinition(
         kind: ComponentTypeKind.resource,
-        resource: _readResourceType(reader, lead),
+        resource: ComponentResourceDefinition(
+          representationTypeCode: _readResourceRepresentationTypeCode(reader),
+          destructorFunctionIndex: _readOptionalComponentIndex(reader),
+        ),
       );
     default:
       return ComponentTypeDefinition(
@@ -9210,22 +9182,6 @@ ComponentValueType? _readOptionalComponentValueType(ByteReader reader) {
   }
 }
 
-ComponentResourceDefinition _readResourceType(ByteReader reader, int lead) {
-  final rep = _readResourceRepresentationTypeCode(reader);
-  if (lead == 0x3f) {
-    return ComponentResourceDefinition(
-      representationTypeCode: rep,
-      destructorFunctionIndex: _readOptionalComponentIndex(reader),
-    );
-  }
-  return ComponentResourceDefinition(
-    representationTypeCode: rep,
-    isAsync: true,
-    destructorFunctionIndex: reader.readVarUint32(),
-    callbackFunctionIndex: _readOptionalComponentIndex(reader),
-  );
-}
-
 int _readResourceRepresentationTypeCode(ByteReader reader) {
   final lead = reader.readByte();
   if (lead == 0x63 || lead == 0x64 || lead == 0x62 || lead == 0x61) {
@@ -9280,28 +9236,25 @@ ComponentValueType? _readComponentFunctionResult(ByteReader reader) {
   }
 }
 
-ComponentSignature _readComponentType(ByteReader reader, bool legacy) {
+ComponentSignature _readComponentType(ByteReader reader) {
   final declarationCount = reader.readVarUint32();
   final declarations = <ComponentTypeDeclaration>[];
   for (var i = 0; i < declarationCount; i++) {
-    declarations.add(_readComponentTypeDeclaration(reader, legacy));
+    declarations.add(_readComponentTypeDeclaration(reader));
   }
   return ComponentSignature(declarations: List.unmodifiable(declarations));
 }
 
-ComponentInstanceType _readInstanceType(ByteReader reader, bool legacy) {
+ComponentInstanceType _readInstanceType(ByteReader reader) {
   final declarationCount = reader.readVarUint32();
   final declarations = <ComponentTypeDeclaration>[];
   for (var i = 0; i < declarationCount; i++) {
-    declarations.add(_readInstanceTypeDeclaration(reader, legacy));
+    declarations.add(_readInstanceTypeDeclaration(reader));
   }
   return ComponentInstanceType(declarations: List.unmodifiable(declarations));
 }
 
-ComponentTypeDeclaration _readComponentTypeDeclaration(
-  ByteReader reader,
-  bool legacy,
-) {
+ComponentTypeDeclaration _readComponentTypeDeclaration(ByteReader reader) {
   final kind = reader.readByte();
   if (kind == 0x03) {
     return ComponentTypeDeclaration(
@@ -9320,23 +9273,15 @@ ComponentTypeDeclaration _readComponentTypeDeclaration(
       ),
     );
   }
-  return _readInstanceTypeDeclarationWithLead(reader, legacy, kind);
+  return _readInstanceTypeDeclarationWithLead(reader, kind);
 }
 
-ComponentTypeDeclaration _readInstanceTypeDeclaration(
-  ByteReader reader,
-  bool legacy,
-) {
-  return _readInstanceTypeDeclarationWithLead(
-    reader,
-    legacy,
-    reader.readByte(),
-  );
+ComponentTypeDeclaration _readInstanceTypeDeclaration(ByteReader reader) {
+  return _readInstanceTypeDeclarationWithLead(reader, reader.readByte());
 }
 
 ComponentTypeDeclaration _readInstanceTypeDeclarationWithLead(
   ByteReader reader,
-  bool legacy,
   int kind,
 ) {
   switch (kind) {
@@ -9348,7 +9293,7 @@ ComponentTypeDeclaration _readInstanceTypeDeclarationWithLead(
     case 0x01:
       return ComponentTypeDeclaration(
         kind: ComponentTypeDeclarationKind.type,
-        type: _readComponentTypeDefinition(reader, legacy),
+        type: _readComponentTypeDefinition(reader),
       );
     case 0x02:
       return ComponentTypeDeclaration(
@@ -9734,22 +9679,18 @@ void _readSignedLebContinuation(ByteReader reader, int firstByte) {
 
 List<ComponentCanonicalDefinition> _decodeCanonicalDefinitions(
   Uint8List payload,
-  bool legacy,
 ) {
   final reader = ByteReader(payload);
   final count = reader.readVarUint32();
   final definitions = <ComponentCanonicalDefinition>[];
   for (var i = 0; i < count; i++) {
-    definitions.add(_readCanonicalDefinition(reader, legacy));
+    definitions.add(_readCanonicalDefinition(reader));
   }
   reader.expectEof();
   return definitions;
 }
 
-ComponentCanonicalDefinition _readCanonicalDefinition(
-  ByteReader reader,
-  bool legacy,
-) {
+ComponentCanonicalDefinition _readCanonicalDefinition(ByteReader reader) {
   final opcode = reader.readByte();
   switch (opcode) {
     case 0x00:
@@ -9811,9 +9752,8 @@ ComponentCanonicalDefinition _readCanonicalDefinition(
     case 0x0b:
       return _readContextCanonical(reader, ComponentCanonicalKind.contextSet);
     case 0x0c:
-      return _readCancellableCanonical(
+      return _readSchedulingCanonical(
         reader,
-        legacy,
         ComponentCanonicalKind.threadYield,
       );
     case 0x06:
@@ -9905,15 +9845,13 @@ ComponentCanonicalDefinition _readCanonicalDefinition(
         kind: ComponentCanonicalKind.waitableSetNew,
       );
     case 0x20:
-      return _readCancellableMemoryCanonical(
+      return _readSchedulingCanonical(
         reader,
-        legacy,
         ComponentCanonicalKind.waitableSetWait,
       );
     case 0x21:
-      return _readCancellableMemoryCanonical(
+      return _readSchedulingCanonical(
         reader,
-        legacy,
         ComponentCanonicalKind.waitableSetPoll,
       );
     case 0x22:
@@ -9939,33 +9877,28 @@ ComponentCanonicalDefinition _readCanonicalDefinition(
         kind: ComponentCanonicalKind.threadResumeLater,
       );
     case 0x29:
-      return _readCancellableCanonical(
+      return _readSchedulingCanonical(
         reader,
-        legacy,
         ComponentCanonicalKind.threadSuspend,
       );
     case 0x2a:
-      return _readCancellableCanonical(
+      return _readSchedulingCanonical(
         reader,
-        legacy,
         ComponentCanonicalKind.threadSuspendThenResume,
       );
     case 0x2b:
-      return _readCancellableCanonical(
+      return _readSchedulingCanonical(
         reader,
-        legacy,
         ComponentCanonicalKind.threadYieldThenResume,
       );
     case 0x2c:
-      return _readCancellableCanonical(
+      return _readSchedulingCanonical(
         reader,
-        legacy,
         ComponentCanonicalKind.threadSuspendThenPromote,
       );
     case 0x2d:
-      return _readCancellableCanonical(
+      return _readSchedulingCanonical(
         reader,
-        legacy,
         ComponentCanonicalKind.threadYieldThenPromote,
       );
     case 0x2e:
@@ -10067,37 +10000,23 @@ ComponentCanonicalDefinition _readAsyncCanonical(
   );
 }
 
-bool _readCancellation(ByteReader reader, bool legacy) {
-  if (legacy) return _readCanonicalFlag(reader, 'cancel');
-  final reserved = reader.readByte();
-  if (reserved != 0) _invalidLead(reserved, 'zero byte');
-  return false;
-}
-
 Never _invalidLead(int byte, String context) => throw FormatException(
   'Invalid leading byte (0x${byte.toRadixString(16)}) for $context.',
 );
 
-ComponentCanonicalDefinition _readCancellableCanonical(
+ComponentCanonicalDefinition _readSchedulingCanonical(
   ByteReader reader,
-  bool legacy,
   ComponentCanonicalKind kind,
 ) {
+  final reserved = reader.readByte();
+  if (reserved != 0) _invalidLead(reserved, 'zero byte');
   return ComponentCanonicalDefinition(
     kind: kind,
-    isCancellable: _readCancellation(reader, legacy),
-  );
-}
-
-ComponentCanonicalDefinition _readCancellableMemoryCanonical(
-  ByteReader reader,
-  bool legacy,
-  ComponentCanonicalKind kind,
-) {
-  return ComponentCanonicalDefinition(
-    kind: kind,
-    isCancellable: _readCancellation(reader, legacy),
-    memoryIndex: reader.readVarUint32(),
+    memoryIndex: switch (kind) {
+      ComponentCanonicalKind.waitableSetWait ||
+      ComponentCanonicalKind.waitableSetPoll => reader.readVarUint32(),
+      _ => null,
+    },
   );
 }
 

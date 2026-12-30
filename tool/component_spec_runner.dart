@@ -172,13 +172,9 @@ Never _unsupported(Map<String, Object?> record, String kind, String message) {
   throw UnsupportedError(message);
 }
 
-Component _decodeComponent(
-  Uint8List bytes,
-  Map<String, Object?> record,
-  bool legacy,
-) {
+Component _decodeComponent(Uint8List bytes, Map<String, Object?> record) {
   record['phase'] = 'decode';
-  return Component.decode(bytes, allowLegacyAsync: legacy);
+  return Component.decode(bytes);
 }
 
 void _checkFields(Map object, Set<String> allowed) {
@@ -208,7 +204,6 @@ Future<Map<String, Object?>> executeComponentSpecScript(
   Map<String, dynamic> script, {
   required Directory directory,
   String? textConverter,
-  bool legacy = false,
 }) async {
   final records = <Map<String, Object?>>[];
   final host = ComponentHost();
@@ -285,10 +280,10 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             final file = _inputFile(directory, raw['filename']);
             final bytes = file.readAsBytesSync();
             record['binary_sha256'] = sha256.convert(bytes).toString();
-            final component = _decodeComponent(bytes, record, legacy);
+            final component = _decodeComponent(bytes, record);
             if (type == 'module_definition') {
               record['phase'] = 'validate';
-              final errors = component.validate(allowNestedNames: false);
+              final errors = component.validate();
               if (errors.isNotEmpty) {
                 throw FormatException(
                   'Component definition validation failed: ${errors.join(', ')}',
@@ -406,7 +401,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             Component? component;
             Object? decodeError;
             try {
-              component = _decodeComponent(bytes, record, legacy);
+              component = _decodeComponent(bytes, record);
             } catch (error) {
               decodeError = error;
             }
@@ -439,7 +434,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             }
             record['phase'] = 'validate';
             final decoded = component!;
-            final errors = decoded.validate(allowNestedNames: false);
+            final errors = decoded.validate();
             record['validation_errors'] = [
               for (final error in errors)
                 {'path': error.path, 'message': error.message},
@@ -969,7 +964,6 @@ Future<Map<String, Object?>> runComponentSpecManifest(
           await executeComponentSpecScript(
             script,
             directory: prepared.parent,
-            legacy: sourceRoot == null,
             textConverter: usePreparedInputs ? null : converter,
           ),
         );

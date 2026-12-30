@@ -81,10 +81,16 @@ passes 1,747 of 1,747 commands without skips. It exercises validation,
 composition, canonical memory, [maps](component_maps.md), resource
 ownership, stream and future transfer, callback and stackful tasks, workers,
 cancellation and deadlock assertions. The five malformed-text cases are
-checked by the text converter. The runner uses
-`Component.decode(bytes, allowLegacyAsync: false)` and
-`component.validate(allowNestedNames: false)` for these inputs. The public
-defaults also accept older async encodings and nested names.
+checked by the text converter. The runner, public decoder and linker use the
+same binary grammar. Async resource destructors and nonzero reserved bytes
+on thread and waitable-set instructions are rejected during decoding.
+Task cancellation reaches a guest at callback delivery. Ordinary waits,
+polls and yields do not consume it.
+
+The base naming grammar permits one namespace and one projection. Enable
+[nested namespaces and packages](https://github.com/WebAssembly/component-model/blob/0220da84209397d9067c19cac83dae969aa85a7b/design/mvp/Explainer.md)
+with `Component.decode(bytes, allowNestedNames: true)`. Validation and
+linking retain this choice for the entire component tree.
 
 ```sh
 dart run tool/component_spec_runner.dart --output-json=build/component-values.json
@@ -94,11 +100,7 @@ dart run tool/component_spec_runner.dart --source-root=build/component-model --o
 ```
 
 Without `--source-root` the offline regression set runs 12 files and 352
-commands. Keep those results separate from the full inventory. The older
-[async draft](https://github.com/WebAssembly/component-model/tree/73b7ad51d3b5d6f1ef53c923d8c585e28b242bcc)
-uses a removed `cancellable` option. Its historical gate records WASD
-decoding 37/37 binaries, `wasm-tools` 1.254.0 validating 31/31 scripts and
-Wasmtime `48.0.0 (e8ac8c27f)` executing 31/31 reference scripts.
+commands. The full inventory covers the same inputs and additional scripts.
 
 ## WASI Preview1
 

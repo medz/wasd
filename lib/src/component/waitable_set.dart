@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'canonical_trap.dart';
 import 'model.dart';
 import '../wasm/memory.dart' as wasm;
-import 'current.dart';
 import 'execution.dart';
 import 'resource_table.dart';
 
@@ -97,12 +96,6 @@ final class ComponentWaitableEvent {
     data.setUint32(normalizedPointer, payload1, Endian.little);
     data.setUint32(normalizedPointer + 4, payload2, Endian.little);
   }
-}
-
-/// Task hook notified when a cancellable wait actually delivers cancellation.
-abstract interface class ComponentCancellationDelivery {
-  /// Marks the pending cancellation as delivered to the running task.
-  void deliverCancellation();
 }
 
 /// Host-side representation of a Component Model waitable.
@@ -375,30 +368,6 @@ final class ComponentWaitableSet {
     }
   }
 
-  /// Waits for readiness or interruption, delivering only on the guest's turn.
-  Future<ComponentWaitableEvent> waitUntil(
-    Future<ComponentWaitableEvent> interrupt,
-  ) async {
-    while (true) {
-      final event = poll();
-      if (!event.isNone) return event;
-      final waiter = Completer<void>();
-      _waiters.addLast(waiter);
-      try {
-        final ready = await ComponentGuestCall.suspend(
-          Future.any<ComponentWaitableEvent>([
-            waiter.future.then((_) => ComponentWaitableEvent.none),
-            interrupt,
-          ]),
-        );
-        if (!ready.isNone) return ready;
-      } finally {
-        _waiters.remove(waiter);
-        _completePendingWaiters();
-      }
-    }
-  }
-
   /// Validates this set can be dropped.
   void requireDroppable() {
     if (_waitables.isNotEmpty) {
@@ -474,51 +443,6 @@ final class ComponentWaitableHost {
   late final ComponentResourceType<ComponentWaitable> _waitableType;
   late final ComponentResourceType<ComponentWaitableSet> _waitableSetType;
   final List<ComponentWaitableResolver> _waitableResolvers;
-  final ComponentCurrent<Object> _currentTask = ComponentCurrent<Object>();
-  final Map<Object, _ComponentTaskCancellationState> _taskCancellationStates =
-      Map<Object, _ComponentTaskCancellationState>.identity();
-  final _ComponentTaskCancellationState _unscopedTaskCancellation =
-      _ComponentTaskCancellationState();
-
-  /// Whether a cancellable wait or poll can observe task cancellation.
-  bool get hasPendingTaskCancellation =>
-      _existingTaskCancellationState?.pending ?? false;
-
-  /// Runs [callback] with task-local cancellation delivery for [task].
-  T runWithTask<T>(Object task, T Function() callback) {
-    return _currentTask.run(task, callback);
-  }
-
-  /// Runs [callback] with task-local cancellation delivery for [task] until it
-  /// completes, then releases the task's cancellation state.
-  Future<T> runWithTaskAsync<T>(
-    Object task,
-    Future<T> Function() callback,
-  ) async {
-    try {
-      return await _currentTask.runAsync(task, callback);
-    } finally {
-      _taskCancellationStates.remove(task);
-    }
-  }
-
-  /// Requests cancellation of the current component task.
-  void requestTaskCancellation([Object? task]) {
-    final state = _taskCancellationStateFor(task ?? _currentTask.current);
-    state.pending = true;
-    final waiter = state.waiter;
-    if (waiter != null && !waiter.isCompleted) {
-      waiter.complete();
-    }
-  }
-
-  /// Delivers pending cancellation to the current task once.
-  bool deliverTaskCancellation() => _consumeTaskCancellation();
-
-  /// Releases cancellation state retained for a resolved [task].
-  void releaseTask(Object task) {
-    _taskCancellationStates.remove(task);
-  }
 
   /// Adds a resolver for waitables owned by another component host layer.
   void addWaitableResolver(ComponentWaitableResolver resolver) {
@@ -546,7 +470,6 @@ final class ComponentWaitableHost {
     }
     return ComponentCanonicalWaitableOperation._(
       kind: definition.kind,
-      cancellable: definition.isCancellable,
       host: this,
     );
   }
@@ -600,26 +523,22 @@ final class ComponentWaitableHost {
   int waitableSetPollToMemory(
     int waitableSet,
     wasm.Memory memory,
-    int pointer, {
-    bool cancellable = false,
-  }) {
+    int pointer,
+  ) {
     final event = table.borrow<ComponentWaitableSet, ComponentWaitableEvent>(
       _waitableSetType,
       waitableSet,
-      (set) => _pollWaitableSet(set, cancellable: cancellable),
+      (set) => set.poll(),
     );
     return _writeEventToMemory(event, memory, pointer);
   }
 
   /// Executes `waitable-set.wait`.
-  Future<ComponentWaitableEvent> waitableSetWait(
-    int waitableSet, {
-    bool cancellable = false,
-  }) {
+  Future<ComponentWaitableEvent> waitableSetWait(int waitableSet) {
     return table.borrowAsync<ComponentWaitableSet, ComponentWaitableEvent>(
       _waitableSetType,
       waitableSet,
-      (set) => _waitForWaitableSet(set, cancellable: cancellable),
+      (set) => set.wait(),
     );
   }
 
@@ -627,10 +546,9 @@ final class ComponentWaitableHost {
   Future<int> waitableSetWaitToMemory(
     int waitableSet,
     wasm.Memory memory,
-    int pointer, {
-    bool cancellable = false,
-  }) async {
-    final event = await waitableSetWait(waitableSet, cancellable: cancellable);
+    int pointer,
+  ) async {
+    final event = await waitableSetWait(waitableSet);
     return _writeEventToMemory(event, memory, pointer);
   }
 
@@ -657,88 +575,6 @@ final class ComponentWaitableHost {
     return event.code.value;
   }
 
-  ComponentWaitableEvent _pollWaitableSet(
-    ComponentWaitableSet set, {
-    required bool cancellable,
-  }) {
-    if (cancellable && deliverTaskCancellation()) {
-      return ComponentWaitableEvent.taskCancelled;
-    }
-    return set.poll();
-  }
-
-  Future<ComponentWaitableEvent> _waitForWaitableSet(
-    ComponentWaitableSet set, {
-    required bool cancellable,
-  }) {
-    final immediate = _pollWaitableSet(set, cancellable: cancellable);
-    if (!immediate.isNone) {
-      return Future<ComponentWaitableEvent>.value(immediate);
-    }
-    if (!cancellable) {
-      return set.wait();
-    }
-    final cancellationState = _taskCancellationState;
-    if (cancellationState.waiter != null) {
-      throw StateError(
-        'Component task cancellation already has a cancellable waiter.',
-      );
-    }
-
-    final waiter = Completer<void>();
-    cancellationState.waiter = waiter;
-    return set
-        .waitUntil(
-          waiter.future.then<ComponentWaitableEvent>(
-            (_) => ComponentWaitableEvent.taskCancelled,
-          ),
-        )
-        .then((event) {
-          if (event.code == ComponentWaitableEventCode.taskCancelled) {
-            _consumeTaskCancellation();
-          }
-          return event;
-        })
-        .whenComplete(() {
-          if (identical(cancellationState.waiter, waiter)) {
-            cancellationState.waiter = null;
-          }
-        });
-  }
-
-  bool _consumeTaskCancellation() {
-    final state = _existingTaskCancellationState;
-    if (state == null || !state.pending) {
-      return false;
-    }
-    final task = _currentTask.current;
-    if (task is ComponentCancellationDelivery) {
-      task.deliverCancellation();
-    }
-    state.pending = false;
-    return true;
-  }
-
-  _ComponentTaskCancellationState? get _existingTaskCancellationState {
-    final task = _currentTask.current;
-    return task == null
-        ? _unscopedTaskCancellation
-        : _taskCancellationStates[task];
-  }
-
-  _ComponentTaskCancellationState get _taskCancellationState =>
-      _taskCancellationStateFor(_currentTask.current);
-
-  _ComponentTaskCancellationState _taskCancellationStateFor(Object? task) {
-    if (task == null) {
-      return _unscopedTaskCancellation;
-    }
-    return _taskCancellationStates.putIfAbsent(
-      task,
-      _ComponentTaskCancellationState.new,
-    );
-  }
-
   ComponentWaitable? _waitableForHandle(int handle) {
     if (table.containsType<ComponentWaitable>(_waitableType, handle)) {
       return table.get<ComponentWaitable>(_waitableType, handle);
@@ -751,11 +587,6 @@ final class ComponentWaitableHost {
     }
     return null;
   }
-}
-
-final class _ComponentTaskCancellationState {
-  bool pending = false;
-  Completer<void>? waiter;
 }
 
 /// Executable waitable-set canonical program for a decoded component.
@@ -845,15 +676,11 @@ final class ComponentCanonicalWaitableProgram {
 final class ComponentCanonicalWaitableOperation {
   const ComponentCanonicalWaitableOperation._({
     required this.kind,
-    required this.cancellable,
     required ComponentWaitableHost host,
   }) : _host = host;
 
   /// Canonical waitable-set operation kind.
   final ComponentCanonicalKind kind;
-
-  /// Whether this wait or poll definition was decoded with cancellability.
-  final bool cancellable;
 
   final ComponentWaitableHost _host;
 
@@ -870,12 +697,7 @@ final class ComponentCanonicalWaitableOperation {
     int pointer,
   ) {
     _requireKind(ComponentCanonicalKind.waitableSetPoll);
-    return _host.waitableSetPollToMemory(
-      waitableSet,
-      memory,
-      pointer,
-      cancellable: cancellable,
-    );
+    return _host.waitableSetPollToMemory(waitableSet, memory, pointer);
   }
 
   /// Executes `waitable-set.wait`.
@@ -885,12 +707,7 @@ final class ComponentCanonicalWaitableOperation {
     int pointer,
   ) {
     _requireKind(ComponentCanonicalKind.waitableSetWait);
-    return _host.waitableSetWaitToMemory(
-      waitableSet,
-      memory,
-      pointer,
-      cancellable: cancellable,
-    );
+    return _host.waitableSetWaitToMemory(waitableSet, memory, pointer);
   }
 
   /// Executes `waitable-set.drop`.
@@ -972,7 +789,7 @@ extension ComponentCallbackWait on ComponentWaitableHost {
     bool Function() cancelled,
   ) async {
     final set = handle == null ? null : table.get(_waitableSetType, handle);
-    if (!deliverTaskCancellation()) {
+    if (!cancelled()) {
       set?._callbacks.add(call);
       try {
         await call.parkCallback(
@@ -981,7 +798,7 @@ extension ComponentCallbackWait on ComponentWaitableHost {
       } finally {
         set?._callbacks.remove(call);
       }
-      if (!deliverTaskCancellation()) {
+      if (!cancelled()) {
         return set?.poll() ?? ComponentWaitableEvent.none;
       }
     }

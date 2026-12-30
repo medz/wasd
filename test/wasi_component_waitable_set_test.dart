@@ -78,48 +78,41 @@ void main() {
       expect(host.table.activeCount, 0);
     });
 
-    for (final interruptible in [false, true]) {
-      test(
-        'wait rechecks readiness after another poll interruptible=$interruptible',
-        () async {
-          final set = ComponentWaitableSet('readiness');
-          final waitable = ComponentWaitable('event')..join(set);
-          final interrupt = Completer<ComponentWaitableEvent>();
-          var completed = false;
-          final pending =
-              (interruptible ? set.waitUntil(interrupt.future) : set.wait())
-                ..then((_) {
-                  completed = true;
-                });
-          waitable.setPendingEvent(
-            () => const ComponentWaitableEvent(
-              code: ComponentWaitableEventCode.futureWrite,
-              payload1: 41,
-              payload2: 0,
-            ),
-          );
-          expect(set.poll().payload1, 41);
-          try {
-            await Future<void>.delayed(Duration.zero);
-            expect(completed, isFalse);
-          } finally {
-            waitable.setPendingEvent(
-              () => const ComponentWaitableEvent(
-                code: ComponentWaitableEventCode.futureWrite,
-                payload1: 42,
-                payload2: 0,
-              ),
-            );
-            await pending;
-            set.poll();
-            waitable.join(null);
-            set.requireDroppable();
-            set.dispose();
-          }
-          expect((await pending).payload1, 42);
-        },
+    test('wait rechecks readiness after another poll', () async {
+      final set = ComponentWaitableSet('readiness');
+      final waitable = ComponentWaitable('event')..join(set);
+      var completed = false;
+      final pending = set.wait()
+        ..then((_) {
+          completed = true;
+        });
+      waitable.setPendingEvent(
+        () => const ComponentWaitableEvent(
+          code: ComponentWaitableEventCode.futureWrite,
+          payload1: 41,
+          payload2: 0,
+        ),
       );
-    }
+      expect(set.poll().payload1, 41);
+      try {
+        await Future<void>.delayed(Duration.zero);
+        expect(completed, isFalse);
+      } finally {
+        waitable.setPendingEvent(
+          () => const ComponentWaitableEvent(
+            code: ComponentWaitableEventCode.futureWrite,
+            payload1: 42,
+            payload2: 0,
+          ),
+        );
+        await pending;
+        set.poll();
+        waitable.join(null);
+        set.requireDroppable();
+        set.dispose();
+      }
+      expect((await pending).payload1, 42);
+    });
 
     test('propagates pending event failures and removes the waiter', () async {
       final host = ComponentWaitableHost();
@@ -239,32 +232,6 @@ void main() {
       expect(host.table.activeCount, 0);
     });
 
-    test('reports pending task cancellation to cancellable poll once', () {
-      final host = ComponentWaitableHost();
-      final memory = Memory(const MemoryDescriptor(initial: 1));
-      final data = ByteData.view(memory.buffer);
-      final set = host.waitableSetNew();
-
-      host.requestTaskCancellation();
-
-      expect(host.waitableSetPollToMemory(set, memory, 48), 0);
-      expect(host.hasPendingTaskCancellation, isTrue);
-      expect(
-        host.waitableSetPollToMemory(set, memory, 48, cancellable: true),
-        6,
-      );
-      expect(data.getUint32(48, Endian.little), 0);
-      expect(data.getUint32(52, Endian.little), 0);
-      expect(host.hasPendingTaskCancellation, isFalse);
-      expect(
-        host.waitableSetPollToMemory(set, memory, 48, cancellable: true),
-        0,
-      );
-
-      host.waitableSetDrop(set);
-      expect(host.table.activeCount, 0);
-    });
-
     test('validates the complete aligned event output before writing', () {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
@@ -284,36 +251,6 @@ void main() {
       expect(() => event.writePayloadToMemory(memory, 1), throwsStateError);
       expect(() => event.writePayloadToMemory(memory, -4), throwsRangeError);
     });
-
-    test(
-      'completes cancellable waits when task cancellation is requested',
-      () async {
-        final host = ComponentWaitableHost();
-        final memory = Memory(const MemoryDescriptor(initial: 1));
-        final data = ByteData.view(memory.buffer);
-        final set = host.waitableSetNew();
-        var completed = false;
-
-        final pending =
-            host.waitableSetWaitToMemory(set, memory, 56, cancellable: true)
-              ..then((_) {
-                completed = true;
-              });
-        await Future<void>.delayed(Duration.zero);
-
-        expect(completed, isFalse);
-        expect(() => host.waitableSetDrop(set), throwsStateError);
-
-        host.requestTaskCancellation();
-
-        await expectLater(pending, completion(6));
-        expect(completed, isTrue);
-        expect(data.getUint32(56, Endian.little), 0);
-        expect(data.getUint32(60, Endian.little), 0);
-        host.waitableSetDrop(set);
-        expect(host.table.activeCount, 0);
-      },
-    );
   });
 
   group('ComponentCanonicalWaitableProgram', () {
@@ -364,60 +301,6 @@ void main() {
       host.dropWaitable(waitableHandle);
       expect(host.table.activeCount, 0);
     });
-
-    test(
-      'passes cancellable flags to waitable poll and wait operations',
-      () async {
-        final host = ComponentWaitableHost();
-        final memory = Memory(const MemoryDescriptor(initial: 1));
-        final data = ByteData.view(memory.buffer);
-        final program = ComponentCanonicalWaitableProgram(
-          operations: [
-            host.bindCanonicalDefinition(
-              const ComponentCanonicalDefinition(
-                kind: ComponentCanonicalKind.waitableSetNew,
-              ),
-            ),
-            host.bindCanonicalDefinition(
-              const ComponentCanonicalDefinition(
-                kind: ComponentCanonicalKind.waitableSetPoll,
-                isCancellable: true,
-              ),
-            ),
-            host.bindCanonicalDefinition(
-              const ComponentCanonicalDefinition(
-                kind: ComponentCanonicalKind.waitableSetWait,
-                isCancellable: true,
-              ),
-            ),
-            host.bindCanonicalDefinition(
-              const ComponentCanonicalDefinition(
-                kind: ComponentCanonicalKind.waitableSetDrop,
-              ),
-            ),
-          ],
-        );
-        final set = program.invoke(0, const <Object?>[])! as int;
-
-        host.requestTaskCancellation();
-        expect(program.invokeWithMemory(1, memory, <Object?>[set, 72]), 6);
-        expect(data.getUint32(72, Endian.little), 0);
-        expect(data.getUint32(76, Endian.little), 0);
-
-        final pending = program.invokeWithMemoryAsync(2, memory, <Object?>[
-          set,
-          80,
-        ]);
-        await Future<void>.delayed(Duration.zero);
-        host.requestTaskCancellation();
-
-        await expectLater(pending, completion(6));
-        expect(data.getUint32(80, Endian.little), 0);
-        expect(data.getUint32(84, Endian.little), 0);
-        expect(program.invoke(3, <Object?>[set]), isNull);
-        expect(host.table.activeCount, 0);
-      },
-    );
 
     test('rejects non-waitable canonical definitions', () {
       final host = ComponentWaitableHost();

@@ -27,8 +27,7 @@
   },
   "component_model": {
     "repository": "https://github.com/WebAssembly/component-model",
-    "commit": "73b7ad51d3b5d6f1ef53c923d8c585e28b242bcc",
-    "gate": "async"
+    "commit": "0220da84209397d9067c19cac83dae969aa85a7b"
   },
   "wasi_testsuite": {
     "repository": "https://github.com/WebAssembly/wasi-testsuite",
@@ -39,21 +38,6 @@
     "fixture_count": 45
   },
   "gate_results": {
-    "wasd_strict_decode": {
-      "passed": 37,
-      "total": 37
-    },
-    "wasm_tools_validation": {
-      "version": "1.254.0",
-      "passed": 31,
-      "total": 31
-    },
-    "wasmtime_reference": {
-      "version": "48.0.0",
-      "revision": "e8ac8c27f",
-      "passed": 31,
-      "total": 31
-    },
     "wasi_testsuite": {
       "passed": 45,
       "total": 45,

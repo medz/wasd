@@ -2,7 +2,6 @@ import 'model.dart';
 import 'context.dart';
 import 'current.dart';
 import 'execution.dart';
-import 'waitable_set.dart';
 
 const int _maxU32 = 0xffffffff;
 
@@ -31,10 +30,8 @@ final class ComponentThreadHost {
   /// Creates a thread host with one implicit current thread.
   ComponentThreadHost({
     ComponentContextHost? contextHost,
-    ComponentWaitableHost? waitableHost,
     int availableParallelism = 1,
-  }) : contextHost = contextHost ?? ComponentContextHost(),
-       _waitableHost = waitableHost {
+  }) : contextHost = contextHost ?? ComponentContextHost() {
     RangeError.checkValueInInterval(
       availableParallelism,
       1,
@@ -51,7 +48,6 @@ final class ComponentThreadHost {
 
   /// Context host used by current-thread execution.
   final ComponentContextHost contextHost;
-  final ComponentWaitableHost? _waitableHost;
 
   final Map<int, ComponentThread> _threads = <int, ComponentThread>{};
   late final ComponentCurrent<ComponentThread> _currentThread;
@@ -108,16 +104,9 @@ final class ComponentThreadHost {
 
   /// Executes `thread.yield`.
   ///
-  /// Returns `0` after yielding normally, or `1` when a cancellable yield
-  /// delivers pending task cancellation.
-  Future<int> threadYield({bool cancellable = false}) async {
-    if (cancellable && (_waitableHost?.deliverTaskCancellation() ?? false)) {
-      return 1;
-    }
+  /// Returns zero when control returns to this thread.
+  Future<int> threadYield() async {
     await ComponentGuestCall.yieldTurn();
-    if (cancellable && (_waitableHost?.deliverTaskCancellation() ?? false)) {
-      return 1;
-    }
     return 0;
   }
 
@@ -134,7 +123,6 @@ final class ComponentThreadHost {
       host: this,
       kind: definition.kind,
       shared: definition.isShared,
-      cancellable: definition.isCancellable,
     );
   }
 
@@ -231,7 +219,6 @@ final class ComponentCanonicalThreadOperation {
     required ComponentThreadHost host,
     required this.kind,
     required this.shared,
-    required this.cancellable,
   }) : _host = host;
 
   final ComponentThreadHost _host;
@@ -241,9 +228,6 @@ final class ComponentCanonicalThreadOperation {
 
   /// Whether the decoded definition used the shared flag.
   final bool shared;
-
-  /// Whether the operation may deliver cooperative task cancellation.
-  final bool cancellable;
 
   /// Executes `thread.index`.
   int threadIndex() {
@@ -261,7 +245,7 @@ final class ComponentCanonicalThreadOperation {
   /// is delivered.
   Future<int> threadYield() {
     _requireKind(ComponentCanonicalKind.threadYield);
-    return _host.threadYield(cancellable: cancellable);
+    return _host.threadYield();
   }
 
   void _requireKind(ComponentCanonicalKind expected) {

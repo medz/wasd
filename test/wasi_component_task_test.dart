@@ -18,7 +18,7 @@ void main() {
         table: subtaskHost.table,
         waitableResolvers: [subtaskHost.waitableForHandle],
       );
-      final taskHost = ComponentTaskHost(waitableHost: waitableHost);
+      final taskHost = ComponentTaskHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       final subtask = ComponentSubtask(name: 'caller-subtask');
@@ -64,20 +64,19 @@ void main() {
     });
 
     test(
-      'bridges subtask cancellation to cancellable waits and task.cancel',
+      'subtask cancellation remains pending across a poll until delivery',
       () async {
         final subtaskHost = ComponentSubtaskHost();
         final waitableHost = ComponentWaitableHost(
           table: subtaskHost.table,
           waitableResolvers: [subtaskHost.waitableForHandle],
         );
-        final taskHost = ComponentTaskHost(waitableHost: waitableHost);
+        final taskHost = ComponentTaskHost();
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
         final subtask = ComponentSubtask(name: 'cancelled-subtask');
         final subtaskHandle = subtaskHost.insertSubtask(subtask);
         final subtaskSet = waitableHost.waitableSetNew();
-        final cancellationSet = waitableHost.waitableSetNew();
         waitableHost.waitableJoin(subtaskHandle, subtaskSet);
         final task = taskHost.createTask(
           name: 'cancelled-task',
@@ -104,7 +103,6 @@ void main() {
             ),
           ],
         );
-        var cancellationDelivered = false;
 
         task.markStarted();
         expect(
@@ -116,21 +114,6 @@ void main() {
           ComponentSubtaskState.started.code,
         );
 
-        final pendingCancellation =
-            taskHost.runWithTaskAsync(
-              task,
-              () => waitableHost.waitableSetWaitToMemory(
-                cancellationSet,
-                memory,
-                88,
-                cancellable: true,
-              ),
-            )..then((_) {
-              cancellationDelivered = true;
-            });
-        await Future<void>.delayed(Duration.zero);
-
-        expect(cancellationDelivered, isFalse);
         expect(
           subtaskCancel.subtaskCancel(subtaskHandle),
           componentSubtaskBlocked,
@@ -138,17 +121,9 @@ void main() {
         expect(task.cancellationRequested, isTrue);
         expect(task.cancellationState, ComponentTaskCancellationState.pending);
 
-        await expectLater(
-          pendingCancellation,
-          completion(ComponentWaitableEventCode.taskCancelled.value),
-        );
-        expect(cancellationDelivered, isTrue);
-        expect(
-          task.cancellationState,
-          ComponentTaskCancellationState.delivered,
-        );
-        expect(data.getUint32(88, Endian.little), 0);
-        expect(data.getUint32(92, Endian.little), 0);
+        expect(waitableHost.waitableSetPollToMemory(subtaskSet, memory, 88), 0);
+        expect(task.cancellationState, ComponentTaskCancellationState.pending);
+        task.deliverCancellation();
 
         taskHost.runWithTask(task, () {
           expect(program.invoke(1, const <Object?>[]), isNull);
@@ -167,100 +142,10 @@ void main() {
 
         waitableHost.waitableJoin(subtaskHandle, 0);
         waitableHost.waitableSetDrop(subtaskSet);
-        waitableHost.waitableSetDrop(cancellationSet);
         subtaskHost.subtaskDrop(subtaskHandle);
         expect(subtaskHost.table.activeCount, 0);
       },
     );
-
-    test('isolates cancellable polls between task scopes', () {
-      final waitableHost = ComponentWaitableHost();
-      final taskHost = ComponentTaskHost(waitableHost: waitableHost);
-      final memory = Memory(const MemoryDescriptor(initial: 1));
-      final set = waitableHost.waitableSetNew();
-      final left = taskHost.createTask(name: 'left');
-      final right = taskHost.createTask(name: 'right');
-
-      left.requestCancellation();
-
-      expect(
-        taskHost.runWithTask(
-          right,
-          () => waitableHost.waitableSetPollToMemory(
-            set,
-            memory,
-            104,
-            cancellable: true,
-          ),
-        ),
-        ComponentWaitableEventCode.none.value,
-      );
-      expect(
-        taskHost.runWithTask(
-          left,
-          () => waitableHost.waitableSetPollToMemory(
-            set,
-            memory,
-            104,
-            cancellable: true,
-          ),
-        ),
-        ComponentWaitableEventCode.taskCancelled.value,
-      );
-      expect(left.cancellationState, ComponentTaskCancellationState.delivered);
-
-      waitableHost.waitableSetDrop(set);
-    });
-
-    test('isolates concurrent cancellable waits between task zones', () async {
-      final waitableHost = ComponentWaitableHost();
-      final taskHost = ComponentTaskHost(waitableHost: waitableHost);
-      final memory = Memory(const MemoryDescriptor(initial: 1));
-      final leftSet = waitableHost.waitableSetNew();
-      final rightSet = waitableHost.waitableSetNew();
-      final left = taskHost.createTask(name: 'left');
-      final right = taskHost.createTask(name: 'right');
-      var rightCompleted = false;
-
-      final leftWait = taskHost.runWithTaskAsync(
-        left,
-        () => waitableHost.waitableSetWaitToMemory(
-          leftSet,
-          memory,
-          112,
-          cancellable: true,
-        ),
-      );
-      final rightWait =
-          taskHost.runWithTaskAsync(
-            right,
-            () => waitableHost.waitableSetWaitToMemory(
-              rightSet,
-              memory,
-              120,
-              cancellable: true,
-            ),
-          )..then((_) {
-            rightCompleted = true;
-          });
-      await Future<void>.delayed(Duration.zero);
-
-      left.requestCancellation();
-
-      await expectLater(
-        leftWait,
-        completion(ComponentWaitableEventCode.taskCancelled.value),
-      );
-      expect(rightCompleted, isFalse);
-
-      right.requestCancellation();
-      await expectLater(
-        rightWait,
-        completion(ComponentWaitableEventCode.taskCancelled.value),
-      );
-      waitableHost.waitableSetDrop(leftSet);
-      waitableHost.waitableSetDrop(rightSet);
-    });
 
     test('preserves existing subtask cancellation listeners', () {
       final subtaskHost = ComponentSubtaskHost();

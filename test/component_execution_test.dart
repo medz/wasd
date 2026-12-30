@@ -3050,26 +3050,6 @@ void main() {
   }
 
   group('resource destructors', () {
-    test(
-      'rejects draft async destructors before allocating host state',
-      () async {
-        final component = _asyncResourceDestructorComponent();
-        expect(component.validate(), isEmpty);
-        final host = ComponentHost();
-        await expectLater(
-          LinkedComponent(component: component, host: host).initialize(),
-          throwsA(
-            isA<ComponentExecutionException>().having(
-              (error) => error.message,
-              'message',
-              contains('Asynchronous resource destructors are not executable'),
-            ),
-          ),
-        );
-        expect(host.table.activeCount, 0);
-      },
-    );
-
     for (final external in [false, true]) {
       test(
         'synchronous destructor reentry (external callback: $external)',
@@ -5134,26 +5114,6 @@ Future<Component> _encodeComponent(
 
 String _resourceDestructorSource({bool trap = false}) =>
     '(component ${_resourceDestructorSourceBody(trap: trap)})';
-
-Component _asyncResourceDestructorComponent() => _component([
-  _section(1, [
-    0,
-    97,
-    115,
-    109,
-    1,
-    0,
-    0,
-    0,
-    ..._section(1, [1, 0x60, 1, 0x7f, 0]),
-    ..._section(3, [1, 0]),
-    ..._section(7, [1, ..._name('dtor'), 0, 0]),
-    ..._section(10, [1, 2, 0, 0x0b]),
-  ]),
-  _section(2, [1, 0, 0, 0]),
-  _section(6, [1, 0, 0, 1, 0, ..._name('dtor')]),
-  _section(7, [1, 0x3e, 0x7f, 0, 0]),
-]);
 
 String _resourceMayLeaveSource(
   String trigger,
