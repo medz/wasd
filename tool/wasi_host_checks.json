@@ -479,7 +479,7 @@
           "incoming-request.authority",
           "incoming-request.headers",
           "incoming-request.consume",
-          "outgoing-request.constructor",
+          "[constructor]outgoing-request",
           "outgoing-request.method",
           "outgoing-request.set-method",
           "outgoing-request.path-with-query",
@@ -489,14 +489,14 @@
           "outgoing-request.authority",
           "outgoing-request.set-authority",
           "outgoing-request.headers",
-          "request-options.constructor",
+          "[constructor]request-options",
           "request-options.connect-timeout",
           "request-options.set-connect-timeout",
           "request-options.first-byte-timeout",
           "request-options.set-first-byte-timeout",
           "request-options.between-bytes-timeout",
           "request-options.set-between-bytes-timeout",
-          "outgoing-response.constructor",
+          "[constructor]outgoing-response",
           "outgoing-response.status-code",
           "outgoing-response.set-status-code",
           "outgoing-response.headers",
@@ -521,7 +521,7 @@
         "wasi:http/outgoing-handler@0.2.0": ["handle"]
       }
     },
-    "fixed WASI component host versions Preview2 HTTP callback aliases actual request body stream version=0.2.12 legacy=false": {
+    "fixed WASI component host versions Preview2 HTTP body reads a request stream at 0.2.12": {
       "expected": "The canonical stream method returns the incoming request body.",
       "calls": {
         "wasi:http/types@0.2.12": ["incoming-body.stream"]
@@ -530,7 +530,7 @@
     "fixed WASI component host versions Preview2 HTTP maps errors and informational outparams": {
       "expected": "A timeout maps to a known code. Status 103 is accepted as informational and status 200 is rejected.",
       "calls": {
-        "wasi:http/types@0.2.0": ["fields.constructor", "http-error-code", "response-outparam.send-informational"]
+        "wasi:http/types@0.2.0": ["[constructor]fields", "http-error-code", "response-outparam.send-informational"]
       }
     },
     "fixed WASI component host versions Preview2 future trailers follow incoming body completion and errors": {
@@ -543,7 +543,7 @@
       "expected": "The versioned client receives the owned request and returns status 201. Clones retain independent header values and all three timeout settings.",
       "calls": {
         "wasi:http/types@0.3.0": [
-          "fields.constructor",
+          "[constructor]fields",
           "fields.from-list",
           "fields.get",
           "fields.has",
@@ -551,7 +551,7 @@
           "fields.delete",
           "fields.clone",
           "fields.copy-all",
-          "request-options.constructor",
+          "[constructor]request-options",
           "request-options.get-connect-timeout",
           "request-options.set-connect-timeout",
           "request-options.get-first-byte-timeout",
@@ -568,7 +568,7 @@
       "expected": "The versioned client receives the owned request and returns status 201. Clones retain independent header values and all three timeout settings.",
       "calls": {
         "wasi:http/types@0.3.1": [
-          "fields.constructor",
+          "[constructor]fields",
           "fields.from-list",
           "fields.get",
           "fields.has",
@@ -576,7 +576,7 @@
           "fields.delete",
           "fields.clone",
           "fields.copy-all",
-          "request-options.constructor",
+          "[constructor]request-options",
           "request-options.get-connect-timeout",
           "request-options.set-connect-timeout",
           "request-options.get-first-byte-timeout",
@@ -593,7 +593,7 @@
       "expected": "The versioned client receives the owned request and returns status 201. Clones retain independent header values and all three timeout settings.",
       "calls": {
         "wasi:http/types@0.3.2": [
-          "fields.constructor",
+          "[constructor]fields",
           "fields.from-list",
           "fields.get",
           "fields.has",
@@ -601,7 +601,7 @@
           "fields.delete",
           "fields.clone",
           "fields.copy-all",
-          "request-options.constructor",
+          "[constructor]request-options",
           "request-options.get-connect-timeout",
           "request-options.set-connect-timeout",
           "request-options.get-first-byte-timeout",

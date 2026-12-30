@@ -733,7 +733,7 @@ base class WASIPreview2HttpHost {
         _incomingBodyResult(
           _incomingRequest(wit.handle(args.single)).consume(),
         ),
-    'wasi:http/types@0.2.0.outgoing-request.constructor': (args) =>
+    'wasi:http/types@0.2.0.[constructor]outgoing-request': (args) =>
         _insertOutgoingRequest(
           WASIPreview2HttpOutgoingRequest(
             _headers.take(wit.handle(args.single)),
@@ -766,7 +766,7 @@ base class WASIPreview2HttpHost {
           wit.handle(args.single),
           _outgoingRequest(wit.handle(args.single)).headers,
         ),
-    'wasi:http/types@0.2.0.request-options.constructor': (_) =>
+    'wasi:http/types@0.2.0.[constructor]request-options': (_) =>
         _insertRequestOptions(WASIHttpRequestOptions()),
     'wasi:http/types@0.2.0.request-options.connect-timeout': (args) =>
         http.optionalDuration(
@@ -820,14 +820,13 @@ base class WASIPreview2HttpHost {
           _incomingResponse(wit.handle(args.single)).consume(),
         ),
     'wasi:http/types@0.2.0.incoming-body.stream': _incomingBodyStreamImport,
-    'wasi:http/types@0.2.0.incoming-body.%stream': _incomingBodyStreamImport,
     'wasi:http/types@0.2.0.incoming-body.finish': (args) =>
         _finishIncomingBody(wit.handle(args.single)),
     'wasi:http/types@0.2.0.future-trailers.subscribe': (args) =>
         _subscribeTrailers(wit.handle(args.single)),
     'wasi:http/types@0.2.0.future-trailers.get': (args) =>
         _futureTrailersGet(wit.handle(args.single)),
-    'wasi:http/types@0.2.0.outgoing-response.constructor': (args) =>
+    'wasi:http/types@0.2.0.[constructor]outgoing-response': (args) =>
         _insertOutgoingResponse(
           WASIPreview2HttpOutgoingResponse(
             _headers.take(wit.handle(args.single)),

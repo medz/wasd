@@ -32,7 +32,7 @@ final class HttpFieldsBinding {
 
   /// Common field operations plus the profile's enumeration and removal APIs.
   Map<String, WitAdapterCallback> get imports => {
-    'wasi:http/types@$version.fields.constructor': (_) =>
+    'wasi:http/types@$version.[constructor]fields': (_) =>
         insert(WASIHttpFields()),
     'wasi:http/types@$version.fields.from-list': (args) =>
         _fieldsFromList(args.single),

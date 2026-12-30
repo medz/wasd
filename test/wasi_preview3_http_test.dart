@@ -233,7 +233,7 @@ void main() {
       );
       final fields = host.insertFields(WASIHttpFields());
       final options =
-          host.imports['wasi:http/types@0.3.0.request-options.constructor']!(
+          host.imports['wasi:http/types@0.3.0.[constructor]request-options']!(
                 const <Object?>[],
               )!
               as int;
@@ -691,7 +691,7 @@ void main() {
     test('moving a request detaches live header and options children', () {
       final host = WASIPreview3HttpHost();
       final options =
-          host.imports['wasi:http/types@0.3.0.request-options.constructor']!(
+          host.imports['wasi:http/types@0.3.0.[constructor]request-options']!(
                 const <Object?>[],
               )!
               as int;

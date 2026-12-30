@@ -113,16 +113,20 @@ Map<_Test, int> _passedTests(File events) {
     switch (jsonDecode(line)) {
       case {
         'type': 'suite',
-        'suite': {'id': int id, 'platform': 'vm', 'path': String path},
+        'suite': {
+          'id': final int id,
+          'platform': 'vm',
+          'path': final String path,
+        },
       }:
         suites[id] = path;
       case {
         'type': 'testStart',
         'test': {
-          'id': int id,
-          'suiteID': int suite,
-          'name': String name,
-          'line': int line,
+          'id': final int id,
+          'suiteID': final int suite,
+          'name': final String name,
+          'line': final int line,
         },
       }:
         if (suites[suite] case final path?) {
@@ -130,7 +134,7 @@ Map<_Test, int> _passedTests(File events) {
         }
       case {
         'type': 'testDone',
-        'testID': int id,
+        'testID': final int id,
         'result': 'success',
         'skipped': false,
         'hidden': false,
@@ -289,7 +293,7 @@ final class _HostReport {
           continue;
         }
         for (final function in interface.functions) {
-          final suffix = function.callbackName;
+          final suffix = function.name;
           final key = '$name@$version.$suffix';
           final callback = imports[key];
           if (callback == null) missing.add('$key: unbound');

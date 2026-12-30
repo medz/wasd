@@ -841,20 +841,7 @@ final class LinkedComponent implements ComponentRuntime {
     String key, {
     List<ComponentCanonicalResourceIdentity> Function()? resources,
   }) {
-    var resolvedKey = key;
-    var callback = _linker.resolve(resolvedKey);
-    if (callback == null) {
-      final separator = key.lastIndexOf('.');
-      if (separator >= 0) {
-        final escapedKey =
-            '${key.substring(0, separator + 1)}%${key.substring(separator + 1)}';
-        final escapedCallback = _linker.resolve(escapedKey);
-        if (escapedCallback != null) {
-          resolvedKey = escapedKey;
-          callback = escapedCallback;
-        }
-      }
-    }
+    final callback = _linker.resolve(key);
     if (callback == null) {
       throw ComponentExecutionException(
         'Missing component import callback `$key`.',
@@ -863,22 +850,16 @@ final class LinkedComponent implements ComponentRuntime {
     return _ComponentFunction(
       resources: resources,
       isHost: true,
-      name: resolvedKey,
+      name: key,
       invoke: callback,
-      start: (loadArgs, subtask, onResolve, lowering) => _startHostCall(
-        resolvedKey,
-        callback!,
-        loadArgs,
-        subtask,
-        onResolve,
-        lowering,
-      ),
+      start: (loadArgs, subtask, onResolve, lowering) =>
+          _startHostCall(key, callback, loadArgs, subtask, onResolve, lowering),
       // Generic imports accept FutureOr. Synchronous initialization (notably a
       // core start) must reject them before the callback can launch a Future.
       invokeSync: _linker.mode != ComponentImportMode.asynchronous
           ? null
           : (_) => throw ComponentExecutionException(
-              'Generic import callback `$resolvedKey` cannot be invoked synchronously.',
+              'Generic import callback `$key` cannot be invoked synchronously.',
             ),
     );
   }
@@ -2818,12 +2799,12 @@ Object? _coreHostResult(List<Object?> flatResults) {
 }
 
 String _witCallbackKey(String interfaceName, String functionName) {
-  const constructorPrefix = '[constructor]';
-  if (functionName.startsWith(constructorPrefix)) {
-    final resource = functionName.substring(constructorPrefix.length);
-    return '$interfaceName.$resource.constructor';
-  }
-  final normalized = functionName.replaceFirst(RegExp(r'^\[[^\]]+\]'), '');
+  // Constructors belong to their own namespace. Methods and statics share
+  // the same resource.member key in the WIT adapter.
+  final normalized =
+      functionName.startsWith('[method]') || functionName.startsWith('[static]')
+      ? functionName.substring(functionName.indexOf(']') + 1)
+      : functionName;
   return '$interfaceName.$normalized';
 }
 

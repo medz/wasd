@@ -32,6 +32,7 @@ world command { import demo; }
         imports: {'demo.type': (_) => null, 'demo.interface': (_) => null},
       );
       expect(program.invokeImport('demo.type', [7]), isNull);
+      expect(() => program.invokeImport('demo.%type', [7]), throwsStateError);
       expect(program.invokeImport('demo.interface', ['value']), isNull);
     });
 
@@ -93,43 +94,6 @@ world command { import values; }
         },
       );
     }
-
-    for (final key in ['demo.type', 'demo.%type']) {
-      test('accepts the callback spelling $key for canonical invocation', () {
-        final program = WitAdapterProgram.bind(
-          _escapedCallbackFunctions(),
-          imports: {key: (args) => args.single},
-        );
-        expect(program.invokeImport('demo.type', [17]), 17);
-        expect(program.invokeImport('demo.%type', [23]), 23);
-      });
-    }
-
-    for (final reversed in [false, true]) {
-      test('rejects conflicting callback spellings reversed=$reversed', () {
-        Object? first(List<Object?> _) => 11;
-        Object? second(List<Object?> _) => 22;
-        expect(
-          () => WitAdapterProgram.bind(
-            _escapedCallbackFunctions(),
-            imports: reversed
-                ? {'demo.%type': second, 'demo.type': first}
-                : {'demo.type': first, 'demo.%type': second},
-          ),
-          throwsStateError,
-        );
-      });
-    }
-
-    test('accepts callback aliases that refer to the identical function', () {
-      Object? callback(List<Object?> args) => args.single;
-      final program = WitAdapterProgram.bind(
-        _escapedCallbackFunctions(),
-        imports: {'demo.type': callback, 'demo.%type': callback},
-      );
-      expect(program.invokeImport('demo.type', [17]), 17);
-      expect(program.invokeImport('demo.%type', [23]), 23);
-    });
   });
 
   group('WIT constructor identities', () {
@@ -146,8 +110,8 @@ world command { import demo; }
 ''');
         final functions = witWorldFunctions(document, document.worlds.single);
         expect(functions.map((function) => function.qualifiedName), [
+          'demo.[constructor]token',
           'demo.token.constructor',
-          'demo.token.%constructor',
         ]);
         final calls = <List<Object?>>[];
         Object? constructor(List<Object?> args) {
@@ -160,41 +124,25 @@ world command { import demo; }
           return 100 + (args.last! as int);
         }
 
-        for (final callbacks in [
-          {
-            'demo.token.constructor': constructor,
-            'demo.token.%constructor': member,
+        final program = WitAdapterProgram.bind(
+          functions,
+          imports: {
+            'demo.[constructor]token': constructor,
+            'demo.token.constructor': member,
           },
-          {
-            'demo.token.%constructor': member,
-            'demo.token.constructor': constructor,
-          },
-        ]) {
-          calls.clear();
-          final program = WitAdapterProgram.bind(functions, imports: callbacks);
-          expect(program.invokeImport('demo.token.constructor', [7]), 41);
-          expect(
-            program.invokeImport('demo.token.%constructor', [
-              if (!isStatic) 41,
-              9,
-            ]),
-            109,
-          );
-          expect(program.invokeImport('%demo.%token.constructor', [8]), 41);
-          expect(
-            program.invokeImport('%demo.%token.%constructor', [
-              if (!isStatic) 41,
-              10,
-            ]),
-            110,
-          );
-          expect(calls, [
-            ['constructor', 7],
-            ['member', if (!isStatic) 41, 9],
-            ['constructor', 8],
-            ['member', if (!isStatic) 41, 10],
-          ]);
-        }
+        );
+        expect(program.invokeImport('demo.[constructor]token', [7]), 41);
+        expect(
+          program.invokeImport('demo.token.constructor', [
+            if (!isStatic) 41,
+            9,
+          ]),
+          109,
+        );
+        expect(calls, [
+          ['constructor', 7],
+          ['member', if (!isStatic) 41, 9],
+        ]);
       });
     }
 
@@ -212,17 +160,15 @@ world command { import %demo; }
       final program = WitAdapterProgram.bind(
         witWorldFunctions(document, document.worlds.single),
         imports: {
-          '%demo.%constructor': (args) => args.single,
-          '%demo.%constructor.constructor': (args) =>
+          'demo.constructor': (args) => args.single,
+          'demo.[constructor]constructor': (args) =>
               100 + (args.single! as int),
-          '%demo.%constructor.%drop': (args) => 1 + (args.single! as int),
+          'demo.constructor.drop': (args) => 1 + (args.single! as int),
         },
       );
       expect(program.invokeImport('demo.constructor', [7]), 7);
-      expect(program.invokeImport('%demo.%constructor', [8]), 8);
-      expect(program.invokeImport('demo.constructor.constructor', [9]), 109);
-      expect(program.invokeImport('%demo.%constructor.constructor', [10]), 110);
-      expect(program.invokeImport('%demo.%constructor.%drop', [110]), 111);
+      expect(program.invokeImport('demo.[constructor]constructor', [9]), 109);
+      expect(program.invokeImport('demo.constructor.drop', [110]), 111);
     });
 
     test(
@@ -234,45 +180,17 @@ world command { import demo; }
 ''');
         final program = WitAdapterProgram.bind(
           witWorldFunctions(document, document.worlds.single),
-          imports: {'demo.token.constructor': (_) => 41},
+          imports: {'demo.[constructor]token': (_) => 41},
         );
-        expect(program.invokeImport('demo.token.constructor', []), 41);
-        for (final key in [
-          'demo.token.%constructor',
-          '%demo.%token.%constructor',
-        ]) {
-          expect(() => program.invokeImport(key, []), throwsStateError);
-          await expectLater(
-            () => program.invokeImportAsync(key, []),
-            throwsStateError,
-          );
-        }
-      },
-    );
-
-    test('free constructor aliases retain same-layer conflict checks', () {
-      final document = WitDocument.parse('''
-interface demo { %constructor: func() -> u32; }
-world command { import demo; }
-''');
-      final functions = witWorldFunctions(document, document.worlds.single);
-      Object? first(List<Object?> _) => 1;
-      Object? second(List<Object?> _) => 2;
-      for (final callbacks in [
-        {'demo.constructor': first, 'demo.%constructor': second},
-        {'demo.%constructor': second, 'demo.constructor': first},
-      ]) {
-        expect(
-          () => WitAdapterProgram.bind(functions, imports: callbacks),
+        expect(program.invokeImport('demo.[constructor]token', []), 41);
+        const key = 'demo.token.constructor';
+        expect(() => program.invokeImport(key, []), throwsStateError);
+        await expectLater(
+          () => program.invokeImportAsync(key, []),
           throwsStateError,
         );
-      }
-      final program = WitAdapterProgram.bind(
-        functions,
-        imports: {'demo.constructor': first, 'demo.%constructor': first},
-      );
-      expect(program.invokeImport('demo.%constructor', []), 1);
-    });
+      },
+    );
 
     test(
       'canonical dependency callbacks keep async constructor identities separate',
@@ -291,30 +209,29 @@ world command { import api; }
 ''');
         final functions = witWorldFunctions(document, document.worlds.single);
         final callbacks = <String, WitAdapterCallback>{
-          'probe:constructors/dep@1.0.0.%constructor': (args) async =>
+          'probe:constructors/dep@1.0.0.constructor': (args) async =>
               100 + (args.single! as int),
-          'probe:constructors/dep@1.0.0.token.constructor': (_) async => 41,
-          'probe:constructors/dep@1.0.0.token.%constructor': (args) async =>
+          'probe:constructors/dep@1.0.0.[constructor]token': (_) async => 41,
+          'probe:constructors/dep@1.0.0.token.constructor': (args) async =>
               200 + (args.last! as int),
           'api.run': (_) => null,
         };
         final program = WitAdapterProgram.bind(functions, imports: callbacks);
-        expect(await program.invokeImportAsync('%dep.%constructor', [7]), 107);
         expect(await program.invokeImportAsync('dep.constructor', [8]), 108);
         expect(
-          await program.invokeImportAsync('%dep.%token.constructor', [9]),
+          await program.invokeImportAsync('dep.[constructor]token', [9]),
           41,
         );
         expect(
-          await program.invokeImportAsync('%dep.%token.%constructor', [41, 10]),
+          await program.invokeImportAsync('dep.token.constructor', [41, 10]),
           210,
         );
         expect(
-          () => program.invokeImport('%dep.%constructor', [7]),
+          () => program.invokeImport('dep.constructor', [7]),
           throwsStateError,
         );
         expect(
-          () => program.invokeImport('%dep.%token.%constructor', [41, 10]),
+          () => program.invokeImport('dep.token.constructor', [41, 10]),
           throwsStateError,
         );
 
@@ -322,51 +239,21 @@ world command { import api; }
           functions,
           imports: {
             ...callbacks,
-            'dep.%constructor': (args) async => 300 + (args.single! as int),
-            'dep.token.%constructor': (args) async => 400 + (args.last! as int),
+            'dep.constructor': (args) async => 300 + (args.single! as int),
+            'dep.token.constructor': (args) async => 400 + (args.last! as int),
           },
         );
         expect(await overridden.invokeImportAsync('dep.constructor', [7]), 307);
         expect(
-          await overridden.invokeImportAsync('dep.token.%constructor', [
-            41,
-            10,
-          ]),
+          await overridden.invokeImportAsync('dep.token.constructor', [41, 10]),
           410,
         );
         expect(
-          await overridden.invokeImportAsync('dep.token.constructor', [9]),
+          await overridden.invokeImportAsync('dep.[constructor]token', [9]),
           41,
         );
       },
     );
-
-    test('still rejects conflicting aliases of ordinary escaped functions', () {
-      final document = WitDocument.parse('''
-interface demo {
-  %constructor: func() -> u32;
-  %type: func() -> u32;
-}
-world command { import demo; }
-''');
-      expect(
-        () => WitAdapterProgram.bind(
-          witWorldFunctions(document, document.worlds.single),
-          imports: {
-            'demo.%constructor': (_) => 1,
-            'demo.type': (_) => 2,
-            'demo.%type': (_) => 3,
-          },
-        ),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            contains('Conflicting WIT adapter callbacks for demo.type'),
-          ),
-        ),
-      );
-    });
   });
 
   group('WIT named interface adapters', () {
@@ -500,8 +387,8 @@ world command { include base with { cache as one } import two: store; }
         );
         WitFunctionBinding named(String name) =>
             functions.singleWhere((function) => function.qualifiedName == name);
-        final one = named('one.bucket.constructor').signature.result!;
-        final two = named('two.bucket.constructor').signature.result!;
+        final one = named('one.[constructor]bucket').signature.result!;
+        final two = named('two.[constructor]bucket').signature.result!;
         final method = named('one.bucket.read').signature.params.single.type;
         expect(one.resourceIdentity, isNotNull);
         expect(one.resourceIdentity, isNot(same(two.resourceIdentity)));
@@ -1200,14 +1087,6 @@ world command { import api; }
       ]);
     });
   });
-}
-
-List<WitFunctionBinding> _escapedCallbackFunctions() {
-  final document = WitDocument.parse('''
-interface demo { %type: func(value: u32) -> u32; }
-world command { import demo; }
-''');
-  return witWorldFunctions(document, document.worlds.single);
 }
 
 WitAdapterProgram _bindMapWorld(WitAdapterCallback update) {

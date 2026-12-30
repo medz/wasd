@@ -2160,15 +2160,14 @@ final class WitFlags
 
 WitFunction [wasd, component]
 final class WitFunction
-  String get callbackName
   bool get isAsync
+  bool get isConstructor
   bool get usesPreview3AsyncFeatures
-  const WitFunction({required String name, required String signature, required WitSpan span, String? externalId, bool isConstructor = false})
+  const WitFunction({required String name, required String signature, required WitSpan span, String? externalId})
   final String name
   final String signature
   final String? externalId
   final WitSpan span
-  final bool isConstructor
 
 WitFunctionBinding [wasd, component]
 final class WitFunctionBinding

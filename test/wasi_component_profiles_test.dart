@@ -673,7 +673,7 @@ world http {
           expect(entries.single.$2, [49]);
           Object? invoke(String name, List<Object?> args) =>
               program.invokeImport('wasi:http/types@$version.$name', args);
-          final edit = invoke('fields.constructor', []) as int;
+          final edit = invoke('[constructor]fields', []) as int;
           _expectUnitOk(
             invoke('fields.set', [
                   edit,
@@ -698,7 +698,7 @@ world http {
             http.table.dropNamed('wasi:http/types@0.3.0.fields', id);
           }
 
-          final options = invoke('request-options.constructor', []) as int;
+          final options = invoke('[constructor]request-options', []) as int;
           const timeouts = [('first-byte', 123), ('between-bytes', 456)];
           for (final (name, value) in timeouts) {
             _expectUnitOk(
@@ -2566,9 +2566,9 @@ world http-test {
         plan.functions.map((function) => function.qualifiedName),
         containsAll(<String>[
           'wasi:http/outgoing-handler@0.2.8.handle',
-          'wasi:http/types@0.2.8.fields.constructor',
+          'wasi:http/types@0.2.8.[constructor]fields',
           'wasi:http/types@0.2.8.fields.from-list',
-          'wasi:http/types@0.2.8.outgoing-request.constructor',
+          'wasi:http/types@0.2.8.[constructor]outgoing-request',
           'wasi:http/types@0.2.8.outgoing-body.write',
           'wasi:http/types@0.2.8.future-incoming-response.get',
           'wasi:http/types@0.2.8.incoming-body.stream',
@@ -2653,7 +2653,7 @@ world command { import wasi:http/types@0.2.12; }
       final handle = preview2.httpHost.insertResponseOutparam(outparam);
       final fields =
           program.invokeImport(
-                'wasi:http/types@0.2.12.fields.constructor',
+                'wasi:http/types@0.2.12.[constructor]fields',
                 const [],
               )
               as int;
@@ -2669,117 +2669,36 @@ world command { import wasi:http/types@0.2.12; }
       expect(preview2.componentHost.table.activeCount, 0);
     });
 
-    group('Preview2 HTTP callback aliases', () {
-      test('host maps retain canonical and historical stream callbacks', () {
-        final preview2 = WASIPreview2ComponentHost();
-        final httpImports = preview2.httpHost.imports;
-        const original = 'wasi:http/types@0.2.0.incoming-body';
-        expect(httpImports['$original.stream'], isNotNull);
-        expect(
-          httpImports['$original.stream'],
-          same(httpImports['$original.%stream']),
+    group('Preview2 HTTP body', () {
+      test('reads a request stream at 0.2.12', () {
+        final host = WASIPreview2ComponentHost();
+        final program = host.bindWitWorld(
+          WitDocument.parse('''
+world command { import wasi:http/types@0.2.12; }
+'''),
         );
-        for (final version in ['0.2.0', '0.2.8', '0.2.12']) {
-          final prefix = 'wasi:http/types@$version.incoming-body';
-          expect(preview2.standardImports['$prefix.stream'], isNotNull);
-          expect(
-            preview2.standardImports['$prefix.stream'],
-            same(preview2.standardImports['$prefix.%stream']),
-          );
-        }
+        expect(
+          host.standardImports.keys.where((key) => key.contains('%')),
+          isEmpty,
+        );
+        _expectIncomingRequestStream(host, program, '0.2.12');
       });
 
-      for (final version in ['0.2.0', '0.2.12']) {
-        for (final legacy in [false, true]) {
-          test(
-            'actual request body stream version=$version legacy=$legacy',
-            () {
-              final preview2 = WASIPreview2ComponentHost();
-              final program = preview2.bindWitWorld(
-                WitDocument.parse('''
-world command { import wasi:http/types@$version; }
-'''),
-              );
-              _expectIncomingRequestStream(
-                preview2,
-                program,
-                version,
-                legacy: legacy,
-              );
-            },
-          );
-        }
-      }
-
-      for (final legacy in [false, true]) {
-        test(
-          'user stream override keeps other versions unchanged legacy=$legacy',
-          () {
-            final preview2 = WASIPreview2ComponentHost();
-            const prefix = 'wasi:http/types@0.2.12.incoming-body';
-            final key = '$prefix.${legacy ? '%' : ''}stream';
-            final marker = _unitErrorValue();
-            final program = preview2.bindWitWorld(
-              WitDocument.parse('''
+      test('an override affects only the requested interface version', () {
+        final host = WASIPreview2ComponentHost();
+        const key = 'wasi:http/types@0.2.12.incoming-body.stream';
+        final marker = _unitErrorValue();
+        final program = host.bindWitWorld(
+          WitDocument.parse('''
 world command {
   import wasi:http/types@0.2.0;
   import wasi:http/types@0.2.12;
 }
 '''),
-              imports: {key: (_) => marker},
-            );
-            expect(program.invokeImport('$prefix.stream', [17]), same(marker));
-            expect(program.invokeImport('$prefix.%stream', [17]), same(marker));
-            _expectIncomingRequestStream(
-              preview2,
-              program,
-              '0.2.0',
-              legacy: false,
-            );
-            _expectIncomingRequestStream(
-              preview2,
-              program,
-              '0.2.0',
-              legacy: true,
-            );
-          },
+          imports: {key: (_) => marker},
         );
-      }
-
-      for (final reversed in [false, true]) {
-        test('rejects conflicting user callbacks reversed=$reversed', () {
-          final preview2 = WASIPreview2ComponentHost();
-          const canonical = 'wasi:http/types@0.2.12.incoming-body.stream';
-          const historical = 'wasi:http/types@0.2.12.incoming-body.%stream';
-          Object? first(List<Object?> _) => _unitErrorValue();
-          Object? second(List<Object?> _) => _unitErrorValue();
-          expect(
-            () => preview2.bindWitWorld(
-              WitDocument.parse('''
-world command { import wasi:http/types@0.2.12; }
-'''),
-              imports: reversed
-                  ? {historical: second, canonical: first}
-                  : {canonical: first, historical: second},
-            ),
-            throwsStateError,
-          );
-        });
-      }
-
-      test('accepts aliases for the identical user callback', () {
-        final preview2 = WASIPreview2ComponentHost();
-        const prefix = 'wasi:http/types@0.2.12.incoming-body';
-        final marker = _unitErrorValue();
-        Object? callback(List<Object?> _) => marker;
-        final program = preview2.bindWitWorld(
-          WitDocument.parse('''
-world command { import wasi:http/types@0.2.12; }
-'''),
-          imports: {'$prefix.stream': callback, '$prefix.%stream': callback},
-        );
-        expect(program.invokeImport('$prefix.stream', [17]), same(marker));
-        expect(program.invokeImport('$prefix.%stream', [17]), same(marker));
+        expect(program.invokeImport(key, [17]), same(marker));
+        _expectIncomingRequestStream(host, program, '0.2.0');
       });
     });
 
@@ -2811,7 +2730,7 @@ world http-test {
       );
       final request =
           program.invokeImport(
-                'wasi:http/types@0.2.0.outgoing-request.constructor',
+                'wasi:http/types@0.2.0.[constructor]outgoing-request',
                 [headers],
               )
               as int;
@@ -2891,7 +2810,7 @@ world http-test {
       );
       final trailers =
           program.invokeImport(
-                'wasi:http/types@0.2.0.fields.constructor',
+                'wasi:http/types@0.2.0.[constructor]fields',
                 const [],
               )
               as int;
@@ -2907,7 +2826,7 @@ world http-test {
 
       final options =
           program.invokeImport(
-                'wasi:http/types@0.2.0.request-options.constructor',
+                'wasi:http/types@0.2.0.[constructor]request-options',
                 const [],
               )
               as int;
@@ -2955,7 +2874,7 @@ world http-test {
       );
       final input = _resourceHandle(
         _resultOk(
-          program.invokeImport('wasi:http/types@0.2.0.incoming-body.%stream', [
+          program.invokeImport('wasi:http/types@0.2.0.incoming-body.stream', [
                 incomingBody,
               ])
               as ComponentValueData,
@@ -3072,7 +2991,7 @@ world http-test {
           );
           final request =
               program.invokeImport(
-                    'wasi:http/types@0.2.0.outgoing-request.constructor',
+                    'wasi:http/types@0.2.0.[constructor]outgoing-request',
                     [headers],
                   )
                   as int;
@@ -3096,7 +3015,7 @@ world http-test {
           }
           final options =
               program.invokeImport(
-                    'wasi:http/types@0.2.0.request-options.constructor',
+                    'wasi:http/types@0.2.0.[constructor]request-options',
                     const [],
                   )
                   as int;
@@ -3231,7 +3150,7 @@ world http-test {
 
         final request =
             program.invokeImport(
-                  'wasi:http/types@0.2.0.outgoing-request.constructor',
+                  'wasi:http/types@0.2.0.[constructor]outgoing-request',
                   [clonedFields],
                 )
                 as int;
@@ -3334,7 +3253,7 @@ world http-test {
 
         final options =
             program.invokeImport(
-                  'wasi:http/types@0.2.0.request-options.constructor',
+                  'wasi:http/types@0.2.0.[constructor]request-options',
                   const [],
                 )
                 as int;
@@ -3402,7 +3321,7 @@ world http-test {
         );
         final response =
             program.invokeImport(
-                  'wasi:http/types@0.2.0.outgoing-response.constructor',
+                  'wasi:http/types@0.2.0.[constructor]outgoing-response',
                   [responseHeaders],
                 )
                 as int;
@@ -3670,7 +3589,7 @@ world http-test {
       final outparamHandle = preview2.httpHost.insertResponseOutparam(outparam);
       final fields =
           program.invokeImport(
-                'wasi:http/types@0.2.0.fields.constructor',
+                'wasi:http/types@0.2.0.[constructor]fields',
                 const [],
               )
               as int;
@@ -3692,7 +3611,7 @@ world http-test {
       expect(preview2.componentHost.table.contains(fields), isFalse);
       final invalidFields =
           program.invokeImport(
-                'wasi:http/types@0.2.0.fields.constructor',
+                'wasi:http/types@0.2.0.[constructor]fields',
                 const [],
               )
               as int;
@@ -3753,7 +3672,7 @@ world proxy-test {
         plan.functions.map((function) => function.qualifiedName),
         containsAll(<String>[
           'wasi:http/outgoing-handler@0.2.8.handle',
-          'wasi:http/types@0.2.8.outgoing-response.constructor',
+          'wasi:http/types@0.2.8.[constructor]outgoing-response',
           'wasi:http/types@0.2.8.response-outparam.set',
           'wasi:http/incoming-handler@0.2.8.handle',
         ]),
@@ -3778,7 +3697,7 @@ world proxy-test {
 
             final fields =
                 program.invokeImport(
-                      'wasi:http/types@0.2.8.fields.constructor',
+                      'wasi:http/types@0.2.8.[constructor]fields',
                       const [],
                     )
                     as int;
@@ -3792,7 +3711,7 @@ world proxy-test {
             );
             final response =
                 program.invokeImport(
-                      'wasi:http/types@0.2.8.outgoing-response.constructor',
+                      'wasi:http/types@0.2.8.[constructor]outgoing-response',
                       [fields],
                     )
                     as int;
@@ -3926,7 +3845,7 @@ world http-test {
       );
       final malformedResponse =
           program.invokeImport(
-                'wasi:http/types@0.2.0.outgoing-response.constructor',
+                'wasi:http/types@0.2.0.[constructor]outgoing-response',
                 [malformedHeaders],
               )
               as int;
@@ -3952,7 +3871,7 @@ world http-test {
         );
         final request =
             program.invokeImport(
-                  'wasi:http/types@0.2.0.outgoing-request.constructor',
+                  'wasi:http/types@0.2.0.[constructor]outgoing-request',
                   [headers],
                 )
                 as int;
@@ -7337,9 +7256,8 @@ ComponentValueData _u32StringOkValue(int value) {
 void _expectIncomingRequestStream(
   WASIPreview2ComponentHost host,
   WitAdapterProgram program,
-  String version, {
-  required bool legacy,
-}) {
+  String version,
+) {
   final input = WASIPreview2InputStream(bytes: const [1, 2], closed: true);
   final request = host.httpHost.insertIncomingRequest(
     WASIPreview2HttpIncomingRequest(
@@ -7368,9 +7286,7 @@ void _expectIncomingRequestStream(
   );
   stream = _resourceHandle(
     _resultOk(
-      program.invokeImport('$prefix.incoming-body.${legacy ? '%' : ''}stream', [
-            body,
-          ])
+      program.invokeImport('$prefix.incoming-body.stream', [body])
           as ComponentValueData,
     ),
   );

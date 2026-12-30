@@ -614,13 +614,13 @@ world http-test {
       final program = host.bindWitWorld(document, worldName: 'http-test');
       final fields =
           program.invokeImport(
-                'wasi:http/types@0.2.0.fields.constructor',
+                'wasi:http/types@0.2.0.[constructor]fields',
                 const [],
               )
               as int;
       final request =
           program.invokeImport(
-                'wasi:http/types@0.2.0.outgoing-request.constructor',
+                'wasi:http/types@0.2.0.[constructor]outgoing-request',
                 [fields],
               )
               as int;

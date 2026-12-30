@@ -112,9 +112,8 @@ void main() {
     },
   );
 
-  for (final callbackKey in ['demo.stream', 'demo.%stream']) {
-    test('generic component accepts callback key $callbackKey', () async {
-      final component = await _encodeComponent(r'''
+  test('component import names match WIT without source escapes', () async {
+    final component = await _encodeComponent(r'''
 (component
   (type $api (instance
     (type $function (func (result u32)))
@@ -125,29 +124,79 @@ void main() {
   (export "api" (instance $demo))
   (export "restricted" (instance $demo) (instance)))
 ''', validate: true);
-      var calls = 0;
-      final runtime = ComponentRuntime(
-        component: component,
-        imports: {
-          callbackKey: (_) {
-            calls++;
-            return 42;
-          },
+    var calls = 0;
+    final runtime = ComponentRuntime(
+      component: component,
+      imports: {
+        'demo.stream': (_) {
+          calls++;
+          return 42;
         },
+      },
+    );
+    try {
+      expect(await runtime.invokeExport('run', []), 42);
+      expect(await runtime.invokeExport('stream', [], interface: 'api'), 42);
+      await expectLater(
+        runtime.invokeExport('stream', [], interface: 'restricted'),
+        throwsA(isA<ComponentExecutionException>()),
       );
-      try {
-        expect(await runtime.invokeExport('run', []), 42);
-        expect(await runtime.invokeExport('stream', [], interface: 'api'), 42);
-        await expectLater(
-          runtime.invokeExport('stream', [], interface: 'restricted'),
-          throwsA(isA<ComponentExecutionException>()),
-        );
-        expect(calls, 2);
-      } finally {
-        await runtime.dispose();
-      }
-    });
-  }
+      expect(calls, 2);
+    } finally {
+      await runtime.dispose();
+    }
+    final escaped = ComponentRuntime(
+      component: component,
+      imports: {'demo.%stream': (_) => 42},
+    );
+    addTearDown(escaped.dispose);
+    await expectLater(
+      escaped.initialize(),
+      throwsA(isA<ComponentExecutionException>()),
+    );
+  });
+
+  test('binary constructor and static method bind independently', () async {
+    final component = await _encodeComponent(r'''
+(component
+  (import "demo" (instance $demo
+    (export "token" (type $token (sub resource)))
+    (export "[constructor]token" (func (result (own $token))))
+    (export "[static]token.constructor" (func (result u32)))))
+  (alias export $demo "token" (type $t))
+  (export "api" (instance $demo)))
+''', validate: true);
+    final host = ComponentHost();
+    final token = host.canonicalHost.resourceHost.defineResourceType<int>(
+      component.componentTypeIndexDefinitions.indexWhere(
+        (type) => type.resource != null,
+      ),
+      'token',
+    );
+    final runtime = ComponentRuntime(
+      component: component,
+      host: host,
+      imports: {
+        'demo.[constructor]token': (_) => host.table.insert(token, 41),
+        'demo.token.constructor': (_) => 42,
+      },
+    );
+    addTearDown(runtime.dispose);
+    final handle =
+        await runtime.invokeExport('[constructor]token', [], interface: 'api')
+            as int;
+    expect(host.table.get(token, handle), 41);
+    host.table.drop(token, handle);
+    expect(
+      await runtime.invokeExport(
+        '[static]token.constructor',
+        [],
+        interface: 'api',
+      ),
+      42,
+    );
+  });
+
   for (final kind in ['stream', 'future']) {
     test('canonical $kind.forward keeps the host producer connected', () async {
       final component = await _encodeComponent('''

@@ -568,13 +568,13 @@ world http-trailers-test {
 
     final headers =
         program.invokeImport(
-              'wasi:http/types@0.2.0.fields.constructor',
+              'wasi:http/types@0.2.0.[constructor]fields',
               const [],
             )
             as int;
     final request =
         program.invokeImport(
-              'wasi:http/types@0.2.0.outgoing-request.constructor',
+              'wasi:http/types@0.2.0.[constructor]outgoing-request',
               [headers],
             )
             as int;
@@ -696,13 +696,13 @@ world http-trailers-test {
     );
     final headers =
         program.invokeImport(
-              'wasi:http/types@0.2.0.fields.constructor',
+              'wasi:http/types@0.2.0.[constructor]fields',
               const [],
             )
             as int;
     final response =
         program.invokeImport(
-              'wasi:http/types@0.2.0.outgoing-response.constructor',
+              'wasi:http/types@0.2.0.[constructor]outgoing-response',
               [headers],
             )
             as int;
@@ -794,7 +794,7 @@ world http-test {
       );
       final request =
           program.invokeImport(
-                'wasi:http/types@0.2.0.outgoing-request.constructor',
+                'wasi:http/types@0.2.0.[constructor]outgoing-request',
                 [headers],
               )
               as int;
@@ -903,7 +903,7 @@ world http-test {
       );
       final input = _handle(
         _resultOk(
-          program.invokeImport('wasi:http/types@0.2.0.incoming-body.%stream', [
+          program.invokeImport('wasi:http/types@0.2.0.incoming-body.stream', [
                 incomingBody,
               ])
               as ComponentValueData,
@@ -1016,13 +1016,13 @@ world http-request-target-test {
     );
     final fields =
         program.invokeImport(
-              'wasi:http/types@0.2.0.fields.constructor',
+              'wasi:http/types@0.2.0.[constructor]fields',
               const [],
             )
             as int;
     final request =
         program.invokeImport(
-              'wasi:http/types@0.2.0.outgoing-request.constructor',
+              'wasi:http/types@0.2.0.[constructor]outgoing-request',
               [fields],
             )
             as int;
@@ -1117,13 +1117,13 @@ world http-trailers-test {
     );
     final headers =
         program.invokeImport(
-              'wasi:http/types@0.2.0.fields.constructor',
+              'wasi:http/types@0.2.0.[constructor]fields',
               const [],
             )
             as int;
     final request =
         program.invokeImport(
-              'wasi:http/types@0.2.0.outgoing-request.constructor',
+              'wasi:http/types@0.2.0.[constructor]outgoing-request',
               [headers],
             )
             as int;
@@ -1245,13 +1245,13 @@ world http-timeout-test {
     final program = host.bindWitWorld(document, worldName: 'http-timeout-test');
     final headers =
         program.invokeImport(
-              'wasi:http/types@0.2.0.fields.constructor',
+              'wasi:http/types@0.2.0.[constructor]fields',
               const [],
             )
             as int;
     final request =
         program.invokeImport(
-              'wasi:http/types@0.2.0.outgoing-request.constructor',
+              'wasi:http/types@0.2.0.[constructor]outgoing-request',
               [headers],
             )
             as int;
@@ -1279,7 +1279,7 @@ world http-timeout-test {
     );
     final options =
         program.invokeImport(
-              'wasi:http/types@0.2.0.request-options.constructor',
+              'wasi:http/types@0.2.0.[constructor]request-options',
               const [],
             )
             as int;
@@ -1323,7 +1323,7 @@ world http-timeout-test {
     );
     final input = _handle(
       _resultOk(
-        program.invokeImport('wasi:http/types@0.2.0.incoming-body.%stream', [
+        program.invokeImport('wasi:http/types@0.2.0.incoming-body.stream', [
               incomingBody,
             ])
             as ComponentValueData,
@@ -1368,13 +1368,13 @@ world http-timeout-range-test {
         );
     final headers =
         program.invokeImport(
-              'wasi:http/types@0.2.0.fields.constructor',
+              'wasi:http/types@0.2.0.[constructor]fields',
               const [],
             )
             as int;
     final request =
         program.invokeImport(
-              'wasi:http/types@0.2.0.outgoing-request.constructor',
+              'wasi:http/types@0.2.0.[constructor]outgoing-request',
               [headers],
             )
             as int;
@@ -1394,7 +1394,7 @@ world http-timeout-range-test {
     );
     final options =
         program.invokeImport(
-              'wasi:http/types@0.2.0.request-options.constructor',
+              'wasi:http/types@0.2.0.[constructor]request-options',
               const [],
             )
             as int;
@@ -1455,11 +1455,14 @@ world http-get-test {
     worldName: 'http-get-test',
   );
   final fields =
-      program.invokeImport('wasi:http/types@0.2.0.fields.constructor', const [])
+      program.invokeImport(
+            'wasi:http/types@0.2.0.[constructor]fields',
+            const [],
+          )
           as int;
   final request =
       program.invokeImport(
-            'wasi:http/types@0.2.0.outgoing-request.constructor',
+            'wasi:http/types@0.2.0.[constructor]outgoing-request',
             [fields],
           )
           as int;
@@ -1545,7 +1548,7 @@ world http-get-test {
   );
   final input = _handle(
     _resultOk(
-      program.invokeImport('wasi:http/types@0.2.0.incoming-body.%stream', [
+      program.invokeImport('wasi:http/types@0.2.0.incoming-body.stream', [
             incomingBody,
           ])
           as ComponentValueData,
@@ -1640,11 +1643,14 @@ world http-abandon-test {
 
 int _startHttpRequest(WitAdapterProgram program, {Duration? firstByteTimeout}) {
   final headers =
-      program.invokeImport('wasi:http/types@0.2.0.fields.constructor', const [])
+      program.invokeImport(
+            'wasi:http/types@0.2.0.[constructor]fields',
+            const [],
+          )
           as int;
   final request =
       program.invokeImport(
-            'wasi:http/types@0.2.0.outgoing-request.constructor',
+            'wasi:http/types@0.2.0.[constructor]outgoing-request',
             [headers],
           )
           as int;
@@ -1666,7 +1672,7 @@ int _startHttpRequest(WitAdapterProgram program, {Duration? firstByteTimeout}) {
   if (firstByteTimeout != null) {
     options =
         program.invokeImport(
-              'wasi:http/types@0.2.0.request-options.constructor',
+              'wasi:http/types@0.2.0.[constructor]request-options',
               const [],
             )
             as int;
@@ -1731,9 +1737,7 @@ int _consumeHttpResponse(WitAdapterProgram program, int response) {
 int _takeHttpInput(WitAdapterProgram program, int body) {
   return _handle(
     _resultOk(
-      program.invokeImport('wasi:http/types@0.2.0.incoming-body.%stream', [
-            body,
-          ])
+      program.invokeImport('wasi:http/types@0.2.0.incoming-body.stream', [body])
           as ComponentValueData,
     ),
   );

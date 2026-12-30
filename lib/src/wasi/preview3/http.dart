@@ -460,7 +460,7 @@ base class WASIPreview3HttpHost {
     ),
     'wasi:http/types@0.3.0.request.consume-body': (args) =>
         _consumeRequestBody(wit.handle(args[0]), args[1]),
-    'wasi:http/types@0.3.0.request-options.constructor': (_) =>
+    'wasi:http/types@0.3.0.[constructor]request-options': (_) =>
         _insertRequestOptions(WASIHttpRequestOptions()),
     'wasi:http/types@0.3.0.request-options.get-connect-timeout': (args) =>
         http.optionalDuration(

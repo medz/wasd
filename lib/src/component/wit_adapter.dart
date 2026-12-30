@@ -504,7 +504,7 @@ final class WitFunctionBinding {
   final WitAdapterSignature signature;
 
   /// Stable callback key, such as `filesystem.open-at`.
-  String get qualifiedName => '$interfaceName.${function.callbackName}';
+  String get qualifiedName => '$interfaceName.${function.name}';
 }
 
 /// Parsed subset of a WIT function signature that can drive adapters.
@@ -821,58 +821,6 @@ final class WitAdapterBindingException implements Exception {
   }
 }
 
-final _witCallbackEscape = RegExp(r'(^|[.:/])%([A-Za-z][A-Za-z0-9_-]*)');
-
-String _canonicalWitCallbackName(
-  String name, {
-  bool preserveConstructorMethod = true,
-}) => name.contains('%')
-    ? name.replaceAllMapped(
-        _witCallbackEscape,
-        (match) =>
-            preserveConstructorMethod &&
-                match[2] == 'constructor' &&
-                match.end == name.length
-            ? match[0]!
-            : '${match[1]}${match[2]}',
-      )
-    : name;
-
-/// Internal callback normalization shared by host defaults and user overrides.
-Map<String, WitAdapterCallback> normalizeWitCallbacks(
-  Map<String, WitAdapterCallback> callbacks, {
-  Iterable<WitFunctionBinding> functions = const [],
-}) {
-  if (!callbacks.keys.any((name) => name.contains('%'))) return callbacks;
-  // Only free functions can use both constructor spellings. Resource
-  // `%constructor` keys name ordinary methods, never resource constructors.
-  final freeConstructors = {
-    for (final binding in functions)
-      if (binding.function.name == 'constructor') ...[
-        binding.qualifiedName,
-        if (binding._implicitInterfaceName case final String canonical)
-          '$canonical.constructor',
-      ],
-  };
-  final result = <String, WitAdapterCallback>{};
-  for (final entry in callbacks.entries) {
-    var name = _canonicalWitCallbackName(entry.key);
-    if (name.endsWith('.%constructor')) {
-      final unescaped = _canonicalWitCallbackName(
-        entry.key,
-        preserveConstructorMethod: false,
-      );
-      if (freeConstructors.contains(unescaped)) name = unescaped;
-    }
-    final previous = result[name];
-    if (previous != null && previous != entry.value) {
-      throw StateError('Conflicting WIT adapter callbacks for $name.');
-    }
-    result[name] = entry.value;
-  }
-  return result;
-}
-
 /// Executable WIT adapter program indexed by import/export function name.
 final class WitAdapterProgram {
   WitAdapterProgram._(List<WitAdapterOperation> operations)
@@ -894,20 +842,11 @@ final class WitAdapterProgram {
     Map<String, WitAdapterCallback> exports =
         const <String, WitAdapterCallback>{},
   }) {
-    final bindings = functions.toList(growable: false);
-    final normalizedImports = normalizeWitCallbacks(
-      imports,
-      functions: bindings,
-    );
-    final normalizedExports = normalizeWitCallbacks(
-      exports,
-      functions: bindings,
-    );
     final operations = <WitAdapterOperation>[];
-    for (final function in bindings) {
+    for (final function in functions) {
       final callbacks = switch (function.direction) {
-        WitWorldItemDirection.import => normalizedImports,
-        WitWorldItemDirection.export => normalizedExports,
+        WitWorldItemDirection.import => imports,
+        WitWorldItemDirection.export => exports,
         WitWorldItemDirection.include => const <String, WitAdapterCallback>{},
       };
       final implicitInterface = function._implicitInterfaceName;
@@ -915,7 +854,7 @@ final class WitAdapterProgram {
           callbacks[function.qualifiedName] ??
           (implicitInterface == null
               ? null
-              : callbacks['$implicitInterface.${function.function.callbackName}']);
+              : callbacks['$implicitInterface.${function.function.name}']);
       if (callback == null) {
         throw StateError(
           'Missing WIT ${function.direction.name} adapter callback for '
@@ -961,7 +900,7 @@ final class WitAdapterProgram {
     String qualifiedName,
     List<Object?> args,
   ) {
-    final operation = _operationNamed(operations, qualifiedName);
+    final operation = operations[qualifiedName];
     if (operation == null) {
       throw StateError('Unknown WIT $direction adapter: $qualifiedName.');
     }
@@ -974,26 +913,11 @@ final class WitAdapterProgram {
     String qualifiedName,
     List<Object?> args,
   ) {
-    final operation = _operationNamed(operations, qualifiedName);
+    final operation = operations[qualifiedName];
     if (operation == null) {
       throw StateError('Unknown WIT $direction adapter: $qualifiedName.');
     }
     return operation.invokeAsync(args);
-  }
-
-  WitAdapterOperation? _operationNamed(
-    Map<String, WitAdapterOperation> operations,
-    String qualifiedName,
-  ) {
-    final name = _canonicalWitCallbackName(qualifiedName);
-    final exact = operations[name];
-    if (exact != null || !name.endsWith('.%constructor')) return exact;
-    final free =
-        operations[_canonicalWitCallbackName(
-          qualifiedName,
-          preserveConstructorMethod: false,
-        )];
-    return free?.function.function.name == 'constructor' ? free : null;
   }
 }
 

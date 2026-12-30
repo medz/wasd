@@ -221,13 +221,7 @@ abstract base class WASIComponentHost {
       document,
       worldName: worldName,
       features: features,
-    ).bindAdapters(
-      imports: {
-        ...normalizeWitCallbacks(standardImports),
-        ...normalizeWitCallbacks(imports),
-      },
-      exports: exports,
-    );
+    ).bindAdapters(imports: {...standardImports, ...imports}, exports: exports);
   }
 }
 

@@ -434,23 +434,17 @@ final class WitFunction {
     required this.signature,
     required this.span,
     this.externalId,
-    this.isConstructor = false,
   });
 
-  /// Function name before `:`.
+  /// Callback key within the interface. Resource constructors use the
+  /// Component Model name `[constructor]resource`.
   final String name;
 
   /// Compact signature text after `:` and before `;`.
   final String signature;
 
   /// Whether this is resource constructor syntax rather than a named function.
-  final bool isConstructor;
-
-  /// Callback name, retaining the historical spelling of a resource method
-  /// named `constructor` so it cannot alias the resource's constructor.
-  String get callbackName => !isConstructor && name.endsWith('.constructor')
-      ? '${name.substring(0, name.length - 'constructor'.length)}%constructor'
-      : name;
+  bool get isConstructor => name.startsWith('[constructor]');
 
   /// Source span for the function name.
   final WitSpan span;
@@ -780,7 +774,7 @@ final class _WitParser {
     required List<WitTypeAlias> typeAliases,
     required List<WitUse> uses,
     required String prefix,
-    required String? receiverResource,
+    required _WitToken? receiverResource,
   }) {
     while (!_checkSymbol('}') && !_checkKind(_WitTokenKind.eof)) {
       final externalId = _parseAnnotations(allowExternalId: true);
@@ -907,11 +901,10 @@ final class _WitParser {
           _addInterfaceFunction(
             functions,
             WitFunction(
-              name: '$prefix${item.identifier}',
-              signature: 'func($params)->$receiverResource',
+              name: '[constructor]${receiverResource.identifier}',
+              signature: 'func($params)->${receiverResource.lexeme}',
               span: item.span,
               externalId: externalId,
-              isConstructor: true,
             ),
           );
           continue;
@@ -920,7 +913,7 @@ final class _WitParser {
           final parsedSignature = _parseInterfaceItemSignature(item.span);
           final signature = _normalizeResourceFunctionSignature(
             parsedSignature,
-            receiverResource,
+            receiverResource?.lexeme,
           );
           if (_isFunctionSignature(signature)) {
             _addInterfaceFunction(
@@ -979,8 +972,7 @@ final class _WitParser {
     WitFunction function,
   ) {
     for (final first in functions) {
-      if (first.name == function.name &&
-          first.isConstructor == function.isConstructor) {
+      if (first.name == function.name) {
         _fail(
           function.span,
           "duplicate function '${function.name}'; first declared at "
@@ -1134,7 +1126,7 @@ final class _WitParser {
       typeAliases: typeAliases,
       uses: uses,
       prefix: '$prefix${name.identifier}.',
-      receiverResource: name.lexeme,
+      receiverResource: name,
     );
   }
 

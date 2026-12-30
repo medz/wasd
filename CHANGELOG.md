@@ -36,6 +36,12 @@
 
 ### Migration
 
+- Use the same callback keys for WIT and binary components. Drop WIT source
+  escapes such as `%stream` from callback names. Rename constructor keys from
+  `resource.constructor` to `[constructor]resource` and use `resource.constructor`
+  for ordinary methods named `%constructor`. Use `WitFunction.name` for the
+  interface-local key.
+
 - Grant system directories with `preopens` and `canMutatePreopens`.
   Grant sockets through `network: const {WASINetworkAccess.sockets}`.
   The preview-specific native filesystem and socket subclasses have been

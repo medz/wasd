@@ -734,7 +734,7 @@ world command { import demo; }
 ''');
             final functions = document.interfaces.single.functions;
             expect(functions.map((function) => function.name), [
-              'token.constructor',
+              '[constructor]token',
               'token.constructor',
             ]);
             expect(functions.map((function) => function.isConstructor), [
@@ -768,7 +768,7 @@ world command { import %demo; }
           final functions = document.interfaces.single.functions;
           expect(functions.map((function) => function.name), [
             'constructor',
-            'constructor.constructor',
+            '[constructor]constructor',
             'constructor.drop',
           ]);
           expect(functions.map((function) => function.isConstructor), [
