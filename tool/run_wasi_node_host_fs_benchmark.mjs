@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -13,7 +12,6 @@ async function main() {
 
   const resolvedScript = path.resolve(compiledJsPath);
   globalThis.self = globalThis;
-  globalThis.require = createRequire(import.meta.url);
 
   let completeResolve;
   let completeReject;

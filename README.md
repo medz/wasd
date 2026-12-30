@@ -190,6 +190,9 @@ Uint8List loadWasiModuleBytes() => throw UnimplementedError();
 Preview1 exposes the directories in `preopens` and sockets in `sockets`.
 Use `preopens: {'/sandbox': null}` to mount only the in-memory filesystem
 at `/sandbox`, even inside a directory mapped to the host. Seed it with `files`.
+On Node.js, filesystem preopens use [process.getBuiltinModule](https://nodejs.org/api/process.html#processgetbuiltinmoduleid)
+in both ES modules and CommonJS. Use Node.js 22.3 or later, or 20.16 or later
+on the 20.x line. Browser preopens use virtual files.
 Virtual timestamps preserve unsigned 64-bit nanoseconds across all runtimes.
 Pass `canMutatePreopens: false` to grant read-only rights to every preopen
 and its descendants. Preview1 preserves writable preopens by default.

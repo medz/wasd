@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Node.js preopens work without a global CommonJS loader. Preview1 copies
+  file data back into interpreter-owned memory when compiled with dart2wasm.
+  File reads and writes transfer only the requested byte range.
 - Both component profiles validate DNS names before calling the resolver.
   Native UDP uses a bounded receive queue, filters IPv4-mapped traffic
   on IPv6 sockets and rejects unrepresentable endpoint metadata. Dropping

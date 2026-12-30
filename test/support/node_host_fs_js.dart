@@ -1,6 +1,8 @@
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import 'runtime_environment_js.dart';
+
 final class NodeHostTemp {
   NodeHostTemp._(this.path, this._fs, this._path);
 
@@ -120,12 +122,10 @@ final class NodeHostTemp {
 }
 
 NodeHostTemp? createNodeHostTemp(String prefix) {
-  final fs = _requireNodeBuiltin('node:fs');
-  final os = _requireNodeBuiltin('node:os');
-  final path = _requireNodeBuiltin('node:path');
-  if (fs == null || os == null || path == null) {
-    return null;
-  }
+  if (!isNodeJsRuntime) return null;
+  final fs = _builtin('node:fs'.toJS);
+  final os = _builtin('node:os'.toJS);
+  final path = _builtin('node:path'.toJS);
   final tmpdir = _jsString(
     os.callMethodVarArgs<JSAny?>('tmpdir'.toJS, const []),
   ).toDart;
@@ -138,20 +138,25 @@ NodeHostTemp? createNodeHostTemp(String prefix) {
   return NodeHostTemp._(tempPath, fs, path);
 }
 
-JSObject? _requireNodeBuiltin(String name) {
-  final require = globalContext.getProperty<JSAny?>('require'.toJS);
-  if (require == null) {
-    return null;
-  }
-  final module = _jsRequire(name.toJS);
-  if (module case final JSObject object) {
-    return object;
-  }
-  return null;
-}
-
-@JS('require')
-external JSAny _jsRequire(JSString module);
+@JS('process.getBuiltinModule')
+external JSObject _builtin(JSString name);
 
 @JS('String')
 external JSString _jsString(JSAny? value);
+
+void Function() hideNodeRequire() {
+  final key = 'require'.toJS;
+  final existed = globalContext.hasProperty(key).toDart;
+  final original = globalContext.getProperty<JSAny?>(key);
+  if (!globalContext.delete(key).toDart ||
+      globalContext.getProperty<JSAny?>(key) != null) {
+    throw StateError('Cannot hide global require.');
+  }
+  return () {
+    if (existed) {
+      globalContext['require'] = original;
+    } else {
+      globalContext.delete(key);
+    }
+  };
+}

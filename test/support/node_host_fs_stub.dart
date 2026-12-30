@@ -35,3 +35,6 @@ final class NodeHostTemp {
 }
 
 NodeHostTemp? createNodeHostTemp(String prefix) => null;
+
+void Function() hideNodeRequire() =>
+    throw UnsupportedError('Requires Node.js.');

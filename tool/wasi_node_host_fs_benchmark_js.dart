@@ -6,6 +6,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+import 'package:wasd/src/host/js/node.dart';
 import 'package:wasd/src/wasi/preview1/common/constants.dart' as wasi;
 import 'package:wasd/wasm.dart';
 import 'package:wasd/wasi.dart';
@@ -19,9 +20,9 @@ const int _createPathBuckets = 64;
 const int _pathPtr = 2048;
 const int _openedFdPtr = 2304;
 const int _iovPtr = 2320;
-const int _bufferPtr = 2368;
-const int _countPtr = 2496;
-const int _filestatPtr = 2528;
+const int _countPtr = _iovPtr + 8;
+const int _filestatPtr = _countPtr + 8;
+const int _bufferPtr = _filestatPtr + wasi.filestatSize;
 const int _readChunkBytes = 32;
 const int _direntBufferBytes = 16384;
 
@@ -524,9 +525,9 @@ final class _NodeHostTemp {
   final JSObject _path;
 
   static _NodeHostTemp create() {
-    final fs = _requireNodeBuiltin('node:fs');
-    final os = _requireNodeBuiltin('node:os');
-    final path = _requireNodeBuiltin('node:path');
+    final fs = nodeBuiltin('node:fs');
+    final os = nodeBuiltin('node:os');
+    final path = nodeBuiltin('node:path');
     if (fs == null || os == null || path == null) {
       throw StateError('Node.js fs/os/path builtins are required.');
     }
@@ -702,18 +703,6 @@ int _nowMicros() {
   return DateTime.now().microsecondsSinceEpoch;
 }
 
-JSObject? _requireNodeBuiltin(String name) {
-  final require = globalContext.getProperty<JSAny?>('require'.toJS);
-  if (require == null) {
-    return null;
-  }
-  final module = _jsRequire(name.toJS);
-  if (module case final JSObject object) {
-    return object;
-  }
-  return null;
-}
-
 void _printText(Map<String, Object?> payload) {
   final metrics = payload['metrics']! as Map<String, Object?>;
   print('WASI Node host FS benchmark');
@@ -737,9 +726,6 @@ Options:
   --help                 Show this help.
 ''');
 }
-
-@JS('require')
-external JSAny _jsRequire(JSString module);
 
 @JS('String')
 external JSString _jsString(JSAny? value);

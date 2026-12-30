@@ -3,6 +3,7 @@ import 'dart:js_interop_unsafe';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'bytes.dart';
 import 'node.dart';
 
 final _crypto =
@@ -18,8 +19,6 @@ void fillSecureRandom(Uint8List bytes) {
     final chunk = Uint8List.sublistView(bytes, offset, end);
     final array = chunk.toJS;
     _crypto.callMethod<JSAny?>('getRandomValues'.toJS, array);
-    // dart2wasm clones Dart-owned typed arrays when crossing into JS.
-    final filled = array.toDart;
-    if (!identical(chunk, filled)) chunk.setAll(0, filled);
+    copyBack(chunk, array, chunk.length);
   }
 }

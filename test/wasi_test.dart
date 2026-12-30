@@ -10,10 +10,12 @@ import 'package:wasd/wasm.dart';
 import 'package:wasd/wasi.dart';
 import 'support/cpu_clock.dart';
 import 'support/host_fs.dart';
+import 'support/node_host_fs.dart' show hideNodeRequire;
 import 'support/node_stdio_spy.dart';
 import 'support/runtime_environment.dart';
 import 'support/wasm_fixtures.dart';
 import 'support/web_crypto_spy.dart';
+import 'wasi_node_preopen.dart' show readPreopen;
 
 final _wasiBytes = wasiStartModuleBytes();
 
@@ -2183,7 +2185,7 @@ void main() {
 
         test('Node CPU clock $clockId works without global require', () {
           final available = cpuClockAvailable(clockId);
-          final restore = hideNodeRequireForCpuClockTest();
+          final restore = hideNodeRequire();
           try {
             expect(cpuClockAvailable(clockId), available);
             final memory =
@@ -5410,6 +5412,18 @@ void main() {
         },
         skip: _skipUnlessNative('requires Dart VM host filesystem access'),
       );
+
+      test('Node opens files without a global require', () {
+        final host = createHostTemp('wasd_host_fs_')!;
+        addTearDown(host.delete);
+        host.writeFile('input.txt', 'wasd');
+        final restore = hideNodeRequire();
+        try {
+          expect(readPreopen(host.path), 0);
+        } finally {
+          restore();
+        }
+      }, skip: _skipUnlessNode('requires Node filesystem access'));
 
       test('host preview1 preopens use real host regular files', () async {
         final host = createHostTemp('wasd_host_fs_');

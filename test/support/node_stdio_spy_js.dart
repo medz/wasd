@@ -69,11 +69,7 @@ String _decodeNodeChunk(JSAny? chunk) {
   if (chunk.isA<JSString>()) {
     return (chunk as JSString).toDart;
   }
-  final bufferModule = _requireNodeBuiltin('node:buffer');
-  final buffer = bufferModule?.getProperty<JSObject?>('Buffer'.toJS);
-  if (buffer == null) {
-    return _jsString(chunk).toDart;
-  }
+  final buffer = globalContext.getProperty<JSObject>('Buffer'.toJS);
   final from = buffer.callMethodVarArgs<JSAny?>('from'.toJS, [chunk]);
   if (from == null || !from.isA<JSObject>()) {
     return _jsString(chunk).toDart;
@@ -84,21 +80,6 @@ String _decodeNodeChunk(JSAny? chunk) {
   );
   return _jsString(decoded).toDart;
 }
-
-JSObject? _requireNodeBuiltin(String name) {
-  final require = globalContext.getProperty<JSAny?>('require'.toJS);
-  if (require == null) {
-    return null;
-  }
-  final module = _jsRequire(name.toJS);
-  if (module case final JSObject object) {
-    return object;
-  }
-  return null;
-}
-
-@JS('require')
-external JSAny _jsRequire(JSString module);
 
 @JS('String')
 external JSString _jsString(JSAny? value);

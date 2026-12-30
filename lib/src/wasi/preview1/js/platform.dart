@@ -976,8 +976,7 @@ external JSString _jsString(JSAny? value);
 
 BigInt? cpuClockNanos(int clockId) {
   try {
-    if (!isNodeJs) return null;
-    final process = globalContext.getProperty<JSObject?>('process'.toJS);
+    final process = nodeProcess;
     if (process == null) return null;
     final name = clockId == wasi_common.clockProcessCpuTimeId
         ? 'cpuUsage'
@@ -1018,7 +1017,7 @@ int raiseProcessSignal(WASIProcessSignal signal) {
   if (hostSignal == null) {
     return wasi_common.errnoNosys;
   }
-  final process = nodeBuiltin('node:process');
+  final process = nodeProcess;
   final pid = process?.getProperty<JSNumber?>('pid'.toJS);
   if (process == null || pid == null) {
     return wasi_common.errnoNosys;
@@ -1116,7 +1115,7 @@ bool _writeNodeStdio(
   wasi_vfs.Preview1StdioDescriptorKind stdioKind,
   List<int> bytes,
 ) {
-  final process = nodeBuiltin('node:process');
+  final process = nodeProcess;
   if (process == null) {
     return false;
   }
@@ -1161,9 +1160,6 @@ void _writeConsoleStdio(
 }
 
 Map<String, String?> _buildHostPreopens(Map<String, String?> preopens) {
-  if (!isNodeJs) {
-    return const <String, String>{};
-  }
   final fs = nodeBuiltin('node:fs');
   final path = nodeBuiltin('node:path');
   if (fs == null || path == null) {
@@ -1448,55 +1444,24 @@ int? _nodeOpenSync(JSObject fs, String hostPath, String flags) {
   }
 }
 
-wasi_vfs.Preview1OpenFileIoResult _nodeReadSync(
+wasi_vfs.Preview1OpenFileIoResult _nodeTransfer(
+  int Function(JSObject, int, Uint8List, int) transfer,
   JSObject fs,
   int fd,
-  Uint8List target,
+  Uint8List bytes,
   int start,
   int length,
   int fileOffset,
 ) {
-  if (length <= 0 || fileOffset < 0 || start < 0 || start >= target.length) {
+  if (length <= 0 || fileOffset < 0 || start < 0 || start >= bytes.length) {
     return (errno: wasi_common.errnoSuccess, count: 0);
   }
-  final end = math.min(target.length, start + length);
+  final end = math.min(bytes.length, start + length);
+  final view = Uint8List.sublistView(bytes, start, end);
   try {
-    final read = fs.callMethodVarArgs<JSNumber>('readSync'.toJS, [
-      fd.toJS,
-      target.toJS,
-      start.toJS,
-      (end - start).toJS,
-      fileOffset.toJS,
-    ]);
-    return (errno: wasi_common.errnoSuccess, count: read.toDartDouble.toInt());
-  } catch (_) {
-    return (errno: wasi_common.errnoIo, count: 0);
-  }
-}
-
-wasi_vfs.Preview1OpenFileIoResult _nodeWriteSync(
-  JSObject fs,
-  int fd,
-  Uint8List source,
-  int start,
-  int length,
-  int fileOffset,
-) {
-  if (length <= 0 || fileOffset < 0 || start < 0 || start >= source.length) {
-    return (errno: wasi_common.errnoSuccess, count: 0);
-  }
-  final end = math.min(source.length, start + length);
-  try {
-    final written = fs.callMethodVarArgs<JSNumber>('writeSync'.toJS, [
-      fd.toJS,
-      source.toJS,
-      start.toJS,
-      (end - start).toJS,
-      fileOffset.toJS,
-    ]);
     return (
       errno: wasi_common.errnoSuccess,
-      count: written.toDartDouble.toInt(),
+      count: transfer(fs, fd, view, fileOffset),
     );
   } catch (_) {
     return (errno: wasi_common.errnoIo, count: 0);
@@ -1634,7 +1599,7 @@ final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
     int start,
     int length,
     int fileOffset,
-  ) => _nodeReadSync(_fs, _fd, target, start, length, fileOffset);
+  ) => _nodeTransfer(nodeRead, _fs, _fd, target, start, length, fileOffset);
 
   @override
   wasi_vfs.Preview1OpenFileIoResult writeFrom(
@@ -1656,7 +1621,7 @@ final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
     int start,
     int length,
     int fileOffset,
-  ) => _nodeWriteSync(_fs, _fd, source, start, length, fileOffset);
+  ) => _nodeTransfer(nodeWrite, _fs, _fd, source, start, length, fileOffset);
 
   @override
   int setLength(int length) {
