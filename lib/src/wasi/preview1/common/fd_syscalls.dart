@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'constants.dart';
+import 'integers.dart';
 import 'vfs.dart';
 
 typedef _OpenFilePreflight = ({int errno, Preview1OpenFile? opened});
@@ -23,24 +24,6 @@ _OpenFilePreflight _openFileForDescriptor({
   }
   return (errno: errnoSuccess, opened: opened);
 }
-
-void _setUint64(ByteData data, int offset, int value) {
-  if (value >= 0 && value <= _u32Max) {
-    data.setUint32(offset, value, Endian.little);
-    data.setUint32(offset + 4, 0, Endian.little);
-    return;
-  }
-  final normalized = BigInt.from(value).toUnsigned(64);
-  data.setUint32(offset, (normalized & _u32Mask).toInt(), Endian.little);
-  data.setUint32(
-    offset + 4,
-    ((normalized >> 32) & _u32Mask).toInt(),
-    Endian.little,
-  );
-}
-
-const int _u32Max = 0xffffffff;
-final BigInt _u32Mask = BigInt.from(_u32Max);
 
 int _filetypeForDescriptor(
   Preview1VirtualFileSystem vfs,
@@ -151,7 +134,7 @@ int preview1FdFilestatGet({
       ? vfs.openFileForFd(fd)
       : null;
   if (opened != null) {
-    _setUint64(data, filestatPtr + filestatSizeOffset, opened.length);
+    setUint64(data, filestatPtr + filestatSizeOffset, opened.length);
   }
   final metadata = vfs.metadataForFd(fd);
   if (metadata != null) {
@@ -293,7 +276,7 @@ int preview1FdSeek({
     return errnoInval;
   }
   opened.offset = next;
-  _setUint64(data, newOffsetPtr, next);
+  setUint64(data, newOffsetPtr, next);
   return errnoSuccess;
 }
 
@@ -333,6 +316,6 @@ int preview1FdTell({
     return errnoInval;
   }
 
-  _setUint64(data, offsetPtr, preflight.opened!.offset);
+  setUint64(data, offsetPtr, preflight.opened!.offset);
   return errnoSuccess;
 }

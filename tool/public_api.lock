@@ -1831,9 +1831,7 @@ typedef WASIProcRaiseHandler = void Function(WASIProcessSignal)
 
 WASIProcessSignal [wasd, wasi]
 enum WASIProcessSignal
-  values: none, hup, interrupt, quit, ill, trap, abrt, bus, fpe, kill, usr1, segv, usr2, pipe, alrm, term, chld, cont, stop, tstp, ttin, ttou, urg, xcpu, xfsz, vtalrm, prof, winch, poll, pwr, sys
-  final int code
-  static WASIProcessSignal? fromPreview1Code(int code)
+  values: hup, interrupt, quit, ill, trap, abrt, bus, fpe, kill, usr1, segv, usr2, pipe, alrm, term, chld, cont, stop, tstp, ttin, ttou, urg, xcpu, xfsz, vtalrm, prof, winch, poll, pwr, sys
 
 WASIProfileError [wasd, wasi]
 final class WASIProfileError

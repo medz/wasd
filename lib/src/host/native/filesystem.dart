@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'directory.dart';
+import 'link.dart';
 import 'posix_file.dart';
 import 'stat.dart';
 import 'windows_file.dart';
@@ -345,7 +346,7 @@ WASIFilesystemResult _linkNativeChild(
     return const WASIFilesystemResult.error(WASIFilesystemError.exist);
   }
   try {
-    if (!_nativeHardLink(oldPath, newPath)) {
+    if (!nativeHardLink(oldPath, newPath)) {
       return const WASIFilesystemResult.error(WASIFilesystemError.io);
     }
     return const WASIFilesystemResult.ok();
@@ -1017,36 +1018,10 @@ _NativeDirectoryState? _nativeDirectoryContext(
   return context is _NativeDirectoryState ? context : null;
 }
 
-bool _nativeHardLink(String existingPath, String newPath) {
-  if (io.Platform.isWindows) {
-    return windowsHardLink(existingPath, newPath);
-  }
-  return _posixCreateHardLink(existingPath, newPath);
-}
-
-bool _posixCreateHardLink(String existingPath, String newPath) {
-  final existingPathPointer = existingPath.toNativeUtf8();
-  final newPathPointer = newPath.toNativeUtf8();
-  try {
-    return _posixLinkFunction()(existingPathPointer, newPathPointer) == 0;
-  } finally {
-    malloc.free(existingPathPointer);
-    malloc.free(newPathPointer);
-  }
-}
-
-_PosixLinkDart? _cachedPosixLink;
 _PosixUtimesDart? _cachedPosixUtimes;
-
-_PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= posixLibC
-    .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
 
 _PosixUtimesDart _posixUtimesFunction() => _cachedPosixUtimes ??= posixLibC
     .lookupFunction<_PosixUtimesNative, _PosixUtimesDart>('utimes');
-
-typedef _PosixLinkNative =
-    ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);
-typedef _PosixLinkDart = int Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);
 
 typedef _PosixUtimesNative =
     ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<_PosixTimeval>);

@@ -2,8 +2,7 @@ export 'src/host/stdio.dart' show WASIOutputSink;
 export 'src/wasi/component.dart';
 export 'src/wasi/exit.dart' show WASIExit;
 export 'src/wasi/preview1/common/wasi.dart' show WASIPreview1Host;
-export 'src/wasi/preview1/process.dart'
-    show WASIProcRaiseHandler, WASIProcessSignal;
+export 'src/host/process.dart' show WASIProcRaiseHandler, WASIProcessSignal;
 export 'src/wasi/preview1/socket.dart'
     show
         WASIPreview1Socket,

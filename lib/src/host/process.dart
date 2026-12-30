@@ -1,115 +1,98 @@
-/// Handles a WASI Preview1 `proc_raise` signal.
+/// Handles a guest request to raise a process signal.
 ///
 /// The handler takes precedence over system delivery. Returning normally
 /// reports success to the guest.
 typedef WASIProcRaiseHandler = void Function(WASIProcessSignal signal);
 
-/// WASI Preview1 process signal values.
+/// Signals available to a guest in ABI order.
 enum WASIProcessSignal {
-  /// Reserved no-signal value.
-  none(0),
-
   /// Hangup signal.
-  hup(1),
+  hup,
 
   /// Interrupt signal.
-  interrupt(2),
+  interrupt,
 
   /// Terminal quit signal.
-  quit(3),
+  quit,
 
   /// Illegal instruction signal.
-  ill(4),
+  ill,
 
   /// Trace or breakpoint trap signal.
-  trap(5),
+  trap,
 
   /// Process abort signal.
-  abrt(6),
+  abrt,
 
   /// Bus error signal.
-  bus(7),
+  bus,
 
   /// Floating point exception signal.
-  fpe(8),
+  fpe,
 
   /// Kill signal.
-  kill(9),
+  kill,
 
   /// User-defined signal 1.
-  usr1(10),
+  usr1,
 
   /// Invalid memory reference signal.
-  segv(11),
+  segv,
 
   /// User-defined signal 2.
-  usr2(12),
+  usr2,
 
   /// Broken pipe signal.
-  pipe(13),
+  pipe,
 
   /// Alarm clock signal.
-  alrm(14),
+  alrm,
 
   /// Termination signal.
-  term(15),
+  term,
 
   /// Child process state-change signal.
-  chld(16),
+  chld,
 
   /// Continue signal.
-  cont(17),
+  cont,
 
   /// Stop signal.
-  stop(18),
+  stop,
 
   /// Terminal stop signal.
-  tstp(19),
+  tstp,
 
   /// Background read attempted signal.
-  ttin(20),
+  ttin,
 
   /// Background write attempted signal.
-  ttou(21),
+  ttou,
 
   /// Urgent socket data signal.
-  urg(22),
+  urg,
 
   /// CPU time limit exceeded signal.
-  xcpu(23),
+  xcpu,
 
   /// File size limit exceeded signal.
-  xfsz(24),
+  xfsz,
 
   /// Virtual timer expired signal.
-  vtalrm(25),
+  vtalrm,
 
   /// Profiling timer expired signal.
-  prof(26),
+  prof,
 
   /// Window size changed signal.
-  winch(27),
+  winch,
 
   /// Pollable event signal.
-  poll(28),
+  poll,
 
   /// Power failure signal.
-  pwr(29),
+  pwr,
 
   /// Bad system call signal.
-  sys(30);
-
-  const WASIProcessSignal(this.code);
-
-  /// The WASI Preview1 integer code for this signal.
-  final int code;
-
-  /// Returns the signal for a WASI Preview1 integer [code].
-  static WASIProcessSignal? fromPreview1Code(int code) {
-    if (code < 0 || code >= values.length) {
-      return null;
-    }
-    final signal = values[code];
-    return signal.code == code ? signal : null;
-  }
+  sys,
 }

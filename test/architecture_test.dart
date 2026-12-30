@@ -39,7 +39,9 @@ Iterable<String> _dependencies(CompilationUnit unit, String source) sync* {
     ];
     for (final uri in uris) {
       final target = base.resolve(uri.stringValue!);
-      if (target.scheme == 'dart') yield target.toString();
+      if (target.scheme == 'dart' || target.path.startsWith('ffi/')) {
+        yield target.toString();
+      }
       if (target.scheme == 'package' && target.path.startsWith('wasd/')) {
         yield target.path.substring('wasd/'.length);
       }
@@ -48,12 +50,15 @@ Iterable<String> _dependencies(CompilationUnit unit, String source) sync* {
 }
 
 bool _allows(String source, String target) {
-  if (target.startsWith('dart:')) {
+  if (target.startsWith('dart:') || target.startsWith('package:ffi/')) {
     if (target == 'dart:io' && source.endsWith('/native/sockets.dart')) {
       return _layer(source) == 'host';
     }
-    if (target == 'dart:ffi' || target == 'dart:isolate') {
+    if (target == 'dart:ffi' ||
+        target.startsWith('package:ffi/') ||
+        target == 'dart:isolate') {
       return !const {
+        'preview1',
         'preview2',
         'preview3',
         'bindings',

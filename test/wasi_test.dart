@@ -303,15 +303,6 @@ const _supportedClockIds = <int>[0, 1];
 
 void main() {
   group('WASI', () {
-    test('process signal codes follow WASI Preview1 numbering', () {
-      expect(WASIProcessSignal.none.code, 0);
-      expect(WASIProcessSignal.term.code, 15);
-      expect(WASIProcessSignal.sys.code, 30);
-      expect(WASIProcessSignal.fromPreview1Code(15), WASIProcessSignal.term);
-      expect(WASIProcessSignal.fromPreview1Code(30), WASIProcessSignal.sys);
-      expect(WASIProcessSignal.fromPreview1Code(31), isNull);
-    });
-
     test('imports expose all WASI Preview1 functions', () {
       final WASIPreview1Host host = WASI.preview1();
       final imports = host.imports;
@@ -2417,11 +2408,17 @@ void main() {
           expect(data.getUint32(outPtr, Endian.little), 0x11223344);
           expect(data.getUint32(outPtr + 4, Endian.little), 0x55667788);
           expect(data.getUint8(outPtr + 10), 0);
+          expect(procRaise.ref([1]), 0);
           expect(procRaise.ref([15]), 0);
-          expect(raisedSignals, [WASIProcessSignal.term]);
+          expect(procRaise.ref([30]), 0);
+          expect(procRaise.ref([-1]), _errnoInval);
           expect(procRaise.ref([0]), _errnoInval);
           expect(procRaise.ref([31]), _errnoInval);
-          expect(raisedSignals, [WASIProcessSignal.term]);
+          expect(raisedSignals, [
+            WASIProcessSignal.hup,
+            WASIProcessSignal.term,
+            WASIProcessSignal.sys,
+          ]);
         },
       );
 
@@ -2648,7 +2645,7 @@ void main() {
             host.imports['wasi_snapshot_preview1']!['proc_raise']
                 as FunctionImportExportValue;
         expect(
-          procRaise.ref([WASIProcessSignal.winch.code]),
+          procRaise.ref([27]),
           isBrowserJsRuntime ? preview1_constants.errnoNosys : 0,
         );
       });

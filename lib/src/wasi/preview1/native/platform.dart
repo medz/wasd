@@ -1,16 +1,13 @@
 import 'dart:convert';
-import 'dart:ffi' as ffi;
 import 'dart:io' as io;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
-
+import '../../../host/native/link.dart';
 import '../../../host/native/open_file.dart';
 import '../../../host/native/posix_file.dart';
 import '../../../host/native/stat.dart';
 import '../../../host/native/windows_file.dart';
-import '../process.dart';
 import '../common/constants.dart' as wasi_common;
 import '../common/host.dart';
 import '../common/vfs.dart' as wasi_vfs;
@@ -484,7 +481,7 @@ final class Host extends Preview1Host {
     required String newHostPath,
   }) {
     try {
-      if (_hostHardLink(oldHostPath, newHostPath)) {
+      if (nativeHardLink(oldHostPath, newHostPath)) {
         return wasi_vfs.Preview1PathMutationResult.success;
       }
     } on ArgumentError {
@@ -956,85 +953,6 @@ final class Host extends Preview1Host {
   }
 }
 
-void writeStdio(
-  wasi_vfs.Preview1StdioDescriptorKind stdioKind,
-  Uint8List output,
-) {
-  if (stdioKind == wasi_vfs.Preview1StdioDescriptorKind.stdout) {
-    io.stdout.add(output);
-  } else {
-    io.stderr.add(output);
-  }
-}
-
-final bool traceSyscalls =
-    const bool.fromEnvironment('WASI_TRACE') ||
-    _isTruthyEnv(io.Platform.environment['WASI_TRACE']);
-
-void trace(String message) => io.stderr.writeln(message);
-
-bool sleepForNanos(int nanos) {
-  io.sleep(Duration(microseconds: (nanos / 1000).ceil()));
-  return true;
-}
-
-int? cpuClockNanos(int clockId) =>
-    _nativeCpuClockNanos(clockId, resolution: false);
-
-int? cpuClockResolution(int clockId) =>
-    _nativeCpuClockNanos(clockId, resolution: true);
-
-int raiseProcessSignal(WASIProcessSignal signal) {
-  final hostSignal = _hostProcessSignalFor(signal);
-  if (hostSignal == null) {
-    return wasi_common.errnoNosys;
-  }
-  try {
-    return io.Process.killPid(io.pid, hostSignal)
-        ? wasi_common.errnoSuccess
-        : wasi_common.errnoInval;
-  } on UnsupportedError {
-    return wasi_common.errnoNosys;
-  } on ArgumentError {
-    return wasi_common.errnoInval;
-  }
-}
-
-io.ProcessSignal? _hostProcessSignalFor(WASIProcessSignal signal) =>
-    switch (signal) {
-      WASIProcessSignal.none => null,
-      WASIProcessSignal.hup => io.ProcessSignal.sighup,
-      WASIProcessSignal.interrupt => io.ProcessSignal.sigint,
-      WASIProcessSignal.quit => io.ProcessSignal.sigquit,
-      WASIProcessSignal.ill => io.ProcessSignal.sigill,
-      WASIProcessSignal.trap => io.ProcessSignal.sigtrap,
-      WASIProcessSignal.abrt => io.ProcessSignal.sigabrt,
-      WASIProcessSignal.bus => io.ProcessSignal.sigbus,
-      WASIProcessSignal.fpe => io.ProcessSignal.sigfpe,
-      WASIProcessSignal.kill => io.ProcessSignal.sigkill,
-      WASIProcessSignal.usr1 => io.ProcessSignal.sigusr1,
-      WASIProcessSignal.segv => io.ProcessSignal.sigsegv,
-      WASIProcessSignal.usr2 => io.ProcessSignal.sigusr2,
-      WASIProcessSignal.pipe => io.ProcessSignal.sigpipe,
-      WASIProcessSignal.alrm => io.ProcessSignal.sigalrm,
-      WASIProcessSignal.term => io.ProcessSignal.sigterm,
-      WASIProcessSignal.chld => io.ProcessSignal.sigchld,
-      WASIProcessSignal.cont => io.ProcessSignal.sigcont,
-      WASIProcessSignal.stop => io.ProcessSignal.sigstop,
-      WASIProcessSignal.tstp => io.ProcessSignal.sigtstp,
-      WASIProcessSignal.ttin => io.ProcessSignal.sigttin,
-      WASIProcessSignal.ttou => io.ProcessSignal.sigttou,
-      WASIProcessSignal.urg => io.ProcessSignal.sigurg,
-      WASIProcessSignal.xcpu => io.ProcessSignal.sigxcpu,
-      WASIProcessSignal.xfsz => io.ProcessSignal.sigxfsz,
-      WASIProcessSignal.vtalrm => io.ProcessSignal.sigvtalrm,
-      WASIProcessSignal.prof => io.ProcessSignal.sigprof,
-      WASIProcessSignal.winch => io.ProcessSignal.sigwinch,
-      WASIProcessSignal.poll => io.ProcessSignal.sigpoll,
-      WASIProcessSignal.pwr => null,
-      WASIProcessSignal.sys => io.ProcessSignal.sigsys,
-    };
-
 Map<String, String?> _buildHostPreopens(Map<String, String?> preopens) {
   final hostPreopens = <String, String?>{};
   for (final entry in preopens.entries) {
@@ -1076,111 +994,6 @@ bool _isHostPathWithinRoot(String path, String root) {
 
 bool _sameHostPath(String left, String right) =>
     io.File(left).absolute.path == io.File(right).absolute.path;
-
-bool _hostHardLink(String existingPath, String newPath) {
-  if (io.Platform.isWindows) {
-    return windowsHardLink(existingPath, newPath);
-  }
-  return _posixCreateHardLink(existingPath, newPath);
-}
-
-bool _posixCreateHardLink(String existingPath, String newPath) {
-  final existingPathPointer = existingPath.toNativeUtf8();
-  final newPathPointer = newPath.toNativeUtf8();
-  try {
-    try {
-      return _posixLinkatFunction()(
-            _posixAtFdcwd,
-            existingPathPointer,
-            _posixAtFdcwd,
-            newPathPointer,
-            0,
-          ) ==
-          0;
-    } catch (_) {
-      return _posixLinkFunction()(existingPathPointer, newPathPointer) == 0;
-    }
-  } finally {
-    malloc.free(existingPathPointer);
-    malloc.free(newPathPointer);
-  }
-}
-
-_PosixLinkDart? _cachedPosixLink;
-_PosixLinkatDart? _cachedPosixLinkat;
-
-_PosixLinkDart _posixLinkFunction() => _cachedPosixLink ??= posixLibC
-    .lookupFunction<_PosixLinkNative, _PosixLinkDart>('link');
-
-_PosixLinkatDart _posixLinkatFunction() => _cachedPosixLinkat ??= posixLibC
-    .lookupFunction<_PosixLinkatNative, _PosixLinkatDart>('linkat');
-
-typedef _PosixClockNative =
-    ffi.Int32 Function(ffi.Int32, ffi.Pointer<_NativeTimespec>);
-typedef _PosixClockDart = int Function(int, ffi.Pointer<_NativeTimespec>);
-_PosixClockDart? _cachedClockGettime;
-_PosixClockDart? _cachedClockGetres;
-
-int? _nativeCpuClockNanos(int clockId, {required bool resolution}) {
-  if ((!io.Platform.isLinux && !io.Platform.isMacOS) ||
-      ffi.sizeOf<ffi.IntPtr>() != 8) {
-    return null;
-  }
-  final int nativeId;
-  if (io.Platform.isMacOS) {
-    nativeId = clockId == wasi_common.clockProcessCpuTimeId ? 12 : 16;
-  } else {
-    nativeId = clockId;
-  }
-  final _PosixClockDart read;
-  try {
-    read = resolution
-        ? _cachedClockGetres ??= posixLibC
-              .lookupFunction<_PosixClockNative, _PosixClockDart>(
-                'clock_getres',
-              )
-        : _cachedClockGettime ??= posixLibC
-              .lookupFunction<_PosixClockNative, _PosixClockDart>(
-                'clock_gettime',
-              );
-  } catch (_) {
-    return null;
-  }
-  final output = calloc<_NativeTimespec>();
-  try {
-    if (read(nativeId, output) != 0) return null;
-    final seconds = output.ref.tvSec;
-    final nanos = output.ref.tvNsec;
-    if (seconds < 0 || nanos < 0 || nanos >= _nanosPerSecond) return null;
-    final value = seconds * _nanosPerSecond + nanos;
-    return resolution && value == 0 ? null : value;
-  } finally {
-    calloc.free(output);
-  }
-}
-
-typedef _PosixLinkNative =
-    ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);
-typedef _PosixLinkDart = int Function(ffi.Pointer<Utf8>, ffi.Pointer<Utf8>);
-
-typedef _PosixLinkatNative =
-    ffi.Int32 Function(
-      ffi.Int32,
-      ffi.Pointer<Utf8>,
-      ffi.Int32,
-      ffi.Pointer<Utf8>,
-      ffi.Int32,
-    );
-typedef _PosixLinkatDart =
-    int Function(int, ffi.Pointer<Utf8>, int, ffi.Pointer<Utf8>, int);
-
-final class _NativeTimespec extends ffi.Struct {
-  @ffi.Int64()
-  external int tvSec;
-
-  @ffi.Int64()
-  external int tvNsec;
-}
 
 wasi_vfs.Preview1VirtualNodeMetadata _metadataFromHostStat(io.FileStat stat) {
   final metadata = wasi_vfs.Preview1VirtualNodeMetadata();
@@ -1233,10 +1046,6 @@ void _copyHostStatInfoToMetadata(
 int _hostPathInode(String hostPath) =>
     nativeLstat(hostPath)?.inodeBits ??
     wasi_vfs.Preview1VirtualNodeMetadata().inode;
-
-int get _posixAtFdcwd => io.Platform.isMacOS || io.Platform.isIOS ? -2 : -100;
-
-const int _nanosPerSecond = 1000000000;
 
 final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
   HostOpenFile(
@@ -1385,52 +1194,3 @@ final class HostOpenFile implements wasi_vfs.Preview1OpenFile {
     }
   }
 }
-
-int asInt(Object? value) {
-  if (value is int) {
-    return value;
-  }
-  if (value is num) {
-    return value.toInt();
-  }
-  if (value is BigInt) {
-    return value.toInt();
-  }
-  throw ArgumentError.value(
-    value,
-    'args',
-    'WASI args expect i32-like integer values.',
-  );
-}
-
-int asInt64(Object? value) {
-  if (value is BigInt) {
-    return value.toInt();
-  }
-  return asInt(value);
-}
-
-void setUint64(ByteData data, int offset, int value) {
-  final normalized = value.toUnsigned(64);
-  final low = normalized & 0xffffffff;
-  final high = (normalized >> 32) & 0xffffffff;
-  data.setUint32(offset, low, Endian.little);
-  data.setUint32(offset + 4, high, Endian.little);
-}
-
-int getUint64(ByteData data, int offset) {
-  final low = data.getUint32(offset, Endian.little);
-  final high = data.getUint32(offset + 4, Endian.little);
-  return (high << 32) | low;
-}
-
-bool _isTruthyEnv(String? value) {
-  if (value == null) {
-    return false;
-  }
-  final normalized = value.trim().toLowerCase();
-  return normalized == '1' || normalized == 'true' || normalized == 'yes';
-}
-
-void writeCpuNanos(ByteData data, int offset, int nanos) =>
-    setUint64(data, offset, nanos);

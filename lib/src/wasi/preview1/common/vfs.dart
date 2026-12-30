@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../socket.dart';
 import 'constants.dart';
+import 'integers.dart';
 
 typedef _DirectoryChildrenByPath =
     Map<String, Map<String, Preview1DirectoryEntry>>;
@@ -1490,8 +1491,8 @@ int writeDirectoryEntries({
     final entry = entries[index];
     final entryPtr = bufferPtr + written;
     bytes.fillRange(entryPtr, entryPtr + direntSize, 0);
-    _setUint64(data, entryPtr + direntNextOffset, index + 1);
-    _setUint64(data, entryPtr + direntInodeOffset, entry.inode);
+    setUint64(data, entryPtr + direntNextOffset, index + 1);
+    setUint64(data, entryPtr + direntInodeOffset, entry.inode);
     data.setUint32(
       entryPtr + direntNameLengthOffset,
       entry.nameBytes.length,
@@ -1520,15 +1521,15 @@ void writeFilestatMetadata({
   required int filestatPtr,
   required Preview1VirtualNodeMetadata metadata,
 }) {
-  _setUint64(data, filestatPtr + filestatDeviceOffset, metadata.device);
-  _setUint64(data, filestatPtr + filestatInodeOffset, metadata.inode);
-  _setUint64(data, filestatPtr + filestatLinkCountOffset, metadata.linkCount);
-  _setBigUint64(
+  setUint64(data, filestatPtr + filestatDeviceOffset, metadata.device);
+  setUint64(data, filestatPtr + filestatInodeOffset, metadata.inode);
+  setUint64(data, filestatPtr + filestatLinkCountOffset, metadata.linkCount);
+  setBigUint64(
     data,
     filestatPtr + filestatAccessTimeOffset,
     metadata.accessTimeNanos,
   );
-  _setBigUint64(
+  setBigUint64(
     data,
     filestatPtr + filestatModificationTimeOffset,
     metadata.modificationTimeNanos,
@@ -2849,24 +2850,3 @@ List<Preview1DirectoryEntry> _directoryEntryList({
     ...children.values.toList()..sort((a, b) => a.name.compareTo(b.name)),
   ];
 }
-
-void _setUint64(ByteData data, int offset, int value) {
-  if (value >= 0 && value <= _u32Max) {
-    data.setUint32(offset, value, Endian.little);
-    data.setUint32(offset + 4, 0, Endian.little);
-    return;
-  }
-  _setBigUint64(data, offset, BigInt.from(value).toUnsigned(64));
-}
-
-void _setBigUint64(ByteData data, int offset, BigInt normalized) {
-  data.setUint32(offset, (normalized & _u32Mask).toInt(), Endian.little);
-  data.setUint32(
-    offset + 4,
-    ((normalized >> 32) & _u32Mask).toInt(),
-    Endian.little,
-  );
-}
-
-const int _u32Max = 0xffffffff;
-final BigInt _u32Mask = BigInt.from(_u32Max);

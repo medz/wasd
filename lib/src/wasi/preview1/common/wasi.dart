@@ -3,13 +3,16 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../../host/clocks.dart';
+import '../../../host/process.dart';
+import '../../../host/native/process.dart'
+    if (dart.library.js_interop) '../../../host/js/process.dart'
+    as process;
 import '../../../host/random.dart';
 import '../../../host/stdio.dart';
 import '../../../wasm/instance.dart' as wasm;
 import '../../../wasm/memory.dart' as wasm;
 import '../../../wasm/module.dart' as wasm;
 import '../../exit.dart';
-import '../process.dart';
 import '../socket.dart';
 import 'constants.dart' as wasi_common;
 import 'fd_syscalls.dart' as wasi_fd;
@@ -20,6 +23,7 @@ import '../native/platform.dart'
     if (dart.library.js_interop) '../js/platform.dart'
     as platform;
 import 'host.dart';
+import 'integers.dart';
 
 /// A Preview1 import object and the Core instance it is bound to.
 final class WASIPreview1Host {
@@ -154,7 +158,7 @@ final class WASIPreview1Host {
 
   wasm.FunctionImportExportValue get _procExitImport =>
       wasm.ImportExportKind.function((List<Object?> args) {
-        throw WASIExit(args.isEmpty ? 0 : platform.asInt(args.first));
+        throw WASIExit(args.isEmpty ? 0 : asInt(args.first));
       });
 
   wasm.FunctionImportExportValue get _procRaiseImport =>
@@ -162,20 +166,23 @@ final class WASIPreview1Host {
         if (args.isEmpty) {
           return wasi_common.errnoInval;
         }
-        final signal = WASIProcessSignal.fromPreview1Code(
-          platform.asInt(args.first),
-        );
-        if (signal == null || signal == WASIProcessSignal.none) {
+        final code = asInt(args.first);
+        // The ABI reserves zero for no signal.
+        if (code <= 0 || code > WASIProcessSignal.values.length) {
           return wasi_common.errnoInval;
         }
-
+        final signal = WASIProcessSignal.values[code - 1];
         final handler = _procRaiseHandler;
         if (handler != null) {
           handler(signal);
           return wasi_common.errnoSuccess;
         }
         if (!_allowProcessSignals) return wasi_common.errnoNotcapable;
-        return platform.raiseProcessSignal(signal);
+        return switch (process.raiseProcessSignal(signal)) {
+          true => wasi_common.errnoSuccess,
+          false => wasi_common.errnoInval,
+          null => wasi_common.errnoNosys,
+        };
       });
 
   wasm.FunctionImportExportValue get _fdWriteImport =>
@@ -183,10 +190,10 @@ final class WASIPreview1Host {
         if (args.length < 4) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final iovs = platform.asInt(args[1]);
-        final iovsLen = platform.asInt(args[2]);
-        final nwrittenPtr = platform.asInt(args[3]);
+        final fd = asInt(args[0]);
+        final iovs = asInt(args[1]);
+        final iovsLen = asInt(args[2]);
+        final nwrittenPtr = asInt(args[3]);
 
         final opened = _vfs.openFileForFd(fd);
         final socket = _vfs.socketForFd(fd);
@@ -282,7 +289,10 @@ final class WASIPreview1Host {
       sink(output);
       return;
     }
-    platform.writeStdio(stdioKind, output);
+    process.writeStdio(
+      output,
+      stderr: stdioKind == wasi_vfs.Preview1StdioDescriptorKind.stderr,
+    );
   }
 
   wasm.FunctionImportExportValue
@@ -292,8 +302,8 @@ final class WASIPreview1Host {
     if (args.length < 2) {
       return wasi_common.errnoInval;
     }
-    final argcPtr = platform.asInt(args[0]);
-    final argvBufSizePtr = platform.asInt(args[1]);
+    final argcPtr = asInt(args[0]);
+    final argvBufSizePtr = asInt(args[1]);
 
     final view = _memoryView();
     if (view == null) {
@@ -313,8 +323,8 @@ final class WASIPreview1Host {
       _argsData.fold<int>(0, (sum, arg) => sum + arg.length),
       Endian.little,
     );
-    if (platform.traceSyscalls) {
-      platform.trace(
+    if (process.traceSyscalls) {
+      process.trace(
         '[wasi:args_sizes_get] argc=${_argsData.length} argvBufSize=${_argsData.fold<int>(0, (sum, arg) => sum + arg.length)}',
       );
     }
@@ -326,14 +336,14 @@ final class WASIPreview1Host {
         if (args.length < 2) {
           return wasi_common.errnoInval;
         }
-        final argvPtr = platform.asInt(args[0]);
-        final argvBufPtr = platform.asInt(args[1]);
+        final argvPtr = asInt(args[0]);
+        final argvBufPtr = asInt(args[1]);
         final result = _writeStringVector(
           strings: _argsData,
           ptrTable: argvPtr,
           ptrBuffer: argvBufPtr,
         );
-        if (platform.traceSyscalls && result == wasi_common.errnoSuccess) {
+        if (process.traceSyscalls && result == wasi_common.errnoSuccess) {
           final view = _memoryView();
           if (view != null) {
             final guestArgs = <String>[];
@@ -345,7 +355,7 @@ final class WASIPreview1Host {
               final ptr = view.data.getUint32(ptrEntry, Endian.little);
               guestArgs.add(_readCString(view.bytes, ptr));
             }
-            platform.trace(
+            process.trace(
               '[wasi:args_get:guest] args=${guestArgs.join(' | ')}',
             );
           }
@@ -360,8 +370,8 @@ final class WASIPreview1Host {
     if (args.length < 2) {
       return wasi_common.errnoInval;
     }
-    final environCountPtr = platform.asInt(args[0]);
-    final environBufSizePtr = platform.asInt(args[1]);
+    final environCountPtr = asInt(args[0]);
+    final environBufSizePtr = asInt(args[1]);
 
     final view = _memoryView();
     if (view == null) {
@@ -381,8 +391,8 @@ final class WASIPreview1Host {
       _envData.fold<int>(0, (sum, env) => sum + env.length),
       Endian.little,
     );
-    if (platform.traceSyscalls) {
-      platform.trace(
+    if (process.traceSyscalls) {
+      process.trace(
         '[wasi:environ_sizes_get] count=${_envData.length} environBufSize=${_envData.fold<int>(0, (sum, env) => sum + env.length)}',
       );
     }
@@ -394,8 +404,8 @@ final class WASIPreview1Host {
         if (args.length < 2) {
           return wasi_common.errnoInval;
         }
-        final environPtr = platform.asInt(args[0]);
-        final environBufPtr = platform.asInt(args[1]);
+        final environPtr = asInt(args[0]);
+        final environBufPtr = asInt(args[1]);
         return _writeStringVector(
           strings: _envData,
           ptrTable: environPtr,
@@ -408,8 +418,8 @@ final class WASIPreview1Host {
         if (args.length < 2) {
           return wasi_common.errnoInval;
         }
-        final bufPtr = platform.asInt(args[0]);
-        final len = platform.asInt(args[1]);
+        final bufPtr = asInt(args[0]);
+        final len = asInt(args[1]);
 
         final view = _memoryView();
         if (view == null) {
@@ -433,9 +443,9 @@ final class WASIPreview1Host {
         final view = _memoryView();
         return wasi_socket.preview1SockAccept(
           vfs: _vfs,
-          fd: platform.asInt(args[0]),
-          flags: platform.asInt(args[1]),
-          acceptedFdPtr: platform.asInt(args[2]),
+          fd: asInt(args[0]),
+          flags: asInt(args[1]),
+          acceptedFdPtr: asInt(args[2]),
           bytes: view?.bytes,
           data: view?.data,
         );
@@ -449,12 +459,12 @@ final class WASIPreview1Host {
         final view = _memoryView();
         return wasi_socket.preview1SockRecv(
           vfs: _vfs,
-          fd: platform.asInt(args[0]),
-          iovs: platform.asInt(args[1]),
-          iovsLen: platform.asInt(args[2]),
-          flags: platform.asInt(args[3]),
-          nreadPtr: platform.asInt(args[4]),
-          roFlagsPtr: platform.asInt(args[5]),
+          fd: asInt(args[0]),
+          iovs: asInt(args[1]),
+          iovsLen: asInt(args[2]),
+          flags: asInt(args[3]),
+          nreadPtr: asInt(args[4]),
+          roFlagsPtr: asInt(args[5]),
           bytes: view?.bytes,
           data: view?.data,
         );
@@ -468,11 +478,11 @@ final class WASIPreview1Host {
         final view = _memoryView();
         return wasi_socket.preview1SockSend(
           vfs: _vfs,
-          fd: platform.asInt(args[0]),
-          iovs: platform.asInt(args[1]),
-          iovsLen: platform.asInt(args[2]),
-          flags: platform.asInt(args[3]),
-          nwrittenPtr: platform.asInt(args[4]),
+          fd: asInt(args[0]),
+          iovs: asInt(args[1]),
+          iovsLen: asInt(args[2]),
+          flags: asInt(args[3]),
+          nwrittenPtr: asInt(args[4]),
           bytes: view?.bytes,
           data: view?.data,
         );
@@ -485,8 +495,8 @@ final class WASIPreview1Host {
         }
         return wasi_socket.preview1SockShutdown(
           vfs: _vfs,
-          fd: platform.asInt(args[0]),
-          how: platform.asInt(args[1]),
+          fd: asInt(args[0]),
+          how: asInt(args[1]),
         );
       });
 
@@ -495,10 +505,10 @@ final class WASIPreview1Host {
         if (args.length < 4) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final iovs = platform.asInt(args[1]);
-        final iovsLen = platform.asInt(args[2]);
-        final nreadPtr = platform.asInt(args[3]);
+        final fd = asInt(args[0]);
+        final iovs = asInt(args[1]);
+        final iovsLen = asInt(args[2]);
+        final nreadPtr = asInt(args[3]);
         final opened = _vfs.openFileForFd(fd);
         final socket = _vfs.socketForFd(fd);
         final input =
@@ -550,10 +560,10 @@ final class WASIPreview1Host {
         if (args.length < 4) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final offset = platform.asInt64(args[1]);
-        final len = platform.asInt64(args[2]);
-        final advice = platform.asInt(args[3]);
+        final fd = asInt(args[0]);
+        final offset = asInt(args[1]);
+        final len = asInt(args[2]);
+        final advice = asInt(args[3]);
         final right = _vfs.checkDescriptorRight(fd, wasi_common.rightFdAdvise);
         if (right != wasi_common.errnoSuccess) {
           return right;
@@ -569,10 +579,7 @@ final class WASIPreview1Host {
         if (args.isEmpty) {
           return wasi_common.errnoInval;
         }
-        return wasi_fd.preview1FdDatasync(
-          vfs: _vfs,
-          fd: platform.asInt(args[0]),
-        );
+        return wasi_fd.preview1FdDatasync(vfs: _vfs, fd: asInt(args[0]));
       });
 
   wasm.FunctionImportExportValue get _fdPreadImport =>
@@ -580,11 +587,11 @@ final class WASIPreview1Host {
         if (args.length < 5) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final iovs = platform.asInt(args[1]);
-        final iovsLen = platform.asInt(args[2]);
-        final offset = platform.asInt64(args[3]);
-        final nreadPtr = platform.asInt(args[4]);
+        final fd = asInt(args[0]);
+        final iovs = asInt(args[1]);
+        final iovsLen = asInt(args[2]);
+        final offset = asInt(args[3]);
+        final nreadPtr = asInt(args[4]);
         final view = _memoryView();
 
         return wasi_fd.preview1FdPread(
@@ -604,11 +611,11 @@ final class WASIPreview1Host {
         if (args.length < 5) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final iovs = platform.asInt(args[1]);
-        final iovsLen = platform.asInt(args[2]);
-        final offset = platform.asInt64(args[3]);
-        final nwrittenPtr = platform.asInt(args[4]);
+        final fd = asInt(args[0]);
+        final iovs = asInt(args[1]);
+        final iovsLen = asInt(args[2]);
+        final offset = asInt(args[3]);
+        final nwrittenPtr = asInt(args[4]);
         final view = _memoryView();
 
         return wasi_fd.preview1FdPwrite(
@@ -628,11 +635,11 @@ final class WASIPreview1Host {
         if (args.length < 5) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final bufferPtr = platform.asInt(args[1]);
-        final bufferLength = platform.asInt(args[2]);
-        final cookie = platform.asInt64(args[3]);
-        final bufferUsedPtr = platform.asInt(args[4]);
+        final fd = asInt(args[0]);
+        final bufferPtr = asInt(args[1]);
+        final bufferLength = asInt(args[2]);
+        final cookie = asInt(args[3]);
+        final bufferUsedPtr = asInt(args[4]);
         final directoryPath = _vfs.directoryPathForFd(fd);
         if (directoryPath == null) {
           return wasi_common.errnoBadf;
@@ -685,7 +692,7 @@ final class WASIPreview1Host {
         if (args.isEmpty) {
           return wasi_common.errnoInval;
         }
-        return wasi_fd.preview1FdSync(vfs: _vfs, fd: platform.asInt(args[0]));
+        return wasi_fd.preview1FdSync(vfs: _vfs, fd: asInt(args[0]));
       });
 
   wasm.FunctionImportExportValue get _fdAllocateImport =>
@@ -693,9 +700,9 @@ final class WASIPreview1Host {
         if (args.length < 3) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final offset = platform.asInt64(args[1]);
-        final len = platform.asInt64(args[2]);
+        final fd = asInt(args[0]);
+        final offset = asInt(args[1]);
+        final len = asInt(args[2]);
         return wasi_fd.preview1FdAllocate(
           vfs: _vfs,
           fd: fd,
@@ -711,8 +718,8 @@ final class WASIPreview1Host {
     if (args.length < 2) {
       return wasi_common.errnoInval;
     }
-    final fd = platform.asInt(args[0]);
-    final fdstatPtr = platform.asInt(args[1]);
+    final fd = asInt(args[0]);
+    final fdstatPtr = asInt(args[1]);
     final descriptorKind = _vfs.descriptorKindForFd(fd);
     final isStdio =
         descriptorKind == wasi_vfs.Preview1DescriptorKind.stdin ||
@@ -722,8 +729,8 @@ final class WASIPreview1Host {
     final isFile = _vfs.openFileForFd(fd) != null;
     final socket = _vfs.socketForFd(fd);
     final isSocket = socket != null;
-    if (platform.traceSyscalls) {
-      platform.trace(
+    if (process.traceSyscalls) {
+      process.trace(
         '[wasi:fd_fdstat_get] fd=$fd isStdio=$isStdio isDir=$isDir isFile=$isFile isSocket=$isSocket',
       );
     }
@@ -760,8 +767,8 @@ final class WASIPreview1Host {
     }
     final rightsBase = rights.base;
     final rightsInheriting = rights.inheriting;
-    platform.setUint64(data, fdstatPtr + 8, rightsBase);
-    platform.setUint64(data, fdstatPtr + 16, rightsInheriting);
+    setUint64(data, fdstatPtr + 8, rightsBase);
+    setUint64(data, fdstatPtr + 16, rightsInheriting);
     return wasi_common.errnoSuccess;
   });
 
@@ -772,8 +779,8 @@ final class WASIPreview1Host {
         }
         return wasi_fd.preview1FdFdstatSetFlags(
           vfs: _vfs,
-          fd: platform.asInt(args[0]),
-          flags: platform.asInt(args[1]),
+          fd: asInt(args[0]),
+          flags: asInt(args[1]),
         );
       });
 
@@ -784,9 +791,9 @@ final class WASIPreview1Host {
         }
         return _errnoFromFdRightsResult(
           _vfs.setDescriptorRights(
-            fd: platform.asInt(args[0]),
-            rightsBase: platform.asInt64(args[1]),
-            rightsInheriting: platform.asInt64(args[2]),
+            fd: asInt(args[0]),
+            rightsBase: asInt(args[1]),
+            rightsInheriting: asInt(args[2]),
           ),
         );
       });
@@ -796,8 +803,8 @@ final class WASIPreview1Host {
         if (args.length < 2) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final bufPtr = platform.asInt(args[1]);
+        final fd = asInt(args[0]);
+        final bufPtr = asInt(args[1]);
 
         final opened = _vfs.openFileForFd(fd);
         if (opened is platform.HostOpenFile) {
@@ -818,8 +825,8 @@ final class WASIPreview1Host {
         if (args.length < 2) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final size = platform.asInt64(args[1]);
+        final fd = asInt(args[0]);
+        final size = asInt(args[1]);
         return wasi_fd.preview1FdFilestatSetSize(vfs: _vfs, fd: fd, size: size);
       });
 
@@ -828,7 +835,7 @@ final class WASIPreview1Host {
         if (args.length < 4) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
+        final fd = asInt(args[0]);
         final metadata = _vfs.metadataForFd(fd);
         if (metadata == null) {
           return wasi_common.errnoBadf;
@@ -843,7 +850,7 @@ final class WASIPreview1Host {
         final update = resolveFilestatTimeUpdate(
           args[1],
           args[2],
-          platform.asInt(args[3]),
+          asInt(args[3]),
         );
         if (update == null) return wasi_common.errnoInval;
         final opened = _vfs.openFileForFd(fd);
@@ -858,7 +865,7 @@ final class WASIPreview1Host {
         if (args.isEmpty) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args.first);
+        final fd = asInt(args.first);
         if (_vfs.close(fd)) {
           return wasi_common.errnoSuccess;
         }
@@ -871,8 +878,8 @@ final class WASIPreview1Host {
           return wasi_common.errnoInval;
         }
         return switch (_vfs.renumberDescriptor(
-          fromFd: platform.asInt(args[0]),
-          toFd: platform.asInt(args[1]),
+          fromFd: asInt(args[0]),
+          toFd: asInt(args[1]),
         )) {
           wasi_vfs.Preview1FdRenumberResult.success => wasi_common.errnoSuccess,
           wasi_vfs.Preview1FdRenumberResult.invalid => wasi_common.errnoInval,
@@ -885,10 +892,10 @@ final class WASIPreview1Host {
         if (args.length < 4) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final offset = platform.asInt64(args[1]);
-        final whence = platform.asInt(args[2]);
-        final newOffsetPtr = platform.asInt(args[3]);
+        final fd = asInt(args[0]);
+        final offset = asInt(args[1]);
+        final whence = asInt(args[2]);
+        final newOffsetPtr = asInt(args[3]);
 
         final view = _memoryView();
         return wasi_fd.preview1FdSeek(
@@ -907,8 +914,8 @@ final class WASIPreview1Host {
         if (args.length < 2) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final offsetPtr = platform.asInt(args[1]);
+        final fd = asInt(args[0]);
+        final offsetPtr = asInt(args[1]);
 
         final view = _memoryView();
         return wasi_fd.preview1FdTell(
@@ -925,8 +932,8 @@ final class WASIPreview1Host {
         if (args.length < 3) {
           return wasi_common.errnoInval;
         }
-        final clockId = platform.asInt(args[0]);
-        final timePtr = platform.asInt(args[2]);
+        final clockId = asInt(args[0]);
+        final timePtr = asInt(args[2]);
         final view = _memoryView();
         if (view == null) {
           return wasi_common.errnoInval;
@@ -937,15 +944,17 @@ final class WASIPreview1Host {
 
         if (clockId == wasi_common.clockProcessCpuTimeId ||
             clockId == wasi_common.clockThreadCpuTimeId) {
-          final cpuNanos = platform.cpuClockNanos(clockId);
+          final cpuNanos = process.cpuClockNanos(
+            thread: clockId == wasi_common.clockThreadCpuTimeId,
+          );
           if (cpuNanos == null) return wasi_common.errnoInval;
-          platform.writeCpuNanos(view.data, timePtr, cpuNanos);
+          setBigUint64(view.data, timePtr, cpuNanos);
         } else {
           if (clockId != wasi_common.clockRealtime &&
               clockId != wasi_common.clockMonotonic) {
             return wasi_common.errnoInval;
           }
-          platform.setUint64(view.data, timePtr, _clockNowNanos(clockId));
+          setUint64(view.data, timePtr, _clockNowNanos(clockId));
         }
         return wasi_common.errnoSuccess;
       });
@@ -955,8 +964,8 @@ final class WASIPreview1Host {
         if (args.length < 2) {
           return wasi_common.errnoInval;
         }
-        final clockId = platform.asInt(args[0]);
-        final resolutionPtr = platform.asInt(args[1]);
+        final clockId = asInt(args[0]);
+        final resolutionPtr = asInt(args[1]);
         final view = _memoryView();
         if (view == null) {
           return wasi_common.errnoInval;
@@ -967,7 +976,7 @@ final class WASIPreview1Host {
 
         final resolutionNanos = _clockResolutionNanos(clockId);
         if (resolutionNanos == null) return wasi_common.errnoInval;
-        platform.setUint64(view.data, resolutionPtr, resolutionNanos);
+        setUint64(view.data, resolutionPtr, resolutionNanos);
         return wasi_common.errnoSuccess;
       });
 
@@ -981,10 +990,10 @@ final class WASIPreview1Host {
         if (args.length < 2) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final prestatPtr = platform.asInt(args[1]);
-        if (platform.traceSyscalls) {
-          platform.trace('[wasi:fd_prestat_get] fd=$fd');
+        final fd = asInt(args[0]);
+        final prestatPtr = asInt(args[1]);
+        if (process.traceSyscalls) {
+          process.trace('[wasi:fd_prestat_get] fd=$fd');
         }
         final path = _vfs.preopenPathBytesForFd(fd);
         if (path == null) {
@@ -1013,11 +1022,11 @@ final class WASIPreview1Host {
         if (args.length < 3) {
           return wasi_common.errnoInval;
         }
-        final fd = platform.asInt(args[0]);
-        final pathPtr = platform.asInt(args[1]);
-        final pathLen = platform.asInt(args[2]);
-        if (platform.traceSyscalls) {
-          platform.trace('[wasi:fd_prestat_dir_name] fd=$fd pathLen=$pathLen');
+        final fd = asInt(args[0]);
+        final pathPtr = asInt(args[1]);
+        final pathLen = asInt(args[2]);
+        if (process.traceSyscalls) {
+          process.trace('[wasi:fd_prestat_dir_name] fd=$fd pathLen=$pathLen');
         }
         final path = _vfs.preopenPathBytesForFd(fd);
         if (path == null) {
@@ -1045,15 +1054,15 @@ final class WASIPreview1Host {
           return wasi_common.errnoInval;
         }
         final resolved = _resolvePath(
-          dirFd: platform.asInt(args[0]),
-          pathPtr: platform.asInt(args[1]),
-          pathLen: platform.asInt(args[2]),
+          dirFd: asInt(args[0]),
+          pathPtr: asInt(args[1]),
+          pathLen: asInt(args[2]),
         );
         if (resolved.errno != wasi_common.errnoSuccess) {
           return resolved.errno;
         }
         final right = _vfs.checkDescriptorRight(
-          platform.asInt(args[0]),
+          asInt(args[0]),
           wasi_common.rightPathCreateDirectory,
         );
         if (right != wasi_common.errnoSuccess) {
@@ -1073,12 +1082,12 @@ final class WASIPreview1Host {
     if (args.length < 9) {
       return wasi_common.errnoInval;
     }
-    final dirFd = platform.asInt(args[0]);
-    final lookupFlags = platform.asInt(args[1]);
-    final pathPtr = platform.asInt(args[2]);
-    final pathLen = platform.asInt(args[3]);
-    final oflags = platform.asInt(args[4]);
-    final openedFdPtr = platform.asInt(args[8]);
+    final dirFd = asInt(args[0]);
+    final lookupFlags = asInt(args[1]);
+    final pathPtr = asInt(args[2]);
+    final pathLen = asInt(args[3]);
+    final oflags = asInt(args[4]);
+    final openedFdPtr = asInt(args[8]);
     if ((lookupFlags & ~_lookupflagKnownMask) != 0 ||
         (oflags & ~wasi_common.oflagKnownMask) != 0) {
       return wasi_common.errnoInval;
@@ -1100,9 +1109,9 @@ final class WASIPreview1Host {
     if (openedFdPtr < 0 || openedFdPtr + 4 > view.bytes.length) {
       return wasi_common.errnoInval;
     }
-    final requestedRightsBase = platform.asInt64(args[5]);
-    final requestedRightsInheriting = platform.asInt64(args[6]);
-    final descriptorFlags = platform.asInt(args[7]);
+    final requestedRightsBase = asInt(args[5]);
+    final requestedRightsInheriting = asInt(args[6]);
+    final descriptorFlags = asInt(args[7]);
     if ((descriptorFlags & ~wasi_common.fdflagKnownMask) != 0 ||
         requestedRightsBase < 0 ||
         requestedRightsInheriting < 0 ||
@@ -1205,15 +1214,15 @@ final class WASIPreview1Host {
           return wasi_common.errnoInval;
         }
         final resolved = _resolvePath(
-          dirFd: platform.asInt(args[0]),
-          pathPtr: platform.asInt(args[1]),
-          pathLen: platform.asInt(args[2]),
+          dirFd: asInt(args[0]),
+          pathPtr: asInt(args[1]),
+          pathLen: asInt(args[2]),
         );
         if (resolved.errno != wasi_common.errnoSuccess) {
           return resolved.errno;
         }
         final right = _vfs.checkDescriptorRight(
-          platform.asInt(args[0]),
+          asInt(args[0]),
           wasi_common.rightPathRemoveDirectory,
         );
         if (right != wasi_common.errnoSuccess) {
@@ -1243,30 +1252,30 @@ final class WASIPreview1Host {
           return wasi_common.errnoInval;
         }
         final oldPath = _resolvePath(
-          dirFd: platform.asInt(args[0]),
-          pathPtr: platform.asInt(args[1]),
-          pathLen: platform.asInt(args[2]),
+          dirFd: asInt(args[0]),
+          pathPtr: asInt(args[1]),
+          pathLen: asInt(args[2]),
         );
         if (oldPath.errno != wasi_common.errnoSuccess) {
           return oldPath.errno;
         }
         final newPath = _resolvePath(
-          dirFd: platform.asInt(args[3]),
-          pathPtr: platform.asInt(args[4]),
-          pathLen: platform.asInt(args[5]),
+          dirFd: asInt(args[3]),
+          pathPtr: asInt(args[4]),
+          pathLen: asInt(args[5]),
         );
         if (newPath.errno != wasi_common.errnoSuccess) {
           return newPath.errno;
         }
         final oldRight = _vfs.checkDescriptorRight(
-          platform.asInt(args[0]),
+          asInt(args[0]),
           wasi_common.rightPathRenameSource,
         );
         if (oldRight != wasi_common.errnoSuccess) {
           return oldRight;
         }
         final newRight = _vfs.checkDescriptorRight(
-          platform.asInt(args[3]),
+          asInt(args[3]),
           wasi_common.rightPathRenameTarget,
         );
         if (newRight != wasi_common.errnoSuccess) {
@@ -1305,7 +1314,7 @@ final class WASIPreview1Host {
         if (args.length < 7) {
           return wasi_common.errnoInval;
         }
-        final lookupFlags = platform.asInt(args[1]);
+        final lookupFlags = asInt(args[1]);
         if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
           return wasi_common.errnoInval;
         }
@@ -1313,30 +1322,30 @@ final class WASIPreview1Host {
             (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0;
         final oldPath = _resolvePath(
           followSymlinks: oldPathFollowSymlinks,
-          dirFd: platform.asInt(args[0]),
-          pathPtr: platform.asInt(args[2]),
-          pathLen: platform.asInt(args[3]),
+          dirFd: asInt(args[0]),
+          pathPtr: asInt(args[2]),
+          pathLen: asInt(args[3]),
         );
         if (oldPath.errno != wasi_common.errnoSuccess) {
           return oldPath.errno;
         }
         final oldRight = _vfs.checkDescriptorRight(
-          platform.asInt(args[0]),
+          asInt(args[0]),
           wasi_common.rightPathLinkSource,
         );
         if (oldRight != wasi_common.errnoSuccess) {
           return oldRight;
         }
         final newPath = _resolvePath(
-          dirFd: platform.asInt(args[4]),
-          pathPtr: platform.asInt(args[5]),
-          pathLen: platform.asInt(args[6]),
+          dirFd: asInt(args[4]),
+          pathPtr: asInt(args[5]),
+          pathLen: asInt(args[6]),
         );
         if (newPath.errno != wasi_common.errnoSuccess) {
           return newPath.errno;
         }
         final newRight = _vfs.checkDescriptorRight(
-          platform.asInt(args[4]),
+          asInt(args[4]),
           wasi_common.rightPathLinkTarget,
         );
         if (newRight != wasi_common.errnoSuccess) {
@@ -1379,24 +1388,24 @@ final class WASIPreview1Host {
           return wasi_common.errnoInval;
         }
         final resolved = _resolvePath(
-          dirFd: platform.asInt(args[0]),
-          pathPtr: platform.asInt(args[1]),
-          pathLen: platform.asInt(args[2]),
+          dirFd: asInt(args[0]),
+          pathPtr: asInt(args[1]),
+          pathLen: asInt(args[2]),
         );
         if (resolved.errno != wasi_common.errnoSuccess) {
           return resolved.errno;
         }
         final right = _vfs.checkDescriptorRight(
-          platform.asInt(args[0]),
+          asInt(args[0]),
           wasi_common.rightPathReadlink,
         );
         if (right != wasi_common.errnoSuccess) {
           return right;
         }
 
-        final bufferPtr = platform.asInt(args[3]);
-        final bufferLength = platform.asInt(args[4]);
-        final bufferUsedPtr = platform.asInt(args[5]);
+        final bufferPtr = asInt(args[3]);
+        final bufferLength = asInt(args[4]);
+        final bufferUsedPtr = asInt(args[5]);
         final view = _memoryView();
         if (view == null) {
           return wasi_common.errnoInval;
@@ -1451,8 +1460,8 @@ final class WASIPreview1Host {
         if (args.length < 5) {
           return wasi_common.errnoInval;
         }
-        final targetPtr = platform.asInt(args[0]);
-        final targetLength = platform.asInt(args[1]);
+        final targetPtr = asInt(args[0]);
+        final targetLength = asInt(args[1]);
         final view = _memoryView();
         if (view == null) {
           return wasi_common.errnoInval;
@@ -1478,15 +1487,15 @@ final class WASIPreview1Host {
         final target = targetInfo.target;
 
         final linkPath = _resolvePath(
-          dirFd: platform.asInt(args[2]),
-          pathPtr: platform.asInt(args[3]),
-          pathLen: platform.asInt(args[4]),
+          dirFd: asInt(args[2]),
+          pathPtr: asInt(args[3]),
+          pathLen: asInt(args[4]),
         );
         if (linkPath.errno != wasi_common.errnoSuccess) {
           return linkPath.errno;
         }
         final right = _vfs.checkDescriptorRight(
-          platform.asInt(args[2]),
+          asInt(args[2]),
           wasi_common.rightPathSymlink,
         );
         if (right != wasi_common.errnoSuccess) {
@@ -1517,15 +1526,15 @@ final class WASIPreview1Host {
           return wasi_common.errnoInval;
         }
         final resolved = _resolvePath(
-          dirFd: platform.asInt(args[0]),
-          pathPtr: platform.asInt(args[1]),
-          pathLen: platform.asInt(args[2]),
+          dirFd: asInt(args[0]),
+          pathPtr: asInt(args[1]),
+          pathLen: asInt(args[2]),
         );
         if (resolved.errno != wasi_common.errnoSuccess) {
           return resolved.errno;
         }
         final right = _vfs.checkDescriptorRight(
-          platform.asInt(args[0]),
+          asInt(args[0]),
           wasi_common.rightPathUnlinkFile,
         );
         if (right != wasi_common.errnoSuccess) {
@@ -1555,11 +1564,11 @@ final class WASIPreview1Host {
         if (args.length < 5) {
           return wasi_common.errnoInval;
         }
-        final dirFd = platform.asInt(args[0]);
-        final lookupFlags = platform.asInt(args[1]);
-        final pathPtr = platform.asInt(args[2]);
-        final pathLen = platform.asInt(args[3]);
-        final filestatPtr = platform.asInt(args[4]);
+        final dirFd = asInt(args[0]);
+        final lookupFlags = asInt(args[1]);
+        final pathPtr = asInt(args[2]);
+        final pathLen = asInt(args[3]);
+        final filestatPtr = asInt(args[4]);
         if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
           return wasi_common.errnoInval;
         }
@@ -1622,7 +1631,7 @@ final class WASIPreview1Host {
   }) {
     bytes.fillRange(filestatPtr, filestatPtr + wasi_common.filestatSize, 0);
     bytes[filestatPtr + 16] = entry.fileType;
-    platform.setUint64(data, filestatPtr + 32, entry.size);
+    setUint64(data, filestatPtr + 32, entry.size);
     wasi_vfs.writeFilestatMetadata(
       data: data,
       filestatPtr: filestatPtr,
@@ -1636,7 +1645,7 @@ final class WASIPreview1Host {
         if (args.length < 7) {
           return wasi_common.errnoInval;
         }
-        final lookupFlags = platform.asInt(args[1]);
+        final lookupFlags = asInt(args[1]);
         if ((lookupFlags & ~_lookupflagKnownMask) != 0) {
           return wasi_common.errnoInval;
         }
@@ -1644,15 +1653,15 @@ final class WASIPreview1Host {
             (lookupFlags & wasi_common.lookupflagSymlinkFollow) != 0;
         final resolved = _resolvePath(
           followSymlinks: followSymlinks,
-          dirFd: platform.asInt(args[0]),
-          pathPtr: platform.asInt(args[2]),
-          pathLen: platform.asInt(args[3]),
+          dirFd: asInt(args[0]),
+          pathPtr: asInt(args[2]),
+          pathLen: asInt(args[3]),
         );
         if (resolved.errno != wasi_common.errnoSuccess) {
           return resolved.errno;
         }
         final right = _vfs.checkDescriptorRight(
-          platform.asInt(args[0]),
+          asInt(args[0]),
           wasi_common.rightPathFilestatSetTimes,
         );
         if (right != wasi_common.errnoSuccess) {
@@ -1667,7 +1676,7 @@ final class WASIPreview1Host {
         final update = resolveFilestatTimeUpdate(
           args[4],
           args[5],
-          platform.asInt(args[6]),
+          asInt(args[6]),
         );
         if (update == null) return wasi_common.errnoInval;
         if (entry != null) return _applyFilestatTimes(entry.metadata, update);
@@ -1684,10 +1693,10 @@ final class WASIPreview1Host {
         if (args.length < 4) {
           return wasi_common.errnoInval;
         }
-        final inPtr = platform.asInt(args[0]);
-        final outPtr = platform.asInt(args[1]);
-        final nsubscriptions = platform.asInt(args[2]);
-        final neventsPtr = platform.asInt(args[3]);
+        final inPtr = asInt(args[0]);
+        final outPtr = asInt(args[1]);
+        final nsubscriptions = asInt(args[2]);
+        final neventsPtr = asInt(args[3]);
 
         final view = _memoryView();
         if (view == null) {
@@ -1722,7 +1731,7 @@ final class WASIPreview1Host {
           pollStartMonotonic: pollStartMonotonic,
         );
         // A synchronous sleep can return before its deadline.
-        while (waitNanos > 0 && platform.sleepForNanos(waitNanos)) {
+        while (waitNanos > 0 && process.sleepForNanos(waitNanos)) {
           waitNanos = _writePollEvents(
             bytes: bytes,
             data: data,
@@ -1806,8 +1815,8 @@ final class WASIPreview1Host {
       fd: dirFd,
       base: baseDirectory,
     );
-    if (platform.traceSyscalls) {
-      platform.trace(
+    if (process.traceSyscalls) {
+      process.trace(
         '[wasi:path] dirFd=$dirFd preopen=$baseDirectory path=$resolvedPath errno=${host.errno}',
       );
     }
@@ -1904,7 +1913,7 @@ final class WASIPreview1Host {
       );
       if (tag == wasi_common.eventTypeFdRead ||
           tag == wasi_common.eventTypeFdWrite) {
-        platform.setUint64(
+        setUint64(
           data,
           eventPtr + wasi_common.eventFdReadwriteNbytesOffset,
           nbytes,
@@ -1931,7 +1940,7 @@ final class WASIPreview1Host {
       subscriptionPtr + _subscriptionClockIdOffset,
       Endian.little,
     );
-    final timeout = platform.getUint64(
+    final timeout = getUint64(
       data,
       subscriptionPtr + _subscriptionClockTimeoutOffset,
     );
@@ -2190,7 +2199,9 @@ final class WASIPreview1Host {
       wasi_common.clockRealtime ||
       wasi_common.clockMonotonic => HostClocks.nanosPerMicrosecond,
       wasi_common.clockProcessCpuTimeId ||
-      wasi_common.clockThreadCpuTimeId => platform.cpuClockResolution(clockId),
+      wasi_common.clockThreadCpuTimeId => process.cpuClockResolution(
+        thread: clockId == wasi_common.clockThreadCpuTimeId,
+      ),
       _ => null,
     };
   }

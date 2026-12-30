@@ -24,6 +24,10 @@
 
 ### Migration
 
+- Use a named signal such as `WASIProcessSignal.term` in process handlers.
+  The Preview1 binding decodes `proc_raise` numbers and rejects zero.
+  The signal enum no longer exposes raw codes or a no-signal case.
+
 - `Component.decode` rejects obsolete async resource destructors and nonzero
   reserved bytes on scheduling instructions. Rebuild components using the
   current binary grammar. Enable nested namespaces and packages at decode
