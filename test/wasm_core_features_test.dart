@@ -10,6 +10,89 @@ import 'support/runtime_environment.dart';
 import 'support/wasm_fixtures.dart';
 
 void main() {
+  test('Core types use distinct value, reference and heap encodings', () {
+    for (final entry in const {
+      'function type in a value slot': 'AGFzbQEAAAABBQFgAWAA',
+      'reserved abstract type': 'AGFzbQEAAAABBQFgAXUA',
+      'reserved table type': 'AGFzbQEAAAAEBAFlAAE=',
+      'reserved ref.null heap type': 'AGFzbQEAAAABBAFgAAADAgEACgcBBQDQZhoL',
+      'reserved heap prefix': 'AGFzbQEAAAABBAFgAAADAgEACggBBgDQYQAaCw==',
+      'reserved initializer heap type': 'AGFzbQEAAAAGBgFpANBoCw==',
+      'overlong abstract type': 'AGFzbQEAAAABBAFgAAADAgEACggBBgDQ8H8aCw==',
+      'exact type without custom descriptors': 'AGFzbQEAAAABBwFgAWNiAAA=',
+      'exact ref.null without custom descriptors':
+          'AGFzbQEAAAABBAFgAAADAgEACggBBgDQYgAaCw==',
+    }.entries) {
+      expect(
+        () => Module.interpreted(
+          base64Decode(entry.value).buffer,
+          features: {CoreFeature.gc, CoreFeature.exceptionHandling},
+        ),
+        throwsA(isA<CompileError>()),
+        reason: entry.key,
+      );
+    }
+    // Non-negative s33 indices can use a longer encoding.
+    Module.interpreted(
+      base64Decode('AGFzbQEAAAABBAFgAAADAgEACggBBgDQgAAaCw==').buffer,
+    );
+  });
+
+  test('field type indices cannot escape a recursive group', () {
+    for (final explicit in [false, true]) {
+      final bytes = Uint8List.fromList([
+        0,
+        97,
+        115,
+        109,
+        1,
+        0,
+        0,
+        0,
+        1,
+        explicit ? 10 : 8,
+        2,
+        if (explicit) ...[0x4e, 1],
+        0x5e,
+        0x63,
+        1,
+        0,
+        0x60,
+        0,
+        0,
+      ]).buffer;
+      expect(
+        () => Module.interpreted(bytes, features: {CoreFeature.gc}),
+        throwsA(isA<CompileError>()),
+      );
+    }
+  });
+
+  test('exact heap types use unsigned indices behind the proposal gate', () {
+    final bytes = Uint8List.fromList([
+      0,
+      97,
+      115,
+      109,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0xca,
+      1,
+      66,
+      for (var i = 0; i < 65; i++) ...[0x60, 0, 0],
+      0x60,
+      1,
+      0x63,
+      0x62,
+      64,
+      0,
+    ]).buffer;
+    Module.interpreted(bytes, features: {CoreFeature.customDescriptors});
+  });
+
   test('constant expressions use Wasm types before linking', () {
     for (final entry in const {
       'data offset ref.null': 'AGFzbQEAAAAFAwEAAQsHAQDQcAsBYQ==',

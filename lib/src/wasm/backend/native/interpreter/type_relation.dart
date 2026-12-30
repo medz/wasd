@@ -164,12 +164,4 @@ abstract final class HeapType {
   static const none = -15;
   static const nofunc = -13;
   static const noextern = -14;
-
-  static int canonical(int heapType) => switch (heapType) {
-    -11 => noexn,
-    -24 => noexn,
-    -25 => nofunc,
-    -26 => noextern,
-    _ => heapType,
-  };
 }

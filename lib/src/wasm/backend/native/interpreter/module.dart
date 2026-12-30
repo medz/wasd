@@ -18,15 +18,14 @@ enum WasmElementMode { active, passive, declarative }
 
 enum WasmCompositeTypeKind { function, struct, array }
 
-final class _DecodedValueType {
-  const _DecodedValueType({
-    required this.valueType,
-    required this.runtimeSupported,
-  });
-
-  final WasmValueType valueType;
-  final bool runtimeSupported;
-}
+// References and vectors occupy a single tagged slot. Their signature keeps
+// the complete type for validation, linking and zero initialization.
+WasmValueType storageType(int lead) => switch (lead) {
+  0x7e => WasmValueType.i64,
+  0x7d => WasmValueType.f32,
+  0x7c => WasmValueType.f64,
+  _ => WasmValueType.i32,
+};
 
 abstract final class WasmImportKind {
   static const int function = 0x00;
@@ -56,8 +55,6 @@ final class WasmFunctionType {
     this.superTypeIndices = const <int>[],
     this.descriptorTypeIndex,
     this.describesTypeIndex,
-    this.isFunctionType = true,
-    this.runtimeSupported = true,
     this.recGroupSize = 1,
     this.recGroupPosition = 0,
     this.declaresSubtype = false,
@@ -70,7 +67,6 @@ final class WasmFunctionType {
     this.superTypeIndices = const <int>[],
     this.descriptorTypeIndex,
     this.describesTypeIndex,
-    this.runtimeSupported = false,
     this.recGroupSize = 1,
     this.recGroupPosition = 0,
     this.declaresSubtype = false,
@@ -78,8 +74,7 @@ final class WasmFunctionType {
   }) : params = const <WasmValueType>[],
        results = const <WasmValueType>[],
        paramTypeSignatures = const <String>[],
-       resultTypeSignatures = const <String>[],
-       isFunctionType = false;
+       resultTypeSignatures = const <String>[];
 
   final List<WasmValueType> params;
   final List<WasmValueType> results;
@@ -90,8 +85,7 @@ final class WasmFunctionType {
   final List<int> superTypeIndices;
   final int? descriptorTypeIndex;
   final int? describesTypeIndex;
-  final bool isFunctionType;
-  final bool runtimeSupported;
+  bool get isFunctionType => kind == WasmCompositeTypeKind.function;
   final int recGroupSize;
   final int recGroupPosition;
   final bool declaresSubtype;
@@ -157,7 +151,6 @@ final class WasmImport {
     required this.name,
     required this.kind,
     this.functionTypeIndex,
-    this.isExactFunction = false,
     this.tableType,
     this.memoryType,
     this.globalType,
@@ -168,7 +161,7 @@ final class WasmImport {
   final String name;
   final int kind;
   final int? functionTypeIndex;
-  final bool isExactFunction;
+  bool get isExactFunction => kind == WasmImportKind.exactFunction;
   final WasmTableType? tableType;
   final WasmMemoryType? memoryType;
   final WasmGlobalType? globalType;
@@ -239,35 +232,14 @@ final class WasmDataSegment {
 }
 
 final class WasmElementSegment {
-  const WasmElementSegment.active({
+  const WasmElementSegment({
+    required this.mode,
     required this.tableIndex,
     required this.offsetExpr,
-    this.functionIndices = const [],
-    this.expressions = const [],
-    this.refTypeCode = 0x70,
-    this.refTypeSignature = '70',
-    this.usesLegacyFunctionIndices = false,
-  }) : mode = WasmElementMode.active;
-
-  const WasmElementSegment.passive({
-    this.functionIndices = const [],
-    this.expressions = const [],
-    this.refTypeCode = 0x70,
-    this.refTypeSignature = '70',
-    this.usesLegacyFunctionIndices = false,
-  }) : mode = WasmElementMode.passive,
-       tableIndex = 0,
-       offsetExpr = null;
-
-  const WasmElementSegment.declarative({
-    this.functionIndices = const [],
-    this.expressions = const [],
-    this.refTypeCode = 0x70,
-    this.refTypeSignature = '70',
-    this.usesLegacyFunctionIndices = false,
-  }) : mode = WasmElementMode.declarative,
-       tableIndex = 0,
-       offsetExpr = null;
+    required this.functionIndices,
+    required this.expressions,
+    required this.refTypeSignature,
+  });
 
   final WasmElementMode mode;
   final int tableIndex;
@@ -276,9 +248,7 @@ final class WasmElementSegment {
   // Evaluate initializers at instantiation, when the imported globals and
   // function identities are known and each instance has its own GC objects.
   final List<Uint8List> expressions;
-  final int refTypeCode;
-  final String? refTypeSignature;
-  final bool usesLegacyFunctionIndices;
+  final String refTypeSignature;
 
   bool get isActive => mode == WasmElementMode.active;
   bool get isPassive => mode == WasmElementMode.passive;
@@ -394,12 +364,12 @@ final class WasmModule {
     WasmFeatureSet features = const WasmFeatureSet(),
     Map<String, List<Uint8List>>? customSections,
   }) {
-    final reader = ByteReader(wasmBytes);
+    final reader = ByteReader(
+      wasmBytes,
+      customDescriptors: features.isEnabled('custom-descriptors'),
+    );
 
     final magic = reader.readBytes(4);
-    if (features.componentModel) {
-      // Component model binary format support is not implemented yet.
-    }
     if (magic.length != 4 ||
         magic[0] != 0x00 ||
         magic[1] != 0x61 ||
@@ -622,66 +592,46 @@ final class WasmModule {
   }) {
     final superTypeIndices = <int>[];
     var form = leadingForm;
-    var hasDescribes = false;
-    var hasDescriptor = false;
-    var declaresSubtype = false;
-    var subtypeFinal = false;
-    int? descriptorTypeIndex;
+    final declaresSubtype = form == 0x50 || form == 0x4f;
+    final subtypeFinal = form == 0x4f;
+    if (declaresSubtype) {
+      final count = reader.readVarUint32();
+      for (var i = 0; i < count; i++) {
+        superTypeIndices.add(reader.readVarUint32());
+      }
+      form = reader.readByte();
+    }
     int? describesTypeIndex;
-
-    while (true) {
-      switch (form) {
-        case 0x50:
-        case 0x4f:
-          declaresSubtype = true;
-          subtypeFinal = subtypeFinal || form == 0x4f;
-          final superCount = reader.readVarUint32();
-          for (var i = 0; i < superCount; i++) {
-            superTypeIndices.add(reader.readVarUint32());
-          }
-          form = reader.readByte();
-          continue;
-        case 0x4c:
-          if (!insideRecGroup || hasDescribes || hasDescriptor) {
-            throw const FormatException('Malformed type descriptor wrapper.');
-          }
-          hasDescribes = true;
-          describesTypeIndex = reader.readVarUint32();
-          if (describesTypeIndex >= currentTypeIndex) {
-            throw const FormatException('Forward use of described type.');
-          }
-          form = reader.readByte();
-          continue;
-        case 0x4d:
-          if (!insideRecGroup || hasDescriptor) {
-            throw const FormatException('Malformed type descriptor wrapper.');
-          }
-          hasDescriptor = true;
-          descriptorTypeIndex = reader.readVarUint32();
-          form = reader.readByte();
-          continue;
-        default:
-          _parseCompositeType(
-            form: form,
-            reader: reader,
-            sink: sink,
-            superTypeIndices: superTypeIndices,
-            descriptorTypeIndex: descriptorTypeIndex,
-            describesTypeIndex: describesTypeIndex,
-            declaresSubtype: declaresSubtype,
-            subtypeFinal: subtypeFinal,
-            recGroupSize: recGroupSize,
-            recGroupPosition: recGroupPosition,
-          );
-          if (!insideRecGroup) {
-            _validateImplicitRecTypeScoping(
-              sink.last,
-              currentTypeIndex: currentTypeIndex,
-            );
-          }
-          return;
+    int? descriptorTypeIndex;
+    if (form == 0x4c || form == 0x4d) {
+      reader.requireCustomDescriptors();
+      if (!insideRecGroup) {
+        throw const FormatException('Malformed type descriptor wrapper.');
+      }
+      if (form == 0x4c) {
+        describesTypeIndex = reader.readVarUint32();
+        if (describesTypeIndex >= currentTypeIndex) {
+          throw const FormatException('Forward use of described type.');
+        }
+        form = reader.readByte();
+      }
+      if (form == 0x4d) {
+        descriptorTypeIndex = reader.readVarUint32();
+        form = reader.readByte();
       }
     }
+    _parseCompositeType(
+      form: form,
+      reader: reader,
+      sink: sink,
+      superTypeIndices: superTypeIndices,
+      descriptorTypeIndex: descriptorTypeIndex,
+      describesTypeIndex: describesTypeIndex,
+      declaresSubtype: declaresSubtype,
+      subtypeFinal: subtypeFinal,
+      recGroupSize: recGroupSize,
+      recGroupPosition: recGroupPosition,
+    );
   }
 
   static void _parseCompositeType({
@@ -700,20 +650,23 @@ final class WasmModule {
         form != 0x5f) {
       throw const FormatException('Descriptor type must be a struct.');
     }
+    // Every type in the current recursive group is visible, including
+    // forward references. Later groups are outside the current scope.
+    final typeCount = sink.length - recGroupPosition + recGroupSize;
     switch (form) {
       case 0x60:
-        final functionType = _readFunctionType(reader);
+        final params = _readValueTypeVector(reader, typeCount);
+        final results = _readValueTypeVector(reader, typeCount);
         sink.add(
           WasmFunctionType(
-            params: functionType.$1,
-            paramTypeSignatures: functionType.$2,
-            results: functionType.$3,
-            resultTypeSignatures: functionType.$4,
+            params: params.$1,
+            paramTypeSignatures: params.$2,
+            results: results.$1,
+            resultTypeSignatures: results.$2,
             kind: WasmCompositeTypeKind.function,
             superTypeIndices: List.unmodifiable(superTypeIndices),
             descriptorTypeIndex: descriptorTypeIndex,
             describesTypeIndex: describesTypeIndex,
-            runtimeSupported: functionType.$5,
             recGroupSize: recGroupSize,
             recGroupPosition: recGroupPosition,
             declaresSubtype: declaresSubtype,
@@ -721,7 +674,7 @@ final class WasmModule {
           ),
         );
       case 0x5e:
-        final fieldSignature = _readFieldType(reader);
+        final fieldSignature = _readFieldType(reader, typeCount);
         sink.add(
           WasmFunctionType.nonFunction(
             kind: WasmCompositeTypeKind.array,
@@ -739,7 +692,7 @@ final class WasmModule {
         final fieldCount = reader.readVarUint32();
         final fieldSignatures = <String>[];
         for (var i = 0; i < fieldCount; i++) {
-          fieldSignatures.add(_readFieldType(reader));
+          fieldSignatures.add(_readFieldType(reader, typeCount));
         }
         sink.add(
           WasmFunctionType.nonFunction(
@@ -769,13 +722,6 @@ final class WasmModule {
     final groupEnd = groupStart + groupLength;
     bool inGroup(int index) => index >= groupStart && index < groupEnd;
 
-    void validateSignatureScope(String signature) {
-      final heapType = _concreteHeapTypeFromSignature(signature);
-      if (heapType != null && heapType >= groupEnd) {
-        throw const FormatException('Unknown type.');
-      }
-    }
-
     for (var i = groupStart; i < groupEnd; i++) {
       final type = types[i];
       final descriptor = type.descriptorTypeIndex;
@@ -787,24 +733,6 @@ final class WasmModule {
       if (describes != null && !inGroup(describes)) {
         throw const FormatException('Described type is outside rec group.');
       }
-      for (final signature in type.paramTypeSignatures) {
-        validateSignatureScope(signature);
-      }
-      for (final signature in type.resultTypeSignatures) {
-        validateSignatureScope(signature);
-      }
-      for (final fieldSignature in type.fieldSignatures) {
-        final bytes = _fieldSignatureBytes(fieldSignature);
-        final valueBytes = bytes.sublist(0, bytes.length - 1);
-        validateSignatureScope(_typeEncodingSignature(valueBytes));
-      }
-    }
-
-    for (var i = groupStart; i < groupEnd; i++) {
-      final type = types[i];
-      final descriptor = type.descriptorTypeIndex;
-      final describes = type.describesTypeIndex;
-
       if (descriptor != null && types[descriptor].describesTypeIndex != i) {
         throw const FormatException('Type is not described by its descriptor.');
       }
@@ -813,30 +741,6 @@ final class WasmModule {
           'Described type is not described by descriptor.',
         );
       }
-    }
-  }
-
-  static void _validateImplicitRecTypeScoping(
-    WasmFunctionType type, {
-    required int currentTypeIndex,
-  }) {
-    void validateSignature(String signature) {
-      final heapType = _concreteHeapTypeFromSignature(signature);
-      if (heapType != null && heapType > currentTypeIndex) {
-        throw const FormatException('Unknown type.');
-      }
-    }
-
-    for (final signature in type.paramTypeSignatures) {
-      validateSignature(signature);
-    }
-    for (final signature in type.resultTypeSignatures) {
-      validateSignature(signature);
-    }
-    for (final fieldSignature in type.fieldSignatures) {
-      final bytes = _fieldSignatureBytes(fieldSignature);
-      final valueBytes = bytes.sublist(0, bytes.length - 1);
-      validateSignature(_typeEncodingSignature(valueBytes));
     }
   }
 
@@ -1001,8 +905,8 @@ final class WasmModule {
     String subFieldSignature,
     String superFieldSignature,
   ) {
-    final subField = _parseFieldSignature(subFieldSignature);
-    final superField = _parseFieldSignature(superFieldSignature);
+    final subField = parseFieldSignature(subFieldSignature);
+    final superField = parseFieldSignature(superFieldSignature);
     if (subField == null || superField == null) {
       return false;
     }
@@ -1024,86 +928,33 @@ final class WasmModule {
   static ({bool nullable, bool exact, int heapType})? parseReferenceSignature(
     String signature,
   ) {
-    if (signature.isEmpty || signature.length.isOdd) {
-      return null;
+    if (signature.length < 2 || signature.length.isOdd) return null;
+    final lead = int.parse(signature.substring(0, 2), radix: 16);
+    if (!ByteReader.isReferenceType(lead)) return null;
+    if (signature.length == 2) {
+      if (!ByteReader.isAbstractHeapType(lead)) return null;
+      return (nullable: true, exact: false, heapType: lead - 128);
     }
-    final bytes = <int>[];
-    for (var i = 0; i < signature.length; i += 2) {
-      bytes.add(int.parse(signature.substring(i, i + 2), radix: 16));
+    final bytes = Uint8List(signature.length ~/ 2);
+    for (var i = 0; i < bytes.length; i++) {
+      bytes[i] = int.parse(signature.substring(2 * i, 2 * i + 2), radix: 16);
     }
-    if (bytes.isEmpty) {
-      return null;
-    }
-    if (bytes.length == 1) {
-      final heap = legacyHeapType(bytes.single);
-      if (heap == null) {
-        return null;
-      }
-      return (nullable: true, exact: false, heapType: heap);
-    }
-    final prefix = bytes.first;
-    if (prefix != 0x63 && prefix != 0x64) {
-      return null;
-    }
-    var offset = 1;
-    if (offset < bytes.length &&
-        (bytes[offset] == 0x62 || bytes[offset] == 0x61)) {
-      offset++;
-    }
-    final decoded = _readSignedLeb33FromBytes(bytes, offset);
-    if (decoded == null || decoded.$2 != bytes.length) {
-      return null;
-    }
-    return (
-      nullable: prefix == 0x63,
-      exact: bytes[1] == 0x62,
-      heapType: HeapType.canonical(decoded.$1),
-    );
+    final reader = ByteReader(bytes, customDescriptors: true);
+    final ref = reader.readReferenceType();
+    return reader.isEOF ? ref : null;
   }
 
-  static ({String valueSignature, int mutability})? _parseFieldSignature(
+  static ({String valueSignature, int mutability})? parseFieldSignature(
     String signature,
   ) {
-    if (signature.length < 4 || signature.length.isOdd) {
-      return null;
-    }
-    final bytes = <int>[];
-    for (var i = 0; i < signature.length; i += 2) {
-      bytes.add(int.parse(signature.substring(i, i + 2), radix: 16));
-    }
-    if (bytes.length < 2) {
-      return null;
-    }
-    final mutability = bytes.last;
-    if (mutability != 0 && mutability != 1) {
-      return null;
-    }
+    if (signature.length < 4 || signature.length.isOdd) return null;
+    final end = signature.length - 2;
+    final mutability = int.parse(signature.substring(end), radix: 16);
+    if (mutability > 1) return null;
     return (
-      valueSignature: _typeEncodingSignature(
-        bytes.sublist(0, bytes.length - 1),
-      ),
+      valueSignature: signature.substring(0, end),
       mutability: mutability,
     );
-  }
-
-  static int? legacyHeapType(int code) {
-    return switch (code & 0xff) {
-      0x70 => HeapType.func, // funcref
-      0x6f => HeapType.extern, // externref
-      0x6e => HeapType.any, // anyref
-      0x6d => HeapType.eq, // eqref
-      0x6c => HeapType.i31, // i31ref
-      0x6b => HeapType.struct, // structref
-      0x6a => HeapType.array, // arrayref
-      0x69 => HeapType.exn, // exnref
-      0x68 => HeapType.noexn, // noexn legacy alias
-      0x74 => HeapType.noexn, // nullexnref
-      0x75 => HeapType.noexn, // noexn
-      0x71 => HeapType.none, // nullref
-      0x72 => HeapType.noextern, // nullexternref
-      0x73 => HeapType.nofunc, // nullfuncref
-      _ => null,
-    };
   }
 
   static bool _isSubType(
@@ -1141,13 +992,13 @@ final class WasmModule {
     return false;
   }
 
-  static String _readFieldType(ByteReader reader) {
+  static String _readFieldType(ByteReader reader, int typeCount) {
     final startOffset = reader.offset;
     final typeByte = reader.readByte();
     if (typeByte == 0x78 || typeByte == 0x77) {
       // Packed i8/i16 storage types.
     } else {
-      _readValueTypeWithLeadingByte(reader, typeByte);
+      reader.readValueType(first: typeByte, typeCount: typeCount);
     }
     final mutability = reader.readByte();
     if (mutability != 0 && mutability != 1) {
@@ -1184,6 +1035,9 @@ final class WasmModule {
       switch (kind) {
         case WasmImportKind.function:
         case WasmImportKind.exactFunction:
+          if (kind == WasmImportKind.exactFunction) {
+            reader.requireCustomDescriptors();
+          }
           importedFunctions++;
           sink.add(
             WasmImport(
@@ -1191,7 +1045,6 @@ final class WasmModule {
               name: fieldName,
               kind: kind,
               functionTypeIndex: reader.readVarUint32(),
-              isExactFunction: kind == WasmImportKind.exactFunction,
             ),
           );
 
@@ -1318,115 +1171,45 @@ final class WasmModule {
     final count = reader.readVarUint32();
     for (var i = 0; i < count; i++) {
       final flags = reader.readVarUint32();
-
-      switch (flags) {
-        case 0:
-          final offsetExpr = _readInitExpression(reader);
-          final functionIndices = _readFunctionIndexVector(reader);
-          sink.add(
-            WasmElementSegment.active(
-              tableIndex: 0,
-              offsetExpr: offsetExpr,
-              functionIndices: functionIndices,
-              refTypeCode: 0x70,
-              usesLegacyFunctionIndices: true,
-            ),
-          );
-
-        case 1:
-          _readElemKind(reader);
-          sink.add(
-            WasmElementSegment.passive(
-              functionIndices: _readFunctionIndexVector(reader),
-              refTypeCode: 0x70,
-              usesLegacyFunctionIndices: true,
-            ),
-          );
-
-        case 2:
-          final tableIndex = reader.readVarUint32();
-          final offsetExpr = _readInitExpression(reader);
-          _readElemKind(reader);
-          sink.add(
-            WasmElementSegment.active(
-              tableIndex: tableIndex,
-              offsetExpr: offsetExpr,
-              functionIndices: _readFunctionIndexVector(reader),
-              refTypeCode: 0x70,
-              usesLegacyFunctionIndices: true,
-            ),
-          );
-
-        case 3:
-          _readElemKind(reader);
-          sink.add(
-            WasmElementSegment.declarative(
-              functionIndices: _readFunctionIndexVector(reader),
-              refTypeCode: 0x70,
-              usesLegacyFunctionIndices: true,
-            ),
-          );
-
-        case 4:
-          final offsetExpr = _readInitExpression(reader);
-          sink.add(
-            WasmElementSegment.active(
-              tableIndex: 0,
-              offsetExpr: offsetExpr,
-              expressions: _readElementExpressions(reader),
-              refTypeCode: 0x70,
-            ),
-          );
-
-        case 5:
-          final refTypeStart = reader.offset;
-          final refTypeCode = _readReferenceTypeCode(reader);
-          final refTypeSignature = _typeEncodingSignature(
-            reader.bytes.sublist(refTypeStart, reader.offset),
-          );
-          sink.add(
-            WasmElementSegment.passive(
-              expressions: _readElementExpressions(reader),
-              refTypeCode: refTypeCode,
-              refTypeSignature: refTypeSignature,
-            ),
-          );
-
-        case 6:
-          final tableIndex = reader.readVarUint32();
-          final offsetExpr = _readInitExpression(reader);
-          final refTypeStart = reader.offset;
-          final refTypeCode = _readReferenceTypeCode(reader);
-          final refTypeSignature = _typeEncodingSignature(
-            reader.bytes.sublist(refTypeStart, reader.offset),
-          );
-          sink.add(
-            WasmElementSegment.active(
-              tableIndex: tableIndex,
-              offsetExpr: offsetExpr,
-              expressions: _readElementExpressions(reader),
-              refTypeCode: refTypeCode,
-              refTypeSignature: refTypeSignature,
-            ),
-          );
-
-        case 7:
-          final refTypeStart = reader.offset;
-          final refTypeCode = _readReferenceTypeCode(reader);
-          final refTypeSignature = _typeEncodingSignature(
-            reader.bytes.sublist(refTypeStart, reader.offset),
-          );
-          sink.add(
-            WasmElementSegment.declarative(
-              expressions: _readElementExpressions(reader),
-              refTypeCode: refTypeCode,
-              refTypeSignature: refTypeSignature,
-            ),
-          );
-
-        default:
-          throw UnsupportedError('Unsupported element segment flag: $flags');
+      if (flags > 7) {
+        throw const FormatException('Invalid element segment flags.');
       }
+      final mode = switch (flags & 3) {
+        1 => WasmElementMode.passive,
+        3 => WasmElementMode.declarative,
+        _ => WasmElementMode.active,
+      };
+      final tableIndex = (flags & 3) == 2 ? reader.readVarUint32() : 0;
+      final offset = mode == WasmElementMode.active
+          ? _readInitExpression(reader)
+          : null;
+      // Function indices denote non-null (ref func). Expression segments
+      // without a type annotation use the nullable funcref shorthand.
+      final indices = flags < 4;
+      var signature = indices ? '6470' : '70';
+      if ((flags & 3) != 0) {
+        if (indices) {
+          _readElemKind(reader);
+        } else {
+          final start = reader.offset;
+          reader.readReferenceType();
+          signature = _typeEncodingSignature(
+            reader.bytes.sublist(start, reader.offset),
+          );
+        }
+      }
+      sink.add(
+        WasmElementSegment(
+          mode: mode,
+          tableIndex: tableIndex,
+          offsetExpr: offset,
+          functionIndices: indices
+              ? _readFunctionIndexVector(reader)
+              : const [],
+          expressions: indices ? const [] : _readElementExpressions(reader),
+          refTypeSignature: signature,
+        ),
+      );
     }
   }
 
@@ -1441,11 +1224,11 @@ final class WasmModule {
       for (var j = 0; j < localDeclCount; j++) {
         final localCount = bodyReader.readVarUint32();
         final typeStart = bodyReader.offset;
-        final decodedType = _readValueType(bodyReader);
+        final localType = storageType(bodyReader.readValueType());
         locals.add(
           WasmLocalDecl(
             count: localCount,
-            type: decodedType.valueType,
+            type: localType,
             typeSignature: _typeEncodingSignature(
               bodyReader.bytes.sublist(typeStart, bodyReader.offset),
             ),
@@ -1550,7 +1333,7 @@ final class WasmModule {
           }
         case 0xfb:
           final subOpcode = reader.readVarUint32();
-          final pseudoOpcode = Opcodes.prefixed(0xfb, subOpcode);
+          final pseudoOpcode = Opcodes.gc(subOpcode, reader.customDescriptors);
           switch (pseudoOpcode) {
             case Opcodes.structNew:
             case Opcodes.structNewDefault:
@@ -1594,116 +1377,23 @@ final class WasmModule {
     }
   }
 
-  static (
-    List<WasmValueType>,
-    List<String>,
-    List<WasmValueType>,
-    List<String>,
-    bool,
-  )
-  _readFunctionType(ByteReader reader) {
-    final params = _readValueTypeVector(reader);
-    final results = _readValueTypeVector(reader);
-    return (
-      params.$1,
-      params.$2,
-      results.$1,
-      results.$2,
-      params.$3 && results.$3,
-    );
-  }
-
-  static (List<WasmValueType>, List<String>, bool) _readValueTypeVector(
+  static (List<WasmValueType>, List<String>) _readValueTypeVector(
     ByteReader reader,
+    int typeCount,
   ) {
     final count = reader.readVarUint32();
     final valueTypes = <WasmValueType>[];
     final signatures = <String>[];
-    var allSupported = true;
     for (var i = 0; i < count; i++) {
       final startOffset = reader.offset;
-      final decoded = _readValueType(reader);
-      valueTypes.add(decoded.valueType);
+      valueTypes.add(storageType(reader.readValueType(typeCount: typeCount)));
       signatures.add(
         _typeEncodingSignature(
           reader.bytes.sublist(startOffset, reader.offset),
         ),
       );
-      allSupported = allSupported && decoded.runtimeSupported;
     }
-    return (
-      List.unmodifiable(valueTypes),
-      List.unmodifiable(signatures),
-      allSupported,
-    );
-  }
-
-  static _DecodedValueType _readValueType(ByteReader reader) {
-    return _readValueTypeWithLeadingByte(reader, reader.readByte());
-  }
-
-  static _DecodedValueType _readValueTypeWithLeadingByte(
-    ByteReader reader,
-    int leadingByte,
-  ) {
-    switch (leadingByte) {
-      case 0x7f:
-        return _DecodedValueType(
-          valueType: WasmValueType.i32,
-          runtimeSupported: true,
-        );
-      case 0x7e:
-        return _DecodedValueType(
-          valueType: WasmValueType.i64,
-          runtimeSupported: true,
-        );
-      case 0x7d:
-        return _DecodedValueType(
-          valueType: WasmValueType.f32,
-          runtimeSupported: true,
-        );
-      case 0x7c:
-        return _DecodedValueType(
-          valueType: WasmValueType.f64,
-          runtimeSupported: true,
-        );
-      case 0x63:
-      case 0x64:
-        reader.readHeapType();
-        return _DecodedValueType(
-          valueType: WasmValueType.i32,
-          runtimeSupported: false,
-        );
-      case 0x7b:
-      case 0x70:
-      case 0x71:
-      case 0x72:
-      case 0x73:
-      case 0x74:
-      case 0x75:
-      case 0x6f:
-      case 0x6e:
-      case 0x6d:
-      case 0x6c:
-      case 0x6b:
-      case 0x6a:
-      case 0x69:
-      case 0x68:
-      case 0x67:
-      case 0x66:
-      case 0x65:
-      case 0x62:
-      case 0x61:
-      case 0x60:
-        return _DecodedValueType(
-          valueType: WasmValueType.i32,
-          runtimeSupported: false,
-        );
-      default:
-        throw UnsupportedError(
-          'Unsupported value type: 0x${leadingByte.toRadixString(16)}',
-        );
-    }
+    return (List.unmodifiable(valueTypes), List.unmodifiable(signatures));
   }
 
   static void _readElemKind(ByteReader reader) {
@@ -1729,215 +1419,32 @@ final class WasmModule {
         ),
       );
 
-  static List<int> _fieldSignatureBytes(String fieldSignature) {
-    if (fieldSignature.length < 4 || fieldSignature.length.isOdd) {
-      throw StateError('Invalid field signature: $fieldSignature');
-    }
-    final bytes = <int>[];
-    for (var i = 0; i < fieldSignature.length; i += 2) {
-      bytes.add(int.parse(fieldSignature.substring(i, i + 2), radix: 16));
-    }
-    if (bytes.length < 2) {
-      throw StateError('Invalid field signature: $fieldSignature');
-    }
-    bytes.removeLast(); // mutability
-    return bytes;
-  }
-
-  static int? _concreteHeapTypeFromSignature(String signature) {
-    if (signature.isEmpty || signature.length.isOdd) {
-      return null;
-    }
-    final bytes = <int>[];
-    for (var i = 0; i < signature.length; i += 2) {
-      bytes.add(int.parse(signature.substring(i, i + 2), radix: 16));
-    }
-    if (bytes.isEmpty) {
-      return null;
-    }
-    final lead = bytes.first;
-    switch (lead) {
-      case 0x7f:
-      case 0x7e:
-      case 0x7d:
-      case 0x7c:
-      case 0x7b:
-      case 0x78:
-      case 0x77:
-        return null;
-    }
-    if (lead == 0x63 || lead == 0x64) {
-      var offset = 1;
-      if (offset < bytes.length &&
-          (bytes[offset] == 0x62 || bytes[offset] == 0x61)) {
-        offset++;
-      }
-      final decoded = _readSignedLeb33FromBytes(bytes, offset);
-      if (decoded == null || decoded.$2 != bytes.length) {
-        return null;
-      }
-      return decoded.$1 >= 0 ? decoded.$1 : null;
-    }
-    if (_isLegacyHeapTypeCode(lead)) {
-      return null;
-    }
-    final decoded = _readSignedLeb33FromBytes(bytes, 0);
-    if (decoded == null || decoded.$2 != bytes.length) {
-      return null;
-    }
-    return decoded.$1 >= 0 ? decoded.$1 : null;
-  }
-
-  static (int, int)? _readSignedLeb33FromBytes(List<int> bytes, int offset) {
-    if (offset < 0 || offset >= bytes.length) {
-      return null;
-    }
-    var result = bytes[offset] & 0x7f;
-    var shift = 7;
-    var byte = bytes[offset];
-    var multiplier = 128;
-    var index = offset + 1;
-    while ((byte & 0x80) != 0) {
-      if (index >= bytes.length) {
-        return null;
-      }
-      byte = bytes[index++];
-      result += (byte & 0x7f) * multiplier;
-      multiplier *= 128;
-      shift += 7;
-      if (shift > 35) {
-        return null;
-      }
-    }
-    if (shift == 35 && byte > 0x0f && byte < 0x70) return null;
-    return (byte < 0x40 ? result : result - multiplier, index);
-  }
-
   static WasmTableType _readTableType(
     ByteReader reader, {
     required bool allowInitExpression,
   }) {
-    final tableTypeStart = reader.offset;
-    final lead = reader.readByte();
-    if (allowInitExpression && lead == 0x40) {
-      final tableFlags = reader.readByte();
-      if (tableFlags != 0x00) {
-        throw UnsupportedError(
-          'Unsupported table init flags: 0x${tableFlags.toRadixString(16)}',
-        );
-      }
-      final refTypeStart = reader.offset;
-      final refType = _readReferenceType(reader);
-      final refTypeSignature = _typeEncodingSignature(
-        reader.bytes.sublist(refTypeStart, reader.offset),
-      );
-      final limits = reader.readLimits();
-      validateLimits(limits, memory: false);
-      return WasmTableType(
-        refType: refType,
-        min: limits.min,
-        max: limits.max,
-        isTable64: limits.memory64,
-        refTypeSignature: refTypeSignature,
-        initExpr: _readInitExpression(reader),
-      );
+    final first = reader.readByte();
+    final hasInit = allowInitExpression && first == 0x40;
+    if (hasInit && reader.readByte() != 0) {
+      throw const FormatException('Invalid table initializer flags.');
     }
-
-    reader.offset = tableTypeStart;
-    final refTypeStart = reader.offset;
-    final refType = _readReferenceType(reader);
-    final refTypeSignature = _typeEncodingSignature(
-      reader.bytes.sublist(refTypeStart, reader.offset),
+    final start = hasInit ? reader.offset : reader.offset - 1;
+    final ref = reader.readReferenceType(hasInit ? null : first);
+    final signature = _typeEncodingSignature(
+      reader.bytes.sublist(start, reader.offset),
     );
     final limits = reader.readLimits();
     validateLimits(limits, memory: false);
     return WasmTableType(
-      refType: refType,
+      refType: ref.heapType == HeapType.func
+          ? WasmRefType.funcref
+          : WasmRefType.externref,
       min: limits.min,
       max: limits.max,
       isTable64: limits.memory64,
-      refTypeSignature: refTypeSignature,
+      refTypeSignature: signature,
+      initExpr: hasInit ? _readInitExpression(reader) : null,
     );
-  }
-
-  static WasmRefType _readReferenceType(ByteReader reader) {
-    final lead = _readReferenceTypeCode(reader);
-    switch (lead) {
-      case 0x70:
-        return WasmRefType.funcref;
-      case 0x6f:
-      case 0x71:
-      case 0x72:
-      case 0x73:
-      case 0x74:
-      case 0x6e:
-      case 0x6d:
-      case 0x6c:
-      case 0x6b:
-      case 0x6a:
-      case 0x69:
-      case 0x68:
-      case 0x67:
-      case 0x66:
-      case 0x65:
-        return WasmRefType.externref;
-      case 0x63:
-      case 0x64:
-      case 0x62:
-      case 0x61:
-        return WasmRefType.externref;
-      default:
-        throw UnsupportedError(
-          'Unsupported ref type: 0x${lead.toRadixString(16)}',
-        );
-    }
-  }
-
-  static int _readReferenceTypeCode(ByteReader reader) {
-    final lead = reader.readByte();
-    if (_isLegacyHeapTypeCode(lead)) {
-      return lead;
-    }
-    if (lead == 0x63 || lead == 0x64 || lead == 0x62 || lead == 0x61) {
-      var heapLead = reader.readByte();
-      if (heapLead == 0x62 || heapLead == 0x61) {
-        heapLead = reader.readByte();
-      }
-      if (_isLegacyHeapTypeCode(heapLead)) {
-        return heapLead;
-      }
-      reader.readVarInt33(heapLead);
-      return lead;
-    }
-    if (lead <= 0x60 || lead >= 0x80) {
-      reader.readVarInt33(lead);
-      return lead;
-    }
-    throw UnsupportedError('Unsupported ref type: 0x${lead.toRadixString(16)}');
-  }
-
-  static bool _isLegacyHeapTypeCode(int code) {
-    switch (code & 0xff) {
-      case 0x65:
-      case 0x66:
-      case 0x67:
-      case 0x68:
-      case 0x6c:
-      case 0x70: // funcref
-      case 0x6f: // externref
-      case 0x6e: // anyref
-      case 0x6d: // eqref
-      case 0x6b: // structref
-      case 0x6a: // arrayref
-      case 0x69: // exnref
-      case 0x71: // nullref
-      case 0x72: // nullexternref
-      case 0x74: // nullexnref
-      case 0x73: // nullfuncref
-        return true;
-      default:
-        return false;
-    }
   }
 
   static WasmMemoryType _readMemoryType(ByteReader reader) {
@@ -1964,11 +1471,10 @@ final class WasmModule {
 
   static WasmGlobalType _readGlobalType(ByteReader reader) {
     final typeStart = reader.offset;
-    final decodedValueType = _readValueType(reader);
+    final valueType = storageType(reader.readValueType());
     final valueTypeSignature = _typeEncodingSignature(
       reader.bytes.sublist(typeStart, reader.offset),
     );
-    final valueType = decodedValueType.valueType;
     final mutability = reader.readByte();
     if (mutability != 0 && mutability != 1) {
       throw UnsupportedError('Invalid global mutability: $mutability');

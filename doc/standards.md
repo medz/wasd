@@ -12,13 +12,14 @@ per commit. Each result below applies to its named inputs and runtime.
 | Core 3.0 | [WebAssembly/spec at `957c932`](https://github.com/WebAssembly/spec/tree/957c932e7158c5a6891be68ca424aaa0aa505f97) | 261 files, 64,088 WASD commands and 1,248 external text assertions |
 | Public multi-memory | [16 selected official scripts](core_features.md#executable-acceptance-matrix) | 396 commands through `Module` and `Instance` |
 | Threads proposal | [Four pinned scripts](core_features.md#shared-memory-and-waiting) | 597 WASD commands and 22 external text assertions, plus separate cooperative wait/notify tests |
+| Custom descriptors proposal | [14 pinned scripts](https://github.com/WebAssembly/testsuite/tree/193e551ff22663995b1ac95dc62344133669e14b/proposals/custom-descriptors) | 860 WASD commands and 16 external text assertions with the proposal enabled |
 | Component Model | [WebAssembly/component-model at `0220da8`](https://github.com/WebAssembly/component-model/tree/0220da84209397d9067c19cac83dae969aa85a7b/test) | 74 files, 1,742 WASD commands and five external text assertions |
 | Preview1 | [Frozen WITX](https://github.com/WebAssembly/WASI/tree/fae981bae14809d91f9bc2d63852d461f331d161/preview1/witx) | 72 selected upstream guests on native AOT and five portable runtime profiles |
 | WASI 0.2.12 | [Stable WIT](https://github.com/WebAssembly/WASI/tree/281ba75fafcd50961ef55f9e52747afcc9b71ede) | CLI command and HTTP proxy components on VM, Node and Chrome |
 | WASI 0.3.0, 0.3.1, 0.3.2 | [Versioned contracts](../tool/wasi_preview3_contract.lock.json) | CLI command and HTTP service per version on VM, Node and Chrome. The upstream native AOT suite runs 0.3.0 only |
 
 The Core snapshot is the [October 2026 Candidate Recommendation Draft](https://www.w3.org/TR/2026/CRD-wasm-core-2-20261001/).
-The Component Model and threads suites are versioned separately. Binary format
+The Component Model and proposal suites are versioned separately. Binary format
 version 1 does not select a specification revision or enable optional features.
 
 ## Core runtime

@@ -911,7 +911,7 @@ final class ComponentWritableStream<T>
 
 CoreFeature [wasd, wasm]
 enum CoreFeature
-  values: multiMemory, exceptionHandling, multiTable, simd, gc, threads
+  values: multiMemory, exceptionHandling, multiTable, simd, gc, customDescriptors, threads
 
 Exception [wasd, wasm]
 abstract interface class Exception

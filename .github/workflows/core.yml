@@ -85,6 +85,9 @@ jobs:
           for report in build/conformance/threads-*.json; do
             jq -e '.totals | .files_passed == 4 and .commands_passed == 619 and .external_text_assertions == 22' "$report"
           done
+          for report in build/conformance/custom-descriptors-*.json; do
+            jq -e '.totals | .files_passed == 14 and .commands_passed == 876 and .external_text_assertions == 16' "$report"
+          done
       - run: dart run tool/component_spec_runner.dart --output-json=build/component-values.json
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

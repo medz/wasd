@@ -47,12 +47,28 @@ File _verifyBlob(File file, String blob) {
   return file;
 }
 
-const _threadSources = {
-  'atomic': '9f3cd65dbb52953d5872f08637aaf210b98e1006',
-  'exports': '4a34734b07569f02a01aa3834a397664c74a8840',
-  'imports': '51dfbceaa2839a48910e0566976e1bdb1eb0f114',
-  'memory': 'e10c3497a1d3efc0329431079c6111b25dd3ec50',
-};
+// The pinned submodule identifies the complete source tree for each proposal.
+Future<Map<String, File>> _proposalInputs(String suite, String revision) async {
+  final result = await Process.run('git', [
+    '-C',
+    testsuite,
+    'ls-tree',
+    revision,
+    'proposals/$suite/',
+  ]);
+  if (result.exitCode != 0) throw StateError(result.stderr.toString());
+  final files = <String, File>{};
+  for (final line in const LineSplitter().convert(result.stdout as String)) {
+    if (!line.endsWith('.wast')) continue;
+    final [metadata, path] = line.split('\t');
+    files[path] = _verifyBlob(
+      File('$testsuite/$path'),
+      metadata.split(' ').last,
+    );
+  }
+  if (files.isEmpty) throw StateError('Missing proposal scripts for $suite.');
+  return files;
+}
 
 Future<Map<String, Object?>> preparePinned(
   String suite,
@@ -78,16 +94,9 @@ Future<Map<String, Object?>> preparePinned(
       'Expected testsuite revision ${inventory['testsuite_revision']}.',
     );
   }
-  final threads = suite == 'threads';
-  final inputs = threads
-      ? {
-          for (final entry in _threadSources.entries)
-            'proposals/threads/${entry.key}.wast': _verifyBlob(
-              File('$testsuite/proposals/threads/${entry.key}.wast'),
-              entry.value,
-            ),
-        }
-      : verifyCoreSpecInputs(inventory);
+  final inputs = suite == 'core'
+      ? verifyCoreSpecInputs(inventory)
+      : await _proposalInputs(suite, inventory['testsuite_revision'] as String);
   final requested = args
       .where((arg) => arg.startsWith('--file='))
       .map((arg) => arg.substring('--file='.length))
@@ -114,7 +123,7 @@ Future<Map<String, Object?>> preparePinned(
     source: testsuite,
     revision: inventory['testsuite_revision'] as String,
   );
-  if (!threads) {
+  if (suite == 'core') {
     manifest['core_specification'] = {
       'repository': inventory['repository'],
       'revision': _revision,

@@ -1118,7 +1118,6 @@ _hostFunctionVm(
     functionRefs: functions,
     dataSegments: const <Uint8List?>[],
     elementSegments: const <List<Object?>?>[],
-    elementSegmentRefTypeCodes: const <int>[],
   );
   return (vm: vm, reference: functions[0]);
 }

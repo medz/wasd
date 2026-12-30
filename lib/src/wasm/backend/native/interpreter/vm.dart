@@ -332,7 +332,6 @@ final class WasmVm {
     required WasmFunctionSpace functionRefs,
     required List<Uint8List?> dataSegments,
     required List<List<Object?>?> elementSegments,
-    required List<int> elementSegmentRefTypeCodes,
     this.store,
     this.hasAsyncOnlyHostImports = false,
   }) : _functions = functions,
@@ -344,18 +343,11 @@ final class WasmVm {
        _globals = globals,
        _functionRefs = functionRefs,
        _dataSegments = dataSegments,
-       _elementSegments = elementSegments,
-       _elementSegmentRefTypeCodes = elementSegmentRefTypeCodes {
+       _elementSegments = elementSegments {
     if (_tagTypes.length != _tagNominalTypeKeys.length) {
       throw ArgumentError(
         'tagTypes length ${_tagTypes.length} does not match '
         'tagNominalTypeKeys length ${_tagNominalTypeKeys.length}.',
-      );
-    }
-    if (_elementSegmentRefTypeCodes.length != _elementSegments.length) {
-      throw ArgumentError(
-        'elementSegmentRefTypeCodes length ${_elementSegmentRefTypeCodes.length} '
-        'does not match element segment count ${_elementSegments.length}.',
       );
     }
     functionRefs.vm = this;
@@ -371,11 +363,9 @@ final class WasmVm {
   final WasmFunctionSpace _functionRefs;
   final List<Uint8List?> _dataSegments;
   final List<List<Object?>?> _elementSegments;
-  final List<int> _elementSegmentRefTypeCodes;
   final WasmStore? store;
   int get maxCallDepth => store?.maxCallDepth ?? 1024;
   final bool hasAsyncOnlyHostImports;
-  static const int _nullRef = -1;
   static final BigInt _u32MaskBigInt = BigInt.from(0xffffffff);
   static final BigInt _u64MaskBigInt = (BigInt.one << 64) - BigInt.one;
 
@@ -4001,7 +3991,7 @@ final class WasmVm {
     required GcRefTypeImmediate targetType,
   }) {
     if (descriptor == null) {
-      throw StateError('null descriptor reference');
+      throw WasmNullDescriptorTrap();
     }
     if (!_gcRefMatches(value, targetType)) {
       return false;
@@ -4165,7 +4155,7 @@ final class WasmVm {
     }
     final descriptor = _popRef(stack);
     if (descriptor == null) {
-      throw StateError('null descriptor reference');
+      throw WasmNullDescriptorTrap();
     }
     final fields = List<WasmValue>.filled(
       type.fieldSignatures.length,
@@ -4199,7 +4189,7 @@ final class WasmVm {
     }
     final descriptor = _popRef(stack);
     if (descriptor == null) {
-      throw StateError('null descriptor reference');
+      throw WasmNullDescriptorTrap();
     }
     final fields = type.fieldSignatures
         .map(WasmValue.defaultForSignature)
@@ -4420,13 +4410,9 @@ final class WasmVm {
       sourceOffset: sourceOffset,
       length: length,
     );
-    final segmentRefTypeCode = _elementSegmentRefTypeCodes[elementIndex];
     final elements = List<WasmValue>.generate(
       length,
-      (index) => _coerceArrayElementFromSegment(
-        segmentRefTypeCode: segmentRefTypeCode,
-        segmentValue: segmentValues[index],
-      ),
+      (index) => WasmValue.reference(segmentValues[index]),
       growable: false,
     );
     _pushRef(
@@ -4543,12 +4529,8 @@ final class WasmVm {
       sourceOffset: sourceOffset,
       length: length,
     );
-    final segmentRefTypeCode = _elementSegmentRefTypeCodes[elementIndex];
     for (var i = 0; i < length; i++) {
-      elements[destinationOffset + i] = _coerceArrayElementFromSegment(
-        segmentRefTypeCode: segmentRefTypeCode,
-        segmentValue: segmentValues[i],
-      );
+      elements[destinationOffset + i] = WasmValue.reference(segmentValues[i]);
     }
   }
 
@@ -4695,23 +4677,6 @@ final class WasmVm {
         valueTypeCode: valueTypeCode,
       );
     }, growable: false);
-  }
-
-  WasmValue _coerceArrayElementFromSegment({
-    required int segmentRefTypeCode,
-    required Object? segmentValue,
-  }) {
-    if (segmentValue == null) {
-      return WasmValue.i32(_nullRef);
-    }
-    if (segmentValue is int &&
-        (segmentRefTypeCode == 0x69 || segmentRefTypeCode == 0x6c)) {
-      if (segmentValue < 0) {
-        return WasmValue.reference(segmentValue);
-      }
-      return WasmValue.reference(allocateConstI31Ref(segmentValue));
-    }
-    return WasmValue.reference(segmentValue);
   }
 
   int _numericArrayElementSize(int valueTypeCode) {

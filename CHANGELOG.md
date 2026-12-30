@@ -36,6 +36,10 @@
 
 ### Migration
 
+- Enable `CoreFeature.customDescriptors` for experimental exact function
+  imports, exact heap types and struct descriptors. The interpreter and
+  component decoder now reject reserved reference type codes. Type indices
+  in fields must be visible in their recursive group.
 - Recompile modules that use pre-standard exception instructions. The
   interpreter accepts Core 3.0 `try_table`, `throw` and `throw_ref`.
 - Each `ComponentHost.bindComponent` and `ComponentHostBindingPlan.bind`

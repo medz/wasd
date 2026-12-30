@@ -186,6 +186,9 @@ enum CoreFeature {
   /// Wasm garbage-collected objects and reference operations.
   gc,
 
+  /// Experimental exact types and struct descriptors. Also enables [gc].
+  customDescriptors,
+
   /// Shared memory declarations and atomic instructions.
   threads,
 }

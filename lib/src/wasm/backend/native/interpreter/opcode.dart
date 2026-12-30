@@ -13,6 +13,16 @@ abstract final class Opcodes {
     );
   }
 
+  static int gc(int subOpcode, bool customDescriptors) {
+    final opcode = prefixed(0xfb, subOpcode);
+    if (!customDescriptors &&
+        opcode >= structNewDesc &&
+        opcode <= brOnCastDescEqFail) {
+      throw const FormatException('Custom descriptors are disabled.');
+    }
+    return opcode;
+  }
+
   static bool isAtomicMemory(int opcode) =>
       (opcode >= memoryAtomicNotify && opcode <= memoryAtomicWait64) ||
       (opcode >= i32AtomicLoad && opcode <= i64AtomicRmw32CmpxchgU);

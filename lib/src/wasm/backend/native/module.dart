@@ -11,12 +11,14 @@ class Module implements wasm.Module {
 
   Module(ByteBuffer bytes, {Set<wasm.CoreFeature> features = const {}})
     : _customSections = {} {
+    final descriptors = features.contains(wasm.CoreFeature.customDescriptors);
     final options = native_features.WasmFeatureSet(
       simd: features.contains(wasm.CoreFeature.simd),
-      gc: features.contains(wasm.CoreFeature.gc),
+      gc: descriptors || features.contains(wasm.CoreFeature.gc),
       threads: features.contains(wasm.CoreFeature.threads),
       exceptionHandling: features.contains(wasm.CoreFeature.exceptionHandling),
       additionalEnabled: {
+        if (descriptors) 'custom-descriptors',
         if (features.contains(wasm.CoreFeature.multiMemory)) 'multi-memory',
         if (features.contains(wasm.CoreFeature.multiTable)) 'multi-table',
       },

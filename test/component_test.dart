@@ -12,6 +12,13 @@ import 'package:wasd/wasm.dart'
         FunctionImportExportValue;
 
 void main() {
+  test('inline Core signatures reject reserved reference types', () {
+    final bytes = _componentBytes([
+      _componentSection(0x03, [1, 0x60, 1, 0x68, 0]),
+    ]);
+    expect(() => Component.decode(bytes), throwsFormatException);
+  });
+
   for (final freshResource in [false, true]) {
     test(
       'imported component instantiation resource identity: fresh=$freshResource',
@@ -2299,13 +2306,11 @@ void main() {
         0x64,
       );
 
-      final invalidRepresentation = Component.decode(
-        _resourceInvalidRepresentationTypeComponentBytes(),
-      ).validate();
-      expect(invalidRepresentation, hasLength(1));
       expect(
-        invalidRepresentation.single.message,
-        contains('resource representation type'),
+        () => Component.decode(
+          _resourceInvalidRepresentationTypeComponentBytes(),
+        ),
+        throwsFormatException,
       );
 
       final wrongSort = Component.decode(

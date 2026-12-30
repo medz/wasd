@@ -9020,7 +9020,7 @@ ComponentTypeDefinition _readComponentTypeDefinition(ByteReader reader) {
       return ComponentTypeDefinition(
         kind: ComponentTypeKind.resource,
         resource: ComponentResourceDefinition(
-          representationTypeCode: _readResourceRepresentationTypeCode(reader),
+          representationTypeCode: reader.readValueType(),
           destructorFunctionIndex: _readOptionalComponentIndex(reader),
         ),
       );
@@ -9180,14 +9180,6 @@ ComponentValueType? _readOptionalComponentValueType(ByteReader reader) {
         'Unsupported Wasm component optional value type tag: 0x${tag.toRadixString(16)}.',
       );
   }
-}
-
-int _readResourceRepresentationTypeCode(ByteReader reader) {
-  final lead = reader.readByte();
-  if (lead == 0x63 || lead == 0x64 || lead == 0x62 || lead == 0x61) {
-    _readCoreHeapType(reader);
-  }
-  return lead;
 }
 
 int? _readOptionalComponentIndex(ByteReader reader) {
@@ -9427,35 +9419,16 @@ ComponentCoreType _readCoreRecursiveType(ByteReader reader, int lead) {
 }
 
 ComponentCoreType _readCoreSubtype(ByteReader reader, int lead) {
-  var form = lead;
-  final superTypeIndices = <int>[];
-  while (true) {
-    switch (form) {
-      case 0x50:
-      case 0x4f:
-        final superCount = reader.readVarUint32();
-        for (var i = 0; i < superCount; i++) {
-          superTypeIndices.add(reader.readVarUint32());
-        }
-        form = reader.readByte();
-        continue;
-      case 0x4c:
-      case 0x4d:
-        reader.readVarUint32();
-        form = reader.readByte();
-        continue;
-      default:
-        final composite = _readCoreCompositeType(reader, form);
-        if (superTypeIndices.isEmpty) {
-          return composite;
-        }
-        return ComponentCoreType(
-          kind: ComponentCoreTypeKind.subtype,
-          types: <ComponentCoreType>[composite],
-          superTypeIndices: List.unmodifiable(superTypeIndices),
-        );
-    }
-  }
+  if (lead != 0x50 && lead != 0x4f) return _readCoreCompositeType(reader, lead);
+  final count = reader.readVarUint32();
+  final supers = [for (var i = 0; i < count; i++) reader.readVarUint32()];
+  final composite = _readCoreCompositeType(reader, reader.readByte());
+  if (supers.isEmpty) return composite;
+  return ComponentCoreType(
+    kind: ComponentCoreTypeKind.subtype,
+    types: <ComponentCoreType>[composite],
+    superTypeIndices: List.unmodifiable(supers),
+  );
 }
 
 ComponentCoreType _readCoreCompositeType(ByteReader reader, int form) {
@@ -9486,9 +9459,7 @@ List<int> _readCoreValueTypeVector(ByteReader reader) {
   final count = reader.readVarUint32();
   final codes = <int>[];
   for (var i = 0; i < count; i++) {
-    final lead = reader.readByte();
-    codes.add(lead);
-    _readCoreValueTypeWithLead(reader, lead);
+    codes.add(reader.readValueType());
   }
   return List<int>.unmodifiable(codes);
 }
@@ -9496,7 +9467,7 @@ List<int> _readCoreValueTypeVector(ByteReader reader) {
 void _readCoreFieldType(ByteReader reader) {
   final lead = reader.readByte();
   if (lead != 0x78 && lead != 0x77) {
-    _readCoreValueTypeWithLead(reader, lead);
+    reader.readValueType(first: lead);
   }
   final mutability = reader.readByte();
   if (mutability != 0x00 && mutability != 0x01) {
@@ -9517,7 +9488,7 @@ ComponentCoreExternDescriptor _readCoreExternDescriptor(ByteReader reader) {
       );
     case 0x01:
       final start = reader.offset;
-      _readCoreReferenceType(reader);
+      reader.readReferenceType();
       return ComponentCoreExternDescriptor(
         kind: ComponentCoreSortKind.table,
         valueTypeSignature: _coreEncoding(reader, start),
@@ -9531,7 +9502,7 @@ ComponentCoreExternDescriptor _readCoreExternDescriptor(ByteReader reader) {
       );
     case 0x03:
       final start = reader.offset;
-      _readCoreValueType(reader);
+      reader.readValueType();
       return ComponentCoreExternDescriptor(
         kind: ComponentCoreSortKind.global,
         valueTypeSignature: _coreEncoding(reader, start),
@@ -9574,108 +9545,12 @@ void _readCoreTagType(ByteReader reader) {
   }
 }
 
-void _readCoreValueType(ByteReader reader) {
-  _readCoreValueTypeWithLead(reader, reader.readByte());
-}
-
-void _readCoreValueTypeWithLead(ByteReader reader, int lead) {
-  switch (lead) {
-    case 0x7f:
-    case 0x7e:
-    case 0x7d:
-    case 0x7c:
-    case 0x7b:
-      return;
-    case 0x63:
-    case 0x64:
-    case 0x62:
-    case 0x61:
-      _readCoreHeapType(reader);
-      return;
-    default:
-      if (_isCoreLegacyHeapType(lead)) {
-        return;
-      }
-      if (lead <= 0x60 || lead >= 0x80) {
-        _readSignedLebContinuation(reader, lead);
-        return;
-      }
-      throw FormatException(
-        'Unsupported Wasm component core value type: 0x${lead.toRadixString(16)}.',
-      );
-  }
-}
-
-void _readCoreReferenceType(ByteReader reader) {
-  final lead = reader.readByte();
-  if (_isCoreLegacyHeapType(lead)) {
-    return;
-  }
-  if (lead == 0x63 || lead == 0x64 || lead == 0x62 || lead == 0x61) {
-    _readCoreHeapType(reader);
-    return;
-  }
-  if (lead <= 0x60 || lead >= 0x80) {
-    _readSignedLebContinuation(reader, lead);
-    return;
-  }
-  throw FormatException(
-    'Unsupported Wasm component core reference type: 0x${lead.toRadixString(16)}.',
-  );
-}
-
-void _readCoreHeapType(ByteReader reader) {
-  var lead = reader.readByte();
-  if (lead == 0x62 || lead == 0x61) {
-    lead = reader.readByte();
-  }
-  if (_isCoreLegacyHeapType(lead)) {
-    return;
-  }
-  _readSignedLebContinuation(reader, lead);
-}
-
-bool _isCoreLegacyHeapType(int code) {
-  return switch (code & 0xff) {
-    0x65 ||
-    0x66 ||
-    0x67 ||
-    0x68 ||
-    0x69 ||
-    0x6a ||
-    0x6b ||
-    0x6c ||
-    0x6d ||
-    0x6e ||
-    0x6f ||
-    0x70 ||
-    0x71 ||
-    0x72 ||
-    0x73 ||
-    0x74 ||
-    0x75 => true,
-    _ => false,
-  };
-}
-
 bool _isSupportedResourceRepresentationTypeCode(int? code) {
   return code == 0x7f;
 }
 
 String _formatNullableByte(int? value) =>
     value == null ? 'null' : '0x${value.toRadixString(16)}';
-
-void _readSignedLebContinuation(ByteReader reader, int firstByte) {
-  var byte = firstByte;
-  var count = 1;
-  while ((byte & 0x80) != 0) {
-    if (count >= 5) {
-      throw const FormatException('Invalid signed LEB encoding.');
-    }
-    byte = reader.readByte();
-    count++;
-  }
-}
 
 List<ComponentCanonicalDefinition> _decodeCanonicalDefinitions(
   Uint8List payload,

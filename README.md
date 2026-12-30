@@ -495,6 +495,9 @@ pinned tools with `tool/ensure_toolchains.sh`. It compares the Dart VM,
 JavaScript and Wasm builds of the interpreter on identical inputs. Core
 passes 65,336 commands in 261 files, including 1,248 external text assertions.
 Threads passes 619 commands in four files, including 22 external text assertions.
+The experimental custom descriptors suite passes 876 commands in 14 files,
+including 16 external text assertions. Use `CoreFeature.customDescriptors`
+to enable it in the interpreter.
 
 The Preview1 harness exercises the same 72 selected official guests on the
 VM, Node and Chrome interpreters and the Node and Chrome WebAssembly engines.

@@ -421,7 +421,9 @@ final class _ScriptExecutionState {
         }
         if (starting &&
             linked &&
-            (error is WasmExecutionErrorContext || error is RangeError)) {
+            (error is WasmExecutionErrorContext ||
+                error is WasmNullDescriptorTrap ||
+                error is RangeError)) {
           return _CommandResult.pass();
         }
         return _CommandResult.fail('unexpected-module-error', '$type: $error');

@@ -44,7 +44,14 @@ capabilities still apply.
 | exceptionHandling | Tags, `throw`, `throw_ref` and `try_table` |
 | simd | SIMD instructions |
 | gc | Struct, array and other GC instructions |
+| customDescriptors | Experimental exact heap types, exact function imports and struct descriptors, including GC instructions |
 | threads | Shared memory declarations, atomic instructions and cooperative waits |
+
+The [custom descriptors proposal](https://github.com/WebAssembly/custom-descriptors/blob/main/proposals/custom-descriptors/Overview.md#binary-format)
+uses syntax outside Core 3.0. Pass `features: {CoreFeature.customDescriptors}`
+when compiling a Core module that uses it. Enabling `gc` alone leaves the
+proposal disabled. Run `dart run tool/spec_runner.dart --suite=custom-descriptors`
+to check all 14 pinned proposal scripts separately from the Core suite.
 
 The interpreter follows the [Core 3.0 exception encoding](https://github.com/WebAssembly/spec/blob/957c932e7158c5a6891be68ca424aaa0aa505f97/interpreter/binary/decode.ml#L336-L390).
 Rebuild binaries using the retired `try`, `catch`, `catch_all`, `delegate` or

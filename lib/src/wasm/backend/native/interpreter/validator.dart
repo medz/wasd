@@ -269,27 +269,6 @@ abstract final class WasmValidator {
       if (describesType != null) {
         _checkIndex(describesType, module.types.length, 'type');
       }
-
-      if (type.isFunctionType) {
-        for (final signature in type.paramTypeSignatures) {
-          _validateValueSignatureTypeReference(module, signature);
-        }
-        for (final signature in type.resultTypeSignatures) {
-          _validateValueSignatureTypeReference(module, signature);
-        }
-        continue;
-      }
-
-      for (final fieldSignature in type.fieldSignatures) {
-        final parsedField = _parseFieldSignature(fieldSignature);
-        if (parsedField == null) {
-          throw const FormatException('Validation failed: type mismatch.');
-        }
-        _validateValueSignatureTypeReference(
-          module,
-          parsedField.valueSignature,
-        );
-      }
     }
 
     for (final import in module.imports) {
@@ -333,10 +312,7 @@ abstract final class WasmValidator {
     }
 
     for (final element in module.elements) {
-      final signature = element.refTypeSignature;
-      if (signature != null && signature.isNotEmpty) {
-        _validateValueSignatureTypeReference(module, signature);
-      }
+      _validateValueSignatureTypeReference(module, element.refTypeSignature);
     }
 
     for (final tag in module.tags) {
@@ -352,34 +328,8 @@ abstract final class WasmValidator {
     WasmModule module,
     String signature,
   ) {
-    final lead = _signatureLeadByte(signature);
-    if (lead == null) {
-      return;
-    }
-    if (lead == 0x7f || // i32
-        lead == 0x7e || // i64
-        lead == 0x7d || // f32
-        lead == 0x7c || // f64
-        lead == 0x7b || // v128
-        lead == 0x78 || // i8
-        lead == 0x77) {
-      // i16
-      return;
-    }
-    final parsedRef = WasmModule.parseReferenceSignature(signature);
-    if (parsedRef == null) {
-      return;
-    }
-    final heapType = parsedRef.heapType;
-    if (heapType >= 0) {
-      _checkIndex(heapType, module.types.length, 'type');
-      return;
-    }
-    if (!_isKnownAbstractHeapType(heapType)) {
-      // Keep decoding/validation forward-compatible with new abstract heap
-      // codes that may not be wired into the subtype lattice yet.
-      return;
-    }
+    final ref = WasmModule.parseReferenceSignature(signature);
+    if (ref != null) _validateHeapType(module, ref.heapType);
   }
 
   static void _validateTableArity(
@@ -524,22 +474,15 @@ abstract final class WasmValidator {
         context.declaredFunctions.add(function);
       }
       for (final expr in element.expressions) {
-        _validateConstExpr(
-          context,
-          expr,
-          element.refTypeSignature ??
-              element.refTypeCode.toRadixString(16).padLeft(2, '0'),
-        );
+        _validateConstExpr(context, expr, element.refTypeSignature);
       }
       if (element.isActive) {
         _checkIndex(element.tableIndex, context.tables.length, 'element table');
         final table = context.tables[element.tableIndex];
-        if (!_isElementSegmentRefCompatible(
-          module: module,
-          segmentRefTypeCode: element.refTypeCode,
-          segmentRefTypeSignature: element.refTypeSignature,
-          segmentUsesLegacyFunctionIndices: element.usesLegacyFunctionIndices,
-          targetValueSignature: _tableValueSignature(table),
+        if (!_isValueSignatureSubtype(
+          module,
+          element.refTypeSignature,
+          _tableValueSignature(table),
         )) {
           throw const FormatException('Validation failed: type mismatch.');
         }
@@ -574,7 +517,7 @@ abstract final class WasmValidator {
   }
 
   static String _fieldStackSignature(String signature) {
-    final field = _parseFieldSignature(signature);
+    final field = WasmModule.parseFieldSignature(signature);
     if (field == null) throw const FormatException('Invalid field signature.');
     final value = field.valueSignature;
     return _isPackedStorageSignature(value) ? '7f' : value;
@@ -583,8 +526,6 @@ abstract final class WasmValidator {
   static void _validateHeapType(WasmModule module, int heapType) {
     if (heapType >= 0) {
       _checkIndex(heapType, module.types.length, 'heap type');
-    } else if (!_isKnownAbstractHeapType(HeapType.canonical(heapType))) {
-      throw const FormatException('Validation failed: invalid heap type.');
     }
   }
 
@@ -594,7 +535,7 @@ abstract final class WasmValidator {
     String expectedResult,
   ) {
     final module = context.module;
-    final reader = ByteReader(expr);
+    final reader = ByteReader(expr, customDescriptors: true);
     final stack = <String>[];
 
     Never mismatch() => throw const FormatException(
@@ -678,7 +619,7 @@ abstract final class WasmValidator {
             _encodeRefSignature(
               nullable: true,
               exact: heap.exact,
-              heapType: HeapType.canonical(heap.value),
+              heapType: heap.value,
             ),
           );
         case Opcodes.refFunc:
@@ -1034,13 +975,10 @@ abstract final class WasmValidator {
                 );
               }
               final segment = module.elements[elementIndex];
-              if (!_isElementSegmentRefCompatible(
-                module: module,
-                segmentRefTypeCode: segment.refTypeCode,
-                segmentRefTypeSignature: segment.refTypeSignature,
-                segmentUsesLegacyFunctionIndices:
-                    segment.usesLegacyFunctionIndices,
-                targetValueSignature: arrayField.valueSignature,
+              if (!_isValueSignatureSubtype(
+                module,
+                segment.refTypeSignature,
+                arrayField.valueSignature,
               )) {
                 throw const FormatException(
                   'Validation failed: type mismatch.',
@@ -1177,13 +1115,10 @@ abstract final class WasmValidator {
             _checkIndex(tableIndex, tableCount, 'table');
             final tableSignature = _tableValueSignature(tableTypes[tableIndex]);
             final elementSegment = module.elements[elementIndex];
-            if (!_isElementSegmentRefCompatible(
-              module: module,
-              segmentRefTypeCode: elementSegment.refTypeCode,
-              segmentRefTypeSignature: elementSegment.refTypeSignature,
-              segmentUsesLegacyFunctionIndices:
-                  elementSegment.usesLegacyFunctionIndices,
-              targetValueSignature: tableSignature,
+            if (!_isValueSignatureSubtype(
+              module,
+              elementSegment.refTypeSignature,
+              tableSignature,
             )) {
               throw const FormatException('Validation failed: type mismatch.');
             }
@@ -1492,33 +1427,12 @@ abstract final class WasmValidator {
           expected == _stackBottomSignature) {
         return true;
       }
-      if (expected == '7f' && _isReferenceLikeSignature(actual)) {
+      if (expected == '7f' && _isReferenceValueSignature(actual)) {
         // Local declarations collapse reference locals to i32 in the compact
         // model used by this pass.
         return true;
       }
-      if (_isValueSignatureSubtype(module, actual, expected)) {
-        return true;
-      }
-      if (!_isReferenceLikeSignature(actual) ||
-          !_isReferenceLikeSignature(expected)) {
-        return false;
-      }
-      final actualRef = WasmModule.parseReferenceSignature(actual);
-      final expectedRef = WasmModule.parseReferenceSignature(expected);
-      if (actualRef == null || expectedRef == null) {
-        return false;
-      }
-      final actualUnknownHeap =
-          actualRef.heapType < 0 &&
-          !_isKnownAbstractHeapType(actualRef.heapType);
-      final expectedUnknownHeap =
-          expectedRef.heapType < 0 &&
-          !_isKnownAbstractHeapType(expectedRef.heapType);
-      if (actualUnknownHeap || expectedUnknownHeap) {
-        return true;
-      }
-      return false;
+      return _isValueSignatureSubtype(module, actual, expected);
     }
 
     String popExpected(String expected, String label) {
@@ -1556,7 +1470,7 @@ abstract final class WasmValidator {
       if (value == _stackBottomSignature) {
         return _stackBottomSignature;
       }
-      if (!_isReferenceLikeSignature(value)) {
+      if (!_isReferenceValueSignature(value)) {
         mismatch('$label requires reference operand');
       }
       final parsed = WasmModule.parseReferenceSignature(value);
@@ -1699,7 +1613,7 @@ abstract final class WasmValidator {
         mismatch('$label requires reference operand');
       }
       final heapType = parsed.heapType;
-      if (_isKnownAbstractHeapType(heapType)) {
+      if (heapType < 0) {
         if (heapType == HeapType.func || heapType == HeapType.nofunc) {
           mismatch('$label requires typed function reference');
         }
@@ -2125,7 +2039,7 @@ abstract final class WasmValidator {
           if (fieldIndex < 0 || fieldIndex >= type.fieldSignatures.length) {
             mismatch('struct.get field index out of range: $fieldIndex');
           }
-          final parsedField = _parseFieldSignature(
+          final parsedField = WasmModule.parseFieldSignature(
             type.fieldSignatures[fieldIndex],
           );
           if (parsedField == null) {
@@ -2165,7 +2079,7 @@ abstract final class WasmValidator {
           if (fieldIndex < 0 || fieldIndex >= type.fieldSignatures.length) {
             mismatch('struct.set field index out of range: $fieldIndex');
           }
-          final parsedField = _parseFieldSignature(
+          final parsedField = WasmModule.parseFieldSignature(
             type.fieldSignatures[fieldIndex],
           );
           if (parsedField == null) {
@@ -2471,13 +2385,10 @@ abstract final class WasmValidator {
           );
           if (elementIndex >= 0 && elementIndex < module.elements.length) {
             final segment = module.elements[elementIndex];
-            if (!_isElementSegmentRefCompatible(
-              module: module,
-              segmentRefTypeCode: segment.refTypeCode,
-              segmentRefTypeSignature: segment.refTypeSignature,
-              segmentUsesLegacyFunctionIndices:
-                  segment.usesLegacyFunctionIndices,
-              targetValueSignature: tableElementSignature(tableIndex),
+            if (!_isValueSignatureSubtype(
+              module,
+              segment.refTypeSignature,
+              tableElementSignature(tableIndex),
             )) {
               mismatch('table.init element/table type mismatch');
             }
@@ -3141,7 +3052,9 @@ abstract final class WasmValidator {
         case Opcodes.arrayGet:
           final typeIndex = instruction.immediate!;
           final type = module.types[typeIndex];
-          final parsed = _parseFieldSignature(type.fieldSignatures.single);
+          final parsed = WasmModule.parseFieldSignature(
+            type.fieldSignatures.single,
+          );
           if (parsed == null) {
             mismatch('array.get invalid field signature');
           }
@@ -4078,48 +3991,20 @@ abstract final class WasmValidator {
     required bool exact,
     required int heapType,
   }) {
-    final bytes = <int>[nullable ? 0x63 : 0x64];
-    if (exact) {
-      bytes.add(0x62);
+    final bytes = <int>[nullable ? 0x63 : 0x64, if (exact) 0x62];
+    // Exact indices are u32. Ordinary concrete indices are signed s33 and
+    // need an extra zero byte when the final payload has its sign bit set.
+    if (heapType < 0) {
+      bytes.add(128 + heapType);
+    } else {
+      var value = heapType;
+      while (value >= (exact ? 128 : 64)) {
+        bytes.add((value & 0x7f) | 0x80);
+        value ~/= 128;
+      }
+      bytes.add(value);
     }
-    bytes.addAll(_encodeSignedLeb33(heapType));
     return _bytesToSignature(bytes);
-  }
-
-  static List<int> _encodeSignedLeb33(int value) {
-    final bytes = <int>[];
-    var remaining = BigInt.from(value);
-    while (true) {
-      var byte = (remaining & BigInt.from(0x7f)).toInt();
-      remaining >>= 7;
-      final signBitSet = (byte & 0x40) != 0;
-      final done =
-          (remaining == BigInt.zero && !signBitSet) ||
-          (remaining == -BigInt.one && signBitSet);
-      if (!done) {
-        byte += 0x80;
-      }
-      bytes.add(byte);
-      if (done) {
-        break;
-      }
-    }
-    return bytes;
-  }
-
-  static bool _isKnownAbstractHeapType(int heapType) {
-    return heapType == HeapType.any ||
-        heapType == HeapType.eq ||
-        heapType == HeapType.i31 ||
-        heapType == HeapType.struct ||
-        heapType == HeapType.array ||
-        heapType == HeapType.func ||
-        heapType == HeapType.extern ||
-        heapType == HeapType.exn ||
-        heapType == HeapType.none ||
-        heapType == HeapType.noexn ||
-        heapType == HeapType.nofunc ||
-        heapType == HeapType.noextern;
   }
 
   static void _validateSimpleReferenceReturnCompatibility({
@@ -4224,7 +4109,7 @@ abstract final class WasmValidator {
         type.fieldSignatures.length != 1) {
       return null;
     }
-    return _parseFieldSignature(type.fieldSignatures.single);
+    return WasmModule.parseFieldSignature(type.fieldSignatures.single);
   }
 
   static bool _isPackedStorageSignature(String signature) {
@@ -4245,36 +4130,9 @@ abstract final class WasmValidator {
     };
   }
 
-  static bool _isReferenceLikeSignature(String signature) {
-    return switch (_signatureLeadByte(signature)) {
-      0x70 || // funcref
-      0x6f || // externref
-      0x74 || // exnref (new)
-      0x75 || // noexn (new)
-      0x71 || // nullref
-      0x72 || // nullexternref
-      0x73 || // nullfuncref
-      0x6e || // anyref
-      0x6d || // eqref
-      0x6c || // i31ref
-      0x6b || // structref
-      0x6a || // arrayref
-      0x69 || // i31ref (legacy)
-      0x68 || // exnref
-      0x67 ||
-      0x66 ||
-      0x65 ||
-      0x64 ||
-      0x63 ||
-      0x62 ||
-      0x61 ||
-      0x60 => true,
-      _ => false,
-    };
-  }
-
   static bool _isReferenceValueSignature(String signature) {
-    return WasmModule.parseReferenceSignature(signature) != null;
+    final lead = _signatureLeadByte(signature);
+    return lead != null && ByteReader.isReferenceType(lead);
   }
 
   static String _tableValueSignature(WasmTableType tableType) {
@@ -4308,102 +4166,6 @@ abstract final class WasmValidator {
       return false;
     }
     return _isFuncLikeHeap(module, parsed.heapType);
-  }
-
-  static bool _isElementSegmentRefCompatible({
-    required WasmModule module,
-    required int segmentRefTypeCode,
-    required String? segmentRefTypeSignature,
-    required bool segmentUsesLegacyFunctionIndices,
-    required String targetValueSignature,
-  }) {
-    if (segmentUsesLegacyFunctionIndices && segmentRefTypeCode == 0x70) {
-      final nonNullFuncSignature = _encodeRefSignature(
-        nullable: false,
-        exact: false,
-        heapType: HeapType.func,
-      );
-      if (_isValueSignatureSubtype(
-        module,
-        nonNullFuncSignature,
-        targetValueSignature,
-      )) {
-        return true;
-      }
-    }
-    final explicitSourceSignature = segmentRefTypeSignature;
-    if (explicitSourceSignature != null &&
-        explicitSourceSignature.isNotEmpty &&
-        WasmModule.parseReferenceSignature(explicitSourceSignature) != null) {
-      return _isValueSignatureSubtype(
-        module,
-        explicitSourceSignature,
-        targetValueSignature,
-      );
-    }
-    final target = WasmModule.parseReferenceSignature(targetValueSignature);
-    if (target == null) {
-      return false;
-    }
-    final heapType = target.heapType;
-
-    switch (segmentRefTypeCode) {
-      case 0x70: // funcref
-        if (!target.nullable) {
-          return false;
-        }
-        if (heapType >= 0) {
-          return heapType < module.types.length &&
-              module.types[heapType].isFunctionType;
-        }
-        return heapType == HeapType.func;
-      case 0x6f: // externref
-        if (!target.nullable) {
-          return false;
-        }
-        return heapType == HeapType.extern;
-      case 0x69: // i31ref (legacy codepoint)
-      case 0x6c: // i31ref (current codepoint)
-        return heapType == HeapType.i31 ||
-            heapType == HeapType.eq ||
-            heapType == HeapType.any;
-      case 0x63: // (ref null ht)
-      case 0x64: // (ref ht)
-      case 0x61: // exact heap type prefix
-      case 0x62:
-        // Segment heap detail is not retained in the compact element model yet.
-        return true;
-      default:
-        return _signatureLeadByte(targetValueSignature) == segmentRefTypeCode;
-    }
-  }
-
-  static ({String valueSignature, int mutability})? _parseFieldSignature(
-    String signature,
-  ) {
-    final bytes = _signatureToBytes(signature);
-    if (bytes.length < 2) {
-      return null;
-    }
-    final mutability = bytes.last;
-    if (mutability != 0 && mutability != 1) {
-      return null;
-    }
-    return (
-      valueSignature: _bytesToSignature(bytes.sublist(0, bytes.length - 1)),
-      mutability: mutability,
-    );
-  }
-
-  static List<int> _signatureToBytes(String signature) {
-    if (signature.isEmpty || signature.length.isOdd) {
-      return const <int>[];
-    }
-    final bytes = <int>[];
-    for (var i = 0; i < signature.length; i += 2) {
-      bytes.add(_hexByteAt(signature, i));
-    }
-    return bytes;
   }
 
   static int? _signatureLeadByte(String signature) {

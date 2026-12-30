@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import '../../../store.dart';
 import 'byte_reader.dart';
+import 'execution_error.dart';
 import '../../../features.dart';
 import 'int64.dart';
 import 'imports.dart';
@@ -32,7 +33,6 @@ final class WasmInstance {
     required this.globals,
     required List<Uint8List?> dataSegments,
     required List<List<Object?>?> elementSegments,
-    required List<int> elementSegmentRefTypeCodes,
     required WasmFunctionSpace functionRefs,
     required List<WasmFunctionType> tagTypes,
     required List<String> tagNominalTypeKeys,
@@ -63,7 +63,6 @@ final class WasmInstance {
          functionRefs: functionRefs,
          dataSegments: dataSegments,
          elementSegments: elementSegments,
-         elementSegmentRefTypeCodes: elementSegmentRefTypeCodes,
        );
 
   final WasmModule module;
@@ -585,15 +584,6 @@ final class WasmInstance {
             null,
       ],
     );
-    final elementSegmentRefTypeCodes = phase(
-      'retain_element_segment_types',
-      () => List<int>.generate(
-        module.elements.length,
-        (index) => module.elements[index].refTypeCode,
-        growable: false,
-      ),
-    );
-
     final functionExports = <String, int>{};
     final globalExports = <String, int>{};
     final memoryExports = <String, WasmMemory>{};
@@ -657,7 +647,6 @@ final class WasmInstance {
         globals: globals,
         dataSegments: dataSegments,
         elementSegments: elementSegments,
-        elementSegmentRefTypeCodes: elementSegmentRefTypeCodes,
         functionRefs: functionRefs,
         tagTypes: List<WasmFunctionType>.unmodifiable(
           tagTypes.map((tag) => tag.type),
@@ -1024,7 +1013,7 @@ final class WasmInstance {
     List<WasmFunctionType> types, {
     WasmFunctionSpace? functionRefs,
   }) {
-    final reader = ByteReader(expr);
+    final reader = ByteReader(expr, customDescriptors: true);
     final stack = <WasmValue>[];
 
     WasmValue pop() {
@@ -1156,7 +1145,7 @@ final class WasmInstance {
                   }
                   final descriptor = pop().reference;
                   if (descriptor == null) {
-                    throw StateError('null descriptor reference');
+                    throw WasmNullDescriptorTrap();
                   }
                   final fields = List<WasmValue>.filled(
                     type.fieldSignatures.length,
@@ -1187,7 +1176,7 @@ final class WasmInstance {
                   }
                   final descriptor = pop().reference;
                   if (descriptor == null) {
-                    throw StateError('null descriptor reference');
+                    throw WasmNullDescriptorTrap();
                   }
                   final fields = type.fieldSignatures
                       .map(WasmValue.defaultForSignature)

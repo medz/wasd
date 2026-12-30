@@ -87,13 +87,11 @@ final class GcRefTypeImmediate {
 
 final class GcBrOnCastImmediate {
   const GcBrOnCastImmediate({
-    required this.flags,
     required this.depth,
     required this.sourceType,
     required this.targetType,
   });
 
-  final int flags;
   final int depth;
   final GcRefTypeImmediate sourceType;
   final GcRefTypeImmediate targetType;
@@ -135,7 +133,10 @@ abstract final class WasmPredecoder {
       }
     }
 
-    final reader = ByteReader(body.instructions);
+    final reader = ByteReader(
+      body.instructions,
+      customDescriptors: features.isEnabled('custom-descriptors'),
+    );
     final instructions = <Instruction>[];
     final instructionOffsets = <int>[];
     final controlStack = <int>[];
@@ -403,7 +404,7 @@ abstract final class WasmPredecoder {
         case Opcodes.selectT:
           final arity = reader.readVarUint32();
           for (var i = 0; i < arity; i++) {
-            _readSelectValueType(reader, moduleTypes);
+            reader.readValueType(typeCount: moduleTypes.length);
           }
           instructions.add(Instruction(opcode: opcode, immediate: arity));
 
@@ -430,15 +431,10 @@ abstract final class WasmPredecoder {
           instructions.add(Instruction(opcode: opcode, constant: constant));
 
         case Opcodes.refNull:
-          final heapType = reader.readHeapType();
           instructions.add(
             Instruction(
               opcode: opcode,
-              gcRefType: GcRefTypeImmediate(
-                nullable: true,
-                exact: heapType.exact,
-                heapType: heapType.value,
-              ),
+              gcRefType: _readGcRefType(reader, true),
             ),
           );
 
@@ -570,7 +566,7 @@ abstract final class WasmPredecoder {
     List<Instruction> instructions,
   ) {
     final subOpcode = reader.readVarUint32();
-    final pseudoOpcode = Opcodes.prefixed(0xfb, subOpcode);
+    final pseudoOpcode = Opcodes.gc(subOpcode, reader.customDescriptors);
     switch (pseudoOpcode) {
       case Opcodes.structNew:
       case Opcodes.structNewDefault:
@@ -631,49 +627,29 @@ abstract final class WasmPredecoder {
       case Opcodes.refCastNullable:
       case Opcodes.refCastDesc:
       case Opcodes.refCastDescEq:
-        final baseRefType = _readGcRefType(reader);
-        final nullable = switch (pseudoOpcode) {
-          Opcodes.refTest => false,
-          Opcodes.refTestNullable => true,
-          Opcodes.refCast => false,
-          Opcodes.refCastNullable => true,
-          Opcodes.refCastDesc => false,
-          Opcodes.refCastDescEq => true,
-          _ => baseRefType.nullable,
-        };
+        final nullable =
+            pseudoOpcode == Opcodes.refTestNullable ||
+            pseudoOpcode == Opcodes.refCastNullable ||
+            pseudoOpcode == Opcodes.refCastDescEq;
         instructions.add(
           Instruction(
             opcode: pseudoOpcode,
-            gcRefType: GcRefTypeImmediate(
-              nullable: nullable,
-              exact: baseRefType.exact,
-              heapType: baseRefType.heapType,
-            ),
+            gcRefType: _readGcRefType(reader, nullable),
           ),
         );
       case Opcodes.brOnCast:
       case Opcodes.brOnCastFail:
       case Opcodes.brOnCastDescEq:
       case Opcodes.brOnCastDescEqFail:
-        final flags = reader.readVarUint32();
+        final flags = reader.readByte();
+        if (flags > 3) throw const FormatException('Invalid cast flags.');
         final depth = reader.readVarUint32();
-        final sourceBase = _readGcRefType(reader);
-        final targetBase = _readGcRefType(reader);
-        final sourceType = GcRefTypeImmediate(
-          nullable: (flags & 0x01) != 0,
-          exact: sourceBase.exact,
-          heapType: sourceBase.heapType,
-        );
-        final targetType = GcRefTypeImmediate(
-          nullable: (flags & 0x02) != 0,
-          exact: targetBase.exact,
-          heapType: targetBase.heapType,
-        );
+        final sourceType = _readGcRefType(reader, (flags & 1) != 0);
+        final targetType = _readGcRefType(reader, (flags & 2) != 0);
         instructions.add(
           Instruction(
             opcode: pseudoOpcode,
             gcBrOnCast: GcBrOnCastImmediate(
-              flags: flags,
               depth: depth,
               sourceType: sourceType,
               targetType: targetType,
@@ -1226,34 +1202,13 @@ abstract final class WasmPredecoder {
     );
   }
 
-  static GcRefTypeImmediate _readGcRefType(ByteReader reader) {
-    final lead = reader.readByte();
-    switch (lead) {
-      case 0x63:
-      case 0x64:
-        final nullable = lead == 0x63;
-        final heapType = reader.readHeapType();
-        return GcRefTypeImmediate(
-          nullable: nullable,
-          exact: heapType.exact,
-          heapType: heapType.value,
-        );
-      case 0x62:
-      case 0x61:
-        final nested = reader.readByte();
-        return GcRefTypeImmediate(
-          nullable: false,
-          exact: lead == 0x62,
-          heapType: reader.readVarInt33(nested),
-        );
-      default:
-        final heapType = reader.readVarInt33(lead);
-        return GcRefTypeImmediate(
-          nullable: true,
-          exact: false,
-          heapType: heapType,
-        );
-    }
+  static GcRefTypeImmediate _readGcRefType(ByteReader reader, bool nullable) {
+    final heap = reader.readHeapType();
+    return GcRefTypeImmediate(
+      nullable: nullable,
+      exact: heap.exact,
+      heapType: heap.value,
+    );
   }
 
   static MemArg _readMemArg(ByteReader reader, List<bool> memory64ByIndex) {
@@ -1295,17 +1250,19 @@ abstract final class WasmPredecoder {
       );
     }
 
-    if (_isInlineBlockValueType(first)) {
-      final inlineType = _readInlineBlockValueTypeWithSignature(reader, first);
+    if (ByteReader.isValueType(first)) {
+      final start = reader.offset - 1;
+      reader.readValueType(first: first, typeCount: moduleTypes.length);
+      final signature = _bytesToSignature(
+        Uint8List.sublistView(reader.bytes, start, reader.offset),
+      );
       return (
         paramTypes: const <WasmValueType>[],
         paramSignatures: const <String>[],
         resultTypes: List<WasmValueType>.unmodifiable(<WasmValueType>[
-          inlineType.type,
+          storageType(first),
         ]),
-        resultSignatures: List<String>.unmodifiable(<String>[
-          inlineType.signature,
-        ]),
+        resultSignatures: List<String>.unmodifiable(<String>[signature]),
       );
     }
 
@@ -1341,113 +1298,6 @@ abstract final class WasmPredecoder {
       resultTypes: functionType.results,
       resultSignatures: resultSignatures,
     );
-  }
-
-  static void _readSelectValueType(
-    ByteReader reader,
-    List<WasmFunctionType> moduleTypes,
-  ) {
-    final typeByte = reader.readByte();
-    if (typeByte == 0x63 || typeByte == 0x64) {
-      final heapType = reader.readHeapType().value;
-      if (heapType >= moduleTypes.length) {
-        throw FormatException('Invalid select type index: $heapType');
-      }
-      return;
-    }
-    if (_isInlineBlockValueType(typeByte)) {
-      _readInlineBlockValueTypeWithSignature(reader, typeByte);
-      return;
-    }
-    throw UnsupportedError(
-      'Unsupported select type: 0x${typeByte.toRadixString(16)}',
-    );
-  }
-
-  static bool _isInlineBlockValueType(int value) {
-    switch (value) {
-      case 0x7f:
-      case 0x7e:
-      case 0x7d:
-      case 0x7c:
-      case 0x7b:
-      case 0x70:
-      case 0x71:
-      case 0x72:
-      case 0x73:
-      case 0x74:
-      case 0x6f:
-      case 0x6e:
-      case 0x6d:
-      case 0x6c:
-      case 0x6b:
-      case 0x6a:
-      case 0x69:
-      case 0x68:
-      case 0x67:
-      case 0x66:
-      case 0x65:
-      case 0x64:
-      case 0x63:
-      case 0x62:
-      case 0x61:
-      case 0x60:
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  static ({WasmValueType type, String signature})
-  _readInlineBlockValueTypeWithSignature(ByteReader reader, int first) {
-    switch (first) {
-      case 0x7f:
-        return (type: WasmValueType.i32, signature: '7f');
-      case 0x7e:
-        return (type: WasmValueType.i64, signature: '7e');
-      case 0x7d:
-        return (type: WasmValueType.f32, signature: '7d');
-      case 0x7c:
-        return (type: WasmValueType.f64, signature: '7c');
-      case 0x63:
-      case 0x64:
-        final start = reader.offset - 1;
-        reader.readHeapType();
-        return (
-          type: WasmValueType.i32,
-          signature: _bytesToSignature(
-            Uint8List.sublistView(reader.bytes, start, reader.offset),
-          ),
-        );
-      case 0x7b:
-      case 0x70:
-      case 0x71:
-      case 0x72:
-      case 0x73:
-      case 0x74:
-      case 0x6f:
-      case 0x6e:
-      case 0x6d:
-      case 0x6c:
-      case 0x6b:
-      case 0x6a:
-      case 0x69:
-      case 0x68:
-      case 0x67:
-      case 0x66:
-      case 0x65:
-      case 0x62:
-      case 0x61:
-      case 0x60:
-        return (
-          type: WasmValueType.i32,
-          signature: _bytesToSignature(<int>[first]),
-        );
-      default:
-        throw UnsupportedError(
-          'Unsupported inline block type: 0x${first.toRadixString(16)}',
-        );
-    }
   }
 
   static String _signatureForValueType(WasmValueType type) {

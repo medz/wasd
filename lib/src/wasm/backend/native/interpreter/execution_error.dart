@@ -9,3 +9,8 @@ final class WasmUnreachableTrap extends StateError {
   /// Preserves the existing StateError message and type compatibility.
   WasmUnreachableTrap() : super('unreachable trap');
 }
+
+/// A descriptor operand was null during initialization or execution.
+final class WasmNullDescriptorTrap extends StateError {
+  WasmNullDescriptorTrap() : super('null descriptor reference');
+}

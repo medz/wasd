@@ -768,26 +768,35 @@ exit 1
     expect(totals['commands_passed'], 2);
   });
 
-  test(
-    'the portable proposal matrix executes the pinned threads scripts',
-    () async {
-      final root = await Directory.systemTemp.createTemp('wasd_threads_');
-      addTearDown(() => root.delete(recursive: true));
-      final result = await Process.run(Platform.resolvedExecutable, [
-        'tool/spec_runner.dart',
-        '--target=vm',
-        '--suite=threads',
-        '--output-dir=${root.path}',
-      ]);
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-      final report =
-          jsonDecode(await File('${root.path}/threads-vm.json').readAsString())
-              as Map;
-      expect(report['totals']['files_passed'], 4);
-      expect(report['totals']['commands_passed'], 619);
-      expect(report['totals']['external_text_assertions'], 22);
-      expect(report['totals']['commands_skipped'], 0);
-    },
-    skip: !File('.toolchains/bin/wasm-tools').existsSync(),
-  );
+  for (final (suite, files, commands, external) in const [
+    ('threads', 4, 619, 22),
+    ('custom-descriptors', 14, 876, 16),
+  ]) {
+    test(
+      'the portable proposal matrix executes the pinned $suite scripts',
+      () async {
+        final root = await Directory.systemTemp.createTemp('wasd_proposal_');
+        addTearDown(() => root.delete(recursive: true));
+        final result = await Process.run(Platform.resolvedExecutable, [
+          'tool/spec_runner.dart',
+          '--target=vm',
+          '--suite=$suite',
+          '--output-dir=${root.path}',
+        ]);
+        expect(
+          result.exitCode,
+          0,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+        final report =
+            jsonDecode(await File('${root.path}/$suite-vm.json').readAsString())
+                as Map;
+        expect(report['totals']['files_passed'], files);
+        expect(report['totals']['commands_passed'], commands);
+        expect(report['totals']['external_text_assertions'], external);
+        expect(report['totals']['commands_skipped'], 0);
+      },
+      skip: !File('.toolchains/bin/wasm-tools').existsSync(),
+    );
+  }
 }

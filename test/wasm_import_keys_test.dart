@@ -130,6 +130,7 @@ void main() {
               File(
                 'test/fixtures/import_keys/exact_$names.wasm',
               ).readAsBytesSync().buffer,
+              features: {public_api.CoreFeature.customDescriptors},
             ),
             imports,
           );

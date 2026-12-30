@@ -6,10 +6,12 @@ import 'dart:typed_data';
 import '../../../limits.dart';
 
 final class ByteReader {
-  ByteReader(Uint8List bytes) : _bytes = bytes, offset = 0;
+  ByteReader(this._bytes, {this.customDescriptors = false});
+
+  final bool customDescriptors;
 
   final Uint8List _bytes;
-  int offset;
+  int offset = 0;
 
   Uint8List get bytes => _bytes;
   int get remaining => _bytes.length - offset;
@@ -47,7 +49,10 @@ final class ByteReader {
   }
 
   ByteReader readSubReader(int length) {
-    return ByteReader(readBytesView(length));
+    return ByteReader(
+      readBytesView(length),
+      customDescriptors: customDescriptors,
+    );
   }
 
   Uint8List readRemainingBytes() {
@@ -161,16 +166,54 @@ final class ByteReader {
     }
   }
 
+  static bool isAbstractHeapType(int lead) => lead >= 0x69 && lead <= 0x74;
+
+  static bool isReferenceType(int lead) =>
+      lead == 0x63 || lead == 0x64 || isAbstractHeapType(lead);
+
+  static bool isValueType(int lead) =>
+      (lead >= 0x7b && lead <= 0x7f) || isReferenceType(lead);
+
+  void requireCustomDescriptors() {
+    if (!customDescriptors) {
+      throw const FormatException('Custom descriptors are disabled.');
+    }
+  }
+
+  // Abstract heap types are single bytes. Only concrete type indices use s33.
   ({int value, bool exact}) readHeapType() {
     final lead = readByte();
-    if (lead != 0x62 && lead != 0x61) {
-      return (value: readVarInt33(lead), exact: false);
+    if (isAbstractHeapType(lead)) return (value: lead - 128, exact: false);
+    if (lead == 0x62) {
+      requireCustomDescriptors();
+      return (value: readVarUint32(), exact: true);
     }
-    final index = readVarInt33(readByte());
-    if (index < 0) {
-      throw const FormatException('Expected a concrete heap type index.');
+    final index = readVarInt33(lead);
+    if (index < 0) throw const FormatException('Invalid abstract heap type.');
+    return (value: index, exact: false);
+  }
+
+  ({bool nullable, bool exact, int heapType}) readReferenceType([int? first]) {
+    final lead = first ?? readByte();
+    if (isAbstractHeapType(lead)) {
+      return (nullable: true, exact: false, heapType: lead - 128);
     }
-    return (value: index, exact: lead == 0x62);
+    if (lead != 0x63 && lead != 0x64) {
+      throw const FormatException('Invalid reference type.');
+    }
+    final heap = readHeapType();
+    return (nullable: lead == 0x63, exact: heap.exact, heapType: heap.value);
+  }
+
+  int readValueType({int? first, int? typeCount}) {
+    final lead = first ?? readByte();
+    if (lead < 0x7b || lead > 0x7f) {
+      final ref = readReferenceType(lead);
+      if (typeCount != null && ref.heapType >= typeCount) {
+        throw const FormatException('Invalid heap type index.');
+      }
+    }
+    return lead;
   }
 
   int readVarInt32() {
