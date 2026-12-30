@@ -555,7 +555,7 @@ final class ComponentHostBindingException implements Exception
 ComponentHostBindingPlan [wasd, component]
 final class ComponentHostBindingPlan
   ComponentCanonicalAdapterProgram bindAdapters({Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}})
-  ComponentHostBinding bind({bool instanceLocalAsyncValues = false, Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}, String Function(ComponentResourceBinding)? resourceName, void Function(ComponentResourceBinding, Object)? onResourceDrop, String Function(ComponentAsyncValueBinding)? asyncValueName, int? Function(ComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(ComponentAsyncValueBinding)? onAsyncValueDrop})
+  ComponentHostBinding bind({Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}, String Function(ComponentResourceBinding)? resourceName, void Function(ComponentResourceBinding, Object)? onResourceDrop, String Function(ComponentAsyncValueBinding)? asyncValueName, int? Function(ComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(ComponentAsyncValueBinding)? onAsyncValueDrop})
   List<ComponentCanonicalHostUnsupportedDefinition> get unsupportedDefinitions
   List<ComponentValidationError> get validationErrors
   bool get canBind

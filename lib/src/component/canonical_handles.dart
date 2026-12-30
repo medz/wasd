@@ -108,7 +108,7 @@ final class ComponentCanonicalHandles
     int typeIndex,
   )
   adapterResourceIdentity;
-  late ComponentAsyncEndpointBindings asyncBindings;
+  late final ComponentAsyncValueBindingSet asyncBindings;
   final _handles = ComponentCanonicalIndexTable<_Handle>();
   final _hostToGuest = <int, int>{};
   final _endpointByHost = <int, Object>{};
@@ -330,6 +330,8 @@ final class ComponentCanonicalHandles
     )
     identity,
   ) {
+    asyncBindings = bindings;
+    if (descriptors.isEmpty) return;
     final layouts = <int, ComponentCanonicalAdapterFlatValuePlan?>{};
     final handleLayouts = <int>{};
     for (final descriptor in descriptors) {
@@ -934,11 +936,7 @@ final class _PayloadHandleBindings implements ComponentCanonicalHandleBindings {
           'Readable endpoint is already owned by a component instance.',
         );
       }
-      final bindings = owner.asyncBindings;
-      if (bindings is! ComponentAsyncValueBindingSet) {
-        throw StateError('Missing instance-local async argument bindings.');
-      }
-      bindings.checkReadableEndpoint(index, readable);
+      owner.asyncBindings.checkReadableEndpoint(index, readable);
       if (!(_seenReadableEndpoints ??= Set<Object>.identity()).add(readable)) {
         throw StateError(
           'Canonical arguments repeat an owned readable endpoint.',

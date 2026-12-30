@@ -358,14 +358,11 @@ final class LinkedComponent implements ComponentRuntime {
     );
     _initializeAdapterCallbacks(plan.adapterPlans);
     plan.bindCanonicalHandles((bindings) {
-      _handles.asyncBindings = bindings;
-      if (bindings is ComponentAsyncValueBindingSet) {
-        _handles.bindAsyncValues(
-          bindings,
-          plan.asyncValueBindings,
-          _asyncResourceIdentity,
-        );
-      }
+      _handles.bindAsyncValues(
+        bindings,
+        plan.asyncValueBindings,
+        _asyncResourceIdentity,
+      );
       for (final binding in plan.asyncValueBindings) {
         _handles.endpointKinds[binding.componentTypeIndex] =
             binding.kind == ComponentAsyncValueBindingKind.stream
@@ -378,8 +375,6 @@ final class LinkedComponent implements ComponentRuntime {
       coreFunctions: _adapterCoreCallbacks,
       componentFunctions: _adapterComponentCallbacks,
       maxBufferedElementsForStream: (_) => 0,
-      instanceLocalAsyncValues: true,
-
       onResourceDrop: (binding, representation) {
         if (!_store.canRunDestructors) return;
         final definition = types[binding.componentTypeIndex];
@@ -397,10 +392,7 @@ final class LinkedComponent implements ComponentRuntime {
         }
       },
     );
-    _adapterProgram = plan.bindAdapters(
-      coreFunctions: _adapterCoreCallbacks,
-      componentFunctions: _adapterComponentCallbacks,
-    );
+    _adapterProgram = _binding.canonicalAdapters;
     _synchronousAdapterProgram = plan.bindAdapters(
       coreFunctions: _synchronousAdapterCoreCallbacks,
       componentFunctions: _synchronousAdapterComponentCallbacks,

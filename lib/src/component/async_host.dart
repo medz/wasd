@@ -422,7 +422,12 @@ final class ComponentAsyncHost implements ComponentAsyncEndpointBindings {
     void Function(ComponentAsyncValueBinding binding)? onDrop,
     void Function(ComponentAsyncValueBinding binding, T value)? onDiscard,
   }) {
-    final bindingList = bindings.toList(growable: false);
+    final bindingList = bindings is List<ComponentAsyncValueBinding>
+        ? bindings
+        : bindings.toList(growable: false);
+    if (bindingList.isEmpty) {
+      return ComponentAsyncValueBindingSet._(this, const {});
+    }
     final seen = <int>{};
     for (final binding in bindingList) {
       final index = binding.componentTypeIndex;
@@ -496,67 +501,6 @@ final class ComponentAsyncHost implements ComponentAsyncEndpointBindings {
       );
     }
     return ComponentAsyncValueBindingSet._(this, Map.unmodifiable(valueTypes));
-  }
-
-  /// Defines async value types from a prepared component async binding list.
-  void defineAsyncValueBindings<T>(
-    Iterable<ComponentAsyncValueBinding> bindings, {
-    String Function(ComponentAsyncValueBinding binding)? nameForBinding,
-    int? Function(ComponentAsyncValueBinding binding)?
-    maxBufferedElementsForStream,
-    void Function(ComponentAsyncValueBinding binding)? onDrop,
-    void Function(ComponentAsyncValueBinding binding, T value)? onDiscard,
-  }) {
-    final bindingList = bindings is List<ComponentAsyncValueBinding>
-        ? bindings
-        : bindings.toList(growable: false);
-    checkAsyncValueBindingsAvailable(bindingList);
-    for (final binding in bindingList) {
-      _defineType<T>(
-        binding.componentTypeIndex,
-        nameForBinding?.call(binding) ?? binding.name,
-        kind: switch (binding.kind) {
-          ComponentAsyncValueBindingKind.stream =>
-            _ComponentAsyncValueKind.stream,
-          ComponentAsyncValueBindingKind.future =>
-            _ComponentAsyncValueKind.future,
-        },
-        valueValidator: binding._valueValidator,
-        maxBufferedElements:
-            binding.kind == ComponentAsyncValueBindingKind.stream
-            ? maxBufferedElementsForStream?.call(binding)
-            : null,
-        onDrop: onDrop == null ? null : () => onDrop(binding),
-        onDiscard: onDiscard == null
-            ? null
-            : (value) => onDiscard(binding, value),
-      );
-    }
-  }
-
-  /// Throws if [bindings] cannot be defined without mutating this host.
-  void checkAsyncValueBindingsAvailable(
-    Iterable<ComponentAsyncValueBinding> bindings,
-  ) {
-    final seen = <int>{};
-    for (final binding in bindings) {
-      final componentTypeIndex = binding.componentTypeIndex;
-      if (componentTypeIndex < 0) {
-        throw StateError(
-          'Component async type index $componentTypeIndex is invalid.',
-        );
-      }
-      if (!seen.add(componentTypeIndex)) {
-        throw StateError(
-          'Component async type index $componentTypeIndex is bound more than once.',
-        );
-      }
-      if (_valueTypes.containsKey(componentTypeIndex)) {
-        throw StateError(
-          'Component async type index $componentTypeIndex is already bound.',
-        );
-      }
-    }
   }
 
   void _defineType<T>(

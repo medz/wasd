@@ -266,7 +266,9 @@ For an abstract resource import, create the type on the same host that
 will run the component. Pass the type in `resources` using the import name
 (`token` at the top level or `demo.token` in interface `demo`). The type's
 debug label has no effect on matching. Aliases keep the original type and
-destructor. The [public API example](test/component_public_api_test.dart)
+destructor. Each component binding has its own stream, future and resource
+type indexes, even when several instances share a host table and scheduler.
+The [public API example](test/component_public_api_test.dart)
 shows a resource constructor and a separate static method in one interface.
 
 ## Component host permissions

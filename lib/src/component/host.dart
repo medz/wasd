@@ -122,9 +122,8 @@ final class ComponentHostBindingPlan {
 
   final ComponentHost _host;
   bool _isBound = false;
-  ComponentAsyncValueBindingSet? _instanceAsyncBindings;
-  ComponentAsyncEndpointBindings? _runtimeEndpointBindings;
-  ComponentAsyncEndpointBindings Function(ComponentAsyncEndpointBindings)?
+  ComponentAsyncEndpointBindings? _endpoints;
+  ComponentAsyncEndpointBindings Function(ComponentAsyncValueBindingSet)?
   _runtimeBindings;
 
   final ComponentCanonicalBindingPlan _canonicalPlan;
@@ -171,10 +170,14 @@ final class ComponentHostBindingPlan {
     if (validationErrors.isNotEmpty) {
       throw ComponentCanonicalHostValidationException(validationErrors);
     }
-    return _host._canonicalHost.adapterHost.bindCanonicalAdapterPlans(
+    final host = _host._canonicalHost;
+    return host.adapterHost.bindCanonicalAdapterPlans(
       adapterPlans,
-      asyncValueBindingSet: _instanceAsyncBindings,
-      endpointBindings: _runtimeEndpointBindings,
+      endpointBindings:
+          _endpoints ??
+          host.asyncHost.createAsyncValueBindingSet<Object?>(
+            asyncValueBindings,
+          ),
       coreFunctions: coreFunctions,
       componentFunctions: componentFunctions,
     );
@@ -182,10 +185,8 @@ final class ComponentHostBindingPlan {
 
   /// Defines component resources and binds the canonical builtin program.
   ///
-  /// [instanceLocalAsyncValues] keeps decoded async type indexes private to
-  /// this binding. The default retains the host's explicit low-level registry.
+  /// Stream, future and resource type indexes are private to the binding.
   ComponentHostBinding bind({
-    bool instanceLocalAsyncValues = false,
     Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
         const <int, ComponentCanonicalAdapterCallback>{},
     Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
@@ -212,58 +213,39 @@ final class ComponentHostBindingPlan {
     }
     _isBound = true;
     final asyncHost = _host._canonicalHost.asyncHost;
-    if (instanceLocalAsyncValues && asyncValueBindings.isNotEmpty) {
+    if (asyncValueBindings.isNotEmpty) {
       _host._canonicalHost.adapterHost.checkAdapterCallbacks(
         adapterPlans,
         coreFunctions: coreFunctions,
         componentFunctions: componentFunctions,
       );
     }
-    final asyncValueBindingSet =
-        instanceLocalAsyncValues && asyncValueBindings.isNotEmpty
-        ? asyncHost.createAsyncValueBindingSet<Object?>(
-            asyncValueBindings,
-            nameForBinding: asyncValueName,
-            maxBufferedElementsForStream: maxBufferedElementsForStream,
-            onDrop: onAsyncValueDrop,
-          )
-        : null;
-    final endpointBindings = _runtimeBindings?.call(
-      asyncValueBindingSet ?? asyncHost,
+    final asyncValueBindingSet = asyncHost.createAsyncValueBindingSet<Object?>(
+      asyncValueBindings,
+      nameForBinding: asyncValueName,
+      maxBufferedElementsForStream: maxBufferedElementsForStream,
+      onDrop: onAsyncValueDrop,
     );
-    final adapterProgram = _host._canonicalHost.adapterHost
-        .bindCanonicalAdapterPlans(
-          adapterPlans,
-          asyncValueBindingSet: asyncValueBindingSet,
-          endpointBindings: endpointBindings,
-          coreFunctions: coreFunctions,
-          componentFunctions: componentFunctions,
-        );
-    if (!instanceLocalAsyncValues) {
-      asyncHost.checkAsyncValueBindingsAvailable(asyncValueBindings);
-    }
+    _endpoints =
+        _runtimeBindings?.call(asyncValueBindingSet) ?? asyncValueBindingSet;
+    final adapterProgram = bindAdapters(
+      coreFunctions: coreFunctions,
+      componentFunctions: componentFunctions,
+    );
     final resourceBindingSet = _host._canonicalHost.resourceHost
         .createResourceBindingSet<Object>(
           resourceBindings,
           nameForBinding: resourceName,
           onDrop: onResourceDrop,
         );
-    if (!instanceLocalAsyncValues) {
-      asyncHost.defineAsyncValueBindings<Object?>(
-        asyncValueBindings,
-        nameForBinding: asyncValueName,
-        maxBufferedElementsForStream: maxBufferedElementsForStream,
-        onDrop: onAsyncValueDrop,
-      );
-    }
     final program = _canonicalPlan.bindWithAdapterOperations(
       adapterProgram.operations,
       resourceBindingSet: resourceBindingSet,
       asyncValueBindingSet: asyncValueBindingSet,
     );
-    _instanceAsyncBindings = asyncValueBindingSet;
-    _runtimeEndpointBindings = endpointBindings;
     return ComponentHostBinding._(
+      adapters: adapterProgram,
+      asyncTypes: asyncValueBindingSet,
       host: _host,
       resourceTypes: resourceBindingSet.resourceTypes,
       resourceBindingSet: resourceBindingSet,
@@ -324,12 +306,19 @@ final class ComponentHostBindingException implements Exception {
 /// Bound component host state.
 final class ComponentHostBinding {
   const ComponentHostBinding._({
+    required ComponentCanonicalAdapterProgram adapters,
+    required ComponentAsyncValueBindingSet asyncTypes,
     required this.host,
     required this.resourceTypes,
     required ComponentResourceBindingSet<Object> resourceBindingSet,
     required this.asyncValueBindings,
     required this.program,
-  }) : _resourceBindingSet = resourceBindingSet;
+  }) : _resourceBindingSet = resourceBindingSet,
+       _adapters = adapters,
+       _asyncTypes = asyncTypes;
+
+  final ComponentCanonicalAdapterProgram _adapters;
+  final ComponentAsyncValueBindingSet _asyncTypes;
 
   /// Component host that owns this binding.
   final ComponentHost host;
@@ -367,7 +356,7 @@ extension ComponentCanonicalHostPlanBindings on ComponentHostBindingPlan {
 
   /// Uses the existing local registry as the host backing of this instance.
   void bindCanonicalHandles(
-    ComponentAsyncEndpointBindings Function(ComponentAsyncEndpointBindings)
+    ComponentAsyncEndpointBindings Function(ComponentAsyncValueBindingSet)
     create,
   ) {
     if (_isBound) throw StateError('Component binding plan is already bound.');
@@ -377,6 +366,12 @@ extension ComponentCanonicalHostPlanBindings on ComponentHostBindingPlan {
 
 /// Internal lookup of a concrete definition's runtime nominal token.
 extension ComponentCanonicalHostBindingAccess on ComponentHostBinding {
+  /// Canonical adapters with the callbacks supplied during binding.
+  ComponentCanonicalAdapterProgram get canonicalAdapters => _adapters;
+
+  /// Endpoint types for this component instance.
+  ComponentAsyncValueBindingSet get asyncTypes => _asyncTypes;
+
   /// Resolves a local definition without exposing its mutable binding registry.
   ComponentResourceType<Object> canonicalResourceTypeAt(int index) =>
       _resourceBindingSet.canonicalResourceTypeAt(index);

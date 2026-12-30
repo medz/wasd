@@ -36,6 +36,10 @@
 
 ### Migration
 
+- Each `ComponentHost.bindComponent` and `ComponentHostBindingPlan.bind`
+  call creates instance-local stream and future types. Remove the
+  `instanceLocalAsyncValues` argument. Bindings share a handle budget
+  and scheduler, and can reuse the same type indexes.
 - Bind imported resources by name with `ComponentRuntime(resources: ...)`.
   Create resource types with `host.table.defineType<T>()`. The guest no
   longer needs a type alias to give the host a numeric binding index.

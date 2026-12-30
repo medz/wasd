@@ -2285,7 +2285,6 @@ final class _Instance {
       descriptors,
       maxBufferedElementsForStream: (_) => capacity,
     );
-    handles.asyncBindings = bindings;
     for (final binding in descriptors) {
       handles.endpointKinds[binding.componentTypeIndex] =
           binding.kind == ComponentAsyncValueBindingKind.stream

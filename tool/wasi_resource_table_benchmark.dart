@@ -535,76 +535,42 @@ _Metric _benchmarkComponentVersionedPreview2Binding(int iterations) {
   );
 }
 
-_Metric _benchmarkComponentHostStreamBinding(int iterations) {
+_Metric _benchmarkComponentHostStreamBinding(int iterations) =>
+    _benchmarkUnitStreamBinding(
+      iterations,
+      (component) => ComponentHost().bindComponent(component),
+    );
+
+_Metric _benchmarkComponentVersionedPreview3StreamBinding(int iterations) =>
+    _benchmarkUnitStreamBinding(
+      iterations,
+      (component) => WASIPreview3ComponentHost().bindComponent(component),
+    );
+
+_Metric _benchmarkUnitStreamBinding(
+  int iterations,
+  ComponentHostBinding Function(Component) bind,
+) {
   final component = Component.decode(_streamProgramBytes());
   var checksum = 0;
-
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
-    final host = ComponentHost();
-    final binding = host.bindComponent(component);
-    final packed = binding.program.invoke(0, const <Object?>[]);
-    if (packed is! int) {
-      throw StateError('component host stream.new returned non-i64');
+    final binding = bind(component);
+    final program = binding.program;
+    final handles = ComponentAsyncEndpointHandles.unpack(
+      program.invoke(0, const []) as int,
+    );
+    final written = program.invoke(2, [handles.writable, 0, 1]);
+    final read = program.invoke(1, [handles.readable, 0, 1]);
+    if (written != 1 << 4 || read != 1 << 4) {
+      throw StateError('Incomplete unit stream transfer');
     }
-    final handles = ComponentAsyncEndpointHandles.unpack(packed);
-    checksum +=
-        binding.program.invoke(2, <Object?>[
-              handles.writable,
-              <Object?>[null],
-            ])
-            as int;
-    final values =
-        binding.program.invoke(1, <Object?>[handles.readable, 1])
-            as List<Object?>;
-    checksum += values.length;
-    binding.program.invoke(5, <Object?>[handles.readable]);
-    binding.program.invoke(6, <Object?>[handles.writable]);
-    if (host.table.activeCount != 0) {
+    checksum += ((written as int) + (read as int)) >> 4;
+    program.invoke(5, [handles.readable]);
+    program.invoke(6, [handles.writable]);
+    if (binding.host.table.activeCount != 0) {
       throw StateError(
-        'component host stream table leaked ${host.table.activeCount} resources',
-      );
-    }
-  }
-  watch.stop();
-
-  return _Metric(
-    operations: iterations,
-    totalMicros: watch.elapsedMicroseconds,
-    checksum: checksum,
-  );
-}
-
-_Metric _benchmarkComponentVersionedPreview3StreamBinding(int iterations) {
-  final component = Component.decode(_streamProgramBytes());
-  var checksum = 0;
-
-  final watch = Stopwatch()..start();
-  for (var i = 0; i < iterations; i++) {
-    final host = WASIPreview3ComponentHost();
-    final binding = host.bindComponent(component);
-    final packed = binding.program.invoke(0, const <Object?>[]);
-    if (packed is! int) {
-      throw StateError(
-        'component versioned Preview3 stream.new returned non-i64',
-      );
-    }
-    final handles = ComponentAsyncEndpointHandles.unpack(packed);
-    checksum +=
-        binding.program.invoke(2, <Object?>[
-              handles.writable,
-              <Object?>[null],
-            ])
-            as int;
-    final values =
-        binding.program.invoke(1, <Object?>[handles.readable, 1])
-            as List<Object?>;
-    checksum += values.length;
-    binding.program.invoke(5, <Object?>[handles.readable]);
-    binding.program.invoke(6, <Object?>[handles.writable]);
-    if (host.componentHost.table.activeCount != 0) {
-      throw StateError(
-        'component versioned Preview3 stream table leaked ${host.componentHost.table.activeCount} resources',
+        'component stream table leaked ${binding.host.table.activeCount} resources',
       );
     }
   }
@@ -980,16 +946,16 @@ world command {
         },
       );
   var checksum = 0;
-  const readArgs = <Object?>[];
   const openArgs = <Object?>['cfg'];
-  final statArgs = <Object?>[0];
+  final handleArgs = <Object?>[0];
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     final handle = program.invokeImport('files.open', openArgs) as int;
-    statArgs[0] = handle;
-    checksum += program.invokeImport('files.stat', statArgs) as int;
-    checksum += program.invokeImport('files.descriptor.read', readArgs) as int;
+    handleArgs[0] = handle;
+    checksum += program.invokeImport('files.stat', handleArgs) as int;
+    checksum +=
+        program.invokeImport('files.descriptor.read', handleArgs) as int;
   }
   watch.stop();
 
@@ -1251,7 +1217,7 @@ _Metric _benchmarkComponentAdapterListFlatInvoke(int iterations) {
   final plans = componentCanonicalAdapterPlans(component);
   final host = const ComponentCanonicalAdapterHost();
   final memory = Memory(const MemoryDescriptor(initial: 1));
-  final realloc = (_, _, _, _) => 512;
+  int realloc(int _, int _, int _, int _) => 512;
   _writeU32List(memory, 64, const [3, 5]);
   _writeU32List(memory, 96, const [11]);
   final program = host.bindAdapterPlans(
@@ -2082,7 +2048,7 @@ _Metric _benchmarkComponentHostListStreamMemoryBinding(int iterations) {
     data.setUint32(260, (i + 1) & 0xffffffff, Endian.little);
     final host = ComponentHost();
     final binding = host.bindComponent(component);
-    final handles = host.canonicalHost.asyncHost
+    final handles = binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.streamNew,
@@ -2108,7 +2074,7 @@ _Metric _benchmarkComponentHostListStreamMemoryBinding(int iterations) {
     checksum += data.getUint32(100, Endian.little);
     checksum += data.getUint32(512, Endian.little);
     checksum += data.getUint32(516, Endian.little);
-    host.canonicalHost.asyncHost
+    binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.streamDropReadable,
@@ -2116,7 +2082,7 @@ _Metric _benchmarkComponentHostListStreamMemoryBinding(int iterations) {
           ),
         )
         .streamDropReadableHandle(handles.readable);
-    host.canonicalHost.asyncHost
+    binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.streamDropWritable,
@@ -2151,7 +2117,7 @@ _Metric _benchmarkComponentHostStringListStreamMemoryBinding(int iterations) {
     _writeStringListInput(bytes, data, i);
     final host = ComponentHost();
     final binding = host.bindComponent(component);
-    final handles = host.canonicalHost.asyncHost
+    final handles = binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.streamNew,
@@ -2184,7 +2150,7 @@ _Metric _benchmarkComponentHostStringListStreamMemoryBinding(int iterations) {
             )
             as int;
     checksum += _checksumStringListOutput(bytes, data);
-    host.canonicalHost.asyncHost
+    binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.streamDropReadable,
@@ -2192,7 +2158,7 @@ _Metric _benchmarkComponentHostStringListStreamMemoryBinding(int iterations) {
           ),
         )
         .streamDropReadableHandle(handles.readable);
-    host.canonicalHost.asyncHost
+    binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.streamDropWritable,
@@ -2229,7 +2195,7 @@ _Metric _benchmarkComponentHostListFutureMemoryBinding(int iterations) {
     data.setUint32(260, (i + 1) & 0xffffffff, Endian.little);
     final host = ComponentHost();
     final binding = host.bindComponent(component);
-    final handles = host.canonicalHost.asyncHost
+    final handles = binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.futureNew,
@@ -2253,7 +2219,7 @@ _Metric _benchmarkComponentHostListFutureMemoryBinding(int iterations) {
     checksum += data.getUint32(100, Endian.little);
     checksum += data.getUint32(512, Endian.little);
     checksum += data.getUint32(516, Endian.little);
-    host.canonicalHost.asyncHost
+    binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.futureDropReadable,
@@ -2261,7 +2227,7 @@ _Metric _benchmarkComponentHostListFutureMemoryBinding(int iterations) {
           ),
         )
         .futureDropReadableHandle(handles.readable);
-    host.canonicalHost.asyncHost
+    binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.futureDropWritable,
@@ -2296,7 +2262,7 @@ _Metric _benchmarkComponentHostStringListFutureMemoryBinding(int iterations) {
     _writeStringListInput(bytes, data, i);
     final host = ComponentHost();
     final binding = host.bindComponent(component);
-    final handles = host.canonicalHost.asyncHost
+    final handles = binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.futureNew,
@@ -2328,7 +2294,7 @@ _Metric _benchmarkComponentHostStringListFutureMemoryBinding(int iterations) {
             )
             as int;
     checksum += _checksumStringListOutput(bytes, data);
-    host.canonicalHost.asyncHost
+    binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.futureDropReadable,
@@ -2336,7 +2302,7 @@ _Metric _benchmarkComponentHostStringListFutureMemoryBinding(int iterations) {
           ),
         )
         .futureDropReadableHandle(handles.readable);
-    host.canonicalHost.asyncHost
+    binding.asyncTypes
         .bindCanonicalDefinition(
           const ComponentCanonicalDefinition(
             kind: ComponentCanonicalKind.futureDropWritable,

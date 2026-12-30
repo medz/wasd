@@ -220,7 +220,6 @@ void main() {
     var metadataCalls = 0;
     expect(
       () => plan.bind(
-        instanceLocalAsyncValues: true,
         asyncValueName: (_) {
           metadataCalls++;
           return 'unused';
@@ -244,7 +243,6 @@ void main() {
       final binding = host
           .prepareComponent(component)
           .bind(
-            instanceLocalAsyncValues: true,
             maxBufferedElementsForStream: (_) => 0,
             onAsyncValueDrop: (_) => drops++,
           );
@@ -303,9 +301,7 @@ void main() {
       final component = Component.decode(
         component_fixtures.canonicalU32FutureMemoryComponentBytes(),
       );
-      final binding = host
-          .prepareComponent(component)
-          .bind(instanceLocalAsyncValues: true);
+      final binding = host.prepareComponent(component).bind();
       final handles = ComponentAsyncEndpointHandles.unpack(
         binding.program.invoke(0, [])! as int,
       );
@@ -441,6 +437,34 @@ void main() {
       expect(stringPlan.asyncValueBindings.single.memoryLayout!.byteLength, 8);
       expect(stringPlan.asyncValueBindings.single.memoryLayout!.alignment, 4);
     });
+
+    test(
+      'bindings on one host keep stream and future type zero separate',
+      () async {
+        final host = ComponentHost();
+        final stream = host
+            .bindComponent(Component.decode(_canonicalStreamProgramBytes()))
+            .program;
+        final future = host
+            .bindComponent(Component.decode(_canonicalFutureProgramBytes()))
+            .program;
+        final a = ComponentAsyncEndpointHandles.unpack(
+          stream.invoke(0, [])! as int,
+        );
+        final b = ComponentAsyncEndpointHandles.unpack(
+          future.invoke(0, [])! as int,
+        );
+        expect(() => stream.invoke(5, [b.readable]), throwsStateError);
+        final read = future.invokeAsync(1, [b.readable, 0]);
+        future.invoke(2, [b.writable, 0]);
+        expect(await read, 0);
+        for (final (program, pair) in [(stream, a), (future, b)]) {
+          program.invoke(5, [pair.readable]);
+          program.invoke(6, [pair.writable]);
+        }
+        expect(host.table.activeCount, 0);
+      },
+    );
 
     test('binds decoded unit streams through the no-memory Core ABI', () {
       final component = Component.decode(_canonicalStreamProgramBytes());
@@ -664,7 +688,7 @@ void main() {
       expect(plan.bindingErrors, isEmpty);
 
       final binding = plan.bind();
-      final endpoints = _newStreamEndpointHandles(host, typeIndex: 1);
+      final endpoints = _newStreamEndpointHandles(binding, typeIndex: 1);
       expect(
         binding.program.invokeWithMemory(1, memory, <Object?>[
           endpoints.writable,
@@ -700,7 +724,7 @@ void main() {
       expect(data.getUint32(68, Endian.little), 2);
       expect(data.getUint32(128, Endian.little), 7);
       expect(data.getUint32(132, Endian.little), 8);
-      _dropStreamEndpointHandles(host, endpoints, typeIndex: 1);
+      _dropStreamEndpointHandles(binding, endpoints, typeIndex: 1);
       expect(host.table.activeCount, 0);
     });
 
@@ -732,7 +756,7 @@ void main() {
       expect(plan.bindingErrors, isEmpty);
 
       final binding = plan.bind();
-      final endpoints = _newStreamEndpointHandles(host, typeIndex: 1);
+      final endpoints = _newStreamEndpointHandles(binding, typeIndex: 1);
       expect(
         binding.program.invokeWithMemory(1, memory, <Object?>[
           endpoints.writable,
@@ -771,7 +795,7 @@ void main() {
       expect(String.fromCharCodes(bytes.sublist(256, 258)), 'go');
       expect(String.fromCharCodes(bytes.sublist(272, 274)), 'hi');
       expect(allocations, isEmpty);
-      _dropStreamEndpointHandles(host, endpoints, typeIndex: 1);
+      _dropStreamEndpointHandles(binding, endpoints, typeIndex: 1);
       expect(host.table.activeCount, 0);
     });
 
@@ -1163,7 +1187,7 @@ void main() {
       expect(plan.bindingErrors, isEmpty);
 
       final binding = plan.bind();
-      final endpoints = _newStreamEndpointHandles(host);
+      final endpoints = _newStreamEndpointHandles(binding);
       expect(
         binding.program.invokeWithMemory(1, memory, <Object?>[
           endpoints.writable,
@@ -1198,7 +1222,7 @@ void main() {
       expect(data.getUint32(64, Endian.little), 128);
       expect(data.getUint32(68, Endian.little), 4);
       expect(String.fromCharCodes(bytes.sublist(128, 132)), 'host');
-      _dropStreamEndpointHandles(host, endpoints);
+      _dropStreamEndpointHandles(binding, endpoints);
       expect(host.table.activeCount, 0);
     });
 
@@ -1217,7 +1241,7 @@ void main() {
         final host = ComponentHost();
 
         final binding = host.bindComponent(component);
-        final endpoints = _newStreamEndpointHandles(host);
+        final endpoints = _newStreamEndpointHandles(binding);
         final waitableHost = host.canonicalHost.waitableHost;
         final waitableSet = waitableHost.waitableSetNew();
         waitableHost.waitableJoin(endpoints.readable, waitableSet);
@@ -1257,7 +1281,7 @@ void main() {
         expect(data.getUint32(164, Endian.little), 1 << 4);
         waitableHost.waitableJoin(endpoints.readable, 0);
         waitableHost.waitableSetDrop(waitableSet);
-        _dropStreamEndpointHandles(host, endpoints);
+        _dropStreamEndpointHandles(binding, endpoints);
         expect(host.table.activeCount, 0);
       },
     );
@@ -1292,7 +1316,7 @@ void main() {
       expect(plan.bindingErrors, isEmpty);
 
       final binding = plan.bind();
-      final endpoints = _newFutureEndpointHandles(host);
+      final endpoints = _newFutureEndpointHandles(binding);
       expect(
         binding.program.invokeWithMemory(1, memory, <Object?>[
           endpoints.writable,
@@ -1325,7 +1349,7 @@ void main() {
       expect(data.getUint32(64, Endian.little), 128);
       expect(data.getUint32(68, Endian.little), 4);
       expect(String.fromCharCodes(bytes.sublist(128, 132)), 'done');
-      _dropFutureEndpointHandles(host, endpoints);
+      _dropFutureEndpointHandles(binding, endpoints);
       expect(host.table.activeCount, 0);
     });
 
@@ -1344,7 +1368,7 @@ void main() {
         final host = ComponentHost();
 
         final binding = host.bindComponent(component);
-        final endpoints = _newFutureEndpointHandles(host);
+        final endpoints = _newFutureEndpointHandles(binding);
         final waitableHost = host.canonicalHost.waitableHost;
         final waitableSet = waitableHost.waitableSetNew();
         waitableHost.waitableJoin(endpoints.readable, waitableSet);
@@ -1383,7 +1407,7 @@ void main() {
         expect(data.getUint32(164, Endian.little), 0);
         waitableHost.waitableJoin(endpoints.readable, 0);
         waitableHost.waitableSetDrop(waitableSet);
-        _dropFutureEndpointHandles(host, endpoints);
+        _dropFutureEndpointHandles(binding, endpoints);
         expect(host.table.activeCount, 0);
       },
     );
@@ -1415,7 +1439,7 @@ void main() {
       expect(plan.bindingErrors, isEmpty);
 
       final binding = plan.bind();
-      final endpoints = _newFutureEndpointHandles(host, typeIndex: 1);
+      final endpoints = _newFutureEndpointHandles(binding, typeIndex: 1);
       expect(
         binding.program.invokeWithMemory(1, memory, <Object?>[
           endpoints.writable,
@@ -1449,7 +1473,7 @@ void main() {
       expect(data.getUint32(68, Endian.little), 2);
       expect(data.getUint32(128, Endian.little), 7);
       expect(data.getUint32(132, Endian.little), 8);
-      _dropFutureEndpointHandles(host, endpoints, typeIndex: 1);
+      _dropFutureEndpointHandles(binding, endpoints, typeIndex: 1);
       expect(host.table.activeCount, 0);
     });
 
@@ -1485,7 +1509,7 @@ void main() {
       expect(plan.bindingErrors, isEmpty);
 
       final binding = plan.bind();
-      final endpoints = _newFutureEndpointHandles(host, typeIndex: 1);
+      final endpoints = _newFutureEndpointHandles(binding, typeIndex: 1);
       expect(
         binding.program.invokeWithMemory(1, memory, <Object?>[
           endpoints.writable,
@@ -1523,7 +1547,7 @@ void main() {
       expect(String.fromCharCodes(bytes.sublist(256, 258)), 'go');
       expect(String.fromCharCodes(bytes.sublist(272, 274)), 'hi');
       expect(allocations, isEmpty);
-      _dropFutureEndpointHandles(host, endpoints, typeIndex: 1);
+      _dropFutureEndpointHandles(binding, endpoints, typeIndex: 1);
       expect(host.table.activeCount, 0);
     });
 
@@ -1542,7 +1566,7 @@ void main() {
         final host = ComponentHost();
 
         final binding = host.bindComponent(component);
-        final endpoints = _newFutureEndpointHandles(host);
+        final endpoints = _newFutureEndpointHandles(binding);
         final waitableHost = host.canonicalHost.waitableHost;
         final waitableSet = waitableHost.waitableSetNew();
         waitableHost.waitableJoin(endpoints.writable, waitableSet);
@@ -1581,7 +1605,7 @@ void main() {
         expect(data.getUint32(164, Endian.little), 0);
         waitableHost.waitableJoin(endpoints.writable, 0);
         waitableHost.waitableSetDrop(waitableSet);
-        _dropFutureEndpointHandles(host, endpoints);
+        _dropFutureEndpointHandles(binding, endpoints);
         expect(host.table.activeCount, 0);
       },
     );
@@ -1589,10 +1613,10 @@ void main() {
 }
 
 ComponentAsyncEndpointHandles _newStreamEndpointHandles(
-  ComponentHost host, {
+  ComponentHostBinding binding, {
   int typeIndex = 0,
 }) {
-  final handles = host.canonicalHost.asyncHost
+  final handles = binding.asyncTypes
       .bindCanonicalDefinition(
         ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamNew,
@@ -1604,11 +1628,11 @@ ComponentAsyncEndpointHandles _newStreamEndpointHandles(
 }
 
 void _dropStreamEndpointHandles(
-  ComponentHost host,
+  ComponentHostBinding binding,
   ComponentAsyncEndpointHandles endpoints, {
   int typeIndex = 0,
 }) {
-  host.canonicalHost.asyncHost
+  binding.asyncTypes
       .bindCanonicalDefinition(
         ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamDropReadable,
@@ -1616,7 +1640,7 @@ void _dropStreamEndpointHandles(
         ),
       )
       .streamDropReadableHandle(endpoints.readable);
-  host.canonicalHost.asyncHost
+  binding.asyncTypes
       .bindCanonicalDefinition(
         ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamDropWritable,
@@ -1627,10 +1651,10 @@ void _dropStreamEndpointHandles(
 }
 
 ComponentAsyncEndpointHandles _newFutureEndpointHandles(
-  ComponentHost host, {
+  ComponentHostBinding binding, {
   int typeIndex = 0,
 }) {
-  final handles = host.canonicalHost.asyncHost
+  final handles = binding.asyncTypes
       .bindCanonicalDefinition(
         ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.futureNew,
@@ -1642,11 +1666,11 @@ ComponentAsyncEndpointHandles _newFutureEndpointHandles(
 }
 
 void _dropFutureEndpointHandles(
-  ComponentHost host,
+  ComponentHostBinding binding,
   ComponentAsyncEndpointHandles endpoints, {
   int typeIndex = 0,
 }) {
-  host.canonicalHost.asyncHost
+  binding.asyncTypes
       .bindCanonicalDefinition(
         ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.futureDropReadable,
@@ -1654,7 +1678,7 @@ void _dropFutureEndpointHandles(
         ),
       )
       .futureDropReadableHandle(endpoints.readable);
-  host.canonicalHost.asyncHost
+  binding.asyncTypes
       .bindCanonicalDefinition(
         ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.futureDropWritable,
