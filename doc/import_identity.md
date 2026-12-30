@@ -12,9 +12,10 @@ representation does not change the binary format's UTF-8 encoding. Empty names,
 Unicode and colons remain unchanged. Each decimal length and following colon
 locates one complete string, so separators within names are unambiguous.
 
-`WasmImports.key` and decoded `WasmImport.key` call the same encoder. All ten
-internal maps keep their `String` key types: synchronous/asynchronous functions,
-function types/depths, memories, tables, global values/types/bindings and tags.
+`WasmImports.key` and decoded `WasmImport.key` call the same encoder. The internal maps use it to identify synchronous and asynchronous callbacks,
+linked functions, memories, tables, global values and tags. Function imports
+bind according to their declared types, including recursive groups and
+supertypes. The same type relation applies to host and guest references.
 The spec runner/player's registered-instance bindings and the existing Component
 Core connector already use `WasmImports.key`, so they follow the same identity.
 The native adapter still selects globals using the original module/name pair
@@ -28,7 +29,7 @@ there is no legacy-key lookup or ambiguous fallback. Internal error messages
 that include keys now show the length-prefixed identity.
 
 Regressions execute all five import kinds, exact and asynchronous functions,
-metadata association, missing/type/mutability errors, deliberate global aliases,
+missing, type and mutability errors, deliberate global aliases,
 empty/Unicode/colon names and both public global collision cases. Officially
 valid local fixtures separately exercise registered bindings in the VM spec
 runner and the pure Dart interpreter compiled to JavaScript. The JavaScript

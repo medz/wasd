@@ -188,7 +188,6 @@ final class WasmInstance {
             final expectedFunctionType = module.types[typeIndex];
 
             final importedReference = imports.functionReferences[import.key];
-            final importedFunctionType = imports.functionTypes[import.key];
             if (importedReference != null &&
                 !importedReference.matchesType(
                   module.types,
@@ -198,18 +197,6 @@ final class WasmInstance {
               throw StateError(
                 'Imported function `${import.key}` has incompatible import type.',
               );
-            }
-            if (importedReference == null && importedFunctionType != null) {
-              final mismatch = _typedFunctionImportTypeMismatch(
-                expected: expectedFunctionType,
-                actual: importedFunctionType,
-              );
-              if (mismatch != null) {
-                throw StateError(
-                  'Imported function `${import.key}` has incompatible import type: '
-                  '$mismatch.',
-                );
-              }
             }
             if (importedReference != null) {
               store?.checkImport(importedReference.vm.store);
@@ -243,9 +230,6 @@ final class WasmInstance {
               HostRuntimeFunction(
                 type: module.types[typeIndex],
                 declaredTypeIndex: typeIndex,
-                runtimeTypeDepth:
-                    imports.functionTypeDepths[import.key] ??
-                    _functionTypeDepth(module, typeIndex),
                 callback: syncCallback,
                 asyncCallback: asyncCallback,
                 supportsSync: callback != null,
@@ -543,21 +527,7 @@ final class WasmInstance {
       }
     });
 
-    phase('bind_functions', () {
-      for (var i = 0; i < compiled.functions.length; i++) {
-        final typeIndex = module.functionTypeIndices[i];
-        final predecoded = compiled.functions[i];
-        functions.add(
-          DefinedRuntimeFunction(
-            type: module.types[typeIndex],
-            declaredTypeIndex: typeIndex,
-            runtimeTypeDepth: _functionTypeDepth(module, typeIndex),
-            localZeroValues: predecoded.localZeroValues,
-            instructions: predecoded.instructions,
-          ),
-        );
-      }
-    });
+    phase('bind_functions', () => functions.addAll(compiled.functions));
 
     final dataSegments = phase(
       'retain_data_segments',
@@ -678,18 +648,6 @@ final class WasmInstance {
 
   WasmFunctionReference exportedFunctionReference(String exportName) =>
       _functionRefs[_functionExports[exportName]!];
-
-  int exportedFunctionTypeDepth(String exportName) {
-    final functionIndex = _functionExports[exportName];
-    if (functionIndex == null) {
-      throw ArgumentError.value(
-        exportName,
-        'exportName',
-        'Function export not found',
-      );
-    }
-    return functions[functionIndex].runtimeTypeDepth;
-  }
 
   /// Whether [exportName] can run through the synchronous VM pipeline.
   bool exportedFunctionSupportsSync(String exportName) {
@@ -1395,14 +1353,6 @@ final class WasmInstance {
           );
   }
 
-  static bool _isNumericValueTypeSignature(String? signature) {
-    return signature == '7f' ||
-        signature == '7e' ||
-        signature == '7d' ||
-        signature == '7c' ||
-        signature == '7b';
-  }
-
   static void _validateSupportedMemoryType(
     WasmMemoryType memoryType, {
     required String context,
@@ -1446,144 +1396,6 @@ final class WasmInstance {
       );
     }
     return offset.toInt();
-  }
-
-  static int _functionTypeDepth(WasmModule module, int typeIndex) {
-    return _functionTypeDepthInternal(module, typeIndex, <int>{});
-  }
-
-  static int _functionTypeDepthInternal(
-    WasmModule module,
-    int typeIndex,
-    Set<int> seen,
-  ) {
-    if (!seen.add(typeIndex)) {
-      return 0;
-    }
-    if (typeIndex < 0 || typeIndex >= module.types.length) {
-      return 0;
-    }
-    final type = module.types[typeIndex];
-    if (!type.isFunctionType || type.superTypeIndices.isEmpty) {
-      return 0;
-    }
-    var maxDepth = 0;
-    for (final superTypeIndex in type.superTypeIndices) {
-      final superDepth = _functionTypeDepthInternal(
-        module,
-        superTypeIndex,
-        seen,
-      );
-      if (superDepth > maxDepth) {
-        maxDepth = superDepth;
-      }
-    }
-    return maxDepth + 1;
-  }
-
-  static String? _typedFunctionImportTypeMismatch({
-    required WasmFunctionType expected,
-    required WasmFunctionType actual,
-  }) {
-    if (!actual.isFunctionType) {
-      return 'expected function type, actual ${actual.kind.name}.';
-    }
-
-    final expectedParams = _functionTypeSignaturesForValidation(
-      valueTypes: expected.params,
-      signatures: expected.paramTypeSignatures,
-    );
-    final expectedResults = _functionTypeSignaturesForValidation(
-      valueTypes: expected.results,
-      signatures: expected.resultTypeSignatures,
-    );
-    final actualParams = _functionTypeSignaturesForValidation(
-      valueTypes: actual.params,
-      signatures: actual.paramTypeSignatures,
-    );
-    final actualResults = _functionTypeSignaturesForValidation(
-      valueTypes: actual.results,
-      signatures: actual.resultTypeSignatures,
-    );
-
-    if (expectedParams.length != actualParams.length ||
-        expectedResults.length != actualResults.length) {
-      return 'expected (${expectedParams.join(', ')}) -> '
-          '(${expectedResults.join(', ')}), actual '
-          '(${actualParams.join(', ')}) -> (${actualResults.join(', ')}).';
-    }
-
-    for (var i = 0; i < expectedParams.length; i++) {
-      if (expectedParams[i] != actualParams[i]) {
-        return 'parameter signature mismatch at index $i: '
-            'expected ${expectedParams[i]}, actual ${actualParams[i]}.';
-      }
-    }
-    for (var i = 0; i < expectedResults.length; i++) {
-      if (expectedResults[i] != actualResults[i]) {
-        return 'result signature mismatch at index $i: '
-            'expected ${expectedResults[i]}, actual ${actualResults[i]}.';
-      }
-    }
-
-    final carrierMismatch = _referenceFunctionCarrierMismatch(
-      signatures: actualParams,
-      carrierTypes: actual.params,
-      kind: 'parameter',
-    );
-    if (carrierMismatch != null) {
-      return carrierMismatch;
-    }
-    return _referenceFunctionCarrierMismatch(
-      signatures: actualResults,
-      carrierTypes: actual.results,
-      kind: 'result',
-    );
-  }
-
-  static List<String> _functionTypeSignaturesForValidation({
-    required List<WasmValueType> valueTypes,
-    required List<String> signatures,
-  }) {
-    if (signatures.length == valueTypes.length) {
-      return signatures
-          .map(
-            (signature) => switch (signature) {
-              '636f' => '6f',
-              '6370' => '70',
-              _ => signature,
-            },
-          )
-          .toList(growable: false);
-    }
-    return valueTypes
-        .map(
-          (type) => switch (type) {
-            WasmValueType.i32 => '7f',
-            WasmValueType.i64 => '7e',
-            WasmValueType.f32 => '7d',
-            WasmValueType.f64 => '7c',
-          },
-        )
-        .toList(growable: false);
-  }
-
-  static String? _referenceFunctionCarrierMismatch({
-    required List<String> signatures,
-    required List<WasmValueType> carrierTypes,
-    required String kind,
-  }) {
-    for (var i = 0; i < signatures.length; i++) {
-      final signature = signatures[i];
-      if (_isNumericValueTypeSignature(signature)) {
-        continue;
-      }
-      if (carrierTypes[i] != WasmValueType.i32) {
-        return 'reference signature $signature at $kind index $i uses '
-            'carrier ${carrierTypes[i].name} (expected i32).';
-      }
-    }
-    return null;
   }
 
   static Object? _externalizeResults(List<WasmValue> results) {

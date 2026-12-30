@@ -1002,7 +1002,6 @@ _hostFunctionVm(
       native_runtime.HostRuntimeFunction(
         type: type,
         declaredTypeIndex: 0,
-        runtimeTypeDepth: 0,
         callback: callback,
         asyncCallback: asyncCallback,
       ),

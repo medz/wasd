@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Indirect calls and reference casts now use the declared Wasm subtype
+  relation for imported host functions. Instances of a compiled module
+  share function definitions and retain distinct function references.
+
 - Functions now allocate slots only for the locals they reference. Both
   validation and execution keep unused runs of local declarations compact.
 

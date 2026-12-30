@@ -14,6 +14,26 @@ wasm.WasmFunction _function(wasm.Instance instance, String name) =>
     (instance.exports[name]! as wasm.FunctionImportExportValue).ref;
 
 void main() {
+  test('host functions follow declared supertypes across recursive groups', () {
+    // The imported function and an unrelated subtype share a signature and
+    // depth. Only its own parent accepts both the reference and indirect call.
+    final module = wasm.Module.interpreted(
+      base64Decode(
+        'AGFzbQEAAAABJAVOAlAAYAABf18AUABgAAF/TwEAYAABf08BAmAAAX9gAAJ/fwIHAQFtAWYAAwMEAwUCAgQEAXAAAQcZAwR0ZXN0AAEGcGFyZW50AAIFd3JvbmcAAwkHAQBBAAsBAAoeAwwA0gD7FADSAPsUBAsHAEEAEQAACwcAQQARBAALACEEbmFtZQEEAQABZgQUBAABYQIBYgMEbGVmdAQFcmlnaHQ=',
+      ).buffer,
+      features: {wasm.CoreFeature.gc},
+    );
+    final instance = wasm.Instance(module, {
+      'm': {'f': wasm.ImportExportKind.function((_) => 42)},
+    });
+    expect(_function(instance, 'test')([]), [1, 0]);
+    expect(_function(instance, 'parent')([]), 42);
+    expect(
+      () => _function(instance, 'wrong')([]),
+      throwsA(predicate((e) => '$e'.contains('signature mismatch'))),
+    );
+  });
+
   test('portable modules keep their interpreter and opt-in features', () async {
     for (final (fixture, feature) in [
       ('simd_combination', wasm.CoreFeature.simd),

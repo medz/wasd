@@ -50,11 +50,12 @@ WasmImports _imports(
   switch (kind) {
     case 'function':
     case 'exact':
-      return WasmImports(
-        functions: pair((_) => 11, (_) => BigInt.from(22)),
-        functionTypes: pair(module.types[0], module.types[wrongSecond ? 0 : 1]),
-        functionTypeDepths: pair(17, 29),
-      );
+      if (wrongSecond) {
+        final provider = _instantiate(module, _imports(kind, module));
+        final reference = provider.exportedFunctionReference('first');
+        return WasmImports(functionReferences: pair(reference, reference));
+      }
+      return WasmImports(functions: pair((_) => 11, (_) => BigInt.from(22)));
     case 'memory':
       return WasmImports(
         memories: pair(
@@ -181,8 +182,6 @@ void main() {
           case 'exact':
             expect(instance.invoke('first'), 11);
             expect(_integer(instance.invoke('second')), BigInt.from(22));
-            expect(instance.exportedFunctionTypeDepth('first'), 17);
-            expect(instance.exportedFunctionTypeDepth('second'), 29);
             expect(
               module.imports.every((i) => i.isExactFunction),
               kind == 'exact',
@@ -241,29 +240,22 @@ void main() {
   }
 
   for (final kind in ['function', 'exact']) {
-    test(
-      '$kind asynchronous callbacks and metadata keep their identity',
-      () async {
-        final module = _module('${kind}_colon');
-        final first = module.imports[0].key, second = module.imports[1].key;
-        final instance = _instantiate(
-          module,
-          WasmImports(
-            asyncFunctions: {
-              first: (_) async => 11,
-              second: (_) async => BigInt.from(22),
-            },
-            functionTypes: {first: module.types[0], second: module.types[1]},
-            functionTypeDepths: {first: 17, second: 29},
-          ),
-        );
-        expect(instance.hasAsyncOnlyHostImports, isTrue);
-        expect(await instance.invokeAsync('first'), 11);
-        expect(_integer(await instance.invokeAsync('second')), BigInt.from(22));
-        expect(instance.exportedFunctionTypeDepth('first'), 17);
-        expect(instance.exportedFunctionTypeDepth('second'), 29);
-      },
-    );
+    test('$kind asynchronous callbacks keep their identity', () async {
+      final module = _module('${kind}_colon');
+      final first = module.imports[0].key, second = module.imports[1].key;
+      final instance = _instantiate(
+        module,
+        WasmImports(
+          asyncFunctions: {
+            first: (_) async => 11,
+            second: (_) async => BigInt.from(22),
+          },
+        ),
+      );
+      expect(instance.hasAsyncOnlyHostImports, isTrue);
+      expect(await instance.invokeAsync('first'), 11);
+      expect(_integer(await instance.invokeAsync('second')), BigInt.from(22));
+    });
   }
 
   for (final wrongType in [false, true]) {

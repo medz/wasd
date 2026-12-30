@@ -371,7 +371,7 @@ final class WasmVm {
 
   bool functionRefMatchesType(Object? reference, int typeIndex) =>
       reference is WasmFunctionReference &&
-      _functionTargetMatchesType(reference, typeIndex, exact: false);
+      reference.matchesType(_types, typeIndex);
 
   Future<List<WasmValue>> invokeFunctionRefAsync(
     Object? reference,
@@ -774,11 +774,7 @@ final class WasmVm {
                 } else {
                   target = _requireFunctionTarget(_popRef(stack), opName: name);
                 }
-                if (!_functionTargetMatchesType(
-                  target,
-                  typeIndex,
-                  exact: false,
-                )) {
+                if (!target.matchesType(_types, typeIndex)) {
                   throw StateError('$name signature mismatch trap');
                 }
                 store?.checkImport(target.vm.store);
@@ -3891,42 +3887,6 @@ final class WasmVm {
     return _requireMemory(memArg.memoryIndex);
   }
 
-  bool _functionTypeEquals(WasmFunctionType a, WasmFunctionType b) {
-    String canonical(String signature) => switch (signature) {
-      '636f' => '6f',
-      '6370' => '70',
-      _ => signature,
-    };
-    if (!a.isFunctionType || !b.isFunctionType) {
-      return false;
-    }
-    if (a.declaresSubtype != b.declaresSubtype ||
-        a.subtypeFinal != b.subtypeFinal) {
-      return false;
-    }
-    if (a.recGroupSize != b.recGroupSize ||
-        a.recGroupPosition != b.recGroupPosition) {
-      return false;
-    }
-    if (a.paramTypeSignatures.length != b.paramTypeSignatures.length ||
-        a.resultTypeSignatures.length != b.resultTypeSignatures.length) {
-      return false;
-    }
-    for (var i = 0; i < a.paramTypeSignatures.length; i++) {
-      if (canonical(a.paramTypeSignatures[i]) !=
-          canonical(b.paramTypeSignatures[i])) {
-        return false;
-      }
-    }
-    for (var i = 0; i < a.resultTypeSignatures.length; i++) {
-      if (canonical(a.resultTypeSignatures[i]) !=
-          canonical(b.resultTypeSignatures[i])) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   bool _gcRefTest(List<WasmValue> stack, Instruction instruction) {
     final gcRefType = instruction.gcRefType;
     if (gcRefType == null) {
@@ -4018,8 +3978,8 @@ final class WasmVm {
           exact: refType.exact,
         );
       }
-      return _functionTargetMatchesType(
-        reference,
+      return reference.matchesType(
+        _types,
         targetHeapType,
         exact: refType.exact,
       );
@@ -4875,70 +4835,6 @@ final class WasmVm {
 
   bool _isPackedStorageSignature(String valueSignature) {
     return valueSignature == '78' || valueSignature == '77';
-  }
-
-  bool _functionTypeMatchesByDepth({
-    required int actualTypeIndex,
-    required int targetTypeIndex,
-    required bool exact,
-    int? actualDepthOverride,
-  }) {
-    final actualType = _types[_checkTypeIndex(actualTypeIndex)];
-    final targetType = _types[_checkTypeIndex(targetTypeIndex)];
-    if (!actualType.isFunctionType || !targetType.isFunctionType) {
-      return false;
-    }
-    if (!_functionTypeEquals(actualType, targetType)) {
-      return false;
-    }
-    final actualDepth =
-        actualDepthOverride ?? _typeDepth(actualTypeIndex, <int>{});
-    final targetDepth = _typeDepth(targetTypeIndex, <int>{});
-    if (exact) {
-      return actualDepth == targetDepth;
-    }
-    return actualDepth >= targetDepth;
-  }
-
-  bool _functionTargetMatchesType(
-    WasmFunctionReference target,
-    int targetTypeIndex, {
-    required bool exact,
-  }) {
-    final targetType = _types[_checkTypeIndex(targetTypeIndex)];
-    if (!targetType.isFunctionType) {
-      return false;
-    }
-
-    final function = target.function;
-    if (target.vm == this && function.isHost) {
-      return _functionTypeMatchesByDepth(
-        actualTypeIndex: function.declaredTypeIndex,
-        targetTypeIndex: targetTypeIndex,
-        exact: exact,
-        actualDepthOverride: function.runtimeTypeDepth,
-      );
-    }
-
-    return target.matchesType(_types, targetTypeIndex, exact: exact);
-  }
-
-  int _typeDepth(int typeIndex, Set<int> seen) {
-    if (!seen.add(typeIndex)) {
-      return 0;
-    }
-    final type = _types[_checkTypeIndex(typeIndex)];
-    if (!type.isFunctionType || type.superTypeIndices.isEmpty) {
-      return 0;
-    }
-    var maxDepth = 0;
-    for (final superTypeIndex in type.superTypeIndices) {
-      final depth = _typeDepth(superTypeIndex, seen);
-      if (depth > maxDepth) {
-        maxDepth = depth;
-      }
-    }
-    return maxDepth + 1;
   }
 
   WasmValue _loadV128(List<WasmValue> stack, Instruction instruction) {

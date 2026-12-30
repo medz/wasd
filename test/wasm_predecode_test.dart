@@ -21,6 +21,12 @@ void main() {
     );
     expect(compiled.functions.single.localZeroValues, hasLength(3));
     final instance = WasmInstance.fromValidated(compiled);
+    final other = WasmInstance.fromValidated(compiled);
+    expect(instance.functions.single, same(other.functions.single));
+    expect(
+      instance.exportedFunctionReference('run'),
+      isNot(same(other.exportedFunctionReference('run'))),
+    );
     expect(instance.invoke('run', [20]), 42);
     expect(await instance.invokeAsync('run', [1]), 23);
   });

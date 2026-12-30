@@ -46,7 +46,7 @@ final class _FunctionValidator {
   final controlStack = <_ControlFrame>[];
   final uninitialized = <int>{};
 
-  PredecodedFunction compile() {
+  DefinedRuntimeFunction compile(int typeIndex) {
     for (final group in body.locals) {
       _validateValueSignatureTypeReference(module, group.signature);
     }
@@ -58,7 +58,9 @@ final class _FunctionValidator {
       localSlot: localSlot,
     );
     validate(instructions);
-    return PredecodedFunction(
+    return DefinedRuntimeFunction(
+      type: module.types[typeIndex],
+      declaredTypeIndex: typeIndex,
       instructions: instructions,
       localZeroValues: locals.length == parameterCount
           ? const []
