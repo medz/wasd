@@ -1,0 +1,876 @@
+{
+  "test/wasi_test.dart": {
+    "WASI with instantiated module start returns exit code 42": {
+      "expected": "The command exits with status 42.",
+      "calls": {
+        "wasi_snapshot_preview1": ["proc_exit"]
+      }
+    },
+    "WASI with instantiated module proc_raise validates preview1 signals while basic scheduling syscalls succeed": {
+      "expected": "Valid signals reach the handler and yielding succeeds.",
+      "calls": {
+        "wasi_snapshot_preview1": ["proc_raise", "sched_yield"]
+      }
+    },
+    "WASI with instantiated module args_sizes_get and args_get write argv pointers and data": {
+      "expected": "Argument sizes agree with the pointers and NUL-terminated bytes in memory.",
+      "calls": {
+        "wasi_snapshot_preview1": ["args_sizes_get", "args_get"]
+      }
+    },
+    "WASI with instantiated module environ_sizes_get and environ_get write environment pointers and data": {
+      "expected": "The count, size, pointers and encoded environment entries agree.",
+      "calls": {
+        "wasi_snapshot_preview1": ["environ_sizes_get", "environ_get"]
+      }
+    },
+    "WASI with instantiated module random_get fills memory region": {
+      "expected": "The requested memory range receives random bytes.",
+      "calls": {
+        "wasi_snapshot_preview1": ["random_get"]
+      }
+    },
+    "WASI with instantiated module sock_accept returns queued preview1 stream sockets with inherited rights": {
+      "expected": "An accepted descriptor carries its flags and inherited rights.",
+      "calls": {
+        "wasi_snapshot_preview1": ["sock_accept"]
+      }
+    },
+    "WASI with instantiated module sock_recv and sock_send use configured preview1 stream sockets": {
+      "expected": "A configured socket receives and sends the expected bytes.",
+      "calls": {
+        "wasi_snapshot_preview1": ["sock_recv", "sock_send"]
+      }
+    },
+    "WASI with instantiated module sock_shutdown and descriptor rights are enforced for preview1 sockets": {
+      "expected": "Shutdown and descriptor rights constrain later socket operations.",
+      "calls": {
+        "wasi_snapshot_preview1": ["sock_shutdown"]
+      }
+    },
+    "WASI with instantiated module clock_res_get writes a non-zero resolution for supported clocks": {
+      "expected": "Supported clocks report a nonzero resolution.",
+      "calls": {
+        "wasi_snapshot_preview1": ["clock_res_get"]
+      }
+    },
+    "WASI with instantiated module clock_time_get writes a non-zero timestamp": {
+      "expected": "The clock writes a nonzero timestamp to guest memory.",
+      "calls": {
+        "wasi_snapshot_preview1": ["clock_time_get"]
+      }
+    },
+    "WASI with instantiated module poll_oneoff waits for monotonic clock timeouts": {
+      "expected": "A monotonic subscription waits before reporting its timeout.",
+      "calls": {
+        "wasi_snapshot_preview1": ["poll_oneoff"]
+      }
+    },
+    "WASI with instantiated module fd_read reads configured stdin bytes and advances offset": {
+      "expected": "Each read consumes the next bytes of configured stdin.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_read"]
+      }
+    },
+    "WASI with instantiated module fd_write writes bytes to stdout and returns number of bytes": {
+      "expected": "Stdout receives the bytes and the guest sees the byte count.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_write"]
+      }
+    },
+    "WASI with instantiated module fd_advise, fd_datasync, and fd_sync validate virtual descriptors": {
+      "expected": "Virtual descriptors are checked before advice and synchronization.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_advise", "fd_datasync", "fd_sync"]
+      }
+    },
+    "WASI with instantiated module fd_pread, fd_pwrite, and fd_write update virtual files": {
+      "expected": "Positioned reads and writes preserve the expected file contents and offset.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_pread", "fd_pwrite"]
+      }
+    },
+    "WASI with instantiated module fd_readdir reads virtual directory entries and respects cookies": {
+      "expected": "Directory records expose virtual entries and resume from a cookie.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_readdir"]
+      }
+    },
+    "WASI with instantiated module fd_renumber moves virtual descriptors and requires an open target": {
+      "expected": "The target receives the descriptor and the old number is invalidated.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_renumber"]
+      }
+    },
+    "WASI with instantiated module fd_tell, fd_filestat_set_size, and fd_allocate update file size": {
+      "expected": "Offsets and file size reflect resizing and allocation.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_tell", "fd_allocate", "fd_filestat_set_size"]
+      }
+    },
+    "WASI with instantiated module fd_fdstat_get writes a character-device descriptor for stdio": {
+      "expected": "The stdio descriptor identifies a character device.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_fdstat_get"]
+      }
+    },
+    "WASI with instantiated module fd_fdstat_set_flags persists descriptor flags and append mode": {
+      "expected": "The changed flags persist and subsequent writes append.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_fdstat_set_flags"]
+      }
+    },
+    "WASI with instantiated module fd_fdstat_set_rights persists and enforces descriptor rights": {
+      "expected": "Reduced rights are observable and enforced.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_fdstat_set_rights"]
+      }
+    },
+    "WASI with instantiated module filestat and readdir report stable virtual node identities": {
+      "expected": "File and directory metadata agree on stable virtual node identities.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_filestat_get"]
+      }
+    },
+    "WASI with instantiated module fd_filestat_set_times and path_filestat_set_times persist virtual timestamps": {
+      "expected": "Explicit descriptor and path timestamps persist.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_filestat_set_times", "path_filestat_set_times"]
+      }
+    },
+    "WASI with instantiated module fd_close closes preopen descriptors without closing opened directories": {
+      "expected": "Closing a preopen leaves separately opened directories usable.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_close"]
+      }
+    },
+    "WASI with instantiated module path_open opens virtual file and fd_seek updates file offset": {
+      "expected": "Opening a virtual file returns a usable descriptor whose position can be changed.",
+      "calls": {
+        "wasi_snapshot_preview1": ["path_open", "fd_seek"]
+      }
+    },
+    "WASI with instantiated module fd_prestat_get and fd_prestat_dir_name expose configured preopen": {
+      "expected": "Preopen metadata and the guest-visible name agree.",
+      "calls": {
+        "wasi_snapshot_preview1": ["fd_prestat_get", "fd_prestat_dir_name"]
+      }
+    },
+    "WASI with instantiated module path_create_directory, path_rename, path_unlink_file, and path_remove_directory update virtual paths": {
+      "expected": "The virtual tree reflects directory creation, rename and removal.",
+      "calls": {
+        "wasi_snapshot_preview1": ["path_create_directory", "path_rename", "path_unlink_file", "path_remove_directory"]
+      }
+    },
+    "WASI with instantiated module path_filestat_get reports file, directory, and missing paths": {
+      "expected": "Path metadata distinguishes files, directories and missing paths.",
+      "calls": {
+        "wasi_snapshot_preview1": ["path_filestat_get"]
+      }
+    },
+    "WASI with instantiated module path_link creates hard links to virtual files": {
+      "expected": "Two hard links reference the same virtual file.",
+      "calls": {
+        "wasi_snapshot_preview1": ["path_link"]
+      }
+    },
+    "WASI with instantiated module path_symlink and path_readlink preserve virtual symlink targets": {
+      "expected": "The symbolic link preserves the target bytes.",
+      "calls": {
+        "wasi_snapshot_preview1": ["path_symlink", "path_readlink"]
+      }
+    }
+  },
+  "test/wasi_component_profiles_test.dart": {
+    "fixed WASI component host versions Preview2 expands and binds standard WASI CLI interfaces": {
+      "expected": "The guest reads the configured environment, arguments, working directory and stdin. Output streams remain separate and exit status reaches the host.",
+      "calls": {
+        "wasi:cli/environment@0.2.0": ["get-environment", "get-arguments", "initial-cwd"],
+        "wasi:cli/exit@0.2.0": ["exit"],
+        "wasi:cli/stdin@0.2.0": ["get-stdin"],
+        "wasi:cli/stdout@0.2.0": ["get-stdout"],
+        "wasi:cli/stderr@0.2.0": ["get-stderr"]
+      }
+    },
+    "fixed WASI component host versions Preview2 CLI exposes configured terminal resources": {
+      "expected": "Configured terminals return independent, live handles.",
+      "calls": {
+        "wasi:cli/terminal-stdin@0.2.0": ["get-terminal-stdin"],
+        "wasi:cli/terminal-stdout@0.2.0": ["get-terminal-stdout"],
+        "wasi:cli/terminal-stderr@0.2.0": ["get-terminal-stderr"]
+      }
+    },
+    "fixed WASI component host versions Preview2 expands and binds standard WASI clocks imports": {
+      "expected": "Clock resolution is positive, wall-clock nanoseconds are normalized and instant and duration subscriptions have distinct handles.",
+      "calls": {
+        "wasi:clocks/monotonic-clock@0.2.0": ["now", "resolution", "subscribe-instant", "subscribe-duration"],
+        "wasi:clocks/wall-clock@0.2.0": ["now", "resolution"]
+      }
+    },
+    "fixed WASI component host versions Preview2 expands and binds standard WASI random imports": {
+      "expected": "The random word results use the WIT integer representation. Repeated seed reads agree.",
+      "calls": {
+        "wasi:random/random@0.2.0": ["get-random-u64"],
+        "wasi:random/insecure@0.2.0": ["get-insecure-random-u64"],
+        "wasi:random/insecure-seed@0.2.0": ["insecure-seed"]
+      }
+    },
+    "fixed WASI component host versions Preview3 expands and binds standard WASI CLI imports": {
+      "expected": "The guest reads the configured environment, arguments, working directory and stdin. Output streams remain separate and exit status reaches the host.",
+      "calls": {
+        "wasi:cli/environment@0.3.0": ["get-environment", "get-arguments", "get-initial-cwd"],
+        "wasi:cli/exit@0.3.0": ["exit", "exit-with-code"],
+        "wasi:cli/stdin@0.3.0": ["read-via-stream"],
+        "wasi:cli/stdout@0.3.0": ["write-via-stream"],
+        "wasi:cli/stderr@0.3.0": ["write-via-stream"],
+        "wasi:cli/terminal-stdin@0.3.0": ["get-terminal-stdin"],
+        "wasi:cli/terminal-stdout@0.3.0": ["get-terminal-stdout"],
+        "wasi:cli/terminal-stderr@0.3.0": ["get-terminal-stderr"]
+      }
+    },
+    "fixed WASI component host versions Preview3 expands and binds standard WASI clocks imports": {
+      "expected": "Monotonic time does not decrease across waits. Clock resolutions are positive and the system timestamp is normalized.",
+      "calls": {
+        "wasi:clocks/monotonic-clock@0.3.0": ["now", "get-resolution", "wait-until", "wait-for"],
+        "wasi:clocks/system-clock@0.3.0": ["now", "get-resolution"]
+      }
+    },
+    "fixed WASI component host versions Preview3 expands and binds standard WASI random imports": {
+      "expected": "Secure byte samples differ, both byte sources return the tested length, words are integers and repeated seed reads agree.",
+      "calls": {
+        "wasi:random/random@0.3.0": ["get-random-u64", "get-random-bytes"],
+        "wasi:random/insecure@0.3.0": ["get-insecure-random-u64", "get-insecure-random-bytes"],
+        "wasi:random/insecure-seed@0.3.0": ["get-insecure-seed"]
+      }
+    },
+    "fixed WASI component host versions Preview2 expands and binds standard WASI io streams imports": {
+      "expected": "Read, skip, zero-fill and splice change the expected bytes and counts. A blocking read waits for new input and a failed read exposes its diagnostic.",
+      "calls": {
+        "wasi:io/streams@0.2.0": [
+          "input-stream.read",
+          "input-stream.blocking-read",
+          "input-stream.skip",
+          "input-stream.subscribe",
+          "output-stream.check-write",
+          "output-stream.write",
+          "output-stream.write-zeroes",
+          "output-stream.splice"
+        ],
+        "wasi:io/error@0.2.0": ["error.to-debug-string"]
+      }
+    },
+    "fixed WASI component host versions Preview2 poll host waits on pending pollables": {
+      "expected": "Blocking waits for readiness and poll returns the ready indexes.",
+      "calls": {
+        "wasi:io/poll@0.2.0": ["pollable.ready", "pollable.block", "poll"]
+      }
+    },
+    "fixed WASI component host versions Preview2 expands and binds standard WASI filesystem imports": {
+      "expected": "Preopens expose directory entries and file metadata. Reads and writes agree with byte offsets, advice and sync return success, and errors map to read-only.",
+      "calls": {
+        "wasi:filesystem/types@0.2.0": [
+          "descriptor.read-via-stream",
+          "descriptor.write-via-stream",
+          "descriptor.advise",
+          "descriptor.sync-data",
+          "descriptor.get-flags",
+          "descriptor.get-type",
+          "descriptor.read",
+          "descriptor.write",
+          "descriptor.read-directory",
+          "descriptor.sync",
+          "descriptor.stat",
+          "descriptor.open-at",
+          "descriptor.metadata-hash",
+          "descriptor.metadata-hash-at",
+          "directory-entry-stream.read-directory-entry",
+          "filesystem-error-code"
+        ],
+        "wasi:filesystem/preopens@0.2.0": ["get-directories"]
+      }
+    },
+    "fixed WASI component host versions Preview3 expands and binds standard WASI filesystem imports": {
+      "expected": "The guest receives distinct preopens, descriptor metadata and a directory stream. Reading the opened file returns the requested bytes.",
+      "calls": {
+        "wasi:filesystem/types@0.3.0": [
+          "descriptor.get-flags",
+          "descriptor.get-type",
+          "descriptor.stat",
+          "descriptor.read-directory",
+          "descriptor.metadata-hash",
+          "descriptor.open-at",
+          "descriptor.stat-at",
+          "descriptor.metadata-hash-at",
+          "descriptor.read-via-stream"
+        ],
+        "wasi:filesystem/preopens@0.3.0": ["get-directories"]
+      }
+    },
+    "fixed WASI component host versions Preview2 sockets backend completes TCP listen connect and accept": {
+      "expected": "The listener accepts a connection, exposes addresses and exchanges bytes through the new streams.",
+      "calls": {
+        "wasi:sockets/tcp-create-socket@0.2.0": ["create-tcp-socket"],
+        "wasi:sockets/tcp@0.2.0": [
+          "tcp-socket.start-bind",
+          "tcp-socket.finish-bind",
+          "tcp-socket.start-connect",
+          "tcp-socket.finish-connect",
+          "tcp-socket.start-listen",
+          "tcp-socket.finish-listen",
+          "tcp-socket.accept",
+          "tcp-socket.local-address",
+          "tcp-socket.remote-address",
+          "tcp-socket.is-listening"
+        ]
+      }
+    },
+    "fixed WASI component host versions Preview2 sockets exposes TCP and UDP socket options": {
+      "expected": "Family and option getters expose configured TCP and UDP values. The listener accepts the requested backlog.",
+      "calls": {
+        "wasi:sockets/tcp@0.2.0": [
+          "tcp-socket.keep-alive-enabled",
+          "tcp-socket.set-keep-alive-enabled",
+          "tcp-socket.keep-alive-idle-time",
+          "tcp-socket.set-keep-alive-idle-time",
+          "tcp-socket.keep-alive-interval",
+          "tcp-socket.set-keep-alive-interval",
+          "tcp-socket.keep-alive-count",
+          "tcp-socket.set-keep-alive-count",
+          "tcp-socket.receive-buffer-size",
+          "tcp-socket.set-receive-buffer-size",
+          "tcp-socket.send-buffer-size",
+          "tcp-socket.set-send-buffer-size",
+          "tcp-socket.hop-limit",
+          "tcp-socket.set-hop-limit",
+          "tcp-socket.address-family",
+          "tcp-socket.set-listen-backlog-size"
+        ],
+        "wasi:sockets/udp@0.2.0": [
+          "udp-socket.receive-buffer-size",
+          "udp-socket.set-receive-buffer-size",
+          "udp-socket.send-buffer-size",
+          "udp-socket.set-send-buffer-size",
+          "udp-socket.unicast-hop-limit",
+          "udp-socket.set-unicast-hop-limit",
+          "udp-socket.address-family"
+        ]
+      }
+    },
+    "fixed WASI component host versions Preview2 sockets backend sends and receives UDP datagrams": {
+      "expected": "The bound socket exposes the expected addresses and readiness. A send permit transfers one datagram and the receiver returns the payload.",
+      "calls": {
+        "wasi:sockets/udp-create-socket@0.2.0": ["create-udp-socket"],
+        "wasi:sockets/udp@0.2.0": [
+          "udp-socket.start-bind",
+          "udp-socket.finish-bind",
+          "udp-socket.stream",
+          "udp-socket.local-address",
+          "udp-socket.remote-address",
+          "udp-socket.subscribe",
+          "incoming-datagram-stream.receive",
+          "incoming-datagram-stream.subscribe",
+          "outgoing-datagram-stream.check-send",
+          "outgoing-datagram-stream.send",
+          "outgoing-datagram-stream.subscribe"
+        ]
+      }
+    },
+    "fixed WASI component host versions Preview3 0.3.0 binds socket resources and async DNS": {
+      "expected": "The versioned world binds TCP and UDP with distinct families, reports the unconnected peer error, round-trips socket options and resolves DNS.",
+      "calls": {
+        "wasi:sockets/types@0.3.0": [
+          "tcp-socket.create",
+          "tcp-socket.get-address-family",
+          "udp-socket.create",
+          "udp-socket.get-address-family",
+          "udp-socket.get-remote-address",
+          "tcp-socket.get-keep-alive-enabled",
+          "tcp-socket.set-keep-alive-enabled",
+          "tcp-socket.get-keep-alive-idle-time",
+          "tcp-socket.set-keep-alive-idle-time",
+          "tcp-socket.get-keep-alive-interval",
+          "tcp-socket.set-keep-alive-interval",
+          "tcp-socket.get-keep-alive-count",
+          "tcp-socket.set-keep-alive-count",
+          "tcp-socket.get-receive-buffer-size",
+          "tcp-socket.set-receive-buffer-size",
+          "tcp-socket.get-send-buffer-size",
+          "tcp-socket.set-send-buffer-size",
+          "udp-socket.get-receive-buffer-size",
+          "udp-socket.set-receive-buffer-size",
+          "udp-socket.get-send-buffer-size",
+          "udp-socket.set-send-buffer-size"
+        ],
+        "wasi:sockets/ip-name-lookup@0.3.0": ["resolve-addresses"]
+      }
+    },
+    "fixed WASI component host versions Preview3 0.3.1 binds socket resources and async DNS": {
+      "expected": "The versioned world binds TCP and UDP with distinct families, reports the unconnected peer error, round-trips socket options and resolves DNS.",
+      "calls": {
+        "wasi:sockets/types@0.3.1": [
+          "tcp-socket.create",
+          "tcp-socket.get-address-family",
+          "udp-socket.create",
+          "udp-socket.get-address-family",
+          "udp-socket.get-remote-address",
+          "tcp-socket.get-keep-alive-enabled",
+          "tcp-socket.set-keep-alive-enabled",
+          "tcp-socket.get-keep-alive-idle-time",
+          "tcp-socket.set-keep-alive-idle-time",
+          "tcp-socket.get-keep-alive-interval",
+          "tcp-socket.set-keep-alive-interval",
+          "tcp-socket.get-keep-alive-count",
+          "tcp-socket.set-keep-alive-count",
+          "tcp-socket.get-receive-buffer-size",
+          "tcp-socket.set-receive-buffer-size",
+          "tcp-socket.get-send-buffer-size",
+          "tcp-socket.set-send-buffer-size",
+          "udp-socket.get-receive-buffer-size",
+          "udp-socket.set-receive-buffer-size",
+          "udp-socket.get-send-buffer-size",
+          "udp-socket.set-send-buffer-size"
+        ],
+        "wasi:sockets/ip-name-lookup@0.3.1": ["resolve-addresses"]
+      }
+    },
+    "fixed WASI component host versions Preview3 0.3.2 binds socket resources and async DNS": {
+      "expected": "The versioned world binds TCP and UDP with distinct families, reports the unconnected peer error, round-trips socket options and resolves DNS.",
+      "calls": {
+        "wasi:sockets/types@0.3.2": [
+          "tcp-socket.create",
+          "tcp-socket.get-address-family",
+          "udp-socket.create",
+          "udp-socket.get-address-family",
+          "udp-socket.get-remote-address",
+          "tcp-socket.get-keep-alive-enabled",
+          "tcp-socket.set-keep-alive-enabled",
+          "tcp-socket.get-keep-alive-idle-time",
+          "tcp-socket.set-keep-alive-idle-time",
+          "tcp-socket.get-keep-alive-interval",
+          "tcp-socket.set-keep-alive-interval",
+          "tcp-socket.get-keep-alive-count",
+          "tcp-socket.set-keep-alive-count",
+          "tcp-socket.get-receive-buffer-size",
+          "tcp-socket.set-receive-buffer-size",
+          "tcp-socket.get-send-buffer-size",
+          "tcp-socket.set-send-buffer-size",
+          "udp-socket.get-receive-buffer-size",
+          "udp-socket.set-receive-buffer-size",
+          "udp-socket.get-send-buffer-size",
+          "udp-socket.set-send-buffer-size"
+        ],
+        "wasi:sockets/ip-name-lookup@0.3.2": ["resolve-addresses"]
+      }
+    },
+    "fixed WASI component host versions Preview2 HTTP resources expose fields requests responses and trailers": {
+      "expected": "Field lookups, edits and clones preserve values. Request targets and timeout options round-trip. A response moves into the outparam with status 202.",
+      "calls": {
+        "wasi:http/types@0.2.0": [
+          "fields.from-list",
+          "fields.get",
+          "fields.has",
+          "fields.set",
+          "fields.delete",
+          "fields.clone",
+          "fields.append",
+          "incoming-request.method",
+          "incoming-request.path-with-query",
+          "incoming-request.scheme",
+          "incoming-request.authority",
+          "incoming-request.headers",
+          "incoming-request.consume",
+          "outgoing-request.constructor",
+          "outgoing-request.method",
+          "outgoing-request.set-method",
+          "outgoing-request.path-with-query",
+          "outgoing-request.set-path-with-query",
+          "outgoing-request.scheme",
+          "outgoing-request.set-scheme",
+          "outgoing-request.authority",
+          "outgoing-request.set-authority",
+          "outgoing-request.headers",
+          "request-options.constructor",
+          "request-options.connect-timeout",
+          "request-options.set-connect-timeout",
+          "request-options.first-byte-timeout",
+          "request-options.set-first-byte-timeout",
+          "request-options.between-bytes-timeout",
+          "request-options.set-between-bytes-timeout",
+          "outgoing-response.constructor",
+          "outgoing-response.status-code",
+          "outgoing-response.set-status-code",
+          "outgoing-response.headers",
+          "outgoing-response.body",
+          "response-outparam.set"
+        ]
+      }
+    },
+    "fixed WASI component host versions Preview2 HTTP backend completes outgoing request response flow": {
+      "expected": "The loopback backend receives the expected POST target, headers and bytes. The response has status 201, a reply header and a readable body.",
+      "calls": {
+        "wasi:http/types@0.2.0": [
+          "fields.entries",
+          "outgoing-request.body",
+          "outgoing-body.write",
+          "outgoing-body.finish",
+          "future-incoming-response.get",
+          "incoming-response.status",
+          "incoming-response.headers",
+          "incoming-response.consume"
+        ],
+        "wasi:http/outgoing-handler@0.2.0": ["handle"]
+      }
+    },
+    "fixed WASI component host versions Preview2 HTTP callback aliases actual request body stream version=0.2.12 legacy=false": {
+      "expected": "The canonical stream method returns the incoming request body.",
+      "calls": {
+        "wasi:http/types@0.2.12": ["incoming-body.stream"]
+      }
+    },
+    "fixed WASI component host versions Preview2 HTTP maps errors and informational outparams": {
+      "expected": "A timeout maps to a known code. Status 103 is accepted as informational and status 200 is rejected.",
+      "calls": {
+        "wasi:http/types@0.2.0": ["fields.constructor", "http-error-code", "response-outparam.send-informational"]
+      }
+    },
+    "fixed WASI component host versions Preview2 future trailers follow incoming body completion and errors": {
+      "expected": "Finishing transfers ownership to the trailers future, which reflects body completion or failure.",
+      "calls": {
+        "wasi:http/types@0.2.0": ["incoming-body.finish", "future-trailers.subscribe", "future-trailers.get"]
+      }
+    },
+    "fixed WASI component host versions Preview3 0.3.0 binds HTTP fields and client resource calls": {
+      "expected": "The versioned client receives the owned request and returns status 201. Clones retain independent header values and all three timeout settings.",
+      "calls": {
+        "wasi:http/types@0.3.0": [
+          "fields.constructor",
+          "fields.from-list",
+          "fields.get",
+          "fields.has",
+          "fields.set",
+          "fields.delete",
+          "fields.clone",
+          "fields.copy-all",
+          "request-options.constructor",
+          "request-options.get-connect-timeout",
+          "request-options.set-connect-timeout",
+          "request-options.get-first-byte-timeout",
+          "request-options.set-first-byte-timeout",
+          "request-options.get-between-bytes-timeout",
+          "request-options.set-between-bytes-timeout",
+          "request-options.clone",
+          "request.get-authority"
+        ],
+        "wasi:http/client@0.3.0": ["send"]
+      }
+    },
+    "fixed WASI component host versions Preview3 0.3.1 binds HTTP fields and client resource calls": {
+      "expected": "The versioned client receives the owned request and returns status 201. Clones retain independent header values and all three timeout settings.",
+      "calls": {
+        "wasi:http/types@0.3.1": [
+          "fields.constructor",
+          "fields.from-list",
+          "fields.get",
+          "fields.has",
+          "fields.set",
+          "fields.delete",
+          "fields.clone",
+          "fields.copy-all",
+          "request-options.constructor",
+          "request-options.get-connect-timeout",
+          "request-options.set-connect-timeout",
+          "request-options.get-first-byte-timeout",
+          "request-options.set-first-byte-timeout",
+          "request-options.get-between-bytes-timeout",
+          "request-options.set-between-bytes-timeout",
+          "request-options.clone",
+          "request.get-authority"
+        ],
+        "wasi:http/client@0.3.1": ["send"]
+      }
+    },
+    "fixed WASI component host versions Preview3 0.3.2 binds HTTP fields and client resource calls": {
+      "expected": "The versioned client receives the owned request and returns status 201. Clones retain independent header values and all three timeout settings.",
+      "calls": {
+        "wasi:http/types@0.3.2": [
+          "fields.constructor",
+          "fields.from-list",
+          "fields.get",
+          "fields.has",
+          "fields.set",
+          "fields.delete",
+          "fields.clone",
+          "fields.copy-all",
+          "request-options.constructor",
+          "request-options.get-connect-timeout",
+          "request-options.set-connect-timeout",
+          "request-options.get-first-byte-timeout",
+          "request-options.set-first-byte-timeout",
+          "request-options.get-between-bytes-timeout",
+          "request-options.set-between-bytes-timeout",
+          "request-options.clone",
+          "request.get-authority"
+        ],
+        "wasi:http/client@0.3.2": ["send"]
+      }
+    }
+  },
+  "test/wasi_component_public_api_test.dart": {
+    "public WASI component API binds stable WASI 0.2.12 exit-with-code from public API": {
+      "expected": "The supplied exit status is observable through the public API.",
+      "calls": {
+        "wasi:cli/exit@0.2.12": ["exit-with-code"]
+      }
+    },
+    "public WASI component API mutates Preview2 filesystem real host files on Dart VM": {
+      "expected": "Writing, appending, resizing and deleting change the underlying files and directories.",
+      "calls": {
+        "wasi:filesystem/types@0.2.0": [
+          "descriptor.append-via-stream",
+          "descriptor.set-size",
+          "descriptor.create-directory-at",
+          "descriptor.remove-directory-at",
+          "descriptor.unlink-file-at"
+        ]
+      }
+    },
+    "public WASI component API sets Preview2 filesystem real host timestamps on Dart VM": {
+      "expected": "Explicit timestamps are visible through descriptor and path metadata.",
+      "calls": {
+        "wasi:filesystem/types@0.2.0": ["descriptor.set-times", "descriptor.set-times-at", "descriptor.stat-at"]
+      }
+    },
+    "public WASI component API links and renames Preview2 filesystem real host paths": {
+      "expected": "Links share identity, rename preserves the file and a symbolic link exposes its target.",
+      "calls": {
+        "wasi:filesystem/types@0.2.0": [
+          "descriptor.link-at",
+          "descriptor.readlink-at",
+          "descriptor.rename-at",
+          "descriptor.symlink-at",
+          "descriptor.is-same-object"
+        ]
+      }
+    },
+    "public WASI component API mutates Preview3 filesystem real host files on Dart VM": {
+      "expected": "Writing, appending, resizing and deleting change the underlying files and directories.",
+      "calls": {
+        "wasi:filesystem/types@0.3.0": [
+          "descriptor.write-via-stream",
+          "descriptor.append-via-stream",
+          "descriptor.set-size",
+          "descriptor.create-directory-at",
+          "descriptor.remove-directory-at",
+          "descriptor.unlink-file-at"
+        ]
+      }
+    },
+    "public WASI component API sets Preview3 filesystem real host timestamps on Dart VM": {
+      "expected": "Explicit timestamps are visible through descriptor and path metadata.",
+      "calls": {
+        "wasi:filesystem/types@0.3.0": ["descriptor.set-times", "descriptor.set-times-at"]
+      }
+    },
+    "public WASI component API links and renames Preview3 filesystem real host paths": {
+      "expected": "Links share identity, rename preserves the file and a symbolic link exposes its target.",
+      "calls": {
+        "wasi:filesystem/types@0.3.0": [
+          "descriptor.link-at",
+          "descriptor.readlink-at",
+          "descriptor.rename-at",
+          "descriptor.symlink-at",
+          "descriptor.is-same-object"
+        ]
+      }
+    }
+  },
+  "test/wasi_preview2_host_semantics_test.dart": {
+    "WASI 0.2.12 host semantics returns exactly the requested Preview2 random byte length": {
+      "expected": "Secure and insecure reads both return exactly 65,536 bytes at the limit.",
+      "calls": {
+        "wasi:random/random@0.2.12": ["get-random-bytes"],
+        "wasi:random/insecure@0.2.12": ["get-insecure-random-bytes"]
+      }
+    },
+    "WASI 0.2.12 host semantics TCP streams pace both directions and release each half exactly once": {
+      "expected": "A write stays pending until the socket accepts the bytes. Repeated shutdown stops each half once and closes the backend on final drop.",
+      "calls": {
+        "wasi:io/streams@0.2.0": ["output-stream.blocking-write-and-flush"],
+        "wasi:sockets/tcp@0.2.0": ["tcp-socket.shutdown"]
+      }
+    },
+    "WASI 0.2.12 host semantics stable stream operations blocking-skip waits and leaves unskipped bytes available": {
+      "expected": "Skipping waits for data and preserves the remaining bytes.",
+      "calls": {
+        "wasi:io/streams@0.2.0": ["input-stream.blocking-skip"]
+      }
+    },
+    "WASI 0.2.12 host semantics stable stream operations flush preserves written bytes and reports terminal errors": {
+      "expected": "Flushing preserves output and reports a terminal error.",
+      "calls": {
+        "wasi:io/streams@0.2.0": ["output-stream.flush"]
+      }
+    },
+    "WASI 0.2.12 host semantics stable stream operations blocking-flush preserves written bytes and reports terminal errors": {
+      "expected": "A blocking flush preserves output and reports a terminal error.",
+      "calls": {
+        "wasi:io/streams@0.2.0": ["output-stream.blocking-flush"]
+      }
+    },
+    "WASI 0.2.12 host semantics stable stream operations blocking-write-zeroes-and-flush reaches the sink across write permits": {
+      "expected": "All five zeroes reach the sink across multiple permits.",
+      "calls": {
+        "wasi:io/streams@0.2.0": ["output-stream.blocking-write-zeroes-and-flush"]
+      }
+    },
+    "WASI 0.2.12 host semantics stable stream operations blocking-splice waits and transfers only the available write permit": {
+      "expected": "The transfer waits for input, honors capacity and retains unread bytes.",
+      "calls": {
+        "wasi:io/streams@0.2.0": ["output-stream.blocking-splice"]
+      }
+    },
+    "WASI 0.2.12 host semantics connected TCP streams keep their socket live": {
+      "expected": "A subscribed stream keeps its parent socket live until all dependent handles are released.",
+      "calls": {
+        "wasi:io/streams@0.2.0": ["output-stream.subscribe"]
+      }
+    },
+    "WASI 0.2.12 host semantics DNS lookup remains non-blocking while an async resolver runs": {
+      "expected": "The DNS stream initially reports would-block. Its pollable becomes ready after the asynchronous lookup.",
+      "calls": {
+        "wasi:sockets/instance-network@0.2.0": ["instance-network"],
+        "wasi:sockets/ip-name-lookup@0.2.0": ["resolve-addresses", "resolve-address-stream.subscribe", "resolve-address-stream.resolve-next-address"]
+      }
+    },
+    "WASI 0.2.12 host semantics TCP subscribe stays live across bind and listen state changes": {
+      "expected": "One pollable follows the socket through bind and listen.",
+      "calls": {
+        "wasi:sockets/tcp@0.2.0": ["tcp-socket.subscribe"]
+      }
+    }
+  },
+  "test/wasi_preview3_native_filesystem_test.dart": {
+    "matches official native mutation error semantics": {
+      "expected": "Advice rejects a directory and succeeds on a readable file.",
+      "calls": {
+        "wasi:filesystem/types@0.3.0": ["descriptor.advise"]
+      }
+    },
+    "Preview3 native filesystem streams chunks and performs durability": {
+      "expected": "The native descriptor reads and writes chunks and permits both durability operations.",
+      "calls": {
+        "wasi:filesystem/types@0.3.0": ["descriptor.sync", "descriptor.sync-data"]
+      }
+    }
+  },
+  "test/wasi_preview3_sockets_test.dart": {
+    "WASI Preview3 sockets host creates, binds, and reports TCP addresses and options": {
+      "expected": "Binding exposes the local endpoint.",
+      "calls": {
+        "wasi:sockets/types@0.3.0": ["tcp-socket.bind", "tcp-socket.get-local-address"]
+      }
+    },
+    "WASI Preview3 sockets host bound TCP listen consumes its binding with the latest backlog": {
+      "expected": "Listening consumes the binding with the latest backlog and releases it once.",
+      "calls": {
+        "wasi:sockets/types@0.3.0": ["tcp-socket.listen", "tcp-socket.get-is-listening", "tcp-socket.set-listen-backlog-size"]
+      }
+    },
+    "WASI Preview3 sockets host connects TCP and preserves send/receive half streams until done": {
+      "expected": "The remote endpoint and both byte streams survive until each half completes.",
+      "calls": {
+        "wasi:sockets/types@0.3.0": ["tcp-socket.connect", "tcp-socket.send", "tcp-socket.receive", "tcp-socket.get-remote-address"]
+      }
+    },
+    "WASI Preview3 sockets host binds UDP, connects, sends, receives, and drops the binding": {
+      "expected": "A bound socket exchanges datagrams with port 9000 and can disconnect.",
+      "calls": {
+        "wasi:sockets/types@0.3.0": ["udp-socket.bind", "udp-socket.connect", "udp-socket.disconnect", "udp-socket.send", "udp-socket.receive"]
+      }
+    },
+    "WASI Preview3 sockets host pending UDP connect waits for one real implicit bind": {
+      "expected": "Pending UDP operations share a single implicit bind and expose its local address.",
+      "calls": {
+        "wasi:sockets/types@0.3.0": ["udp-socket.get-local-address"]
+      }
+    },
+    "WASI Preview3 sockets host native socket options preserve supported values before bind": {
+      "expected": "TCP and UDP hop limits survive a round trip before binding.",
+      "calls": {
+        "wasi:sockets/types@0.3.0": [
+          "tcp-socket.get-hop-limit",
+          "tcp-socket.set-hop-limit",
+          "udp-socket.get-unicast-hop-limit",
+          "udp-socket.set-unicast-hop-limit"
+        ]
+      }
+    }
+  },
+  "test/wasi_component_native_http_test.dart": {
+    "Preview2 native HTTP applies first-byte timeout to response headers": {
+      "expected": "The response subscription wakes for a header timeout and the guest observes HTTP-response-timeout.",
+      "calls": {
+        "wasi:http/types@0.2.0": ["future-incoming-response.subscribe"]
+      }
+    }
+  },
+  "test/wasi_preview3_http_test.dart": {
+    "Preview3 HTTP fields preserve order and use case-insensitive lookup": {
+      "expected": "Repeated values retain their order under case-insensitive lookup.",
+      "calls": {
+        "wasi:http/types@0.3.0": ["fields.append"]
+      }
+    },
+    "Preview3 HTTP fields get-and-delete returns old values and immutable children reject it": {
+      "expected": "Removing a field returns the previous values. Immutable children reject edits.",
+      "calls": {
+        "wasi:http/types@0.3.0": ["fields.get-and-delete"]
+      }
+    },
+    "Preview3 HTTP request and response new transfers resources and exposes immutable options": {
+      "expected": "Construction transfers the fields and yields immutable request options.",
+      "calls": {
+        "wasi:http/types@0.3.0": ["request.new", "request.get-options"]
+      }
+    },
+    "Preview3 HTTP request and response validates request target fields and moves body on consume": {
+      "expected": "Target setters validate values and body consumption moves the stream and trailers.",
+      "calls": {
+        "wasi:http/types@0.3.0": [
+          "request.set-method",
+          "request.get-method",
+          "request.set-path-with-query",
+          "request.get-path-with-query",
+          "request.set-scheme",
+          "request.get-scheme",
+          "request.set-authority",
+          "request.consume-body"
+        ]
+      }
+    },
+    "borrowed HTTP request headers outlive the call (true)": {
+      "expected": "The child header resource retains the request beyond a nested borrow.",
+      "calls": {
+        "wasi:http/types@0.3.0": ["request.get-headers"]
+      }
+    },
+    "borrowed HTTP response headers outlive the call (true)": {
+      "expected": "The child header resource retains the response beyond a nested borrow.",
+      "calls": {
+        "wasi:http/types@0.3.0": ["response.get-headers"]
+      }
+    },
+    "Preview3 HTTP request and response response status and body use the unified resource": {
+      "expected": "Response status and ownership changes are visible through the unified resource.",
+      "calls": {
+        "wasi:http/types@0.3.0": ["response.new", "response.get-status-code", "response.set-status-code", "response.consume-body"]
+      }
+    },
+    "Preview3 HTTP dispatch client and middleware handler use their distinct backends": {
+      "expected": "The handler receives its request independently of the client and returns status 202.",
+      "calls": {
+        "wasi:http/handler@0.3.0": ["handle"]
+      }
+    }
+  }
+}

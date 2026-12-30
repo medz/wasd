@@ -21,9 +21,9 @@ const _packages = [
 ];
 
 void main(List<String> args) {
-  if (args.isEmpty || args.length > 2) {
+  if (args.length < 2 || args.length > 3) {
     stderr.writeln(
-      'Usage: dart run tool/wasi_host_coverage.dart input.lcov [output.json]',
+      'Usage: dart run tool/wasi_host_coverage.dart input.lcov tests.jsonl [output.json]',
     );
     exitCode = 64;
     return;
@@ -48,12 +48,18 @@ void main(List<String> args) {
     p2.close(force: true);
     p3.close(force: true);
   }
+  report.checkBehaviors(File(args[1]));
   final total = report.implementations.length;
   final covered = report.implementations
       .where((entry) => (report.hits[entry] ?? 0) > 0)
       .length;
   stdout.writeln('$covered/$total distinct callback bodies executed');
-  if (args.length == 2) {
+  stdout.writeln(
+    '${report.direct + report.shared}/${report.operations.length} imports '
+    'checked by ${report.tests} passing tests '
+    '(${report.direct} direct, ${report.shared} shared)',
+  );
+  if (args.length == 3) {
     final output = File(args.last);
     output.parent.createSync(recursive: true);
     final result = {
@@ -61,6 +67,9 @@ void main(List<String> args) {
       'platform': Platform.operatingSystem,
       'distinct_callbacks': total,
       'executed_callbacks': covered,
+      'passing_tests': report.tests,
+      'direct_checks': report.direct,
+      'shared_checks': report.shared,
       'operations': report.operations,
     };
     output.writeAsStringSync(
@@ -90,6 +99,51 @@ Map<_Location, int> _readHits(File input) {
     }
   }
   return hits;
+}
+
+typedef _Test = ({String path, String name});
+typedef _Check = ({_Test test, int? line, String expected});
+
+Map<_Test, int> _passedTests(File events) {
+  final suites = <int, String>{};
+  final started = <int, (_Test, int)>{};
+  final passed = <_Test, int>{};
+  var complete = false;
+  for (final line in events.readAsLinesSync()) {
+    switch (jsonDecode(line)) {
+      case {
+        'type': 'suite',
+        'suite': {'id': int id, 'platform': 'vm', 'path': String path},
+      }:
+        suites[id] = path;
+      case {
+        'type': 'testStart',
+        'test': {
+          'id': int id,
+          'suiteID': int suite,
+          'name': String name,
+          'line': int line,
+        },
+      }:
+        if (suites[suite] case final path?) {
+          started[id] = ((path: path, name: name), line);
+        }
+      case {
+        'type': 'testDone',
+        'testID': int id,
+        'result': 'success',
+        'skipped': false,
+        'hidden': false,
+      }:
+        if (started[id] case (final test, final line)) {
+          passed[test] = line;
+        }
+      case {'type': 'done', 'success': true}:
+        complete = true;
+    }
+  }
+  if (!complete) throw StateError('Incomplete or unsuccessful test run');
+  return passed;
 }
 
 final class _HostReport {
@@ -124,6 +178,75 @@ final class _HostReport {
   final operations = <String, Map<String, Object?>>{};
   final missing = <String>[];
   final implementations = <_Location>{};
+
+  int tests = 0;
+  int direct = 0;
+  int shared = 0;
+
+  void checkBehaviors(File events) {
+    final passed = _passedTests(events);
+    final suites =
+        jsonDecode(File('tool/wasi_host_checks.json').readAsStringSync())
+            as Map;
+    final checks = <String, _Check>{};
+    for (final suite in suites.entries) {
+      final path = suite.key as String;
+      for (final scenario in (suite.value as Map).entries) {
+        final name = scenario.key as String;
+        final test = (path: path, name: name);
+        final line = passed[test];
+        if (line == null) {
+          missing.add('$path: no passing test for "$name"');
+        } else {
+          tests++;
+        }
+        final check = scenario.value as Map;
+        final proof = (
+          test: test,
+          line: line,
+          expected: check['expected'] as String,
+        );
+        for (final endpoint in (check['calls'] as Map).entries) {
+          for (final method in endpoint.value as List) {
+            final key = '${endpoint.key}.$method';
+            if (checks.containsKey(key)) missing.add('$key: duplicate check');
+            checks[key] = proof;
+          }
+        }
+      }
+    }
+    final used = <String>{};
+    for (final entry in operations.entries) {
+      final op = entry.key;
+      final source = entry.value['implementation'] as String;
+      final key = checks.containsKey(op) ? op : source;
+      final proof = checks[key];
+      if (proof == null) {
+        missing.add('$op: no behavior check');
+        continue;
+      }
+      used.add(key);
+      entry.value.addAll({
+        'tested_import': key,
+        'test': {
+          'path': proof.test.path,
+          'line': proof.line,
+          'name': proof.test.name,
+        },
+        'expected': proof.expected,
+      });
+      if (proof.line != null) {
+        if (key == op) {
+          direct++;
+        } else {
+          shared++;
+        }
+      }
+    }
+    for (final key in checks.keys.where((key) => !used.contains(key))) {
+      missing.add('$key: unused check');
+    }
+  }
 
   void record(String operation, String implementation) {
     final location =
