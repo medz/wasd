@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../tool/core_spec_runner.dart' as core_spec;
+import 'support/wasm_fixtures.dart';
 
 void main() {
   test(
@@ -704,7 +705,7 @@ done
 outdir="\$(dirname "\$output")"
 mkdir -p "\$outdir"
 printf '(module (@custom))' > "\$outdir/bad-custom.wat"
-printf '\\000asm\\001\\000\\000\\000\\001\\002\\001\\000' > "\$outdir/bad-custom.wasm"
+cp "${temp.path}/input.wasm" "\$outdir/bad-custom.wasm"
 cat > "\$output" <<'JSON'
 {
   "commands": [
@@ -743,6 +744,9 @@ JSON
       '--output-md=${temp.path}/result.md',
     ]);
 
+    await File(
+      '${temp.path}/input.wasm',
+    ).writeAsBytes([0, 97, 115, 109, 1, 0, 0, 0, 1, 2, 1, 0]);
     final broken = await run();
     expect(
       broken.exitCode,
@@ -756,6 +760,15 @@ JSON
 echo "bad-custom.wat:1:1: error: missing section name" >&2
 exit 1
 ''');
+    final invalidCore = await run();
+    expect(
+      invalidCore.exitCode,
+      1,
+      reason: 'A broken Core module cannot prove that a hint is invalid.',
+    );
+    await File(
+      '${temp.path}/input.wasm',
+    ).writeAsBytes(invalidBranchHintModuleBytes());
     final result = await run();
     expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
     final payload =

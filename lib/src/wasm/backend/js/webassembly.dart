@@ -11,7 +11,6 @@ import '../native/instance.dart' as interpreter;
 import '../../instance.dart' as wasm;
 import '../../module.dart' as wasm;
 import '../../webassembly.dart' as wasm;
-import 'branch_hint_validator.dart' as branch_hints;
 import 'errors.dart' as js_errors;
 import 'instance.dart' as js_instance;
 import 'module.dart' as js_module;
@@ -29,7 +28,6 @@ class WebAssembly implements wasm.WebAssembly {
 
 Future<wasm.Module> compile(ByteBuffer bytes) async {
   try {
-    branch_hints.validateBranchHintCustomSections(bytes);
     final metadata = js_module.snapshotExportMetadata(bytes);
     return js_module.Module.fromHost(
       await _jsCompile(bytes.toJS).toDart,
@@ -61,7 +59,6 @@ Future<wasm.WebAssembly> instantiate(
     return WebAssembly(module, await instantiateModule(module, imports));
   }
   try {
-    branch_hints.validateBranchHintCustomSections(bytes);
     final metadata = js_module.snapshotExportMetadata(bytes);
     final result = await _jsInstantiateBytes(
       bytes.toJS,
@@ -124,9 +121,7 @@ Future<wasm.Instance> instantiateModule(
   }
 }
 
-bool validate(ByteBuffer bytes) =>
-    branch_hints.hasValidBranchHintCustomSections(bytes) &&
-    _jsValidate(bytes.toJS);
+bool validate(ByteBuffer bytes) => _jsValidate(bytes.toJS);
 
 /// Creates a JS [Response] backed by a [ReadableStream] fed from [source].
 ///

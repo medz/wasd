@@ -101,12 +101,10 @@ final class PredecodedFunction {
   const PredecodedFunction({
     required this.localZeroValues,
     required this.instructions,
-    required this.instructionOffsets,
   });
 
   final List<WasmValue> localZeroValues;
   final List<Instruction> instructions;
-  final List<int> instructionOffsets;
 }
 
 abstract final class WasmPredecoder {
@@ -122,6 +120,7 @@ abstract final class WasmPredecoder {
     List<WasmFunctionType> moduleTypes, {
     Set<CoreFeature> features = const {},
     List<bool> memory64ByIndex = const <bool>[],
+    Set<int>? conditionalBranches,
   }) {
     final localZeroValues = <WasmValue>[];
     for (final local in body.locals) {
@@ -135,19 +134,16 @@ abstract final class WasmPredecoder {
 
     final reader = ByteReader(body.instructions, features: features);
     final instructions = <Instruction>[];
-    final instructionOffsets = <int>[];
     final controlStack = <int>[];
 
     while (!reader.isEOF) {
-      final instructionOffset = reader.offset;
-      final instructionCountBefore = instructions.length;
-      void recordInstructionOffsets() {
-        for (var i = instructionCountBefore; i < instructions.length; i++) {
-          instructionOffsets.add(instructionOffset);
-        }
-      }
-
       final opcode = reader.readByte();
+      if (conditionalBranches != null &&
+          (opcode == Opcodes.if_ || opcode == Opcodes.brIf)) {
+        conditionalBranches.add(
+          body.instructionStartOffset + reader.offset - 1,
+        );
+      }
       if (_isExceptionHandlingOpcode(opcode) &&
           !features.contains(CoreFeature.exceptionHandling)) {
         throw UnsupportedError(
@@ -337,7 +333,6 @@ abstract final class WasmPredecoder {
             if (start.elseIndex case final index?) {
               instructions[index]._endIndex = endIndex;
             }
-            recordInstructionOffsets();
             continue;
           }
 
@@ -347,11 +342,9 @@ abstract final class WasmPredecoder {
             );
           }
 
-          recordInstructionOffsets();
           return PredecodedFunction(
             localZeroValues: List.unmodifiable(localZeroValues),
             instructions: List.unmodifiable(instructions),
-            instructionOffsets: List.unmodifiable(instructionOffsets),
           );
 
         case Opcodes.br:
@@ -508,7 +501,6 @@ abstract final class WasmPredecoder {
             'Unsupported opcode in runtime: 0x${opcode.toRadixString(16)}',
           );
       }
-      recordInstructionOffsets();
     }
 
     throw const FormatException('Function body ended without final `end`.');

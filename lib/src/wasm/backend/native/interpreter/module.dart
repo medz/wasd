@@ -276,7 +276,6 @@ final class WasmModule {
     required this.importedMemoryCount,
     required this.importedGlobalCount,
     required this.importedTagCount,
-    this.branchHintCustomSections = const <Uint8List>[],
   });
 
   final Set<CoreFeature> features;
@@ -298,7 +297,6 @@ final class WasmModule {
   final int importedMemoryCount;
   final int importedGlobalCount;
   final int importedTagCount;
-  final List<Uint8List> branchHintCustomSections;
 
   static ({Map<String, List<String>> tags, Set<String> memory64})
   decodeExportMetadata(Uint8List bytes) {
@@ -398,7 +396,6 @@ final class WasmModule {
     final memories = <WasmMemoryType>[];
     final elements = <WasmElementSegment>[];
     final dataSegments = <WasmDataSegment>[];
-    final branchHintCustomSections = <Uint8List>[];
 
     var importedFunctionCount = 0;
     var importedTableCount = 0;
@@ -428,13 +425,11 @@ final class WasmModule {
 
       switch (sectionId) {
         case 0:
-          final customSection = _parseCustomSection(sectionReader);
-          customSections
-              ?.putIfAbsent(customSection.name, () => <Uint8List>[])
-              .add(customSection.payload);
-          if (customSection.name == _branchHintCustomSectionName) {
-            branchHintCustomSections.add(customSection.payload);
-          }
+          final name = sectionReader.readName();
+          if (customSections == null) continue;
+          (customSections[name] ??= []).add(
+            sectionReader.readRemainingBytes().asUnmodifiableView(),
+          );
         case 1:
           _parseTypeSection(sectionReader, types);
         case 2:
@@ -516,22 +511,6 @@ final class WasmModule {
       importedMemoryCount: importedMemoryCount,
       importedGlobalCount: importedGlobalCount,
       importedTagCount: importedTagCount,
-      branchHintCustomSections: List.unmodifiable(branchHintCustomSections),
-    );
-  }
-
-  static const String _branchHintCustomSectionName =
-      'metadata.code.branch_hint';
-
-  static ({String name, Uint8List payload}) _parseCustomSection(
-    ByteReader reader,
-  ) {
-    // Custom section payload begins with a name string. Decoding the name
-    // ensures malformed LEB lengths are rejected instead of silently ignored.
-    final name = reader.readName();
-    return (
-      name: name,
-      payload: reader.readRemainingBytes().asUnmodifiableView(),
     );
   }
 

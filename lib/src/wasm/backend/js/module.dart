@@ -10,7 +10,6 @@ import '../../module.dart' as wasm;
 import '../../tag.dart' as wasm;
 import '../../value.dart';
 import '../native/interpreter/module.dart' as ir;
-import 'branch_hint_validator.dart' as branch_hints;
 import 'errors.dart' as js_errors;
 import 'export_metadata.dart';
 
@@ -71,7 +70,6 @@ class Module implements wasm.Module {
       );
     }
     try {
-      branch_hints.validateBranchHintCustomSections(bytes);
       return JSImportModule(bytes.toJS);
     } catch (e, st) {
       js_errors.translateJsError(e, st);

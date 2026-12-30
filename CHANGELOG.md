@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Invalid branch hints no longer prevent compilation or instantiation.
+  The interpreter and JavaScript adapter expose the original custom section
+  bytes, including when compiling from a stream.
+
 - Function validation checks every instruction against the current operand
   stack, including mixed GC and numeric code. Typed selects use their declared
   result type. Branches check each target and preserve valid polymorphic

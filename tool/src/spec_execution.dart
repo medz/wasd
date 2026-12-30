@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:wasd/src/wasm/backend/native/interpreter/byte_reader.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/execution_error.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/imports.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/memory.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/module.dart';
+import 'package:wasd/src/wasm/backend/native/interpreter/predecode.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/runtime_global.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/table.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/validator.dart';
@@ -200,8 +202,9 @@ final class _ScriptExecutionState {
         case 'assert_invalid':
         case 'assert_unlinkable':
         case 'assert_uninstantiable':
-        case 'assert_invalid_custom':
           return _handleAssertModuleFails(command);
+        case 'assert_invalid_custom':
+          return _assertInvalidCustom(command);
         case 'assert_malformed':
         case 'assert_malformed_custom':
           return _handleAssertMalformed(command);
@@ -218,9 +221,42 @@ final class _ScriptExecutionState {
     }
   }
 
-  ValidatedModule _compile(Uint8List bytes) => WasmValidator.validateModule(
-    WasmModule.decode(bytes, features: _features),
+  ValidatedModule _compile(
+    Uint8List bytes, {
+    Map<String, List<Uint8List>>? customSections,
+  }) => WasmValidator.validateModule(
+    WasmModule.decode(
+      bytes,
+      features: _features,
+      customSections: customSections,
+    ),
   );
+
+  _CommandResult _assertInvalidCustom(Map<String, Object?> command) {
+    final filename = _resolveModuleFilename(command);
+    if (filename == null)
+      return _CommandResult.fail('assert-module-missing-filename', '$command');
+    final sections = <String, List<Uint8List>>{};
+    final WasmModule module;
+    try {
+      module = _compile(
+        _readBinaryModule(filename),
+        customSections: sections,
+      ).module;
+    } on FormatException catch (error) {
+      return _CommandResult.fail('invalid-module-definition', '$error');
+    }
+    final hints = sections[_branchHintSection];
+    if (hints == null) {
+      return _CommandResult.fail('missing-branch-hints', '$command');
+    }
+    try {
+      _checkBranchHints(module, hints);
+    } on FormatException {
+      return _CommandResult.pass();
+    }
+    return _CommandResult.fail('assert-custom-unexpected-success', '$command');
+  }
 
   _CommandResult _handleModule(Map<String, Object?> command) {
     final filename = _resolveModuleFilename(command);
@@ -229,7 +265,14 @@ final class _ScriptExecutionState {
     }
     final ValidatedModule compiled;
     try {
-      compiled = _compile(_readBinaryModule(filename));
+      final sections = <String, List<Uint8List>>{};
+      compiled = _compile(
+        _readBinaryModule(filename),
+        customSections: sections,
+      );
+      if (sections[_branchHintSection] case final hints?) {
+        _checkBranchHints(compiled.module, hints);
+      }
     } on FormatException catch (error) {
       return _CommandResult.fail('invalid-module-definition', '$error');
     }
@@ -1099,6 +1142,50 @@ final class _ScriptExecutionState {
     }
     return '${expected.type}(bits=${expected.floatBits})';
   }
+}
+
+const _branchHintSection = 'metadata.code.branch_hint';
+
+// Core treats the payload as opaque. Only the custom-section tests require
+// checking its offsets against the boundaries of if and br_if instructions.
+void _checkBranchHints(WasmModule module, List<Uint8List> hints) {
+  if (hints.length != 1)
+    throw const FormatException('Duplicate branch hint section.');
+  final reader = ByteReader(hints.single);
+  final memories = [
+    for (final entry in module.imports)
+      if (entry.memoryType case final memory?) memory.isMemory64,
+    for (final memory in module.memories) memory.isMemory64,
+  ];
+  var lastFunction = -1;
+  for (var count = reader.readVarUint32(); count > 0; count--) {
+    final index = reader.readVarUint32();
+    final code = index - module.importedFunctionCount;
+    if (index <= lastFunction || code < 0 || code >= module.codes.length) {
+      throw FormatException('Invalid branch hint function: $index.');
+    }
+    lastFunction = index;
+    final targets = <int>{};
+    WasmPredecoder.decode(
+      module.codes[code],
+      module.types,
+      features: module.features,
+      memory64ByIndex: memories,
+      conditionalBranches: targets,
+    );
+    var lastOffset = -1;
+    for (var n = reader.readVarUint32(); n > 0; n--) {
+      final offset = reader.readVarUint32();
+      if (offset <= lastOffset || !targets.contains(offset)) {
+        throw FormatException('Invalid branch hint target: $index at $offset.');
+      }
+      lastOffset = offset;
+      if (reader.readVarUint32() != 1 || reader.readVarUint32() > 1) {
+        throw const FormatException('Invalid branch hint payload.');
+      }
+    }
+  }
+  reader.expectEof();
 }
 
 Set<CoreFeature> _featuresForGroup(String group) => {

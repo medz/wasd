@@ -1,5 +1,49 @@
 import 'dart:typed_data';
 
+/// The branch hint points at i32.eq in a valid Core function.
+Uint8List invalidBranchHintModuleBytes() => Uint8List.fromList([
+  0,
+  97,
+  115,
+  109,
+  1,
+  0,
+  0,
+  0,
+  1,
+  4,
+  1,
+  0x60,
+  0,
+  0,
+  3,
+  2,
+  1,
+  0,
+  0,
+  32,
+  25,
+  ...'metadata.code.branch_hint'.codeUnits,
+  1,
+  0,
+  1,
+  5,
+  1,
+  1,
+  10,
+  10,
+  1,
+  8,
+  0,
+  0x41,
+  1,
+  0x41,
+  2,
+  0x46,
+  0x1a,
+  0x0b,
+]);
+
 /// Returns a minimal module that exports `memory` and `add(i32, i32) -> i32`.
 Uint8List simpleAddModuleBytes() => Uint8List.fromList(_simpleAddModuleBytes);
 

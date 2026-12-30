@@ -41,98 +41,6 @@ final _asyncHostMixedBytes = base64Decode(
 final _syncStartWithAsyncImportBytes = base64Decode(
   'AGFzbQEAAAABCAJgAABgAAF/AhICAWgFcGF1c2UAAAFoAm9wAAADAwIAAQcKAQZhbnN3ZXIAAwgBAgoLAgQAEAELBABBKgsAGgRuYW1lARMDAAVwYXVzZQECb3ACBXN0YXJ0',
 );
-final _invalidBranchHintCustomSectionBytes = Uint8List.fromList(const <int>[
-  0x00,
-  0x61,
-  0x73,
-  0x6d,
-  0x01,
-  0x00,
-  0x00,
-  0x00,
-  0x01,
-  0x05,
-  0x01,
-  0x60,
-  0x01,
-  0x7f,
-  0x00,
-  0x03,
-  0x02,
-  0x01,
-  0x00,
-  0x05,
-  0x04,
-  0x01,
-  0x01,
-  0x01,
-  0x01,
-  0x00,
-  0x20,
-  0x19,
-  0x6d,
-  0x65,
-  0x74,
-  0x61,
-  0x64,
-  0x61,
-  0x74,
-  0x61,
-  0x2e,
-  0x63,
-  0x6f,
-  0x64,
-  0x65,
-  0x2e,
-  0x62,
-  0x72,
-  0x61,
-  0x6e,
-  0x63,
-  0x68,
-  0x5f,
-  0x68,
-  0x69,
-  0x6e,
-  0x74,
-  0x01,
-  0x00,
-  0x01,
-  0x07,
-  0x01,
-  0x01,
-  0x0a,
-  0x0c,
-  0x01,
-  0x0a,
-  0x01,
-  0x01,
-  0x7f,
-  0x20,
-  0x01,
-  0x20,
-  0x00,
-  0x46,
-  0x0f,
-  0x0b,
-  0x00,
-  0x0e,
-  0x04,
-  0x6e,
-  0x61,
-  0x6d,
-  0x65,
-  0x01,
-  0x07,
-  0x01,
-  0x00,
-  0x04,
-  0x74,
-  0x65,
-  0x73,
-  0x74,
-]);
-
 final _invalidBytes = Uint8List.fromList([0x00, 0x00, 0x00, 0x00]);
 
 void main() {
@@ -236,6 +144,30 @@ void main() {
     });
   });
 
+  test(
+    'invalid branch hints preserve the Core module and its metadata',
+    () async {
+      final bytes = invalidBranchHintModuleBytes();
+      expect(WebAssembly.validate(bytes.buffer), isTrue);
+      final instantiated = await WebAssembly.instantiate(bytes.buffer);
+      for (final module in [
+        instantiated.module,
+        Module(bytes.buffer),
+        Module.interpreted(bytes.buffer),
+        await WebAssembly.compile(bytes.buffer),
+        await WebAssembly.compileStreaming(Stream.value(bytes)),
+      ]) {
+        expect(
+          Module.customSections(
+            module,
+            'metadata.code.branch_hint',
+          ).single.asUint8List(),
+          [1, 0, 1, 5, 1, 1],
+        );
+      }
+    },
+  );
+
   group('WebAssembly.validate', () {
     test('returns true for valid bytes', () {
       expect(WebAssembly.validate(_wasmBytes.buffer), isTrue);
@@ -243,13 +175,6 @@ void main() {
 
     test('returns false for invalid bytes', () {
       expect(WebAssembly.validate(_invalidBytes.buffer), isFalse);
-    });
-
-    test('rejects invalid branch hint custom section targets', () {
-      expect(
-        WebAssembly.validate(_invalidBranchHintCustomSectionBytes.buffer),
-        isFalse,
-      );
     });
   });
 
@@ -273,13 +198,6 @@ void main() {
       );
     });
 
-    test('rejects invalid branch hint custom section targets', () async {
-      await expectLater(
-        WebAssembly.compile(_invalidBranchHintCustomSectionBytes.buffer),
-        throwsA(isA<CompileError>()),
-      );
-    });
-
     test('validates imported and local global index spaces', () async {
       final module = await WebAssembly.compile(
         _importedAndLocalGlobalBytes.buffer,
@@ -296,13 +214,6 @@ void main() {
 
     setUp(() async {
       module = await WebAssembly.compile(_wasmBytes.buffer);
-    });
-
-    test('constructor rejects invalid branch hint custom section targets', () {
-      expect(
-        () => Module(_invalidBranchHintCustomSectionBytes.buffer),
-        throwsA(isA<CompileError>()),
-      );
     });
 
     test('imports() returns empty list', () {
@@ -450,13 +361,6 @@ void main() {
     test('throws CompileError for invalid bytes', () async {
       await expectLater(
         WebAssembly.instantiate(_invalidBytes.buffer),
-        throwsA(isA<CompileError>()),
-      );
-    });
-
-    test('rejects invalid branch hint custom section targets', () async {
-      await expectLater(
-        WebAssembly.instantiate(_invalidBranchHintCustomSectionBytes.buffer),
         throwsA(isA<CompileError>()),
       );
     });

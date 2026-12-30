@@ -56,6 +56,13 @@ verify that all five installed tools can start. A parser crash
 fails the run. WASD decodes, validates, links and executes the binary modules.
 Setup, rejection and trap assertions count as commands.
 
+[Custom sections](https://github.com/WebAssembly/spec/blob/957c932e7158c5a6891be68ca424aaa0aa505f97/document/core/binary/modules.rst#L103-L111)
+retain their raw payloads for `Module.customSections`. A malformed section
+header or name fails decoding. Invalid branch hints inside the payload have
+no effect on module validity. The conformance runner separately checks
+[branch hint targets](https://github.com/WebAssembly/branch-hinting/blob/main/proposals/branch-hinting/Overview.md#design)
+against `if` and `br_if` instruction boundaries after Core validation.
+
 ```sh
 dart pub get
 tool/ensure_toolchains.sh
