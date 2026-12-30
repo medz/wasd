@@ -1,3 +1,4 @@
+import '../../module.dart' show WasmFunction;
 import '../../store.dart';
 import '../../table.dart' as wasm;
 import '../../value.dart';
@@ -27,7 +28,8 @@ class Table<T extends Value<T, V>, V extends Object?>
     _host = binding;
   }
 
-  ir.WasmRefType get _refType => descriptor.element == wasm.TableKind.funcref
+  ir.WasmRefType get _refType =>
+      identical(descriptor.element, wasm.TableKind.funcref)
       ? ir.WasmRefType.funcref
       : ir.WasmRefType.externref;
 
@@ -167,7 +169,7 @@ Table fromRuntime(WasmTable binding) {
     return wrap<ExternRef, Object?>(wasm.TableKind.externref);
   }
   if (kind == ValueKind.funcref) {
-    return wrap<FuncRef, Function?>(wasm.TableKind.funcref);
+    return wrap<FuncRef, WasmFunction?>(wasm.TableKind.funcref);
   }
   return wrap<ReferenceValue, Object?>(
     wasm.TableKind.values.byName(kind.name)

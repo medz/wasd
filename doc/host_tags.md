@@ -102,19 +102,17 @@ JavaScript exported tags obtain their signatures lazily from the original
 module metadata. Byte and stream compilation snapshot the necessary sections;
 the adapter does not depend on a platform `WebAssembly.Tag.type()` method.
 
-The verified host targets are Dart VM and Dart2js on Node/Chrome. JavaScript
-`externref` conversion supports primitives and `null`, not arbitrary Dart objects
-or functions. `Exception.getArg` returns an opaque JavaScript value for a JS
-BigInt externref; numeric `i64` decoding still returns Dart `BigInt`. The JS
-exception codec explicitly rejects `funcref` and `v128` payload conversion.
-Dart2wasm host exception interoperability remains unqualified. In a separate
-Node probe, a host-thrown numeric exception could be caught inside the guest,
-but an exception escaping a synchronous guest call terminated execution without
-entering the Dart catch block. Typed asynchronous host callback controls did
-preserve catchable escaped wrappers. Those bounded results do not qualify full
-host/guest exception parity or Dart2wasm on other engines.
-Throwing public exceptions from JavaScript host callbacks requires the engine's
-`WebAssembly.JSTag` support.
+Node and Chrome use the platform WebAssembly API. Exceptions carry Dart
+objects and closures as `externref`, including `BigInt` and lists.
+A `funcref` field accepts a function from the same engine or `null`.
+Use the interpreter for `v128` payloads.
+
+Throwing public exceptions from a JavaScript host callback requires
+`WebAssembly.JSTag`. With `dart2wasm`, a guest trap or Wasm exception
+can bypass Dart exception handlers. On engines with `Promise.try`, the
+adapter captures synchronous failures in JavaScript before returning to
+Dart. This covers exported calls and module start. The Chrome suite runs
+both JS and Wasm builds.
 
 Broader typed/GC native tag bindings and whole-Core conformance remain separate
 acceptance work under the [standards plan](standards.md).

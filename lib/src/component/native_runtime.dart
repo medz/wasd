@@ -2143,9 +2143,7 @@ final class LinkedComponent implements ComponentRuntime {
     }
 
     final references = <(String, String), WasmFunctionReference>{};
-    final functions = <(String, String), ir_imports.WasmHostFunction>{};
-    final asyncFunctions =
-        <(String, String), ir_imports.WasmAsyncHostFunction>{};
+    final callbacks = <(String, String), ir_imports.WasmHostBinding>{};
     final memories = <(String, String), ir_memory.WasmMemory>{};
     final tables = <(String, String), ir_table.WasmTable>{};
     final globals = <(String, String), RuntimeGlobal>{};
@@ -2167,8 +2165,10 @@ final class LinkedComponent implements ComponentRuntime {
           if (function.reference case final reference?) {
             references[key] = reference;
           } else {
-            if (function.invokeSync case final sync?) functions[key] = sync;
-            asyncFunctions[key] = function.invoke;
+            callbacks[key] = (
+              sync: function.invokeSync,
+              async: function.invoke,
+            );
           }
         case ir_module.WasmImportKind.memory:
           memories[key] = export.requireMemory(import.name).runtime;
@@ -2183,8 +2183,7 @@ final class LinkedComponent implements ComponentRuntime {
 
     return ir_imports.WasmImports(
       functionReferences: references,
-      functions: functions,
-      asyncFunctions: asyncFunctions,
+      bindHost: (import) => callbacks[import.key],
       memories: memories,
       tables: tables,
       globals: globals,

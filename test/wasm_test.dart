@@ -397,6 +397,48 @@ void main() {
     WasmFunction function(Instance instance, String name) =>
         (instance.exports[name]! as FunctionImportExportValue).ref;
 
+    test('repeated host fields apply each declared result signature', () async {
+      // host.both has (externref) -> externref and
+      // (externref, i32) -> (externref, i32) in the same module.
+      final bytes = base64Decode(
+        'AGFzbQEAAAABEwNgAW8Bb2ACb38Cb39gAW8Cb38CGQIEaG9zdARib3RoAAAEaG9zdARib3RoAAEDAgECBwcBA3J1bgACCgwBCgAgABAAQSoQAQsAFwRuYW1lARACAAVmaXJzdAEGc2Vjb25k',
+      );
+      final marker = [Object()];
+      final instance = Instance(Module(bytes.buffer), {
+        'host': {
+          'both': ImportExportKind.function((args) {
+            if (args.length == 1) return args.single;
+            expect(args.last, isA<int>());
+            return args;
+          }),
+        },
+      });
+      final result = await Future<Object?>.sync(
+        () => function(instance, 'run')([marker]),
+      );
+      expect(result, [same(marker), isA<int>().having((n) => n, 'value', 42)]);
+    });
+
+    test('a multi-value callback can return a list as an externref', () async {
+      // run forwards its argument to host.pair (externref) -> (externref, i64).
+      final bytes = base64Decode(
+        'AGFzbQEAAAABBwFgAW8Cb34CDQEEaG9zdARwYWlyAAADAgEABwcBA3J1bgABCggBBgAgABAACwAOBG5hbWUBBwEABHBhaXI=',
+      );
+      final marker = <Object?>[null, Object()];
+      final number = BigInt.one << 60;
+      final instance = Instance(Module(bytes.buffer), {
+        'host': {
+          'pair': ImportExportKind.function(
+            (args) async => [args.single, number],
+          ),
+        },
+      });
+      final result = await Future<Object?>.sync(
+        () => function(instance, 'run')([marker]),
+      );
+      expect(result, [same(marker), number]);
+    });
+
     test('host imports receive every argument including trailing nulls', () {
       // run calls host.receive with i32 values 1..17 and a null externref.
       final bytes = base64Decode(
@@ -972,6 +1014,8 @@ void main() {
         ),
         returnsNormally,
       );
+      await expectLater(invalidReference, throwsStateError);
+
       expect(
         () => executionFailure = target.vm.invokeFunctionRefAsync(
           target.reference,
@@ -982,7 +1026,6 @@ void main() {
         returnsNormally,
       );
 
-      await expectLater(invalidReference, throwsStateError);
       await expectLater(
         executionFailure,
         throwsA(

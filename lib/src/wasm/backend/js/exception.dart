@@ -32,7 +32,7 @@ class Exception implements wasm.Exception {
 
   Exception._(this.host);
 
-  static final _wrappers = _ExceptionWrappers();
+  static final _wrappers = codec.ObjectCache();
 
   final JSImportException host;
 
@@ -93,14 +93,6 @@ final JSFunction _throwJsValue = () {
 
 @JS('WebAssembly.JSTag')
 external backend.JSTag? get _jsTag;
-
-@JS('WeakMap')
-extension type _ExceptionWrappers._(JSObject _) implements JSObject {
-  external factory _ExceptionWrappers();
-
-  external JSBoxedDartObject? get(JSImportException exception);
-  external void set(JSImportException exception, JSBoxedDartObject wrapper);
-}
 
 JSArray<JSAny?> encodePayload(TagDescriptor tagType, List<Object?> payload) {
   final parameterCount = tagType.parameters.length;

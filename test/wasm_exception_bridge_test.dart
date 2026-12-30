@@ -33,7 +33,7 @@ void main() {
             bytes,
             features: features,
             imports: WasmImports(
-              functions: {('host', 'tick'): (_) => null},
+              bindHost: (_) => (sync: (_) => null, async: null),
               tags: {('host', 'tag'): tag},
             ),
           );

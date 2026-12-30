@@ -51,7 +51,6 @@ void main() {
   for (final kind in _kinds) {
     for (final mutable in [false, true]) {
       for (final asyncHost in [false, true]) {
-        if (asyncHost && !hasDartIoRuntime) continue;
         test(
           '${kind.name} mutable=$mutable asyncHost=$asyncHost stays bound',
           () async {
@@ -72,33 +71,29 @@ void main() {
             };
             final first = Instance(module, imports);
             final second = Instance(module, imports);
-            Future<Object?> call(
-              Instance instance,
-              String name,
-              List<Object?> args,
-            ) async =>
-                (instance.exports[kind == ValueKind.i64 && !hasDartIoRuntime
-                            ? (name == 'get' ? 'getLo' : 'setFromI32')
-                            : name]!
-                        as FunctionImportExportValue)
-                    .ref(
-                      kind == ValueKind.i64 &&
-                              !hasDartIoRuntime &&
-                              args.isNotEmpty
-                          ? [(args.single as BigInt).toInt()]
-                          : args,
-                    );
-            _expectValue(await call(first, 'get', []), _sample(kind, 21));
+            _expectValue(await _callAsync(first, 'get', []), _sample(kind, 21));
             if (mutable) {
               global.value = _sample(kind, 42);
-              _expectValue(await call(first, 'get', []), _sample(kind, 42));
-              _expectValue(await call(second, 'get', []), _sample(kind, 42));
-              await call(first, 'set', [_sample(kind, 63)]);
+              _expectValue(
+                await _callAsync(first, 'get', []),
+                _sample(kind, 42),
+              );
+              _expectValue(
+                await _callAsync(second, 'get', []),
+                _sample(kind, 42),
+              );
+              await _callAsync(first, 'set', [_sample(kind, 63)]);
               _expectValue(global.value, _sample(kind, 63));
-              _expectValue(await call(second, 'get', []), _sample(kind, 63));
+              _expectValue(
+                await _callAsync(second, 'get', []),
+                _sample(kind, 63),
+              );
             } else {
               expect(() => global.value = _sample(kind, 42), throwsA(anything));
-              _expectValue(await call(second, 'get', []), _sample(kind, 21));
+              _expectValue(
+                await _callAsync(second, 'get', []),
+                _sample(kind, 21),
+              );
             }
           },
         );
@@ -179,6 +174,9 @@ void main() {
       },
     });
     expect(value.value, original);
+    final exported = _exportGlobal(instance);
+    expect(exported.value, original);
+    expect(_call(instance, 'get'), original);
     expect(
       (instance.exports['getLo']! as FunctionImportExportValue).ref([]),
       0x76543210,
@@ -187,7 +185,7 @@ void main() {
       (instance.exports['getHi']! as FunctionImportExportValue).ref([]),
       -19088744,
     );
-    value.value = BigInt.parse('1234567887654321', radix: 16);
+    exported.value = BigInt.parse('1234567887654321', radix: 16);
     expect(
       (instance.exports['getLo']! as FunctionImportExportValue).ref([]),
       -2023406815,
@@ -456,19 +454,14 @@ void main() {
         final first = instance(shared),
             second = instance(shared),
             third = instance(isolated);
-        Future<Object?> call(
-          Instance from,
-          String name,
-          List<Object?> args,
-        ) async => (from.exports[name]! as FunctionImportExportValue).ref(args);
-        await call(first, 'set', [42]);
+        await _callAsync(first, 'set', [42]);
         expect(shared.value, 42);
-        expect(await call(second, 'get', []), 42);
-        expect(await call(third, 'get', []), 100);
+        expect(await _callAsync(second, 'get', []), 42);
+        expect(await _callAsync(third, 'get', []), 100);
         final reexport = first.exports['second']! as GlobalImportExportValue;
         reexport.ref.value = 63;
         expect(shared.value, 63);
-        expect(await call(second, 'get', []), 63);
+        expect(await _callAsync(second, 'get', []), 63);
         final fourth = Instance(module, {
           'host': {
             'tick': ImportExportKind.function(tick),
@@ -476,9 +469,9 @@ void main() {
             'second': reexport,
           },
         });
-        await call(fourth, 'set', [84]);
+        await _callAsync(fourth, 'set', [84]);
         expect(shared.value, 84);
-        await call(first, 'setOwned', [123]);
+        await _callAsync(first, 'setOwned', [123]);
         expect(
           (first.exports['owned']! as GlobalImportExportValue).ref.value,
           123,
@@ -670,27 +663,215 @@ void _referenceGlobalTests() {
       expect(_call(second, 'get'), isNull);
     });
 
-    if (!hasDartIoRuntime) {
-      test('JS funcref globals retain an explicit encoding limitation', () {
-        expect(
-          () => Global<FuncRef, Function?>(
+    for (final asyncHost in [false, true]) {
+      test(
+        'externref preserves arbitrary object identity async=$asyncHost',
+        () async {
+          final original = Object(), replacement = Object();
+          final value = _externGlobal(original);
+          final instance = _referenceInstance(
+            'externref_mutable',
+            value,
+            asyncHost: asyncHost,
+          );
+          final exported = _exportGlobal(instance);
+          expect(await _callAsync(instance, 'get'), same(original));
+          expect(exported.value, same(original));
+          await _callAsync(instance, 'set', [replacement]);
+          expect(value.value, same(replacement));
+          expect(exported.value, same(replacement));
+          value.value = original;
+          expect(await _callAsync(instance, 'get'), same(original));
+          final values = <Object>[
+            <Object>[],
+            <String, Object>{},
+            (List<Object?> _) => null,
+            BigInt.parse('123456789012345678901234567890'),
+            (value: Object()),
+            _EqualExternal(),
+            _EqualExternal(),
+            -1,
+            0,
+            0x10000000,
+            0x20000000,
+            0x30000000,
+            0x40000000,
+            (1 << 29) + 3,
+            if (!identical(1, 1.0)) (1 << 60) + 1,
+          ];
+          for (final payload in values) {
+            await _callAsync(instance, 'set', [payload]);
+            final expected = payload is BigInt || payload is Record
+                ? equals(payload)
+                : same(payload);
+            expect(value.value, expected);
+            expect(await _callAsync(instance, 'get'), expected);
+          }
+          await _callAsync(instance, 'clear');
+          expect(value.value, isNull);
+          expect(exported.value, isNull);
+        },
+      );
+
+      test(
+        'externref aliases and reexports share storage without owned leakage async=$asyncHost',
+        () async {
+          final original = Object(), replacement = Object(), owned = Object();
+          final shared = _externGlobal(original),
+              isolated = _externGlobal(Object());
+          final module = Module(hostGlobalFixture('externref_alias').buffer);
+          final tick = asyncHost
+              ? (List<Object?> _) async => null
+              : (List<Object?> _) => null;
+          Instance instance(Global global) => Instance(module, {
+            'host': {
+              'tick': ImportExportKind.function(tick),
+              'first': ImportExportKind.global(global),
+              'second': ImportExportKind.global(global),
+            },
+          });
+          final first = instance(shared),
+              second = instance(shared),
+              third = instance(isolated);
+          await _callAsync(first, 'set', [replacement]);
+          expect(shared.value, same(replacement));
+          expect(await _callAsync(second, 'get'), same(replacement));
+          expect(await _callAsync(third, 'get'), same(isolated.value));
+          final reexport = first.exports['second']! as GlobalImportExportValue;
+          final fourth = Instance(module, {
+            'host': {
+              'tick': ImportExportKind.function(tick),
+              'first': reexport,
+              'second': reexport,
+            },
+          });
+          reexport.ref.value = original;
+          expect(await _callAsync(fourth, 'get'), same(original));
+          await _callAsync(fourth, 'set', [replacement]);
+          expect(shared.value, same(replacement));
+          expect(_exportGlobal(first, 'first').value, same(replacement));
+          await _callAsync(first, 'setOwned', [owned]);
+          expect(_exportGlobal(first, 'owned').value, same(owned));
+          expect(_exportGlobal(second, 'owned').value, isNull);
+          expect(_exportGlobal(third, 'owned').value, isNull);
+          expect(_exportGlobal(fourth, 'owned').value, isNull);
+        },
+      );
+    }
+
+    test('guest-owned externref exports can be mutated and reimported', () {
+      final first = Instance(
+        Module(hostGlobalFixture('externref_owned').buffer),
+      );
+      final second = Instance(
+        Module(hostGlobalFixture('externref_owned').buffer),
+      );
+      final exported = _exportGlobal(first),
+          original = Object(),
+          replacement = Object();
+      expect(exported.value, isNull);
+      exported.value = original;
+      expect(_call(first, 'get'), same(original));
+      final consumer = _referenceInstance('externref_mutable', exported);
+      _call(consumer, 'set', [replacement]);
+      expect(exported.value, same(replacement));
+      expect(_call(first, 'get'), same(replacement));
+      expect(_exportGlobal(second).value, isNull);
+    });
+
+    for (final asyncHost in [false, true]) {
+      test(
+        'nullable funcref uses genuine cross-instance guest functions async=$asyncHost',
+        () async {
+          final source = Instance(
+            Module(hostGlobalFixture('funcref_owned').buffer),
+          );
+          final increment =
+              (source.exports['increment']! as FunctionImportExportValue).ref;
+          final value = Global<FuncRef, Function?>(
             const GlobalDescriptor<FuncRef, Function?>(
               value: ValueKind.funcref,
               mutable: true,
             ),
             null,
-          ),
-          throwsA(
-            isA<UnsupportedError>().having(
-              (error) => error.message,
-              'message',
-              contains('funcref'),
-            ),
-          ),
-        );
-      });
-      return;
+          );
+          final first = _referenceInstance(
+            'funcref_mutable',
+            value,
+            asyncHost: asyncHost,
+          );
+          final second = _referenceInstance(
+            'funcref_mutable',
+            value,
+            asyncHost: asyncHost,
+          );
+          final exported = _exportGlobal(first);
+          expect(value.value, isNull);
+          expect(await _callAsync(first, 'get'), isNull);
+          value.value = increment;
+          expect(await _callAsync(first, 'get'), same(increment));
+          expect(exported.value, same(increment));
+          expect(await _callAsync(first, 'call', [41]), 42);
+          expect(await _callAsync(second, 'call', [9]), 10);
+          expect(_call(source, 'calls'), 2);
+          await _callAsync(first, 'clear');
+          expect(value.value, isNull);
+          expect(exported.value, isNull);
+          await _callAsync(second, 'set', [increment]);
+          expect(value.value, same(increment));
+          expect(await _callAsync(first, 'call', [1]), 2);
+          value.value = null;
+          expect(await _callAsync(second, 'get'), isNull);
+          expect(exported.value, isNull);
+        },
+      );
     }
+
+    test(
+      'an externref list crosses a host callback as a single value',
+      () async {
+        final marker = <Object?>[Object(), null];
+        final module = Module(
+          hostGlobalFixture('reference_equivalent_externref').buffer,
+        );
+        final guest = Instance(module, {
+          'host': {'echo': ImportExportKind.function((args) => args.single)},
+        });
+        expect(await _callAsync(guest, 'run', [marker]), same(marker));
+      },
+    );
+
+    test(
+      'a guest export must satisfy every import before data or start effects',
+      () {
+        final memory = Memory(const MemoryDescriptor(initial: 1));
+        final provider = Instance(
+          Module(hostGlobalFixture('funcref_owned').buffer),
+        );
+        var starts = 0;
+        expect(
+          () => Instance(
+            Module(hostGlobalFixture('reference_duplicate_imports').buffer),
+            {
+              'host': {
+                'f':
+                    provider.exports['increment']! as FunctionImportExportValue,
+                'memory': ImportExportKind.memory(memory),
+                'started': ImportExportKind.function((_) {
+                  starts++;
+                  return null;
+                }),
+              },
+            },
+          ),
+          throwsA(isA<LinkError>()),
+        );
+        expect(starts, 0);
+        expect(memory.buffer.asUint8List()[0], 0);
+      },
+    );
+
+    if (!hasDartIoRuntime) return;
 
     for (final kind in ['extern', 'func']) {
       for (final sourceEncoding in ['short', 'explicit']) {
@@ -759,165 +940,6 @@ void _referenceGlobalTests() {
           );
         }
       }
-    }
-
-    for (final asyncHost in [false, true]) {
-      test(
-        'VM externref preserves arbitrary object identity async=$asyncHost',
-        () async {
-          final original = Object(), replacement = Object();
-          final value = _externGlobal(original);
-          final instance = _referenceInstance(
-            'externref_mutable',
-            value,
-            asyncHost: asyncHost,
-          );
-          final exported = _exportGlobal(instance);
-          expect(await _callAsync(instance, 'get'), same(original));
-          expect(exported.value, same(original));
-          await _callAsync(instance, 'set', [replacement]);
-          expect(value.value, same(replacement));
-          expect(exported.value, same(replacement));
-          value.value = original;
-          expect(await _callAsync(instance, 'get'), same(original));
-          final values = <Object>[
-            <Object>[],
-            <String, Object>{},
-            (List<Object?> _) => null,
-            BigInt.parse('123456789012345678901234567890'),
-            (value: Object()),
-            _EqualExternal(),
-            _EqualExternal(),
-            -1,
-            0,
-            0x10000000,
-            0x20000000,
-            0x30000000,
-            0x40000000,
-          ];
-          for (final payload in values) {
-            await _callAsync(instance, 'set', [payload]);
-            expect(value.value, same(payload));
-            expect(await _callAsync(instance, 'get'), same(payload));
-          }
-          await _callAsync(instance, 'clear');
-          expect(value.value, isNull);
-          expect(exported.value, isNull);
-        },
-      );
-
-      test(
-        'VM externref aliases and reexports share storage without owned leakage async=$asyncHost',
-        () async {
-          final original = Object(), replacement = Object(), owned = Object();
-          final shared = _externGlobal(original),
-              isolated = _externGlobal(Object());
-          final module = Module(hostGlobalFixture('externref_alias').buffer);
-          final tick = asyncHost
-              ? (List<Object?> _) async => null
-              : (List<Object?> _) => null;
-          Instance instance(Global global) => Instance(module, {
-            'host': {
-              'tick': ImportExportKind.function(tick),
-              'first': ImportExportKind.global(global),
-              'second': ImportExportKind.global(global),
-            },
-          });
-          final first = instance(shared),
-              second = instance(shared),
-              third = instance(isolated);
-          await _callAsync(first, 'set', [replacement]);
-          expect(shared.value, same(replacement));
-          expect(await _callAsync(second, 'get'), same(replacement));
-          expect(await _callAsync(third, 'get'), same(isolated.value));
-          final reexport = first.exports['second']! as GlobalImportExportValue;
-          final fourth = Instance(module, {
-            'host': {
-              'tick': ImportExportKind.function(tick),
-              'first': reexport,
-              'second': reexport,
-            },
-          });
-          reexport.ref.value = original;
-          expect(await _callAsync(fourth, 'get'), same(original));
-          await _callAsync(fourth, 'set', [replacement]);
-          expect(shared.value, same(replacement));
-          expect(_exportGlobal(first, 'first').value, same(replacement));
-          await _callAsync(first, 'setOwned', [owned]);
-          expect(_exportGlobal(first, 'owned').value, same(owned));
-          expect(_exportGlobal(second, 'owned').value, isNull);
-          expect(_exportGlobal(third, 'owned').value, isNull);
-          expect(_exportGlobal(fourth, 'owned').value, isNull);
-        },
-      );
-    }
-
-    test('VM guest-owned externref exports can be mutated and reimported', () {
-      final first = Instance(
-        Module(hostGlobalFixture('externref_owned').buffer),
-      );
-      final second = Instance(
-        Module(hostGlobalFixture('externref_owned').buffer),
-      );
-      final exported = _exportGlobal(first),
-          original = Object(),
-          replacement = Object();
-      expect(exported.value, isNull);
-      exported.value = original;
-      expect(_call(first, 'get'), same(original));
-      final consumer = _referenceInstance('externref_mutable', exported);
-      _call(consumer, 'set', [replacement]);
-      expect(exported.value, same(replacement));
-      expect(_call(first, 'get'), same(replacement));
-      expect(_exportGlobal(second).value, isNull);
-    });
-
-    for (final asyncHost in [false, true]) {
-      test(
-        'VM nullable funcref uses genuine cross-instance guest functions async=$asyncHost',
-        () async {
-          final source = Instance(
-            Module(hostGlobalFixture('funcref_owned').buffer),
-          );
-          final increment =
-              (source.exports['increment']! as FunctionImportExportValue).ref;
-          final value = Global<FuncRef, Function?>(
-            const GlobalDescriptor<FuncRef, Function?>(
-              value: ValueKind.funcref,
-              mutable: true,
-            ),
-            null,
-          );
-          final first = _referenceInstance(
-            'funcref_mutable',
-            value,
-            asyncHost: asyncHost,
-          );
-          final second = _referenceInstance(
-            'funcref_mutable',
-            value,
-            asyncHost: asyncHost,
-          );
-          final exported = _exportGlobal(first);
-          expect(value.value, isNull);
-          expect(await _callAsync(first, 'get'), isNull);
-          value.value = increment;
-          expect(await _callAsync(first, 'get'), same(increment));
-          expect(exported.value, same(increment));
-          expect(await _callAsync(first, 'call', [41]), 42);
-          expect(await _callAsync(second, 'call', [9]), 10);
-          expect(_call(source, 'calls'), 2);
-          await _callAsync(first, 'clear');
-          expect(value.value, isNull);
-          expect(exported.value, isNull);
-          await _callAsync(second, 'set', [increment]);
-          expect(value.value, same(increment));
-          expect(await _callAsync(first, 'call', [1]), 2);
-          value.value = null;
-          expect(await _callAsync(second, 'get'), isNull);
-          expect(exported.value, isNull);
-        },
-      );
     }
 
     test(
@@ -1643,38 +1665,6 @@ void _referenceGlobalTests() {
         );
       }
     }
-
-    test(
-      'VM conflicting reference function imports fail before data or start effects',
-      () {
-        final memory = Memory(const MemoryDescriptor(initial: 1));
-        var starts = 0;
-        expect(
-          () => Instance(
-            Module(hostGlobalFixture('reference_duplicate_imports').buffer),
-            {
-              'host': {
-                'f': ImportExportKind.function((args) => args.single),
-                'memory': ImportExportKind.memory(memory),
-                'started': ImportExportKind.function((_) {
-                  starts++;
-                  return null;
-                }),
-              },
-            },
-          ),
-          throwsA(
-            isA<LinkError>().having(
-              (error) => error.toString(),
-              'reason',
-              contains('matching signatures'),
-            ),
-          ),
-        );
-        expect(starts, 0);
-        expect(memory.buffer.asUint8List()[0], 0);
-      },
-    );
 
     test('VM non-nullable externref accepts objects and rejects null', () {
       final instance = Instance(

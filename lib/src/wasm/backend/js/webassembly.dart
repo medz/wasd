@@ -91,7 +91,7 @@ Future<wasm.Instance> instantiateModule(
       asynchronous: bindings.asynchronous,
     );
   } catch (e, st) {
-    js_instance.translateAsyncError(e, st);
+    js_instance.translateCallError(e, st);
   }
 }
 

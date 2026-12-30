@@ -11,6 +11,12 @@ import 'vm.dart' show WasmFunctionReference;
 typedef WasmHostFunction = Object? Function(List<Object?> args);
 typedef WasmAsyncHostFunction = FutureOr<Object?> Function(List<Object?> args);
 
+/// Converts a host callback once for each declaration in the importing module.
+typedef WasmHostBinding = ({
+  WasmHostFunction? sync,
+  WasmAsyncHostFunction? async,
+});
+
 final class WasmTagImport {
   const WasmTagImport({
     required this.types,
@@ -26,8 +32,7 @@ final class WasmTagImport {
 
 final class WasmImports {
   const WasmImports({
-    this.functions = const {},
-    this.asyncFunctions = const {},
+    this.bindHost,
     this.functionReferences = const {},
     this.memories = const {},
     this.tables = const {},
@@ -35,8 +40,7 @@ final class WasmImports {
     this.tags = const {},
   });
 
-  final Map<(String, String), WasmHostFunction> functions;
-  final Map<(String, String), WasmAsyncHostFunction> asyncFunctions;
+  final WasmHostBinding? Function(WasmImport import)? bindHost;
   final Map<(String, String), WasmFunctionReference> functionReferences;
   final Map<(String, String), WasmMemory> memories;
   final Map<(String, String), WasmTable> tables;

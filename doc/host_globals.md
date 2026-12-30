@@ -39,8 +39,8 @@ the same number in different modules may refer to different declarations.
 | `ValueKind.i64` | `BigInt` | Signed 64-bit wrapping; the host property stays `BigInt` |
 | `ValueKind.f32` | `double` | Rounded to binary32 |
 | `ValueKind.f64` | `double` | Binary64 |
-| `ValueKind.externref` | `Object?` | VM: retain the original host value, including `null` |
-| `ValueKind.funcref` | `Function?` | VM: a genuine function from this backend, or `null` |
+| `ValueKind.externref` | `Object?` | Retains the original host value, including `null` |
+| `ValueKind.funcref` | `WasmFunction?` | A genuine function from this backend, or `null` |
 
 For `ValueKind.anyref`, `eqref`, `structref`, `arrayref` and `i31ref`, pass a
 `WasmGcRef` obtained from a guest. It is an opaque handle. Use the guest's
@@ -75,8 +75,8 @@ an integer handle or a copy. Distinct host objects remain distinct even when
 their `==` operators compare equal. Integers such as `-1` are ordinary external
 values and cannot forge a null or function reference.
 
-A nullable function global can use `Global<FuncRef, Function?>` with
-`GlobalDescriptor<FuncRef, Function?>(value: ValueKind.funcref)`. A non-null value
+A nullable function global can use `Global<FuncRef, WasmFunction?>` with
+`GlobalDescriptor<FuncRef, WasmFunction?>(value: ValueKind.funcref)`. A non-null value
 must be a genuine Wasm function from this backend; an arbitrary Dart
 closure is rejected. Re-exporting a function reference preserves its identity
 and originating instance. Guest indirect calls still check the real function
@@ -89,9 +89,11 @@ reachable host callback can replace a target during the call, including through
 an imported function's reference state. Once
 an instance has observed an asynchronous function dependency, its function
 exports continue returning futures if that reference later moves into a table.
-Imports sharing a module and field name must have equivalent signatures when
-reference conversion is required. Conflicting signatures fail linking before
-data initialization or start functions run.
+
+Each occurrence of a host callback has its own conversion rules, even if
+several imports share the same name. A re-imported guest function keeps its
+declared signature. Linking checks it against every declaration before
+initializing data or running the start function.
 
 Values in globals, tables, locals and exception payloads are ordinary Dart
 references. Overwriting a slot releases that edge. Other live references,
@@ -101,18 +103,23 @@ unused budget does not retain previously instantiated guests.
 
 ## JavaScript adapter
 
-The existing JS adapter accepts typed numeric host globals and its supported
-`externref` primitives: `null`, `int`, `double`, `bool`, `String` and `BigInt`.
-Arbitrary Dart objects and Functions as external references remain unsupported,
-as do public JS `funcref` values. The re-import path retains the
-underlying JavaScript global instead of copying its value. Node and Chrome
-regressions cover these adapter bindings separately from VM reference support;
-they do not execute the pure Dart interpreter.
+The JS adapter preserves the underlying WebAssembly global when the guest
+exports it or another module imports it. The same applies to tables.
+The adapter converts `i64` to Dart `BigInt` in host callbacks, function
+results, globals and exception payloads.
 
-The current JS function bridge may return a JavaScript bigint wrapper for an
-`i64` result. Numeric cross-target tests inspect all 64 bits through two `i32`
-exports rather than changing that function ABI. These global bindings do not
-establish complete JSPI or cross-platform reference support.
+Use `externref` to carry an opaque Dart object, including a collection or a
+closure. Passing a list through a single `externref` keeps its identity.
+A multiple-result callback returns a list whose entries are converted
+individually. Record values preserve their fields, including nested object
+references.
+
+Use `funcref` to call an exported guest function indirectly. Calling
+`ValueKind.funcref(increment)([41])` uses the same argument list as
+`increment([41])`. A plain Dart closure can be a host import or an
+`externref`. It cannot populate a guest function slot.
+Use the interpreter for typed GC references or for indirect calls that can
+suspend on a host future.
 
 ## Official data-segment gap
 

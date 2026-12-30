@@ -49,7 +49,13 @@ WasmImports _imports(
         final reference = provider.exportedFunctionReference('first');
         return WasmImports(functionReferences: pair(reference, reference));
       }
-      return WasmImports(functions: pair((_) => 11, (_) => BigInt.from(22)));
+      final functions = pair<WasmHostFunction>(
+        (_) => 11,
+        (_) => BigInt.from(22),
+      );
+      return WasmImports(
+        bindHost: (import) => (sync: functions[import.key], async: null),
+      );
     case 'memory':
       return WasmImports(
         memories: pair(
@@ -242,14 +248,14 @@ void main() {
   for (final kind in ['function', 'exact']) {
     test('$kind asynchronous callbacks keep their identity', () async {
       final module = _module('${kind}_colon');
-      final first = module.imports[0].key, second = module.imports[1].key;
+      final first = module.imports[0].key;
       final instance = _instantiate(
         module,
         WasmImports(
-          asyncFunctions: {
-            first: (_) async => 11,
-            second: (_) async => BigInt.from(22),
-          },
+          bindHost: (import) => (
+            sync: null,
+            async: (_) async => import.key == first ? 11 : BigInt.from(22),
+          ),
         ),
       );
       expect(instance.hasAsyncOnlyHostImports, isTrue);

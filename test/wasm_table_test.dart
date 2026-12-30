@@ -235,42 +235,7 @@ void _publicTableTests() {
       },
     );
 
-    if (!hasDartIoRuntime) {
-      test('JS guest object table writes reject unsupported public reads', () {
-        final table = _externTable();
-        final instance = _tableInstance('externref_import', table);
-        _tableCall(instance, 'set', [
-          0,
-          <String, Object?>{'x': 1},
-        ]);
-        expect(() => table.get(0), throwsA(isA<UnsupportedError>()));
-        expect(
-          () => _exportTable(instance).get(0),
-          throwsA(isA<UnsupportedError>()),
-        );
-        final source = _tableInstance('funcref_owned');
-        expect(
-          () => _exportTable(source).get(0),
-          throwsA(isA<UnsupportedError>()),
-        );
-      });
-
-      test(
-        'JS funcref retains its explicit Dart function encoding limitation',
-        () {
-          final table = _functionTable();
-          expect(table.get(0), isNull);
-          expect(
-            () => table.set(0, (List<Object?> args) => args.single),
-            throwsA(isA<UnsupportedError>()),
-          );
-          expect(table.get(0), isNull);
-        },
-      );
-      return;
-    }
-
-    test('VM private funcref table with sync host tick stays synchronous', () {
+    test('private funcref table with sync host tick stays synchronous', () {
       var ticks = 0;
       final instance = Instance(
         Module(hostTableFixture('private_funcref').buffer),
@@ -298,7 +263,7 @@ void _publicTableTests() {
     });
 
     test(
-      'VM externref null object and record identities survive shared backing',
+      'externref null object and record identities survive shared backing',
       () {
         final original = Object(), replacement = Object();
         final record = (name: 'table record', marker: original);
@@ -327,7 +292,7 @@ void _publicTableTests() {
     );
 
     test(
-      'VM genuine funcref exports preserve identity and indirect signatures',
+      'genuine funcref exports preserve identity and indirect signatures',
       () async {
         final source = _tableInstance('funcref_owned');
         final independent = _tableInstance('funcref_owned');
@@ -337,6 +302,7 @@ void _publicTableTests() {
             (source.exports['wrong']! as FunctionImportExportValue).ref;
         final exported = _exportTable(source);
         expect(exported.get(0), same(increment));
+        expect(ValueKind.funcref(increment)([7]), 8);
         expect(_tableCall(source, 'get', [0]), same(increment));
         final first = _tableInstance('funcref_import', exported);
         final second = _tableInstance(
@@ -344,7 +310,7 @@ void _publicTableTests() {
           _exportTable(first, 'alias'),
         );
         expect(await _tableInvoke(second, 'call', [0, 41]), 42);
-        expect(_tableCall(source, 'calls'), 1);
+        expect(_tableCall(source, 'calls'), 2);
         expect(_tableCall(independent, 'calls'), 0);
         expect(_tableCall(first, 'get', [0]), same(increment));
         expect(exported.grow(1, increment), 1);
@@ -356,21 +322,26 @@ void _publicTableTests() {
         await expectLater(
           _tableInvoke(first, 'call', [0, 41]),
           throwsA(
-            predicate<Object>(
-              (error) =>
-                  error.toString().contains('call_indirect signature mismatch'),
-            ),
+            hasDartIoRuntime
+                ? predicate<Object>(
+                    (error) => error.toString().contains(
+                      'call_indirect signature mismatch',
+                    ),
+                  )
+                : isA<RuntimeError>(),
           ),
         );
         exported.set(0, null);
         await expectLater(
           _tableInvoke(second, 'call', [0, 41]),
           throwsA(
-            predicate<Object>(
-              (error) => error.toString().contains(
-                'call_indirect to null table element',
-              ),
-            ),
+            hasDartIoRuntime
+                ? predicate<Object>(
+                    (error) => error.toString().contains(
+                      'call_indirect to null table element',
+                    ),
+                  )
+                : isA<RuntimeError>(),
           ),
         );
         _exportTable(first, 'alias').set(0, increment);
@@ -378,6 +349,25 @@ void _publicTableTests() {
         expect(exported.get(0), same(increment));
       },
     );
+
+    test(
+      'bound funcref rejects ordinary closures without changing slots or size',
+      () {
+        final source = _tableInstance('funcref_owned');
+        final increment =
+            (source.exports['increment']! as FunctionImportExportValue).ref;
+        final table = _functionTable(value: increment);
+        _tableInstance('funcref_import', table);
+        Object? ordinary(List<Object?> args) => args.single;
+        expect(() => table.set(0, ordinary), throwsArgumentError);
+        expect(table.get(0), same(increment));
+        expect(() => table.grow(1, ordinary), throwsArgumentError);
+        expect(table.length, 1);
+        expect(table.get(0), same(increment));
+      },
+    );
+
+    if (!hasDartIoRuntime) return;
 
     test(
       'VM imported funcref table awaits actual foreign async guest calls',
@@ -634,23 +624,6 @@ void _publicTableTests() {
       expect(table.length, 2);
       expect(table.get(0), same(ordinary));
     });
-
-    test(
-      'VM bound funcref rejects ordinary closures without changing slots or size',
-      () {
-        final source = _tableInstance('funcref_owned');
-        final increment =
-            (source.exports['increment']! as FunctionImportExportValue).ref;
-        final table = _functionTable(value: increment);
-        _tableInstance('funcref_import', table);
-        Object? ordinary(List<Object?> args) => args.single;
-        expect(() => table.set(0, ordinary), throwsArgumentError);
-        expect(table.get(0), same(increment));
-        expect(() => table.grow(1, ordinary), throwsArgumentError);
-        expect(table.length, 1);
-        expect(table.get(0), same(increment));
-      },
-    );
 
     test(
       'VM valid grown import uses current length and performs effects once',

@@ -107,9 +107,10 @@ indices. Function references preserve their signatures and asynchronous
 targets. Use `WasmGcRef` for opaque guest structs, arrays and boxed values,
 and `Exception` for `exnref`.
 
-Use `Module.interpreted` for these bindings on Node and browsers. The
-[JavaScript adapter](https://github.com/medz/wasd/blob/main/doc/host_globals.md) supports primitive externref
-conversion and limits access to guest function references.
+The [JavaScript adapter](https://github.com/medz/wasd/blob/main/doc/host_globals.md)
+preserves Dart objects passed through `externref` and functions exported by the
+same engine passed through `funcref`. Use `Module.interpreted` for typed GC
+references, `exnref` or indirect calls to asynchronous targets.
 
 Use `MemoryDescriptor.i64` and `TableDescriptor.i64` to supply imports with
 64-bit guest addresses. Host methods still take Dart `int` counts and indices.
@@ -155,6 +156,12 @@ Future<void> main() async {
 Uint8List loadYourModuleBytes() => throw UnimplementedError();
 ```
 
+A callback gets a Dart list of Wasm arguments. The declared result type
+determines how its return value crosses the boundary. A list returned for a
+single `externref` is one object. For multiple results, return a list with
+one entry per result. Each declaration of a repeated import name uses its
+own signature.
+
 If a module imports a callback with a `Future` return type, its function exports
 return Futures too: use `await usePlus.ref([4, 5])`. Instances with only synchronous
 imports keep synchronous exports. A callback declared as `Object?` or
@@ -163,6 +170,8 @@ adapt it with
 `(args) async => await callback(args)`. On JavaScript, asynchronous imports require
 the engine's `WebAssembly.Suspending`, `WebAssembly.promising`, and
 `WebAssembly.JSTag` APIs. Core start functions cannot await host callbacks.
+In `dart2wasm` builds, synchronous guest exceptions and traps require
+`Promise.try` to reach a Dart catch block.
 
 ## WASI Preview1
 

@@ -1,5 +1,12 @@
 ## Unreleased
 
+- **Breaking** `FuncRef` wraps a `WasmFunction`. Call it with one list of
+  positional Wasm arguments. The JS adapter preserves guest function identity
+  and Dart objects across calls, globals, tables and exception payloads.
+  Repeated imports bind the host callback to each declared signature.
+  Synchronous traps and guest exceptions reach Dart in `dart2wasm` builds
+  on engines with `Promise.try`.
+
 - JavaScript host callbacks receive every declared argument, including
   trailing null references. Linking converts only requested imports and
   treats module and field names as literal strings.

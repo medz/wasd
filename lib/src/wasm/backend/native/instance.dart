@@ -82,9 +82,6 @@ class Instance implements wasm.Instance {
     wasm.Module module,
     wasm.Imports imports,
   ) {
-    final functions = <(String, String), ir_imports.WasmHostFunction>{};
-    final asyncFunctions =
-        <(String, String), ir_imports.WasmAsyncHostFunction>{};
     final functionReferences =
         <(String, String), ir_vm.WasmFunctionReference>{};
     final memories = <(String, String), ir_memory.WasmMemory>{};
@@ -92,172 +89,137 @@ class Instance implements wasm.Instance {
     final globals = <(String, String), ir_global.RuntimeGlobal>{};
     final tags = <(String, String), ir_imports.WasmTagImport>{};
     final decoded = (module as native_module.Module).decoded;
-    final functionTypes = <(String, String), int>{};
-    final declaredTags = <(String, String)>{};
-    final declaredGlobals = <(String, String)>{};
-    final declaredTables = <(String, String)>{};
+    final callbacks = <(String, String), wasm.WasmFunction>{};
     for (final import in decoded.imports) {
       final key = import.key;
-      switch (import.kind) {
-        case ir_module.WasmImportKind.global:
-          declaredGlobals.add(key);
-        case ir_module.WasmImportKind.table:
-          declaredTables.add(key);
-        case ir_module.WasmImportKind.tag:
-          declaredTags.add(key);
-      }
-      final index = import.functionTypeIndex;
-      if (index == null) continue;
-      final previous = functionTypes[key];
-      if (previous != null &&
-          (ReferenceValues.needsConversion(decoded.types[previous]) ||
-              ReferenceValues.needsConversion(decoded.types[index])) &&
-          !ir_module.TypeRelation.within(
-            decoded.types,
-          ).equivalent(previous, index)) {
-        throw UnsupportedError(
-          'Reference function imports with the same name require matching signatures.',
-        );
-      }
-      functionTypes[key] = index;
-    }
-    for (final moduleEntry in imports.entries) {
-      for (final importEntry in moduleEntry.value.entries) {
-        final key = (moduleEntry.key, importEntry.key);
-        final importValue = importEntry.value;
-        switch (importValue) {
-          case wasm.FunctionImportExportValue(:final ref):
-            final reference = ReferenceValues.functionReference(ref);
-            if (reference != null) {
-              functionReferences[key] = reference;
-              continue;
-            }
-            final typeIndex = functionTypes[key];
-            final declaredType = typeIndex == null
-                ? null
-                : decoded.types[typeIndex];
-            final type =
-                declaredType != null &&
-                    ReferenceValues.needsConversion(declaredType)
-                ? declaredType
-                : null;
-            final isAsyncTyped =
-                ref is Future<Object?> Function(List<Object?>) &&
-                ref is! Never Function(List<Object?>);
-            if (!isAsyncTyped) {
-              Object? callback(List<Object?> args) {
-                try {
-                  final result = ref(
-                    type == null
-                        ? args
-                        : ReferenceValues.decodeArguments(type, args),
-                  );
-                  if (result is Future) {
-                    result.ignore();
-                    throw _UnexpectedAsyncHostResult(key);
-                  }
-                  return type == null
-                      ? result
-                      : ReferenceValues.encodeResults(
-                          type,
-                          result,
-                          decoded.types,
-                        );
-                } on native_exception.Exception catch (error, stackTrace) {
-                  Error.throwWithStackTrace(error.host, stackTrace);
-                } catch (error, stack) {
-                  if (error is WasmHostControlFlowException) rethrow;
-                  throw HostCallbackFailure(error, stack);
-                }
-              }
-
-              functions[key] = callback;
-              continue;
-            }
-            asyncFunctions[key] = (List<Object?> args) async {
-              try {
-                final result = await Future<Object?>.sync(
-                  () => ref(
-                    type == null
-                        ? args
-                        : ReferenceValues.decodeArguments(type, args),
-                  ),
-                );
-                return type == null
-                    ? result
-                    : ReferenceValues.encodeResults(
-                        type,
-                        result,
-                        decoded.types,
-                      );
-              } on native_exception.Exception catch (error, stackTrace) {
-                Error.throwWithStackTrace(error.host, stackTrace);
-              } catch (error, stack) {
-                if (error is WasmHostControlFlowException) rethrow;
-                throw HostCallbackFailure(error, stack);
-              }
-            };
-          case wasm.MemoryImportExportValue(:final ref):
-            if (ref is! native_memory.Memory) {
-              throw LinkError(
-                'Memory import `$key` must be created by native backend.',
-              );
-            }
-            memories[key] = ref.host;
-          case wasm.GlobalImportExportValue(:final ref):
-            if (!declaredGlobals.contains(key)) {
-              continue;
-            }
-            if (ref is! native_global.Global) {
-              throw LinkError(
-                'Global import `$key` must be created by native backend.',
-              );
-            }
-            globals[key] = ref.host;
-          case wasm.TagImportExportValue(:final ref):
-            if (!declaredTags.contains(key)) {
-              continue;
-            }
-            if (ref is! native_tag.Tag) {
-              throw LinkError(
-                'Tag import `$key` must be created by native backend.',
-              );
-            }
-            final binding = ref.host;
-            tags[key] = binding;
-            (_tagBindings ??= {})[binding.nominalTypeKey] = ref;
-          case wasm.TableImportExportValue(:final ref):
-            if (!declaredTables.contains(key)) {
-              continue;
-            }
-            if (ref is! native_table.Table) {
-              throw LinkError(
-                'Table import `$key` must be created by native backend.',
-              );
-            }
-            final binding = (_tableImports ??= {}).putIfAbsent(
-              ref,
-              ref.prepareBinding,
-            );
-            tables[key] = binding;
-            (_tableBindings ??= {})[binding] = ref;
-          default:
+      final importValue = imports[import.module]?[import.name];
+      if (importValue == null) continue;
+      switch ((import.kind, importValue)) {
+        case (
+          ir_module.WasmImportKind.function ||
+              ir_module.WasmImportKind.exactFunction,
+          wasm.FunctionImportExportValue(:final ref),
+        ):
+          final reference = ReferenceValues.functionReference(ref);
+          if (reference == null) {
+            callbacks[key] = ref;
+          } else {
+            functionReferences[key] = reference;
+          }
+        case (
+          ir_module.WasmImportKind.memory,
+          wasm.MemoryImportExportValue(:final ref),
+        ):
+          if (ref is! native_memory.Memory) {
             throw LinkError(
-              'Unsupported native import value `${importValue.runtimeType}` for `$key`.',
+              'Memory import `$key` must be created by native backend.',
             );
-        }
+          }
+          memories[key] = ref.host;
+        case (
+          ir_module.WasmImportKind.global,
+          wasm.GlobalImportExportValue(:final ref),
+        ):
+          if (ref is! native_global.Global) {
+            throw LinkError(
+              'Global import `$key` must be created by native backend.',
+            );
+          }
+          globals[key] = ref.host;
+        case (
+          ir_module.WasmImportKind.tag,
+          wasm.TagImportExportValue(:final ref),
+        ):
+          if (ref is! native_tag.Tag) {
+            throw LinkError(
+              'Tag import `$key` must be created by native backend.',
+            );
+          }
+          final binding = ref.host;
+          tags[key] = binding;
+          (_tagBindings ??= {})[binding.nominalTypeKey] = ref;
+        case (
+          ir_module.WasmImportKind.table,
+          wasm.TableImportExportValue(:final ref),
+        ):
+          if (ref is! native_table.Table) {
+            throw LinkError(
+              'Table import `$key` must be created by native backend.',
+            );
+          }
+          final binding = (_tableImports ??= {}).putIfAbsent(
+            ref,
+            ref.prepareBinding,
+          );
+          tables[key] = binding;
+          (_tableBindings ??= {})[binding] = ref;
+        default:
+          throw LinkError('Incompatible import `$key`.');
       }
     }
 
     return ir_imports.WasmImports(
-      functions: functions,
-      asyncFunctions: asyncFunctions,
+      bindHost: (import) {
+        final callback = callbacks[import.key];
+        if (callback == null) return null;
+        return _bindHost(callback, import, decoded.types);
+      },
       functionReferences: functionReferences,
       memories: memories,
       tables: tables,
       globals: globals,
       tags: tags,
     );
+  }
+
+  static ir_imports.WasmHostBinding _bindHost(
+    wasm.WasmFunction ref,
+    ir_module.WasmImport import,
+    List<ir_module.WasmFunctionType> types,
+  ) {
+    final type = types[import.functionTypeIndex!];
+    final convert = ReferenceValues.needsConversion(type);
+    Object? invoke(List<Object?> args) =>
+        ref(convert ? ReferenceValues.decodeArguments(type, args) : args);
+    Object? encode(Object? value) =>
+        convert ? ReferenceValues.encodeResults(type, value, types) : value;
+    Never propagate(Object error, StackTrace stack) {
+      if (error is native_exception.Exception) {
+        Error.throwWithStackTrace(error.host, stack);
+      }
+      if (error is WasmHostControlFlowException) {
+        Error.throwWithStackTrace(error, stack);
+      }
+      throw HostCallbackFailure(error, stack);
+    }
+
+    if (ref is Future<Object?> Function(List<Object?>) &&
+        ref is! Never Function(List<Object?>)) {
+      Future<Object?> callback(List<Object?> args) async {
+        try {
+          return encode(await Future<Object?>.sync(() => invoke(args)));
+        } catch (error, stack) {
+          propagate(error, stack);
+        }
+      }
+
+      return (sync: null, async: callback);
+    }
+
+    Object? callback(List<Object?> args) {
+      try {
+        final result = invoke(args);
+        if (result is Future) {
+          result.ignore();
+          throw _UnexpectedAsyncHostResult(import.key);
+        }
+        return encode(result);
+      } catch (error, stack) {
+        propagate(error, stack);
+      }
+    }
+
+    return (sync: callback, async: null);
   }
 
   void _bindTableImports() {

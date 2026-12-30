@@ -30,7 +30,7 @@ class Table<T extends Value<T, V>, V extends Object?>
 
   @override
   V? get(int index) =>
-      decodeReference(host.get(codec.address(index, _is64))) as V?;
+      codec.decodeValue(host.get(codec.address(index, _is64))) as V?;
 
   @override
   void set(int index, V? value) {
@@ -49,22 +49,6 @@ class Table<T extends Value<T, V>, V extends Object?>
           : host.grow(count, codec.encodeRef(_kind, value)),
     );
   }
-}
-
-Object? decodeReference(JSAny? value) {
-  if (value == null) return null;
-  if (value.typeofEquals('bigint')) {
-    return BigInt.parse(codec.jsString(value).toDart);
-  }
-  if (value.typeofEquals('number') ||
-      value.typeofEquals('boolean') ||
-      value.typeofEquals('string')) {
-    return value.dartify();
-  }
-  throw UnsupportedError(
-    'JS table references support primitive externrefs only; '
-    'object and function references cannot be decoded.',
-  );
 }
 
 JSTable createHost<T extends Value<T, V>, V extends Object?>(

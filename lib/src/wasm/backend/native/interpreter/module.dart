@@ -251,6 +251,17 @@ final class WasmElementSegment {
   bool get isDeclarative => mode == WasmElementMode.declarative;
 }
 
+typedef FunctionBinding = ({List<String> params, List<String> results});
+
+typedef BindingTypes = ({
+  Map<String, List<String>> tags,
+  Set<String> memory64,
+  Set<String> functionTables,
+  Map<String, String> globals,
+  Map<(String, String), List<FunctionBinding>> imports,
+  Map<String, FunctionBinding> functions,
+});
+
 final class WasmModule {
   const WasmModule._({
     required this.features,
@@ -294,41 +305,86 @@ final class WasmModule {
   final int importedGlobalCount;
   final int importedTagCount;
 
-  static ({Map<String, List<String>> tags, Set<String> memory64})
-  decodeExportMetadata(Uint8List bytes) {
-    final reader = ByteReader.compiled(bytes)..offset = 8;
+  static BindingTypes decodeBindingTypes(Map<int, Uint8List> sections) {
+    final functions = <int>[];
+    final tables = <WasmTableType>[];
+    final globals = <WasmGlobalDef>[];
     final types = <WasmFunctionType>[];
     final imports = <WasmImport>[];
     final memories = <WasmMemoryType>[];
     final tags = <WasmTagType>[];
     final exports = <WasmExport>[];
-    while (!reader.isEOF) {
-      final sectionId = reader.readByte();
-      final section = reader.readSubReader(reader.readVarUint32());
-      switch (sectionId) {
+    for (final entry in sections.entries) {
+      final section = ByteReader.compiled(entry.value);
+      switch (entry.key) {
         case 1:
           _parseTypeSection(section, types);
         case 2:
           _parseImportSection(section, imports);
+        case 3:
+          _parseFunctionSection(section, functions);
+        case 4:
+          _parseTableSection(section, tables);
         case 5:
           _parseMemorySection(section, memories);
+        case 6:
+          _parseGlobalSection(section, globals);
         case 7:
           _parseExportSection(section, exports);
         case 13:
           _parseTagSection(section, tags);
       }
     }
-    final allTags = [
-      for (final import in imports)
-        if (import.kind == WasmImportKind.tag) import.tagType!,
-      ...tags,
+    final allTables = [for (final item in imports) ?item.tableType, ...tables];
+    final allGlobals = [
+      for (final item in imports) ?item.globalType,
+      for (final global in globals) global.type,
     ];
+    final allTags = [for (final item in imports) ?item.tagType, ...tags];
     final allMemories = [
-      for (final import in imports)
-        if (import.kind == WasmImportKind.memory) import.memoryType!,
+      for (final item in imports) ?item.memoryType,
       ...memories,
     ];
+    final bindings = <int, FunctionBinding>{};
+    FunctionBinding binding(int index) => bindings[index] ??= (
+      params: types[index].paramTypeSignatures
+          .map(_bindingSignature)
+          .toList(growable: false),
+      results: types[index].resultTypeSignatures
+          .map(_bindingSignature)
+          .toList(growable: false),
+    );
+    final host = <(String, String), List<FunctionBinding>>{};
+    final importedFunctions = <int>[];
+    for (final item in imports) {
+      if (item.functionTypeIndex case final index?) {
+        (host[item.key] ??= []).add(binding(index));
+        importedFunctions.add(index);
+      }
+    }
+    int functionIndex(int index) => index < importedFunctions.length
+        ? importedFunctions[index]
+        : functions[index - importedFunctions.length];
     return (
+      imports: host,
+      functions: {
+        for (final export in exports)
+          if (export.kind == WasmExportKind.function)
+            export.name: binding(functionIndex(export.index)),
+      },
+      functionTables: {
+        for (final export in exports)
+          if (export.kind == WasmExportKind.table &&
+              allTables[export.index].refType == WasmRefType.funcref)
+            export.name,
+      },
+      globals: {
+        for (final export in exports)
+          if (export.kind == WasmExportKind.global)
+            export.name: _bindingSignature(
+              allGlobals[export.index].valueTypeSignature,
+            ),
+      },
       memory64: {
         for (final export in exports)
           if (export.kind == WasmExportKind.memory &&
@@ -340,13 +396,13 @@ final class WasmModule {
           if (export.kind == WasmExportKind.tag)
             export.name: types[allTags[export.index].typeIndex]
                 .paramTypeSignatures
-                .map(canonicalTagSignature)
+                .map(_bindingSignature)
                 .toList(growable: false),
       },
     );
   }
 
-  static String canonicalTagSignature(String value) {
+  static String _bindingSignature(String value) {
     final ref = parseReferenceSignature(value);
     if (ref?.nullable ?? false) {
       if (ref!.heapType == HeapType.extern) return '6f';

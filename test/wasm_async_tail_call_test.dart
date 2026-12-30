@@ -18,7 +18,9 @@ void main() {
       base64Decode(
         'AGFzbQEAAAABCgJgAAF/YAF/AX8CBwEBaAFmAAADAgEBBwcBA3J1bgABChIBEAAgAARAIABBAWsSAQsQAAs=',
       ),
-      imports: WasmImports(asyncFunctions: {('h', 'f'): (_) async => ++calls}),
+      imports: WasmImports(
+        bindHost: (_) => (sync: null, async: (_) async => ++calls),
+      ),
     );
     expect(await instance.invokeAsync('run', [10000]), 1);
   });

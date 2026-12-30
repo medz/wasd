@@ -944,9 +944,9 @@ final class Float64 extends Value<Float64, double>
   ValueKind<Float64, double> get kind
 
 FuncRef [wasd, wasm]
-final class FuncRef extends Value<FuncRef, Function>
-  T call<T extends Object?>(List<Object?>? positionalArguments, [Map<Symbol, Object?>? namedArguments])
-  ValueKind<FuncRef, Function> get kind
+final class FuncRef extends Value<FuncRef, WasmFunction>
+  Object? call(List<Object?> arguments)
+  ValueKind<FuncRef, WasmFunction> get kind
 
 FunctionImportExportValue [wasd, wasm]
 final class FunctionImportExportValue extends ExportValue<WasmFunction, FunctionImportExportValue> implements ImportValue<WasmFunction>
@@ -1078,7 +1078,7 @@ final class TableImportExportValue extends ExportValue<Table<Value<dynamic, Obje
 
 TableKind [wasd, wasm]
 enum TableKind<T extends Value<T, V>, V extends Object?>
-  values: TableKind<FuncRef, Function> funcref, TableKind<ExternRef, Object?> externref, TableKind<ReferenceValue, Object?> anyref, TableKind<ReferenceValue, Object?> eqref, TableKind<ReferenceValue, Object?> i31ref, TableKind<ReferenceValue, Object?> structref, TableKind<ReferenceValue, Object?> arrayref, TableKind<ReferenceValue, Object?> exnref, TableKind<ReferenceValue, Object?> nullref, TableKind<ReferenceValue, Object?> nullexternref, TableKind<ReferenceValue, Object?> nullfuncref, TableKind<ReferenceValue, Object?> nullexnref
+  values: TableKind<FuncRef, WasmFunction> funcref, TableKind<ExternRef, Object?> externref, TableKind<ReferenceValue, Object?> anyref, TableKind<ReferenceValue, Object?> eqref, TableKind<ReferenceValue, Object?> i31ref, TableKind<ReferenceValue, Object?> structref, TableKind<ReferenceValue, Object?> arrayref, TableKind<ReferenceValue, Object?> exnref, TableKind<ReferenceValue, Object?> nullref, TableKind<ReferenceValue, Object?> nullexternref, TableKind<ReferenceValue, Object?> nullfuncref, TableKind<ReferenceValue, Object?> nullexnref
   final String? alias
   final ValueKind<T, V> value
 
@@ -1103,7 +1103,7 @@ sealed class Value<T extends Value<T, V>, V extends Object?>
 
 ValueKind [wasd, wasm]
 enum ValueKind<T extends Value<T, V>, V extends Object?>
-  values: ValueKind<FuncRef, Function> funcref, ValueKind<ExternRef, Object?> externref, ValueKind<Float32, double> f32, ValueKind<Float64, double> f64, ValueKind<Int32, int> i32, ValueKind<Int64, BigInt> i64, ValueKind<Vector128, ByteData> v128, ValueKind<ReferenceValue, Object?> anyref, ValueKind<ReferenceValue, Object?> eqref, ValueKind<ReferenceValue, Object?> i31ref, ValueKind<ReferenceValue, Object?> structref, ValueKind<ReferenceValue, Object?> arrayref, ValueKind<ReferenceValue, Object?> exnref, ValueKind<ReferenceValue, Object?> nullref, ValueKind<ReferenceValue, Object?> nullexternref, ValueKind<ReferenceValue, Object?> nullfuncref, ValueKind<ReferenceValue, Object?> nullexnref
+  values: ValueKind<FuncRef, WasmFunction> funcref, ValueKind<ExternRef, Object?> externref, ValueKind<Float32, double> f32, ValueKind<Float64, double> f64, ValueKind<Int32, int> i32, ValueKind<Int64, BigInt> i64, ValueKind<Vector128, ByteData> v128, ValueKind<ReferenceValue, Object?> anyref, ValueKind<ReferenceValue, Object?> eqref, ValueKind<ReferenceValue, Object?> i31ref, ValueKind<ReferenceValue, Object?> structref, ValueKind<ReferenceValue, Object?> arrayref, ValueKind<ReferenceValue, Object?> exnref, ValueKind<ReferenceValue, Object?> nullref, ValueKind<ReferenceValue, Object?> nullexternref, ValueKind<ReferenceValue, Object?> nullfuncref, ValueKind<ReferenceValue, Object?> nullexnref
   T call(V ref)
   final String? alias
 

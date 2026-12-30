@@ -637,7 +637,7 @@ final class _ScriptExecutionState {
     }
 
     return WasmImports(
-      functions: functions,
+      bindHost: (import) => (sync: functions[import.key], async: null),
       functionReferences: references,
       globals: globals,
       memories: memories,

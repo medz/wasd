@@ -6,10 +6,10 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import '../../errors.dart' as wasm;
-import '../../global.dart' as wasm;
 import '../../instance.dart' as wasm;
 import '../../module.dart' as wasm;
 import '../../value.dart';
+import '../native/interpreter/module.dart' show FunctionBinding;
 import 'errors.dart' as js_errors;
 import 'exception.dart' as js_exception;
 import 'global.dart' as js_global;
@@ -38,7 +38,7 @@ class Instance implements wasm.Instance {
 
   @override
   late final wasm.Exports exports = _createExports(
-    _module,
+    _module as js_module.Module,
     host.exports,
     _asynchronous,
   );
@@ -47,16 +47,23 @@ class Instance implements wasm.Instance {
     js_module.JSImportModule jsModule,
     JSObject imports,
   ) {
+    if (_dart2wasm && _tryCall != null) {
+      return _invoke(_construct, [
+            _instance,
+            <JSAny?>[jsModule, imports].toJS,
+          ])
+          as JSImportInstance;
+    }
     try {
       return JSImportInstance(jsModule, imports);
     } catch (e, st) {
-      translateAsyncError(e, st);
+      translateCallError(e, st);
     }
   }
 }
 
 wasm.Exports _createExports(
-  wasm.Module module,
+  js_module.Module module,
   JSObject exportObject,
   bool asynchronous,
 ) {
@@ -67,29 +74,36 @@ wasm.Exports _createExports(
     if (raw == null) continue;
     result[name] = switch (descriptor.kind) {
       wasm.ImportExportKind.function => wasm.ImportExportKind.function(
-        asynchronous
-            ? _wrapAsyncFunction(raw as JSFunction)
-            : _wrapFunction(raw as JSFunction),
+        wrapFunction(
+          raw as JSFunction,
+          type: module.function(name),
+          asynchronous: asynchronous,
+        ),
       ),
       wasm.ImportExportKind.global => wasm.ImportExportKind.global(
-        _ExportGlobal(raw as js_global.JSGlobal),
+        js_global.fromHost(raw as js_global.JSGlobal, module.global(name)),
       ),
       wasm.ImportExportKind.memory => wasm.ImportExportKind.memory(
         js_memory.Memory.fromHost(
           raw as js_memory.JSMemory,
-          (module as js_module.Module).memory64(name),
+          module.memory64(name),
         ),
       ),
       wasm.ImportExportKind.table => wasm.ImportExportKind.table(
-        js_table.Table<ExternRef, Object?>.fromHost(
-          raw as js_table.JSTable,
-          ValueKind.externref,
-        ),
+        module.functionTable(name)
+            ? js_table.Table<FuncRef, wasm.WasmFunction?>.fromHost(
+                raw as js_table.JSTable,
+                ValueKind.funcref,
+              )
+            : js_table.Table<ExternRef, Object?>.fromHost(
+                raw as js_table.JSTable,
+                ValueKind.externref,
+              ),
       ),
       wasm.ImportExportKind.tag => wasm.ImportExportKind.tag(
         js_tag.Tag.fromHost(
           raw as js_tag.JSTag,
-          () => (module as js_module.Module).exportedTagType(name),
+          () => module.exportedTagType(name),
         ),
       ),
     };
@@ -138,7 +152,44 @@ bool _isAsync(wasm.WasmFunction function) =>
   for (final entry in selected.entries) {
     final namespace = _dictionary(null);
     for (final field in entry.value.entries) {
-      namespace[field.key] = _encodeImport(field.value, asynchronous);
+      final binding = field.value;
+      if (binding is! wasm.FunctionImportExportValue) {
+        namespace[field.key] = _encodeImport(binding);
+        continue;
+      }
+      final raw = functionReference(binding.ref);
+      if (raw != null) {
+        namespace[field.key] = raw;
+        continue;
+      }
+      final types = (module as js_module.Module).hostFunctions(
+        entry.key,
+        field.key,
+      );
+      if (types.isEmpty) {
+        throw wasm.LinkError(
+          'Expected a non-function binding for ${field.key}.',
+        );
+      }
+      if (types.length == 1) {
+        namespace[field.key] = _hostFuncToJS(
+          binding.ref,
+          asynchronous,
+          types.single,
+        );
+      } else {
+        // The JS API performs one property lookup per import declaration.
+        final functions = [
+          for (final type in types)
+            _hostFuncToJS(binding.ref, asynchronous, type),
+        ];
+        var next = 0;
+        _defineProperty(
+          namespace,
+          field.key.toJS,
+          JSObject()..['get'] = (() => functions[next++]).toJS,
+        );
+      }
     }
     root[entry.key] = namespace;
   }
@@ -148,37 +199,62 @@ bool _isAsync(wasm.WasmFunction function) =>
 @JS('Object.create')
 external JSObject _dictionary(JSAny? prototype);
 
-JSAny? _encodeImport(wasm.ImportValue value, bool asynchronous) =>
-    switch (value) {
-      wasm.IntImportValue(:final ref) => ref.toJS,
-      wasm.FunctionImportExportValue(:final ref) => _hostFuncToJS(
-        ref,
-        asynchronous,
-      ),
-      wasm.GlobalImportExportValue(:final ref) =>
-        ref is _ExportGlobal ? ref._host : (ref as js_global.Global).host,
-      wasm.MemoryImportExportValue(:final ref) =>
-        (ref as js_memory.Memory).host,
-      wasm.TableImportExportValue(:final ref) => (ref as js_table.Table).host,
-      wasm.TagImportExportValue(:final ref) => (ref as js_tag.Tag).host,
-    };
+@JS('Object.defineProperty')
+external JSObject _defineProperty(
+  JSObject target,
+  JSString name,
+  JSObject descriptor,
+);
 
-wasm.WasmFunction _wrapAsyncFunction(JSFunction raw) {
+JSAny? _encodeImport(wasm.ImportValue value) => switch (value) {
+  wasm.IntImportValue(:final ref) => ref.toJS,
+  wasm.FunctionImportExportValue() => throw StateError(
+    'Expected a data import.',
+  ),
+  wasm.GlobalImportExportValue(:final ref) => (ref as js_global.Global).host,
+  wasm.MemoryImportExportValue(:final ref) => (ref as js_memory.Memory).host,
+  wasm.TableImportExportValue(:final ref) => (ref as js_table.Table).host,
+  wasm.TagImportExportValue(:final ref) => (ref as js_tag.Tag).host,
+};
+
+// Keep the original WebAssembly function for re-import and call_indirect.
+// Neither direction should keep an otherwise unreachable instance alive.
+final _functions = codec.ObjectCache();
+final _origins = Expando<JSFunction>();
+
+JSFunction? functionReference(Function value) => _origins[value];
+
+wasm.WasmFunction wrapFunction(
+  JSFunction raw, {
+  FunctionBinding type = const (params: <String>[], results: <String>[]),
+  bool asynchronous = false,
+}) {
+  final known = _functions.get(raw);
+  if (known != null) return known.toDart as wasm.WasmFunction;
+  final wrapper = asynchronous
+      ? _wrapAsyncFunction(raw, type)
+      : _wrapFunction(raw, type);
+  _origins[wrapper] = raw;
+  _functions.set(raw, wrapper.toJSBox);
+  return wrapper;
+}
+
+wasm.WasmFunction _wrapAsyncFunction(JSFunction raw, FunctionBinding type) {
   // promising only accepts a raw Wasm function. Cache one wrapper per export.
   final promising = _jsPromising(raw);
   return (List<Object?> args) async {
     try {
-      final jsArgs = <JSAny?>[for (final arg in args) _encodeHostValue(arg)];
+      final jsArgs = codec.encodeArguments(args, type.params);
       final promise = (promising as JSObject)
           .callMethodVarArgs<JSPromise<JSAny?>>('call'.toJS, [null, ...jsArgs]);
-      return _decodeHostArg(await promise.toDart);
+      return codec.decodeResult(await promise.toDart, type.results);
     } catch (error, stack) {
-      translateAsyncError(error, stack);
+      translateCallError(error, stack);
     }
   };
 }
 
-Never translateAsyncError(Object error, StackTrace stack) {
+Never translateCallError(Object error, StackTrace stack) {
   // ignore: invalid_runtime_check_with_js_interop_types
   if (error is JSObject) {
     final original = _hostErrors.get(error);
@@ -190,42 +266,98 @@ Never translateAsyncError(Object error, StackTrace stack) {
   js_errors.translateJsError(error, stack);
 }
 
-wasm.WasmFunction _wrapFunction(JSFunction jsFunc) => (List<Object?> args) {
-  try {
-    final jsArgs = <JSAny?>[for (final arg in args) _encodeHostValue(arg)];
-    return _decodeHostArg(
-      (jsFunc as JSObject).callMethodVarArgs<JSAny?>('call'.toJS, [
+wasm.WasmFunction _wrapFunction(JSFunction jsFunc, FunctionBinding type) =>
+    (List<Object?> args) {
+      final jsArgs = codec.encodeArguments(args, type.params);
+      if (_dart2wasm && _tryCall != null) {
+        return codec.decodeResult(_invoke(jsFunc, jsArgs), type.results);
+      }
+      try {
+        return codec.decodeResult(
+          (jsFunc as JSObject).callMethodVarArgs<JSAny?>('call'.toJS, [
+            null,
+            ...jsArgs,
+          ]),
+          type.results,
+        );
+      } catch (e, st) {
+        translateCallError(e, st);
+      }
+    };
+
+const _dart2wasm = bool.fromEnvironment('dart.tool.dart2wasm');
+
+// Traps and guest tags can cross dart2wasm's catch blocks. Promise.try
+// runs the callback synchronously and lets a custom constructor supply
+// resolve/reject. This keeps synchronous exports synchronous without eval.
+@JS('Promise.try')
+external JSFunction? get _tryCall;
+
+@JS('WebAssembly.Instance')
+external JSFunction get _instance;
+
+@JS('Reflect.construct')
+external JSFunction get _construct;
+
+@JS('Object')
+external JSFunction get _object;
+
+final _resultConstructor = _Callable(
+  _object,
+  JSObject()
+    ..['construct'] = ((JSFunction target, JSArray<JSFunction> args) {
+      final result = _dictionary(null);
+      args.toDart.single.callAsFunction(
         null,
-        ...jsArgs,
-      ]),
-    );
-  } catch (e, st) {
-    js_errors.translateJsError(e, st);
-  }
-};
+        ((JSAny? value) {
+          result['value'] = value;
+        }).toJS,
+        ((JSAny error) {
+          result['error'] = error;
+        }).toJS,
+      );
+      return result;
+    }).toJS,
+);
+
+JSAny? _invoke(JSFunction target, List<JSAny?> args) {
+  final result = (_tryCall! as JSObject).callMethodVarArgs<JSObject>(
+    'call'.toJS,
+    [_resultConstructor, target, ...args],
+  );
+  final error = result['error'];
+  if (error != null) translateCallError(error, StackTrace.current);
+  return result['value'];
+}
 
 // The apply trap receives the exact argument list, including trailing null
 // references. Dart's fixed-arity JS callbacks cannot distinguish omitted
 // arguments from explicit nulls.
-JSAny _hostFuncToJS(wasm.WasmFunction hostFn, bool asynchronous) {
+JSAny _hostFuncToJS(
+  wasm.WasmFunction hostFn,
+  bool asynchronous,
+  FunctionBinding type,
+) {
   final suspending = asynchronous && _isAsync(hostFn);
   JSAny? apply(JSFunction target, JSAny? receiver, JSArray<JSAny?> values) {
-    final args = values.toDart.map(_decodeHostArg).toList(growable: false);
+    final args = codec.decodeArguments(values, type.params);
     try {
       final result = hostFn(args);
       if (result is Future) {
-        if (suspending) return _hostPromise(result);
+        if (suspending) return _hostPromise(result, type.results);
         result.ignore();
         throw UnsupportedError(
           'A host callback returning a Future must declare a Future return '
           'type. Adapt it with (_) async => await callback(...).',
         );
       }
-      return _encodeHostValue(result);
+      return codec.encodeResult(result, type.results);
     } on js_exception.Exception catch (error) {
       js_exception.throwToHost(error);
     } catch (error, stack) {
-      if (asynchronous) js_exception.throwValueToHost(_hostError(error, stack));
+      if (asynchronous || _dart2wasm) {
+        js_exception.throwValueToHost(_hostError(error, stack));
+      }
       rethrow;
     }
   }
@@ -240,22 +372,23 @@ extension type _Callable._(JSFunction _) implements JSFunction {
   external factory _Callable(JSFunction target, JSObject handler);
 }
 
-JSPromise<JSAny?> _hostPromise(Future<Object?> future) => JSPromise<JSAny?>(
-  (JSFunction resolve, JSFunction reject) {
-    future.then<void>(
-      (value) {
-        try {
-          resolve.callAsFunction(null, _encodeHostValue(value));
-        } catch (error, stack) {
-          reject.callAsFunction(null, _hostError(error, stack));
-        }
-      },
-      onError: (Object error, StackTrace stack) {
-        reject.callAsFunction(null, _hostError(error, stack));
-      },
+JSPromise<JSAny?> _hostPromise(Future<Object?> future, List<String> results) =>
+    JSPromise<JSAny?>(
+      (JSFunction resolve, JSFunction reject) {
+        future.then<void>(
+          (value) {
+            try {
+              resolve.callAsFunction(null, codec.encodeResult(value, results));
+            } catch (error, stack) {
+              reject.callAsFunction(null, _hostError(error, stack));
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            reject.callAsFunction(null, _hostError(error, stack));
+          },
+        );
+      }.toJS,
     );
-  }.toJS,
-);
 
 JSObject _hostError(Object error, StackTrace stack) {
   if (error is js_exception.Exception) return error.host;
@@ -264,15 +397,7 @@ JSObject _hostError(Object error, StackTrace stack) {
   return carrier;
 }
 
-final _hostErrors = _HostErrors();
-
-@JS('WeakMap')
-extension type _HostErrors._(JSObject _) implements JSObject {
-  external factory _HostErrors();
-
-  external JSBoxedDartObject? get(JSObject carrier);
-  external void set(JSObject carrier, JSBoxedDartObject error);
-}
+final _hostErrors = codec.ObjectCache();
 
 @JS('WebAssembly.Suspending')
 external JSFunction? get _suspendingConstructor;
@@ -286,44 +411,6 @@ external JSFunction _jsPromising(JSFunction function);
 @JS('WebAssembly.Suspending')
 extension type _JSSuspending._(JSObject _) implements JSObject {
   external factory _JSSuspending(JSFunction function);
-}
-
-JSAny? _encodeHostValue(Object? value) => switch (value) {
-  BigInt() => codec.jsBigInt(value.toString().toJS),
-  List() => value.map(_encodeHostValue).toList(growable: false).toJS,
-  _ => value.jsify(),
-};
-
-Object? _decodeHostArg(JSAny? value) {
-  if (value == null) {
-    return null;
-  }
-  if (value.typeofEquals('bigint')) {
-    return BigInt.parse(_jsString(value).toDart);
-  }
-  if (value.isA<JSArray<JSAny?>>()) {
-    return (value as JSArray<JSAny?>).toDart
-        .map(_decodeHostArg)
-        .toList(growable: false);
-  }
-  return value.dartify();
-}
-
-@JS('String')
-external JSString _jsString(JSAny? value);
-
-class _ExportGlobal implements wasm.Global<ExternRef, Object?> {
-  _ExportGlobal(this._host);
-
-  final js_global.JSGlobal _host;
-
-  @override
-  Object? get value => _host.value?.dartify();
-
-  @override
-  set value(Object? value) {
-    _host.value = value.jsify();
-  }
 }
 
 @JS('WebAssembly.Instance')

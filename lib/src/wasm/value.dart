@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'module.dart' show WasmFunction;
+
 /// Factory-backed kind marker for [Value] types.
 enum ValueKind<T extends Value<T, V>, V extends Object?> {
   /// Function reference type.
@@ -79,17 +81,14 @@ sealed class Value<T extends Value<T, V>, V extends Object?> {
 }
 
 /// Function reference value.
-final class FuncRef extends Value<FuncRef, Function> {
+final class FuncRef extends Value<FuncRef, WasmFunction> {
   const FuncRef._(super.ref) : super._();
 
   @override
-  ValueKind<FuncRef, Function> get kind => .funcref;
+  ValueKind<FuncRef, WasmFunction> get kind => .funcref;
 
-  /// Invokes the wrapped function reference.
-  T call<T extends Object?>(
-    List<Object?>? positionalArguments, [
-    Map<Symbol, Object?>? namedArguments,
-  ]) => Function.apply(ref, positionalArguments, namedArguments);
+  /// Calls the guest function with its positional Wasm arguments.
+  Object? call(List<Object?> arguments) => ref(arguments);
 }
 
 /// External reference value.

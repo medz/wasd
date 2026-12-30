@@ -212,8 +212,9 @@ final class WasmInstance {
                   importedReference.vm.hasAsyncOnlyHostImports;
               continue;
             }
-            final callback = imports.functions[import.key];
-            final asyncCallback = imports.asyncFunctions[import.key];
+            final binding = imports.bindHost?.call(import);
+            final callback = binding?.sync;
+            final asyncCallback = binding?.async;
             if (callback == null && asyncCallback == null) {
               throw StateError('Missing function import `${import.key}`.');
             }

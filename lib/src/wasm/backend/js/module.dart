@@ -21,7 +21,7 @@ class Module implements wasm.Module {
   Module.fromHost(this.host, this._exportMetadata);
 
   final JSImportModule host;
-  Uint8List? _exportMetadata;
+  Map<int, Uint8List> _exportMetadata;
   late final _types = _readExportTypes();
 
   bool memory64(String name) => _types.memory64.contains(name);
@@ -52,11 +52,18 @@ class Module implements wasm.Module {
     );
   }
 
-  ({Map<String, List<String>> tags, Set<String> memory64}) _readExportTypes() {
-    final bytes = _exportMetadata;
-    if (bytes == null) return const (tags: {}, memory64: {});
-    final result = ir.WasmModule.decodeExportMetadata(bytes);
-    _exportMetadata = null;
+  bool functionTable(String name) => _types.functionTables.contains(name);
+
+  String global(String name) => _types.globals[name]!;
+
+  ir.FunctionBinding function(String name) => _types.functions[name]!;
+
+  List<ir.FunctionBinding> hostFunctions(String module, String name) =>
+      _types.imports[(module, name)] ?? const [];
+
+  ir.BindingTypes _readExportTypes() {
+    final result = ir.WasmModule.decodeBindingTypes(_exportMetadata);
+    _exportMetadata = const {};
     return result;
   }
 
@@ -77,7 +84,7 @@ class Module implements wasm.Module {
   }
 }
 
-Uint8List? snapshotExportMetadata(ByteBuffer bytes) =>
+Map<int, Uint8List> snapshotExportMetadata(ByteBuffer bytes) =>
     (ExportMetadataCollector(copy: false)..add(bytes.asUint8List())).finish();
 
 List<wasm.ModuleImportDescriptor> imports(wasm.Module module) =>

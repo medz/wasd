@@ -117,12 +117,10 @@ void main() {
         final parameters = tag.type().parameters;
         expect(parameters, hasLength(1));
         expect(parameters.single.name, label);
-        if (heapType == 0x6f || hasDartIoRuntime) {
-          for (final payload in [null, if (heapType == 0x6f) 'payload']) {
-            final error = Exception(tag, [payload]);
-            expect(error.isTag(tag), isTrue);
-            expect(error.getArg(tag, 0), payload);
-          }
+        for (final payload in [null, if (heapType == 0x6f) 'payload']) {
+          final error = Exception(tag, [payload]);
+          expect(error.isTag(tag), isTrue);
+          expect(error.getArg(tag, 0), payload);
         }
       });
     }
@@ -624,7 +622,7 @@ void _referencePayloadTests() {
       17,
       1.25,
       false,
-      if (hasDartIoRuntime) BigInt.one << 80,
+      BigInt.one << 80,
     ]) {
       final values = [payload];
       final error = Exception(tag, values);
@@ -652,7 +650,7 @@ void _referencePayloadTests() {
           for (final payload in <Object?>[
             null,
             'roundtrip',
-            if (hasDartIoRuntime) BigInt.one << 80,
+            BigInt.one << 80,
           ]) {
             final error = await _thrownBy(
               () => _function(source, 'throw_extern')([payload]),
@@ -720,46 +718,135 @@ void _referencePayloadTests() {
   }
 
   if (!hasDartIoRuntime) {
-    test('JS externref BigInt readback stays an opaque JS value', () async {
-      final value = BigInt.one << 80;
-      final hostTag = Tag(
-        const TagDescriptor(parameters: [ValueKind.externref]),
-      );
-      final hostError = Exception(hostTag, [value]);
-      final hostReadback = hostError.getArg(hostTag, 0);
-      expect(hostReadback, isNot(isA<BigInt>()));
-      expect(hostReadback.toString(), value.toString());
-      final source = provider(false);
-      final tag = _tag(source, 'extern');
-      final error = await _thrownBy(
-        () => _function(source, 'throw_extern')([value]),
-      );
-      expect(error.getArg(tag, 0).toString(), value.toString());
-      final target = receiver('externref_consumer', tag, error, false);
-      expect(
-        await Future<Object?>.sync(() => _function(target, 'catch')([])),
-        value,
-      );
-    });
-    test('JS funcref exception retains explicit codec limitations', () async {
-      final tag = Tag(const TagDescriptor(parameters: [ValueKind.funcref]));
-      expect(() => Exception(tag, [null]), throwsUnsupportedError);
-      final source = provider(false);
-      final error = await _thrownBy(
-        () => _function(source, 'throw_null_function')([]),
-      );
-      expect(error.isTag(_tag(source, 'function')), isTrue);
-      expect(
-        () => error.getArg(_tag(source, 'function'), 0),
-        throwsUnsupportedError,
-      );
-    });
     test('JS v128 exception retains an explicit encoding limitation', () {
       final tag = Tag(const TagDescriptor(parameters: [ValueKind.v128]));
       expect(() => Exception(tag, [ByteData(16)]), throwsUnsupportedError);
     });
-    return;
   }
+
+  for (final asyncHost in [false, true]) {
+    test(
+      'externref exception retains arbitrary Dart values async=$asyncHost',
+      () async {
+        final source = provider(asyncHost);
+        final tag = _tag(source, 'extern');
+        final marker = Object();
+        final values = <Object?>[
+          marker,
+          <Object?>[marker],
+          (List<Object?> _) => marker,
+          (marker, 'record'),
+        ];
+        for (final payload in values) {
+          final hostError = Exception(tag, [payload]);
+          expect(
+            hostError.getArg(tag, 0),
+            payload is Record ? equals(payload) : same(payload),
+          );
+          final error = await _thrownBy(
+            () => _function(source, 'throw_extern')([payload]),
+          );
+          final direct = error.getArg(tag, 0);
+          expect(direct, payload is Record ? equals(payload) : same(payload));
+          final target = receiver('externref_consumer', tag, error, asyncHost);
+          final result = await Future<Object?>.sync(
+            () => _function(target, 'catch')([]),
+          );
+          expect(result, payload is Record ? equals(payload) : same(payload));
+          if (result is (Object, String)) expect(result.$1, same(marker));
+        }
+      },
+    );
+
+    test(
+      'funcref exception preserves null and genuine functions async=$asyncHost',
+      () async {
+        final source = provider(asyncHost);
+        final tag = _tag(source, 'function');
+        final function = _function(source, 'increment');
+        for (final payload in <Object?>[null, function]) {
+          final host = Exception(tag, [payload]);
+          expect(host.getArg(tag, 0), same(payload));
+          final guest = await _thrownBy(
+            () => _function(source, 'throw_function')([payload]),
+          );
+          expect(guest.getArg(tag, 0), same(payload));
+          if (payload != null) {
+            final target = receiver('funcref_consumer', tag, guest, asyncHost);
+            expect(
+              await Future<Object?>.sync(
+                () => _function(target, 'catch_call')([41]),
+              ),
+              42,
+            );
+          }
+        }
+        for (final invalid in <Object?>[0, Object(), (List<Object?> _) => 1]) {
+          expect(() => Exception(tag, [invalid]), throwsArgumentError);
+        }
+        for (final uncallable in <Object?>[null, _function(source, 'wrong')]) {
+          final error = Exception(tag, [uncallable]);
+          expect(error.getArg(tag, 0), same(uncallable));
+          final target = receiver('funcref_consumer', tag, error, asyncHost);
+          await expectLater(
+            Future<Object?>.sync(() => _function(target, 'catch_call')([41])),
+            throwsA(
+              allOf(
+                isNot(isA<Exception>()),
+                hasDartIoRuntime
+                    ? predicate<Object>(
+                        (error) => '$error'.contains('call_indirect'),
+                      )
+                    : isA<RuntimeError>(),
+              ),
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  test(
+    'funcref exception owns a guest function after its entrypoint',
+    () async {
+      Future<(Tag, Exception)> escape() async {
+        final source = provider(false);
+        return (
+          _tag(source, 'function'),
+          await _thrownBy(() => _function(source, 'throw_own_function')([])),
+        );
+      }
+
+      final (tag, error) = await escape();
+      final function = error.getArg(tag, 0)! as WasmFunction;
+      expect(await Future<Object?>.sync(() => function([41])), 42);
+      final target = receiver('funcref_consumer', tag, error, false);
+      expect(
+        await Future<Object?>.sync(() => _function(target, 'catch_call')([9])),
+        10,
+      );
+    },
+  );
+
+  test('decoded funcref translates its reference exception payload', () async {
+    final source = provider(false);
+    final functionTag = _tag(source, 'function');
+    final carrier = await _thrownBy(
+      () => _function(source, 'throw_own_thrower')([]),
+    );
+    final thrower = carrier.getArg(functionTag, 0)! as WasmFunction;
+    final payload = Object();
+    final error = await _thrownBy(() => thrower([payload]));
+    final tag = _tag(source, 'extern');
+    expect(error.getArg(tag, 0), same(payload));
+    final target = receiver('externref_consumer', tag, error, false);
+    expect(
+      await Future<Object?>.sync(() => _function(target, 'catch')([])),
+      same(payload),
+    );
+  });
+
+  if (!hasDartIoRuntime) return;
 
   for (final asyncHost in [false, true]) {
     test(
@@ -795,128 +882,7 @@ void _referencePayloadTests() {
         );
       },
     );
-
-    test(
-      'VM externref exception retains arbitrary Dart values async=$asyncHost',
-      () async {
-        final source = provider(asyncHost);
-        final tag = _tag(source, 'extern');
-        final marker = Object();
-        final values = <Object?>[
-          marker,
-          <Object?>[marker],
-          (List<Object?> _) => marker,
-          (marker, 'record'),
-        ];
-        for (final payload in values) {
-          final hostError = Exception(tag, [payload]);
-          expect(
-            hostError.getArg(tag, 0),
-            payload is Record ? equals(payload) : same(payload),
-          );
-          final error = await _thrownBy(
-            () => _function(source, 'throw_extern')([payload]),
-          );
-          final direct = error.getArg(tag, 0);
-          expect(direct, payload is Record ? equals(payload) : same(payload));
-          final target = receiver('externref_consumer', tag, error, asyncHost);
-          final result = await Future<Object?>.sync(
-            () => _function(target, 'catch')([]),
-          );
-          expect(result, payload is Record ? equals(payload) : same(payload));
-          if (result is (Object, String)) expect(result.$1, same(marker));
-        }
-      },
-    );
-
-    test(
-      'VM funcref exception preserves null and genuine functions async=$asyncHost',
-      () async {
-        final source = provider(asyncHost);
-        final tag = _tag(source, 'function');
-        final function = _function(source, 'increment');
-        for (final payload in <Object?>[null, function]) {
-          final host = Exception(tag, [payload]);
-          expect(host.getArg(tag, 0), same(payload));
-          final guest = await _thrownBy(
-            () => _function(source, 'throw_function')([payload]),
-          );
-          expect(guest.getArg(tag, 0), same(payload));
-          if (payload != null) {
-            final target = receiver('funcref_consumer', tag, guest, asyncHost);
-            expect(
-              await Future<Object?>.sync(
-                () => _function(target, 'catch_call')([41]),
-              ),
-              42,
-            );
-          }
-        }
-        for (final invalid in <Object?>[0, Object(), (List<Object?> _) => 1]) {
-          expect(() => Exception(tag, [invalid]), throwsArgumentError);
-        }
-        for (final uncallable in <Object?>[null, _function(source, 'wrong')]) {
-          final error = Exception(tag, [uncallable]);
-          expect(error.getArg(tag, 0), same(uncallable));
-          final target = receiver('funcref_consumer', tag, error, asyncHost);
-          await expectLater(
-            Future<Object?>.sync(() => _function(target, 'catch_call')([41])),
-            throwsA(
-              allOf(
-                isNot(isA<Exception>()),
-                predicate<Object>(
-                  (error) => '$error'.contains('call_indirect'),
-                ),
-              ),
-            ),
-          );
-        }
-      },
-    );
   }
-
-  test(
-    'VM funcref exception owns a guest function after its entrypoint',
-    () async {
-      Future<(Tag, Exception)> escape() async {
-        final source = provider(false);
-        return (
-          _tag(source, 'function'),
-          await _thrownBy(() => _function(source, 'throw_own_function')([])),
-        );
-      }
-
-      final (tag, error) = await escape();
-      final function = error.getArg(tag, 0)! as WasmFunction;
-      expect(await Future<Object?>.sync(() => function([41])), 42);
-      final target = receiver('funcref_consumer', tag, error, false);
-      expect(
-        await Future<Object?>.sync(() => _function(target, 'catch_call')([9])),
-        10,
-      );
-    },
-  );
-
-  test(
-    'VM decoded funcref translates its reference exception payload',
-    () async {
-      final source = provider(false);
-      final functionTag = _tag(source, 'function');
-      final carrier = await _thrownBy(
-        () => _function(source, 'throw_own_thrower')([]),
-      );
-      final thrower = carrier.getArg(functionTag, 0)! as WasmFunction;
-      final payload = Object();
-      final error = await _thrownBy(() => thrower([payload]));
-      final tag = _tag(source, 'extern');
-      expect(error.getArg(tag, 0), same(payload));
-      final target = receiver('externref_consumer', tag, error, false);
-      expect(
-        await Future<Object?>.sync(() => _function(target, 'catch')([])),
-        same(payload),
-      );
-    },
-  );
 
   test(
     'VM sync host exception awaits foreign async funcref without callback replay',

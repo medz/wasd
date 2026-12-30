@@ -27,7 +27,9 @@ A function exported from a linked module retains its original reference.
 The [type relation](../lib/src/wasm/backend/native/interpreter/type_relation.dart)
 checks its declaration against the import, including recursive groups and
 supertypes. Exact function imports require equivalent types. A Dart callback
-acquires the declared signature of its import.
+acquires the declared signature of each import separately. For example, a
+host may supply one identity callback to both `(i32) -> i32` and
+`(externref) -> externref` under the same module and field name.
 
 [Regression fixtures](../test/fixtures/import_keys) exercise function,
 memory, table, global and tag imports through both Core and component

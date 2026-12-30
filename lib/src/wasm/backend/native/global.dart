@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../global.dart' as wasm;
+import '../../module.dart' show WasmFunction;
 import '../../value.dart';
 import 'interpreter/module.dart' as ir;
 import 'interpreter/runtime_global.dart';
@@ -95,7 +96,7 @@ wasm.Global fromRuntime(RuntimeGlobal binding) {
     return wrap<ExternRef, Object?>(ValueKind.externref);
   }
   if (kind == ValueKind.funcref) {
-    return wrap<FuncRef, Function?>(ValueKind.funcref);
+    return wrap<FuncRef, WasmFunction?>(ValueKind.funcref);
   }
   if (kind == ValueKind.v128) {
     return wrap<Vector128, ByteData>(ValueKind.v128);
