@@ -6,7 +6,13 @@ import 'dart:typed_data';
 import '../../../limits.dart';
 
 final class ByteReader {
-  ByteReader(this._bytes, {this.customDescriptors = false});
+  ByteReader(this._bytes, {this.customDescriptors = false}) : _compiled = false;
+
+  // Export metadata comes from a module the platform engine already accepted.
+  // Its tag signatures can contain padded abstract types on some engines.
+  ByteReader.compiled(this._bytes) : customDescriptors = true, _compiled = true;
+
+  final bool _compiled;
 
   final bool customDescriptors;
 
@@ -49,10 +55,10 @@ final class ByteReader {
   }
 
   ByteReader readSubReader(int length) {
-    return ByteReader(
-      readBytesView(length),
-      customDescriptors: customDescriptors,
-    );
+    final bytes = readBytesView(length);
+    return _compiled
+        ? ByteReader.compiled(bytes)
+        : ByteReader(bytes, customDescriptors: customDescriptors);
   }
 
   Uint8List readRemainingBytes() {
@@ -189,7 +195,9 @@ final class ByteReader {
       return (value: readVarUint32(), exact: true);
     }
     final index = readVarInt33(lead);
-    if (index < 0) throw const FormatException('Invalid abstract heap type.');
+    if (index < 0 && !(_compiled && isAbstractHeapType(index + 128))) {
+      throw const FormatException('Invalid abstract heap type.');
+    }
     return (value: index, exact: false);
   }
 

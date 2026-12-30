@@ -46,7 +46,7 @@ final class Instruction {
     this.blockParameterTypes,
     this.blockParameterTypeSignatures,
     this.blockResultTypes,
-    this.blockResultTypeSignatures,
+    this.resultTypeSignatures,
     this.gcRefType,
     this.gcBrOnCast,
     this.tryTableCatches = const [],
@@ -62,7 +62,7 @@ final class Instruction {
   final List<WasmValueType>? blockParameterTypes;
   final List<String>? blockParameterTypeSignatures;
   final List<WasmValueType>? blockResultTypes;
-  final List<String>? blockResultTypeSignatures;
+  final List<String>? resultTypeSignatures;
   final GcRefTypeImmediate? gcRefType;
   final GcBrOnCastImmediate? gcBrOnCast;
   final List<TryTableCatchClause> tryTableCatches;
@@ -309,7 +309,7 @@ abstract final class WasmPredecoder {
               blockParameterTypes: blockType.paramTypes,
               blockParameterTypeSignatures: blockType.paramSignatures,
               blockResultTypes: blockType.resultTypes,
-              blockResultTypeSignatures: blockType.resultSignatures,
+              resultTypeSignatures: blockType.resultSignatures,
               tryTableCatches: opcode == Opcodes.tryTable
                   ? List.generate(
                       reader.readVarUint32(),
@@ -402,11 +402,21 @@ abstract final class WasmPredecoder {
           );
 
         case Opcodes.selectT:
-          final arity = reader.readVarUint32();
-          for (var i = 0; i < arity; i++) {
-            reader.readValueType(typeCount: moduleTypes.length);
+          if (reader.readVarUint32() != 1) {
+            throw const FormatException('Typed select requires one result.');
           }
-          instructions.add(Instruction(opcode: opcode, immediate: arity));
+          final start = reader.offset;
+          reader.readValueType(typeCount: moduleTypes.length);
+          instructions.add(
+            Instruction(
+              opcode: opcode,
+              resultTypeSignatures: [
+                _bytesToSignature(
+                  Uint8List.sublistView(reader.bytes, start, reader.offset),
+                ),
+              ],
+            ),
+          );
 
         case Opcodes.brTable:
           final targetCount = reader.readVarUint32();

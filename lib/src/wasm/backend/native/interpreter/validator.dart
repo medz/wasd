@@ -8,38 +8,9 @@ import 'module.dart';
 import 'opcode.dart';
 import 'predecode.dart';
 
-final class _ReferenceControlFrame {
-  _ReferenceControlFrame({
-    required this.stackHeight,
-    required this.resultSignatures,
-    this.polymorphic = false,
-  });
+part 'function_validator.dart';
 
-  final int stackHeight;
-  final List<String> resultSignatures;
-  bool polymorphic;
-}
-
-final class _SimpleControlFrame {
-  _SimpleControlFrame({
-    required this.stackHeight,
-    required this.parameterSignatures,
-    required this.labelSignatures,
-    required this.resultSignatures,
-    this.isLoop = false,
-    this.isIf = false,
-  });
-
-  final int stackHeight;
-  final List<String> parameterSignatures;
-  final List<String> labelSignatures;
-  final List<String> resultSignatures;
-  bool polymorphic = false;
-  final bool isLoop;
-  final bool isIf;
-  bool seenElse = false;
-  bool hasEndReachability = false;
-}
+const _stackBottomSignature = '*';
 
 /// Validation produces the exact code used by every instance of the module.
 final class ValidatedModule {
@@ -54,7 +25,7 @@ final class ValidatedModule {
 // Table initializers see only imported globals. Global initializers see earlier
 // definitions as well, and segment expressions see every global.
 final class _ValidationContext {
-  _ValidationContext(this.module) {
+  _ValidationContext(this.module, this.customDescriptors) {
     for (final entry in module.imports) {
       switch (entry.kind) {
         case WasmImportKind.function:
@@ -80,7 +51,7 @@ final class _ValidationContext {
       }
     }
     for (final index in module.functionTypeIndices) {
-      WasmValidator._checkIndex(index, module.types.length, 'function type');
+      _checkIndex(index, module.types.length, 'function type');
       if (!module.types[index].isFunctionType) {
         throw FormatException(
           'Validation failed: type index $index is not a function type.',
@@ -90,6 +61,7 @@ final class _ValidationContext {
   }
 
   final WasmModule module;
+  final bool customDescriptors;
   final importedFunctions = <WasmImport>[];
   final declaredFunctions = <int>{};
   final globals = <WasmGlobalType>[];
@@ -107,18 +79,17 @@ final class _ValidationContext {
   WasmFunctionType functionType(int function) =>
       module.types[_typeIndex(function)];
 
-  String functionReference(int function) => WasmValidator._encodeRefSignature(
+  String functionReference(int function) => _encodeRefSignature(
     nullable: false,
     exact:
-        function >= importedFunctions.length ||
-        importedFunctions[function].isExactFunction,
+        customDescriptors &&
+        (function >= importedFunctions.length ||
+            importedFunctions[function].isExactFunction),
     heapType: _typeIndex(function),
   );
 }
 
 abstract final class WasmValidator {
-  static const String _stackBottomSignature = '*';
-
   static ValidatedModule validateModule(
     WasmModule module, {
     WasmFeatureSet features = const WasmFeatureSet(),
@@ -128,15 +99,34 @@ abstract final class WasmValidator {
     _validateMemoryArity(module, features: features);
     _validateImportTypes(module);
     _validateExportBindings(module);
-    final context = _ValidationContext(module);
+    final context = _ValidationContext(
+      module,
+      features.isEnabled('custom-descriptors'),
+    );
     _validateStartFunction(context);
     _validateInitializers(context);
     final functions = <PredecodedFunction>[];
-    _validateFunctions(
-      context,
-      features: features,
-      predecodedFunctions: functions,
-    );
+    for (var i = 0; i < module.codes.length; i++) {
+      final body = module.codes[i];
+      final type = module.types[module.functionTypeIndices[i]];
+      final validator = _FunctionValidator(context, type);
+      try {
+        validator.declareLocals(body);
+        final function = WasmPredecoder.decode(
+          body,
+          module.types,
+          features: features,
+          memory64ByIndex: context.memory64,
+        );
+        validator.validate(function.instructions);
+        functions.add(function);
+      } on FormatException catch (error) {
+        final index = module.importedFunctionCount + i;
+        throw FormatException(
+          'Validation failed in function $index: ${error.message}',
+        );
+      }
+    }
     if (module.branchHintCustomSections.isNotEmpty) {
       _validateBranchHintCustomSections(module, functions);
     }
@@ -324,14 +314,6 @@ abstract final class WasmValidator {
     }
   }
 
-  static void _validateValueSignatureTypeReference(
-    WasmModule module,
-    String signature,
-  ) {
-    final ref = WasmModule.parseReferenceSignature(signature);
-    if (ref != null) _validateHeapType(module, ref.heapType);
-  }
-
   static void _validateTableArity(
     WasmModule module, {
     required WasmFeatureSet features,
@@ -504,38 +486,16 @@ abstract final class WasmValidator {
     }
   }
 
-  static String _globalSignature(WasmGlobalType type) =>
-      type.valueTypeSignature ?? _signatureForValueType(type.valueType);
-
-  static void _requireDefaultable(String signature) {
-    final reference = WasmModule.parseReferenceSignature(signature);
-    if (reference != null && !reference.nullable) {
-      throw const FormatException(
-        'Validation failed: non-defaultable reference.',
-      );
-    }
-  }
-
-  static String _fieldStackSignature(String signature) {
-    final field = WasmModule.parseFieldSignature(signature);
-    if (field == null) throw const FormatException('Invalid field signature.');
-    final value = field.valueSignature;
-    return _isPackedStorageSignature(value) ? '7f' : value;
-  }
-
-  static void _validateHeapType(WasmModule module, int heapType) {
-    if (heapType >= 0) {
-      _checkIndex(heapType, module.types.length, 'heap type');
-    }
-  }
-
   static void _validateConstExpr(
     _ValidationContext context,
     Uint8List expr,
     String expectedResult,
   ) {
     final module = context.module;
-    final reader = ByteReader(expr, customDescriptors: true);
+    final reader = ByteReader(
+      expr,
+      customDescriptors: context.customDescriptors,
+    );
     final stack = <String>[];
 
     Never mismatch() => throw const FormatException(
@@ -676,7 +636,11 @@ abstract final class WasmValidator {
             }
           }
           stack.add(
-            _encodeRefSignature(nullable: false, exact: true, heapType: index),
+            _encodeRefSignature(
+              nullable: false,
+              exact: context.customDescriptors,
+              heapType: index,
+            ),
           );
         case Opcodes.arrayNew:
         case Opcodes.arrayNewDefault:
@@ -697,7 +661,11 @@ abstract final class WasmValidator {
             }
           }
           stack.add(
-            _encodeRefSignature(nullable: false, exact: true, heapType: index),
+            _encodeRefSignature(
+              nullable: false,
+              exact: context.customDescriptors,
+              heapType: index,
+            ),
           );
         case Opcodes.end:
           if (!reader.isEOF || stack.length != 1) mismatch();
@@ -711,3562 +679,272 @@ abstract final class WasmValidator {
     }
     throw const FormatException('Validation failed: const expr missing end.');
   }
+}
 
-  static void _validateFunctions(
-    _ValidationContext context, {
-    required WasmFeatureSet features,
-    required List<PredecodedFunction> predecodedFunctions,
-  }) {
-    final module = context.module;
-    final functionCount = context.functionCount;
-    final tableTypes = context.tables;
-    final tableCount = tableTypes.length;
-    final memory64ByIndex = context.memory64;
-    final memoryCount = memory64ByIndex.length;
-    final tagTypes = context.tags;
-    final globalCount = context.globals.length;
-    final declaredFunctionRefs = context.declaredFunctions;
-    var requiresDataCount = false;
-
-    for (var i = 0; i < module.functionTypeIndices.length; i++) {
-      final typeIndex = module.functionTypeIndices[i];
-      final functionIndex = module.importedFunctionCount + i;
-      final functionType = module.types[typeIndex];
-      final body = module.codes[i];
-      for (final local in body.locals) {
-        final signature = local.typeSignature;
-        if (signature != null && signature.isNotEmpty) {
-          _validateValueSignatureTypeReference(module, signature);
-        }
-      }
-      final localsCount = _validatedLocalsCount(functionType, body);
-      final predecoded = WasmPredecoder.decode(
-        body,
-        module.types,
-        features: features,
-        memory64ByIndex: memory64ByIndex,
-      );
-      final controlStack = <int>[];
-      for (var pc = 0; pc < predecoded.instructions.length; pc++) {
-        final instruction = predecoded.instructions[pc];
-        final blockParameterSignatures =
-            instruction.blockParameterTypeSignatures;
-        if (blockParameterSignatures != null) {
-          for (final signature in blockParameterSignatures) {
-            _validateValueSignatureTypeReference(module, signature);
-          }
-        }
-        final blockResultSignatures = instruction.blockResultTypeSignatures;
-        if (blockResultSignatures != null) {
-          for (final signature in blockResultSignatures) {
-            _validateValueSignatureTypeReference(module, signature);
-          }
-        }
-        if (Opcodes.isAtomicMemory(instruction.opcode) && memoryCount == 0) {
-          throw const FormatException(
-            'Validation failed: memory instruction used without memory.',
-          );
-        }
-        if (Opcodes.isAtomicMemory(instruction.opcode)) {
-          final memoryIndex = instruction.memArg?.memoryIndex;
-          if (memoryIndex == null) {
-            throw const FormatException(
-              'Validation failed: atomic memory instruction missing memarg.',
-            );
-          }
-          _checkIndex(memoryIndex, memoryCount, 'memory');
-          _validateMemArgAlignment(instruction);
-        }
-        switch (instruction.opcode) {
-          case Opcodes.block:
-          case Opcodes.loop:
-          case Opcodes.if_:
-          case Opcodes.tryTable:
-            controlStack.add(instruction.opcode);
-            for (final clause in instruction.tryTableCatches) {
-              if (clause.labelDepth >= controlStack.length) {
-                throw FormatException(
-                  'Validation failed: try_table catch depth out of range: ${clause.labelDepth}.',
-                );
-              }
-              if (clause.tagIndex case final tagIndex?) {
-                _checkIndex(tagIndex, tagTypes.length, 'tag');
-              }
-            }
-          case Opcodes.else_:
-            if (controlStack.isEmpty || controlStack.last != Opcodes.if_) {
-              throw const FormatException(
-                'Validation failed: `else` without matching `if`.',
-              );
-            }
-          case Opcodes.end:
-            if (controlStack.isNotEmpty) {
-              controlStack.removeLast();
-            }
-          case Opcodes.br:
-          case Opcodes.brIf:
-          case Opcodes.brOnNull:
-          case Opcodes.brOnNonNull:
-            final depth = instruction.immediate!;
-            if (depth < 0 || depth > controlStack.length) {
-              throw FormatException(
-                'Validation failed: branch depth out of range: $depth.',
-              );
-            }
-          case Opcodes.brTable:
-            final targets = instruction.tableDepths ?? const <int>[];
-            for (final depth in targets) {
-              if (depth < 0 || depth > controlStack.length) {
-                throw FormatException(
-                  'Validation failed: br_table depth out of range: $depth.',
-                );
-              }
-            }
-          case Opcodes.call:
-          case Opcodes.returnCall:
-            _checkIndex(instruction.immediate!, functionCount, 'function ref');
-          case Opcodes.throwTag:
-            _checkIndex(instruction.immediate!, tagTypes.length, 'tag');
-          case Opcodes.throwRef:
-            break;
-          case Opcodes.refNull:
-            _validateHeapType(module, instruction.gcRefType!.heapType);
-          case Opcodes.refFunc:
-            final functionIndex = instruction.immediate!;
-            _checkIndex(functionIndex, functionCount, 'function ref');
-            if (!declaredFunctionRefs.contains(functionIndex)) {
-              throw const FormatException(
-                'Validation failed: undeclared function reference.',
-              );
-            }
-          case Opcodes.callRef:
-          case Opcodes.returnCallRef:
-            final typeRef = instruction.immediate!;
-            _checkIndex(typeRef, module.types.length, 'type ref');
-            if (!module.types[typeRef].isFunctionType) {
-              throw FormatException(
-                'Validation failed: call_ref type $typeRef is not a function type.',
-              );
-            }
-          case Opcodes.callIndirect:
-          case Opcodes.returnCallIndirect:
-            final typeRef = instruction.immediate!;
-            _checkIndex(typeRef, module.types.length, 'type ref');
-            if (!module.types[typeRef].isFunctionType) {
-              throw FormatException(
-                'Validation failed: call_indirect type $typeRef is not a function type.',
-              );
-            }
-            _checkIndex(
-              instruction.secondaryImmediate!,
-              tableCount,
-              'table ref',
-            );
-            final tableIndex = instruction.secondaryImmediate!;
-            final tableType = tableTypes[tableIndex];
-            if (!_tableAcceptsFunctionReferences(module, tableType)) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-          case Opcodes.localGet:
-          case Opcodes.localSet:
-          case Opcodes.localTee:
-            _checkIndex(instruction.immediate!, localsCount, 'local');
-          case Opcodes.globalGet:
-          case Opcodes.globalSet:
-            _checkIndex(instruction.immediate!, globalCount, 'global');
-          case Opcodes.structNew:
-          case Opcodes.structNewDefault:
-          case Opcodes.structNewDesc:
-          case Opcodes.structNewDefaultDesc:
-          case Opcodes.refGetDesc:
-            final typeIndex = instruction.immediate!;
-            _checkIndex(typeIndex, module.types.length, 'type');
-            final type = module.types[typeIndex];
-            if (instruction.opcode == Opcodes.refGetDesc) {
-              if (type.descriptorTypeIndex == null) {
-                throw const FormatException(
-                  'Validation failed: type mismatch.',
-                );
-              }
-              break;
-            }
-            if (type.kind != WasmCompositeTypeKind.struct) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-            final hasDescriptor = type.descriptorTypeIndex != null;
-            if ((instruction.opcode == Opcodes.structNew ||
-                    instruction.opcode == Opcodes.structNewDefault) &&
-                hasDescriptor) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-            if ((instruction.opcode == Opcodes.structNewDesc ||
-                    instruction.opcode == Opcodes.structNewDefaultDesc) &&
-                !hasDescriptor) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-          case Opcodes.arrayNew:
-          case Opcodes.arrayNewDefault:
-          case Opcodes.arrayNewFixed:
-          case Opcodes.arrayNewData:
-          case Opcodes.arrayNewElem:
-          case Opcodes.arrayGet:
-          case Opcodes.arrayGetS:
-          case Opcodes.arrayGetU:
-          case Opcodes.arraySet:
-          case Opcodes.arrayInitData:
-          case Opcodes.arrayInitElem:
-          case Opcodes.arrayFill:
-            final typeIndex = instruction.immediate!;
-            _checkIndex(typeIndex, module.types.length, 'type');
-            final type = module.types[typeIndex];
-            if (type.kind != WasmCompositeTypeKind.array) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-            final arrayField = _arrayFieldInfo(type);
-            if (arrayField == null) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-            if ((instruction.opcode == Opcodes.arraySet ||
-                    instruction.opcode == Opcodes.arrayFill ||
-                    instruction.opcode == Opcodes.arrayInitData ||
-                    instruction.opcode == Opcodes.arrayInitElem) &&
-                arrayField.mutability == 0) {
-              throw const FormatException(
-                'Validation failed: immutable array.',
-              );
-            }
-            if (instruction.opcode == Opcodes.arrayGet &&
-                _isPackedStorageSignature(arrayField.valueSignature)) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-            if ((instruction.opcode == Opcodes.arrayGetS ||
-                    instruction.opcode == Opcodes.arrayGetU) &&
-                !_isPackedStorageSignature(arrayField.valueSignature)) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-            if (instruction.opcode == Opcodes.arrayNewData ||
-                instruction.opcode == Opcodes.arrayInitData) {
-              requiresDataCount = true;
-              final dataIndex = instruction.secondaryImmediate!;
-              _checkIndex(
-                dataIndex,
-                module.dataSegments.length,
-                'data segment',
-              );
-              if (!_isNumericOrVectorValueSignature(
-                arrayField.valueSignature,
-              )) {
-                throw const FormatException(
-                  'Validation failed: type mismatch.',
-                );
-              }
-            }
-            if (instruction.opcode == Opcodes.arrayNewElem ||
-                instruction.opcode == Opcodes.arrayInitElem) {
-              final elementIndex = instruction.secondaryImmediate!;
-              _checkIndex(
-                elementIndex,
-                module.elements.length,
-                'element segment',
-              );
-              if (!_isReferenceValueSignature(arrayField.valueSignature)) {
-                throw const FormatException(
-                  'Validation failed: type mismatch.',
-                );
-              }
-              final segment = module.elements[elementIndex];
-              if (!_isValueSignatureSubtype(
-                module,
-                segment.refTypeSignature,
-                arrayField.valueSignature,
-              )) {
-                throw const FormatException(
-                  'Validation failed: type mismatch.',
-                );
-              }
-            }
-          case Opcodes.arrayCopy:
-            final destinationTypeIndex = instruction.immediate!;
-            final sourceTypeIndex = instruction.secondaryImmediate!;
-            _checkIndex(destinationTypeIndex, module.types.length, 'type');
-            _checkIndex(sourceTypeIndex, module.types.length, 'type');
-            final destinationType = module.types[destinationTypeIndex];
-            final sourceType = module.types[sourceTypeIndex];
-            if (destinationType.kind != WasmCompositeTypeKind.array ||
-                sourceType.kind != WasmCompositeTypeKind.array) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-            final destinationField = _arrayFieldInfo(destinationType);
-            final sourceField = _arrayFieldInfo(sourceType);
-            if (destinationField == null || sourceField == null) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-            if (destinationField.mutability == 0) {
-              throw const FormatException(
-                'Validation failed: immutable array.',
-              );
-            }
-            if (!TypeRelation.within(module.types).matchesValue(
-              sourceField.valueSignature,
-              destinationField.valueSignature,
-              invariant: true,
-            )) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-          case Opcodes.refCastDesc:
-          case Opcodes.refCastDescEq:
-            final target = instruction.gcRefType;
-            if (target == null ||
-                target.heapType < 0 ||
-                target.heapType >= module.types.length ||
-                module.types[target.heapType].descriptorTypeIndex == null) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-          case Opcodes.tableGet:
-          case Opcodes.tableSet:
-            _checkIndex(instruction.immediate!, tableCount, 'table');
-          case Opcodes.i32Load:
-          case Opcodes.i64Load:
-          case Opcodes.f32Load:
-          case Opcodes.f64Load:
-          case Opcodes.i32Load8S:
-          case Opcodes.i32Load8U:
-          case Opcodes.i32Load16S:
-          case Opcodes.i32Load16U:
-          case Opcodes.i64Load8S:
-          case Opcodes.i64Load8U:
-          case Opcodes.i64Load16S:
-          case Opcodes.i64Load16U:
-          case Opcodes.i64Load32S:
-          case Opcodes.i64Load32U:
-          case Opcodes.i32Store:
-          case Opcodes.i64Store:
-          case Opcodes.f32Store:
-          case Opcodes.f64Store:
-          case Opcodes.i32Store8:
-          case Opcodes.i32Store16:
-          case Opcodes.i64Store8:
-          case Opcodes.i64Store16:
-          case Opcodes.i64Store32:
-            if (memoryCount == 0) {
-              throw const FormatException(
-                'Validation failed: memory instruction used without memory.',
-              );
-            }
-            final memoryIndex = instruction.memArg?.memoryIndex;
-            if (memoryIndex == null) {
-              throw const FormatException(
-                'Validation failed: memory instruction missing memarg.',
-              );
-            }
-            _checkIndex(memoryIndex, memoryCount, 'memory');
-            _validateMemArgAlignment(instruction);
-          case Opcodes.memorySize:
-          case Opcodes.memoryGrow:
-            if (memoryCount == 0) {
-              throw const FormatException(
-                'Validation failed: memory instruction used without memory.',
-              );
-            }
-            _checkIndex(instruction.immediate!, memoryCount, 'memory');
-          case Opcodes.memoryInit:
-            requiresDataCount = true;
-            if (memoryCount == 0) {
-              throw const FormatException(
-                'Validation failed: memory.init used without memory.',
-              );
-            }
-            _checkIndex(
-              instruction.immediate!,
-              module.dataSegments.length,
-              'data segment',
-            );
-            _checkIndex(instruction.secondaryImmediate!, memoryCount, 'memory');
-          case Opcodes.dataDrop:
-            requiresDataCount = true;
-            _checkIndex(
-              instruction.immediate!,
-              module.dataSegments.length,
-              'data segment',
-            );
-          case Opcodes.memoryCopy:
-            if (memoryCount == 0) {
-              throw const FormatException(
-                'Validation failed: memory.copy used without memory.',
-              );
-            }
-            _checkIndex(instruction.immediate!, memoryCount, 'memory');
-            _checkIndex(instruction.secondaryImmediate!, memoryCount, 'memory');
-          case Opcodes.memoryFill:
-            if (memoryCount == 0) {
-              throw const FormatException(
-                'Validation failed: memory.fill used without memory.',
-              );
-            }
-            _checkIndex(instruction.immediate!, memoryCount, 'memory');
-          case Opcodes.tableInit:
-            final elementIndex = instruction.immediate!;
-            final tableIndex = instruction.secondaryImmediate!;
-            _checkIndex(
-              elementIndex,
-              module.elements.length,
-              'element segment',
-            );
-            _checkIndex(tableIndex, tableCount, 'table');
-            final tableSignature = _tableValueSignature(tableTypes[tableIndex]);
-            final elementSegment = module.elements[elementIndex];
-            if (!_isValueSignatureSubtype(
-              module,
-              elementSegment.refTypeSignature,
-              tableSignature,
-            )) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-          case Opcodes.elemDrop:
-            _checkIndex(
-              instruction.immediate!,
-              module.elements.length,
-              'element segment',
-            );
-          case Opcodes.tableCopy:
-            final destinationTableIndex = instruction.immediate!;
-            final sourceTableIndex = instruction.secondaryImmediate!;
-            _checkIndex(destinationTableIndex, tableCount, 'table');
-            _checkIndex(sourceTableIndex, tableCount, 'table');
-            final destinationSignature = _tableValueSignature(
-              tableTypes[destinationTableIndex],
-            );
-            final sourceSignature = _tableValueSignature(
-              tableTypes[sourceTableIndex],
-            );
-            if (!_isValueSignatureSubtype(
-              module,
-              sourceSignature,
-              destinationSignature,
-            )) {
-              throw const FormatException('Validation failed: type mismatch.');
-            }
-          case Opcodes.tableGrow:
-          case Opcodes.tableSize:
-          case Opcodes.tableFill:
-            _checkIndex(instruction.immediate!, tableCount, 'table');
-          default:
-            // Other opcodes are validated by predecode/runtime type coercion.
-            break;
-        }
-      }
-
-      _validateBrOnCastTyping(
-        context: context,
-        functionType: functionType,
-        body: body,
-        instructions: predecoded.instructions,
-        customDescriptors: features.isEnabled('custom-descriptors'),
-      );
-      _validateSimpleReferenceReturnCompatibility(
-        module: module,
-        functionType: functionType,
-        instructions: predecoded.instructions,
-      );
-      _validateNonDefaultableLocalInitialization(
-        functionType: functionType,
-        body: body,
-        instructions: predecoded.instructions,
-      );
-      try {
-        _validateSimpleStackDiscipline(
-          context: context,
-          functionType: functionType,
-          body: body,
-          instructions: predecoded.instructions,
-        );
-      } on FormatException catch (error) {
-        throw FormatException(
-          'Validation failed in function $functionIndex: ${error.message}',
-        );
-      }
-      _validateArrayInstructionTyping(
-        module: module,
-        functionType: functionType,
-        body: body,
-        instructions: predecoded.instructions,
-      );
-      if (_containsWideArithmetic(predecoded.instructions)) {
-        _validateWideArithmeticStack(
-          functionType: functionType,
-          body: body,
-          instructions: predecoded.instructions,
-        );
-      }
-      predecodedFunctions.add(predecoded);
-    }
-
-    if (requiresDataCount && module.dataCount == null) {
-      throw const FormatException(
-        'Validation failed: data_count section required when using memory.init/data.drop.',
-      );
-    }
+List<String> _functionParamSignatures(WasmFunctionType functionType) {
+  if (functionType.paramTypeSignatures.length == functionType.params.length) {
+    return functionType.paramTypeSignatures;
   }
+  return functionType.params
+      .map(_signatureForValueType)
+      .toList(growable: false);
+}
 
-  static int _validatedLocalsCount(
-    WasmFunctionType functionType,
-    WasmCodeBody body,
-  ) {
-    final maxLocals = BigInt.from(0xffffffff);
-    var total = BigInt.from(functionType.params.length);
-    for (final local in body.locals) {
-      total += BigInt.from(local.count);
-      if (total > maxLocals) {
-        throw const FormatException('Validation failed: too many locals.');
-      }
-    }
-    return total.toInt();
+List<String> _functionResultSignatures(WasmFunctionType functionType) {
+  if (functionType.resultTypeSignatures.length == functionType.results.length) {
+    return functionType.resultTypeSignatures;
   }
+  return functionType.results
+      .map(_signatureForValueType)
+      .toList(growable: false);
+}
 
-  static bool _containsWideArithmetic(List<Instruction> instructions) {
-    for (final instruction in instructions) {
-      switch (instruction.opcode) {
-        case Opcodes.i64Add128:
-        case Opcodes.i64Sub128:
-        case Opcodes.i64MulWideS:
-        case Opcodes.i64MulWideU:
-          return true;
-      }
+String _signatureForValueType(WasmValueType type) {
+  return switch (type) {
+    WasmValueType.i32 => '7f',
+    WasmValueType.i64 => '7e',
+    WasmValueType.f32 => '7d',
+    WasmValueType.f64 => '7c',
+  };
+}
+
+String _gcRefTypeToSignature(GcRefTypeImmediate refType) {
+  return _encodeRefSignature(
+    nullable: refType.nullable,
+    exact: refType.exact,
+    heapType: refType.heapType,
+  );
+}
+
+String _encodeRefSignature({
+  required bool nullable,
+  required bool exact,
+  required int heapType,
+}) {
+  final bytes = <int>[nullable ? 0x63 : 0x64, if (exact) 0x62];
+  // Exact indices are u32. Ordinary concrete indices are signed s33 and
+  // need an extra zero byte when the final payload has its sign bit set.
+  if (heapType < 0) {
+    bytes.add(128 + heapType);
+  } else {
+    var value = heapType;
+    while (value >= (exact ? 128 : 64)) {
+      bytes.add((value & 0x7f) | 0x80);
+      value ~/= 128;
     }
-    return false;
+    bytes.add(value);
   }
-
-  static void _validateNonDefaultableLocalInitialization({
-    required WasmFunctionType functionType,
-    required WasmCodeBody body,
-    required List<Instruction> instructions,
-  }) {
-    final paramSignatures = _functionParamSignatures(functionType);
-    final localSignatures = _localSignatures(body);
-    final signatures = <String>[...paramSignatures, ...localSignatures];
-    final tracked = List<bool>.filled(signatures.length, false);
-    for (var i = 0; i < signatures.length; i++) {
-      final parsed = WasmModule.parseReferenceSignature(signatures[i]);
-      if (parsed != null && !parsed.nullable) {
-        tracked[i] = true;
-      }
-    }
-    if (!tracked.contains(true)) {
-      return;
-    }
-
-    final initialized = List<bool>.filled(
-      signatures.length,
-      true,
-      growable: true,
-    );
-    for (var i = paramSignatures.length; i < signatures.length; i++) {
-      if (tracked[i]) {
-        initialized[i] = false;
-      }
-    }
-
-    final controlStack = <List<bool>>[List<bool>.from(initialized)];
-    for (final instruction in instructions) {
-      switch (instruction.opcode) {
-        case Opcodes.block:
-        case Opcodes.loop:
-        case Opcodes.if_:
-        case Opcodes.tryTable:
-          controlStack.add(List<bool>.from(initialized));
-
-        case Opcodes.else_:
-          if (controlStack.isEmpty) {
-            return;
-          }
-          initialized
-            ..clear()
-            ..addAll(controlStack.last);
-
-        case Opcodes.end:
-          if (controlStack.isEmpty) {
-            return;
-          }
-          final entry = controlStack.removeLast();
-          initialized
-            ..clear()
-            ..addAll(entry);
-          if (controlStack.isEmpty) {
-            return;
-          }
-
-        case Opcodes.localGet:
-          final index = instruction.immediate!;
-          if (index >= 0 &&
-              index < tracked.length &&
-              tracked[index] &&
-              !initialized[index]) {
-            throw const FormatException(
-              'Validation failed: uninitialized local.',
-            );
-          }
-
-        case Opcodes.localSet:
-        case Opcodes.localTee:
-          final index = instruction.immediate!;
-          if (index >= 0 && index < tracked.length && tracked[index]) {
-            initialized[index] = true;
-          }
-
-        default:
-          break;
-      }
-    }
-  }
-
-  static void _validateSimpleStackDiscipline({
-    required _ValidationContext context,
-    required WasmFunctionType functionType,
-    required WasmCodeBody body,
-    required List<Instruction> instructions,
-  }) {
-    final module = context.module;
-    final memory64ByIndex = context.memory64;
-    final tableTypes = context.tables;
-    final tagTypes = context.tags;
-    final availableGlobals = context.globals;
-    Never mismatch([String? reason]) {
-      assert(reason == null || reason.isNotEmpty);
-      if (reason == null || reason.isEmpty) {
-        throw const FormatException('Validation failed: type mismatch.');
-      }
-      throw FormatException('Validation failed: type mismatch ($reason).');
-    }
-
-    final nullableExnRef = _encodeRefSignature(
-      nullable: true,
-      exact: false,
-      heapType: HeapType.exn,
-    );
-    final nonNullableExnRef = _encodeRefSignature(
-      nullable: false,
-      exact: false,
-      heapType: HeapType.exn,
-    );
-
-    String addressSignatureForMemoryIndex(int memoryIndex) {
-      final isMemory64 =
-          memoryIndex >= 0 &&
-          memoryIndex < memory64ByIndex.length &&
-          memory64ByIndex[memoryIndex];
-      return isMemory64 ? '7e' : '7f';
-    }
-
-    String addressSignatureForMemArg(MemArg? memArg) =>
-        addressSignatureForMemoryIndex(memArg?.memoryIndex ?? 0);
-
-    String copyLengthSignature(String destination, String source) =>
-        destination == '7e' && source == '7e' ? '7e' : '7f';
-
-    String tableIndexSignature(int tableIndex) =>
-        tableTypes[tableIndex].isTable64 ? '7e' : '7f';
-
-    String tableElementSignature(int tableIndex) {
-      if (tableIndex < 0 || tableIndex >= tableTypes.length) {
-        mismatch('table index out of range: $tableIndex');
-      }
-      return _tableValueSignature(tableTypes[tableIndex]);
-    }
-
-    List<String> tagParamSignatures(int tagIndex) {
-      if (tagIndex < 0 || tagIndex >= tagTypes.length) {
-        mismatch('tag index out of range: $tagIndex');
-      }
-      return _functionParamSignatures(tagTypes[tagIndex]);
-    }
-
-    WasmGlobalType globalTypeForIndex(int globalIndex, String label) {
-      if (globalIndex < 0 || globalIndex >= availableGlobals.length) {
-        mismatch('$label index out of range: $globalIndex');
-      }
-      return availableGlobals[globalIndex];
-    }
-
-    List<String> blockParamSignatures(Instruction instruction) {
-      final signatures = instruction.blockParameterTypeSignatures;
-      if (signatures != null) {
-        return signatures;
-      }
-      final types = instruction.blockParameterTypes;
-      if (types == null) {
-        return const <String>[];
-      }
-      return types.map(_signatureForValueType).toList(growable: false);
-    }
-
-    List<String> blockResultSignatures(Instruction instruction) {
-      final signatures = instruction.blockResultTypeSignatures;
-      if (signatures != null) {
-        return signatures;
-      }
-      final types = instruction.blockResultTypes;
-      if (types == null) {
-        return const <String>[];
-      }
-      return types.map(_signatureForValueType).toList(growable: false);
-    }
-
-    final locals = _functionAndLocalSignatures(functionType, body);
-    final functionResultSignatures = _functionResultSignatures(functionType);
-    final stack = <String>[];
-    final controlStack = <_SimpleControlFrame>[
-      _SimpleControlFrame(
-        stackHeight: 0,
-        parameterSignatures: const <String>[],
-        labelSignatures: functionResultSignatures,
-        resultSignatures: functionResultSignatures,
-      ),
-    ];
-    bool isSubtypeForLightweightPass(String actual, String expected) {
-      if (actual == _stackBottomSignature ||
-          expected == _stackBottomSignature) {
-        return true;
-      }
-      if (expected == '7f' && _isReferenceValueSignature(actual)) {
-        // Local declarations collapse reference locals to i32 in the compact
-        // model used by this pass.
-        return true;
-      }
-      return _isValueSignatureSubtype(module, actual, expected);
-    }
-
-    String popExpected(String expected, String label) {
-      final frame = controlStack.last;
-      if (stack.length > frame.stackHeight) {
-        final actual = stack.removeLast();
-        if (!isSubtypeForLightweightPass(actual, expected)) {
-          mismatch('$label expected=$expected actual=$actual');
-        }
-        return actual;
-      }
-      if (frame.polymorphic) {
-        return expected;
-      }
-      mismatch('$label stack underflow');
-    }
-
-    String popAny(String label) {
-      final frame = controlStack.last;
-      if (stack.length > frame.stackHeight) {
-        return stack.removeLast();
-      }
-      if (frame.polymorphic) {
-        return _stackBottomSignature;
-      }
-      mismatch('$label stack underflow');
-    }
-
-    String popReference(String label) {
-      final frame = controlStack.last;
-      if (stack.length <= frame.stackHeight && frame.polymorphic) {
-        return _stackBottomSignature;
-      }
-      final value = popAny(label);
-      if (value == _stackBottomSignature) {
-        return _stackBottomSignature;
-      }
-      if (!_isReferenceValueSignature(value)) {
-        mismatch('$label requires reference operand');
-      }
-      final parsed = WasmModule.parseReferenceSignature(value);
-      if (parsed == null) {
-        mismatch('$label requires reference operand');
-      }
-      return value;
-    }
-
-    String makeNonNullableReference(String value, String label) {
-      if (value == _stackBottomSignature) {
-        return _stackBottomSignature;
-      }
-      final parsed = WasmModule.parseReferenceSignature(value);
-      if (parsed == null) {
-        mismatch('$label requires reference operand');
-      }
-      if (!parsed.nullable) {
-        return value;
-      }
-      return _encodeRefSignature(
-        nullable: false,
-        exact: parsed.exact,
-        heapType: parsed.heapType,
-      );
-    }
-
-    void markPolymorphic() {
-      final frame = controlStack.last;
-      stack.length = frame.stackHeight;
-      frame.polymorphic = true;
-    }
-
-    _SimpleControlFrame frameForDepth(int depth, String label) {
-      if (depth < 0 || depth >= controlStack.length) {
-        mismatch('$label depth out of range: $depth');
-      }
-      return controlStack[controlStack.length - 1 - depth];
-    }
-
-    bool crossesLoopFrame(int depth) {
-      if (depth <= 0) {
-        return false;
-      }
-      for (var i = 0; i < depth; i++) {
-        if (controlStack[controlStack.length - 1 - i].isLoop) {
-          return true;
-        }
-      }
-      return false;
-    }
-
-    List<String> popLabelValues(List<String> signatures, String label) {
-      final popped = <String>[];
-      for (var i = signatures.length - 1; i >= 0; i--) {
-        popped.add(popExpected(signatures[i], '$label[$i]'));
-      }
-      return popped;
-    }
-
-    void popSignaturePrefix(List<String> signatures, int count, String label) {
-      for (var i = count - 1; i >= 0; i--) {
-        popExpected(signatures[i], '$label[$i]');
-      }
-    }
-
-    void pushSignaturePrefix(List<String> signatures, int count) {
-      for (var i = 0; i < count; i++) {
-        stack.add(signatures[i]);
-      }
-    }
-
-    bool validateFrameEnd(_SimpleControlFrame frame, String label) {
-      final resultLength = frame.resultSignatures.length;
-      final hasConcreteStack = stack.length > frame.stackHeight;
-      final enforce =
-          (!frame.polymorphic && !frame.hasEndReachability) || hasConcreteStack;
-      if (!enforce) {
-        return false;
-      }
-      if (stack.length != frame.stackHeight + resultLength) {
-        mismatch(
-          '$label stack height mismatch: stack=${stack.length} '
-          'frameBase=${frame.stackHeight} resultLen=$resultLength',
-        );
-      }
-      for (var i = 0; i < resultLength; i++) {
-        final actual = stack[stack.length - resultLength + i];
-        final expected = frame.resultSignatures[i];
-        if (!_isValueSignatureSubtype(module, actual, expected)) {
-          mismatch('$label result[$i] expected=$expected actual=$actual');
-        }
-      }
-      return true;
-    }
-
-    void popCallArgs(WasmFunctionType targetType, String label) {
-      final params = _functionParamSignatures(targetType);
-      for (var i = params.length - 1; i >= 0; i--) {
-        popExpected(params[i], '$label arg[$i]');
-      }
-    }
-
-    void pushCallResults(WasmFunctionType targetType) {
-      stack.addAll(_functionResultSignatures(targetType));
-    }
-
-    void requireReturnCompatibility(WasmFunctionType targetType, String label) {
-      final targetResults = _functionResultSignatures(targetType);
-      if (targetResults.length != functionResultSignatures.length) {
-        mismatch(
-          '$label result arity mismatch: '
-          'expected=${functionResultSignatures.length} actual=${targetResults.length}',
-        );
-      }
-      for (var i = 0; i < targetResults.length; i++) {
-        if (!_isValueSignatureSubtype(
-          module,
-          targetResults[i],
-          functionResultSignatures[i],
-        )) {
-          mismatch(
-            '$label result[$i] expected=${functionResultSignatures[i]} '
-            'actual=${targetResults[i]}',
-          );
-        }
-      }
-    }
-
-    void popCallRefCallee(int expectedTypeIndex, String label) {
-      final frame = controlStack.last;
-      final fromPolymorphicBottom =
-          stack.length <= frame.stackHeight && frame.polymorphic;
-      final calleeSignature = popReference(label);
-      if (fromPolymorphicBottom || calleeSignature == _stackBottomSignature) {
-        return;
-      }
-      final parsed = WasmModule.parseReferenceSignature(calleeSignature);
-      if (parsed == null) {
-        mismatch('$label requires reference operand');
-      }
-      final heapType = parsed.heapType;
-      if (heapType < 0) {
-        if (heapType == HeapType.func || heapType == HeapType.nofunc) {
-          mismatch('$label requires typed function reference');
-        }
-        mismatch('$label requires function reference');
-      }
-      if (heapType >= 0) {
-        if (heapType >= module.types.length ||
-            !module.types[heapType].isFunctionType) {
-          mismatch('$label requires function reference');
-        }
-        if (!_isHeapSubtype(module, heapType, expectedTypeIndex)) {
-          mismatch(
-            '$label type mismatch: expected=$expectedTypeIndex actual=$heapType',
-          );
-        }
-      }
-      // Negative non-abstract heap types can encode recursive relative type
-      // references. Keep this pass permissive and defer canonical checks.
-    }
-
-    void unary(String input, String output, String label) {
-      popExpected(input, label);
-      stack.add(output);
-    }
-
-    void binary(String input, String output, String label) {
-      popExpected(input, '$label rhs');
-      popExpected(input, '$label lhs');
-      stack.add(output);
-    }
-
-    for (final instruction in instructions) {
-      final opcode = instruction.opcode;
-      if (Opcodes.isAtomicMemory(opcode)) {
-        final address = addressSignatureForMemArg(instruction.memArg);
-        if (opcode == Opcodes.memoryAtomicNotify) {
-          popExpected('7f', 'atomic.notify count');
-          popExpected(address, 'atomic.notify address');
-          stack.add('7f');
-        } else if (opcode < Opcodes.i32AtomicLoad) {
-          popExpected('7e', 'atomic.wait timeout');
-          popExpected(
-            opcode == Opcodes.memoryAtomicWait64 ? '7e' : '7f',
-            'atomic.wait expected',
-          );
-          popExpected(address, 'atomic.wait address');
-          stack.add('7f');
-        } else {
-          final lane = Opcodes.atomicLane(opcode);
-          final value = lane == 1 || lane >= 4 ? '7e' : '7f';
-          if (opcode >= Opcodes.i32AtomicRmwCmpxchg) {
-            popExpected(value, 'atomic.cmpxchg replacement');
-          }
-          if (opcode >= Opcodes.i32AtomicStore) {
-            popExpected(value, 'atomic value');
-          }
-          popExpected(address, 'atomic address');
-          if (opcode < Opcodes.i32AtomicStore ||
-              opcode >= Opcodes.i32AtomicRmwAdd) {
-            stack.add(value);
-          }
-        }
-        continue;
-      }
-      switch (instruction.opcode) {
-        case Opcodes.block:
-        case Opcodes.loop:
-        case Opcodes.if_:
-        case Opcodes.tryTable:
-          final parameterSignatures = blockParamSignatures(instruction);
-          final resultSignatures = blockResultSignatures(instruction);
-          if (instruction.opcode == Opcodes.if_) {
-            popExpected('7f', 'if condition');
-          }
-          for (var i = parameterSignatures.length - 1; i >= 0; i--) {
-            popExpected(parameterSignatures[i], 'block param[$i]');
-          }
-          final stackHeight = stack.length;
-          stack.addAll(parameterSignatures);
-          controlStack.add(
-            _SimpleControlFrame(
-              stackHeight: stackHeight,
-              parameterSignatures: parameterSignatures,
-              labelSignatures: instruction.opcode == Opcodes.loop
-                  ? parameterSignatures
-                  : resultSignatures,
-              resultSignatures: resultSignatures,
-              isLoop: instruction.opcode == Opcodes.loop,
-              isIf: instruction.opcode == Opcodes.if_,
-            ),
-          );
-          for (final clause in instruction.tryTableCatches) {
-            final tag = clause.tagIndex;
-            final branchSignatures = <String>[
-              if (tag != null) ...tagParamSignatures(tag),
-              if (clause.includeReference) nonNullableExnRef,
-            ];
-            final depth = clause.labelDepth;
-            final branchDepth = depth + 1;
-            if (depth < 0 || branchDepth >= controlStack.length) {
-              mismatch('try_table catch depth out of range: $depth');
-            }
-            final labelFrame =
-                controlStack[controlStack.length - 1 - branchDepth];
-            if (labelFrame.labelSignatures.length != branchSignatures.length) {
-              mismatch('try_table catch arity mismatch');
-            }
-            for (var i = 0; i < branchSignatures.length; i++) {
-              final actual = branchSignatures[i];
-              final expected = labelFrame.labelSignatures[i];
-              if (!_isValueSignatureSubtype(module, actual, expected)) {
-                mismatch(
-                  'try_table catch type mismatch: '
-                  'actual=$actual expected=$expected',
-                );
-              }
-            }
-          }
-
-        case Opcodes.else_:
-          if (controlStack.length <= 1) {
-            mismatch('else without matching if');
-          }
-          final frame = controlStack.last;
-          if (!frame.isIf || frame.seenElse) {
-            mismatch('else without matching if');
-          }
-          validateFrameEnd(frame, 'if-then');
-          stack.length = frame.stackHeight;
-          stack.addAll(frame.parameterSignatures);
-          frame.polymorphic = false;
-          frame.seenElse = true;
-
-        case Opcodes.end:
-          if (controlStack.isEmpty) {
-            mismatch('end without control frame');
-          }
-          final frame = controlStack.removeLast();
-          if (frame.isIf &&
-              !frame.seenElse &&
-              frame.resultSignatures.isNotEmpty) {
-            final sameArity =
-                frame.resultSignatures.length ==
-                frame.parameterSignatures.length;
-            var sameTypes = sameArity;
-            if (sameTypes) {
-              for (var i = 0; i < frame.resultSignatures.length; i++) {
-                if (frame.resultSignatures[i] != frame.parameterSignatures[i]) {
-                  sameTypes = false;
-                  break;
-                }
-              }
-            }
-            if (!sameTypes) {
-              mismatch('if without else cannot produce a result');
-            }
-          }
-          final hasConcreteResult = validateFrameEnd(frame, 'end');
-          stack.length = frame.stackHeight;
-          final canMaterializePolymorphicResults = frame.polymorphic;
-          final propagateUnreachableToParent =
-              frame.polymorphic &&
-              !hasConcreteResult &&
-              !frame.hasEndReachability &&
-              !canMaterializePolymorphicResults;
-          if (hasConcreteResult ||
-              frame.hasEndReachability ||
-              canMaterializePolymorphicResults) {
-            stack.addAll(frame.resultSignatures);
-          }
-          if (controlStack.isEmpty) {
-            return;
-          }
-          if (propagateUnreachableToParent) {
-            markPolymorphic();
-          }
-
-        case Opcodes.unreachable:
-          markPolymorphic();
-
-        case Opcodes.br:
-          final depth = instruction.immediate!;
-          final labelFrame = frameForDepth(depth, 'br');
-          if (!labelFrame.isLoop && (depth == 0 || crossesLoopFrame(depth))) {
-            labelFrame.hasEndReachability = true;
-          }
-          popLabelValues(labelFrame.labelSignatures, 'br operand');
-          markPolymorphic();
-
-        case Opcodes.brIf:
-          final depth = instruction.immediate!;
-          final labelFrame = frameForDepth(depth, 'br_if');
-          if (!labelFrame.isLoop && (depth == 0 || crossesLoopFrame(depth))) {
-            labelFrame.hasEndReachability = true;
-          }
-          popExpected('7f', 'br_if condition');
-          popLabelValues(labelFrame.labelSignatures, 'br_if operand');
-          stack.addAll(labelFrame.labelSignatures);
-
-        case Opcodes.brTable:
-          popExpected('7f', 'br_table index');
-          final depths = instruction.tableDepths ?? const <int>[];
-          if (depths.isEmpty) {
-            mismatch('br_table requires at least default depth');
-          }
-          List<String>? commonSignatureRef;
-          List<String>? commonSignatureOverride;
-          final enforceTargetTypes = !controlStack.last.polymorphic;
-          for (final depth in depths) {
-            final labelFrame = frameForDepth(depth, 'br_table');
-            if (!labelFrame.isLoop && (depth == 0 || crossesLoopFrame(depth))) {
-              labelFrame.hasEndReachability = true;
-            }
-            final labelSignatures = labelFrame.labelSignatures;
-            if (commonSignatureRef == null) {
-              commonSignatureRef = labelSignatures;
-              continue;
-            }
-            final commonSignatures =
-                commonSignatureOverride ?? commonSignatureRef;
-            if (labelSignatures.length != commonSignatures.length) {
-              mismatch('br_table target arity mismatch');
-            }
-            for (var i = 0; i < labelSignatures.length; i++) {
-              final expected = commonSignatures[i];
-              final actual = labelSignatures[i];
-              final expectedRef = WasmModule.parseReferenceSignature(expected);
-              final actualRef = WasmModule.parseReferenceSignature(actual);
-              if (expectedRef == null && actualRef == null) {
-                continue;
-              }
-              if (expectedRef == null || actualRef == null) {
-                if (enforceTargetTypes) {
-                  mismatch(
-                    'br_table target type mismatch: '
-                    'target[$i]=$actual expected=$expected',
-                  );
-                }
-                continue;
-              }
-              if (_isValueSignatureSubtype(module, actual, expected)) {
-                continue;
-              }
-              if (_isValueSignatureSubtype(module, expected, actual)) {
-                commonSignatureOverride ??= List<String>.from(commonSignatures);
-                commonSignatureOverride[i] = actual;
-                continue;
-              }
-              if (enforceTargetTypes) {
-                mismatch(
-                  'br_table target type mismatch: '
-                  'target[$i]=$actual expected=$expected',
-                );
-              }
-            }
-          }
-          popLabelValues(
-            commonSignatureOverride ?? commonSignatureRef!,
-            'br_table operand',
-          );
-          markPolymorphic();
-
-        case Opcodes.brOnNull:
-          final depth = instruction.immediate!;
-          final labelFrame = frameForDepth(depth, 'br_on_null');
-          if (!labelFrame.isLoop && (depth == 0 || crossesLoopFrame(depth))) {
-            labelFrame.hasEndReachability = true;
-          }
-          final operand = popReference('br_on_null operand');
-          popLabelValues(labelFrame.labelSignatures, 'br_on_null operand');
-          stack.addAll(labelFrame.labelSignatures);
-          stack.add(makeNonNullableReference(operand, 'br_on_null operand'));
-
-        case Opcodes.brOnNonNull:
-          final depth = instruction.immediate!;
-          final labelFrame = frameForDepth(depth, 'br_on_non_null');
-          if (!labelFrame.isLoop && (depth == 0 || crossesLoopFrame(depth))) {
-            labelFrame.hasEndReachability = true;
-          }
-          final frame = controlStack.last;
-          final operandFromPolymorphicBottom =
-              stack.length <= frame.stackHeight && frame.polymorphic;
-          final labelSignatures = labelFrame.labelSignatures;
-          if (labelSignatures.isEmpty) {
-            mismatch('br_on_non_null label arity mismatch');
-          }
-          final operand = popReference('br_on_non_null operand');
-          final nonNullOperand = makeNonNullableReference(
-            operand,
-            'br_on_non_null operand',
-          );
-          if (!operandFromPolymorphicBottom &&
-              !isSubtypeForLightweightPass(
-                nonNullOperand,
-                labelSignatures.last,
-              )) {
-            mismatch(
-              'br_on_non_null branch value mismatch: '
-              'operand=$nonNullOperand label=${labelSignatures.last}',
-            );
-          }
-          final prefixLength = labelSignatures.length - 1;
-          popSignaturePrefix(
-            labelSignatures,
-            prefixLength,
-            'br_on_non_null operand',
-          );
-          pushSignaturePrefix(labelSignatures, prefixLength);
-
-        case Opcodes.return_:
-          for (var i = functionResultSignatures.length - 1; i >= 0; i--) {
-            popExpected(functionResultSignatures[i], 'return result[$i]');
-          }
-          markPolymorphic();
-
-        case Opcodes.throwTag:
-          final tagIndex = instruction.immediate!;
-          final params = tagParamSignatures(tagIndex);
-          for (var i = params.length - 1; i >= 0; i--) {
-            popExpected(params[i], 'throw operand[$i]');
-          }
-          markPolymorphic();
-
-        case Opcodes.throwRef:
-          popExpected(nullableExnRef, 'throw_ref operand');
-          markPolymorphic();
-
-        case Opcodes.call:
-          final functionIndex = instruction.immediate!;
-          final targetType = context.functionType(functionIndex);
-          popCallArgs(targetType, 'call');
-          pushCallResults(targetType);
-
-        case Opcodes.returnCall:
-          final functionIndex = instruction.immediate!;
-          final targetType = context.functionType(functionIndex);
-          popCallArgs(targetType, 'return_call');
-          requireReturnCompatibility(targetType, 'return_call');
-          markPolymorphic();
-
-        case Opcodes.callIndirect:
-          final typeIndex = instruction.immediate!;
-          final tableIndex = instruction.secondaryImmediate!;
-          final targetType = module.types[typeIndex];
-          popExpected(tableIndexSignature(tableIndex), 'call_indirect table');
-          popCallArgs(targetType, 'call_indirect');
-          pushCallResults(targetType);
-
-        case Opcodes.returnCallIndirect:
-          final typeIndex = instruction.immediate!;
-          final tableIndex = instruction.secondaryImmediate!;
-          final targetType = module.types[typeIndex];
-          popExpected(
-            tableIndexSignature(tableIndex),
-            'return_call_indirect table',
-          );
-          popCallArgs(targetType, 'return_call_indirect');
-          requireReturnCompatibility(targetType, 'return_call_indirect');
-          markPolymorphic();
-
-        case Opcodes.callRef:
-          final typeIndex = instruction.immediate!;
-          final targetType = module.types[typeIndex];
-          popCallRefCallee(typeIndex, 'call_ref callee');
-          popCallArgs(targetType, 'call_ref');
-          pushCallResults(targetType);
-
-        case Opcodes.returnCallRef:
-          final typeIndex = instruction.immediate!;
-          final targetType = module.types[typeIndex];
-          popCallRefCallee(typeIndex, 'return_call_ref callee');
-          popCallArgs(targetType, 'return_call_ref');
-          requireReturnCompatibility(targetType, 'return_call_ref');
-          markPolymorphic();
-
-        case Opcodes.localGet:
-          final localIndex = instruction.immediate!;
-          if (localIndex < 0 || localIndex >= locals.length) {
-            mismatch('local.get index out of range: $localIndex');
-          }
-          stack.add(locals[localIndex]);
-
-        case Opcodes.localSet:
-          final localIndex = instruction.immediate!;
-          if (localIndex < 0 || localIndex >= locals.length) {
-            mismatch('local.set index out of range: $localIndex');
-          }
-          popExpected(locals[localIndex], 'local.set value');
-
-        case Opcodes.localTee:
-          final localIndex = instruction.immediate!;
-          if (localIndex < 0 || localIndex >= locals.length) {
-            mismatch('local.tee index out of range: $localIndex');
-          }
-          popExpected(locals[localIndex], 'local.tee value');
-          stack.add(locals[localIndex]);
-
-        case Opcodes.globalGet:
-          final globalIndex = instruction.immediate!;
-          final type = globalTypeForIndex(globalIndex, 'global.get');
-          stack.add(_globalSignature(type));
-
-        case Opcodes.globalSet:
-          final globalIndex = instruction.immediate!;
-          final type = globalTypeForIndex(globalIndex, 'global.set');
-          if (!type.mutable) {
-            mismatch('global.set requires mutable global');
-          }
-          popExpected(_globalSignature(type), 'global.set value');
-
-        case Opcodes.structGet:
-        case Opcodes.structGetS:
-        case Opcodes.structGetU:
-          final typeIndex = instruction.immediate!;
-          if (typeIndex < 0 || typeIndex >= module.types.length) {
-            mismatch('struct.get type index out of range: $typeIndex');
-          }
-          final type = module.types[typeIndex];
-          if (type.kind != WasmCompositeTypeKind.struct) {
-            mismatch('struct.get requires struct type');
-          }
-          final fieldIndex = instruction.secondaryImmediate!;
-          if (fieldIndex < 0 || fieldIndex >= type.fieldSignatures.length) {
-            mismatch('struct.get field index out of range: $fieldIndex');
-          }
-          final parsedField = WasmModule.parseFieldSignature(
-            type.fieldSignatures[fieldIndex],
-          );
-          if (parsedField == null) {
-            mismatch('struct.get invalid field signature');
-          }
-          final isPacked = _isPackedStorageSignature(
-            parsedField.valueSignature,
-          );
-          if (instruction.opcode == Opcodes.structGet && isPacked) {
-            mismatch('struct.get requires unpacked field');
-          }
-          if ((instruction.opcode == Opcodes.structGetS ||
-                  instruction.opcode == Opcodes.structGetU) &&
-              !isPacked) {
-            mismatch('struct.get_s/u requires packed field');
-          }
-          popExpected(
-            _encodeRefSignature(
-              nullable: true,
-              exact: false,
-              heapType: typeIndex,
-            ),
-            'struct.get object',
-          );
-          stack.add(isPacked ? '7f' : parsedField.valueSignature);
-
-        case Opcodes.structSet:
-          final typeIndex = instruction.immediate!;
-          if (typeIndex < 0 || typeIndex >= module.types.length) {
-            mismatch('struct.set type index out of range: $typeIndex');
-          }
-          final type = module.types[typeIndex];
-          if (type.kind != WasmCompositeTypeKind.struct) {
-            mismatch('struct.set requires struct type');
-          }
-          final fieldIndex = instruction.secondaryImmediate!;
-          if (fieldIndex < 0 || fieldIndex >= type.fieldSignatures.length) {
-            mismatch('struct.set field index out of range: $fieldIndex');
-          }
-          final parsedField = WasmModule.parseFieldSignature(
-            type.fieldSignatures[fieldIndex],
-          );
-          if (parsedField == null) {
-            mismatch('struct.set invalid field signature');
-          }
-          if (parsedField.mutability == 0) {
-            mismatch('struct.set immutable field');
-          }
-          final setValueSignature =
-              _isPackedStorageSignature(parsedField.valueSignature)
-              ? '7f'
-              : parsedField.valueSignature;
-          popExpected(setValueSignature, 'struct.set value');
-          popExpected(
-            _encodeRefSignature(
-              nullable: true,
-              exact: false,
-              heapType: typeIndex,
-            ),
-            'struct.set object',
-          );
-
-        case Opcodes.refNull:
-          stack.add(_gcRefTypeToSignature(instruction.gcRefType!));
-
-        case Opcodes.refFunc:
-          final functionIndex = instruction.immediate!;
-          stack.add(context.functionReference(functionIndex));
-
-        case Opcodes.refIsNull:
-          popReference('ref.is_null input');
-          stack.add('7f');
-
-        case Opcodes.refEq:
-          final rhs = popReference('ref.eq rhs');
-          final lhs = popReference('ref.eq lhs');
-          final eqRefSignature = _encodeRefSignature(
-            nullable: true,
-            exact: false,
-            heapType: HeapType.eq,
-          );
-          if (!isSubtypeForLightweightPass(lhs, eqRefSignature) ||
-              !isSubtypeForLightweightPass(rhs, eqRefSignature)) {
-            mismatch('ref.eq requires eqref operands');
-          }
-          stack.add('7f');
-
-        case Opcodes.refAsNonNull:
-          stack.add(
-            makeNonNullableReference(
-              popReference('ref.as_non_null input'),
-              'ref.as_non_null input',
-            ),
-          );
-
-        case Opcodes.anyConvertExtern:
-          final externRefSignature = _encodeRefSignature(
-            nullable: true,
-            exact: false,
-            heapType: HeapType.extern,
-          );
-          popExpected(externRefSignature, 'any.convert_extern input');
-          stack.add(
-            _encodeRefSignature(
-              nullable: true,
-              exact: false,
-              heapType: HeapType.any,
-            ),
-          );
-
-        case Opcodes.externConvertAny:
-          final anyRefSignature = _encodeRefSignature(
-            nullable: true,
-            exact: false,
-            heapType: HeapType.any,
-          );
-          popExpected(anyRefSignature, 'extern.convert_any input');
-          stack.add(
-            _encodeRefSignature(
-              nullable: true,
-              exact: false,
-              heapType: HeapType.extern,
-            ),
-          );
-
-        case Opcodes.drop:
-          popAny('drop');
-
-        case Opcodes.select:
-        case Opcodes.selectT:
-          popExpected('7f', 'select condition');
-          final rhs = popAny('select rhs');
-          final lhs = popAny('select lhs');
-          if (lhs == _stackBottomSignature && rhs == _stackBottomSignature) {
-            stack.add(_stackBottomSignature);
-            continue;
-          }
-          if (lhs == _stackBottomSignature) {
-            stack.add(rhs);
-            continue;
-          }
-          if (rhs == _stackBottomSignature) {
-            stack.add(lhs);
-            continue;
-          }
-          final lhsSubtypeRhs = _isValueSignatureSubtype(module, lhs, rhs);
-          final rhsSubtypeLhs = _isValueSignatureSubtype(module, rhs, lhs);
-          if (!lhsSubtypeRhs && !rhsSubtypeLhs) {
-            mismatch('select operand type mismatch: lhs=$lhs rhs=$rhs');
-          }
-          final selectedSignature = lhsSubtypeRhs ? rhs : lhs;
-          if (instruction.opcode == Opcodes.select &&
-              selectedSignature != _stackBottomSignature &&
-              !_isNumericOrVectorValueSignature(selectedSignature)) {
-            mismatch(
-              'select operand type mismatch: implicit select requires numeric operands.',
-            );
-          }
-          stack.add(selectedSignature);
-
-        case Opcodes.i32Const:
-          stack.add('7f');
-        case Opcodes.i64Const:
-          stack.add('7e');
-        case Opcodes.f32Const:
-          stack.add('7d');
-        case Opcodes.f64Const:
-          stack.add('7c');
-        case Opcodes.v128Const:
-          stack.add('7b');
-
-        case Opcodes.v128Load:
-        case Opcodes.v128Load8x8S:
-        case Opcodes.v128Load8x8U:
-        case Opcodes.v128Load16x4S:
-        case Opcodes.v128Load16x4U:
-        case Opcodes.v128Load32x2S:
-        case Opcodes.v128Load32x2U:
-        case Opcodes.v128Load8Splat:
-        case Opcodes.v128Load16Splat:
-        case Opcodes.v128Load32Splat:
-        case Opcodes.v128Load64Splat:
-        case Opcodes.v128Load32Zero:
-        case Opcodes.v128Load64Zero:
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'v128.load',
-          );
-          stack.add('7b');
-
-        case Opcodes.v128Load8Lane:
-        case Opcodes.v128Load16Lane:
-        case Opcodes.v128Load32Lane:
-        case Opcodes.v128Load64Lane:
-          popExpected('7b', 'v128.load_lane vector');
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'v128.load_lane address',
-          );
-          stack.add('7b');
-
-        case Opcodes.i32Load:
-        case Opcodes.i32Load8S:
-        case Opcodes.i32Load8U:
-        case Opcodes.i32Load16S:
-        case Opcodes.i32Load16U:
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'i32.load',
-          );
-          stack.add('7f');
-        case Opcodes.i64Load:
-        case Opcodes.i64Load8S:
-        case Opcodes.i64Load8U:
-        case Opcodes.i64Load16S:
-        case Opcodes.i64Load16U:
-        case Opcodes.i64Load32S:
-        case Opcodes.i64Load32U:
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'i64.load',
-          );
-          stack.add('7e');
-        case Opcodes.f32Load:
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'f32.load',
-          );
-          stack.add('7d');
-        case Opcodes.f64Load:
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'f64.load',
-          );
-          stack.add('7c');
-
-        case Opcodes.i32Store:
-        case Opcodes.i32Store8:
-        case Opcodes.i32Store16:
-          popExpected('7f', 'i32.store value');
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'i32.store address',
-          );
-        case Opcodes.i64Store:
-        case Opcodes.i64Store8:
-        case Opcodes.i64Store16:
-        case Opcodes.i64Store32:
-          popExpected('7e', 'i64.store value');
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'i64.store address',
-          );
-        case Opcodes.f32Store:
-          popExpected('7d', 'f32.store value');
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'f32.store address',
-          );
-        case Opcodes.f64Store:
-          popExpected('7c', 'f64.store value');
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'f64.store address',
-          );
-        case Opcodes.v128Store:
-          popExpected('7b', 'v128.store value');
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'v128.store address',
-          );
-        case Opcodes.v128Store8Lane:
-        case Opcodes.v128Store16Lane:
-        case Opcodes.v128Store32Lane:
-        case Opcodes.v128Store64Lane:
-          popExpected('7b', 'v128.store_lane value');
-          popExpected(
-            addressSignatureForMemArg(instruction.memArg),
-            'v128.store_lane address',
-          );
-
-        case Opcodes.memorySize:
-          stack.add(addressSignatureForMemoryIndex(instruction.immediate ?? 0));
-        case Opcodes.memoryGrow:
-          final address = addressSignatureForMemoryIndex(
-            instruction.immediate ?? 0,
-          );
-          popExpected(address, 'memory.grow delta');
-          stack.add(address);
-        case Opcodes.memoryInit:
-          final memoryIndex = instruction.secondaryImmediate!;
-          popExpected('7f', 'memory.init length');
-          popExpected('7f', 'memory.init source offset');
-          popExpected(
-            addressSignatureForMemoryIndex(memoryIndex),
-            'memory.init destination offset',
-          );
-        case Opcodes.dataDrop:
-          break;
-        case Opcodes.memoryCopy:
-          final destinationMemoryIndex = instruction.immediate!;
-          final sourceMemoryIndex = instruction.secondaryImmediate!;
-          final destinationAddressSignature = addressSignatureForMemoryIndex(
-            destinationMemoryIndex,
-          );
-          final sourceAddressSignature = addressSignatureForMemoryIndex(
-            sourceMemoryIndex,
-          );
-          popExpected(
-            copyLengthSignature(
-              destinationAddressSignature,
-              sourceAddressSignature,
-            ),
-            'memory.copy length',
-          );
-          popExpected(sourceAddressSignature, 'memory.copy source offset');
-          popExpected(
-            destinationAddressSignature,
-            'memory.copy destination offset',
-          );
-        case Opcodes.memoryFill:
-          final memoryIndex = instruction.immediate!;
-          final addressSignature = addressSignatureForMemoryIndex(memoryIndex);
-          popExpected(addressSignature, 'memory.fill length');
-          popExpected('7f', 'memory.fill value');
-          popExpected(addressSignature, 'memory.fill destination offset');
-        case Opcodes.tableGet:
-          final tableIndex = instruction.immediate!;
-          popExpected(tableIndexSignature(tableIndex), 'table.get index');
-          stack.add(tableElementSignature(tableIndex));
-        case Opcodes.tableSet:
-          final tableIndex = instruction.immediate!;
-          popExpected(tableElementSignature(tableIndex), 'table.set value');
-          popExpected(tableIndexSignature(tableIndex), 'table.set index');
-        case Opcodes.tableInit:
-          final elementIndex = instruction.immediate!;
-          final tableIndex = instruction.secondaryImmediate!;
-          popExpected('7f', 'table.init length');
-          popExpected('7f', 'table.init source offset');
-          popExpected(
-            tableIndexSignature(tableIndex),
-            'table.init destination offset',
-          );
-          if (elementIndex >= 0 && elementIndex < module.elements.length) {
-            final segment = module.elements[elementIndex];
-            if (!_isValueSignatureSubtype(
-              module,
-              segment.refTypeSignature,
-              tableElementSignature(tableIndex),
-            )) {
-              mismatch('table.init element/table type mismatch');
-            }
-          }
-        case Opcodes.elemDrop:
-          break;
-        case Opcodes.tableCopy:
-          final destinationTableIndex = instruction.immediate!;
-          final sourceTableIndex = instruction.secondaryImmediate!;
-          final destinationIndexSignature = tableIndexSignature(
-            destinationTableIndex,
-          );
-          final sourceIndexSignature = tableIndexSignature(sourceTableIndex);
-          if (!_isValueSignatureSubtype(
-            module,
-            tableElementSignature(sourceTableIndex),
-            tableElementSignature(destinationTableIndex),
-          )) {
-            mismatch('table.copy table type mismatch');
-          }
-          popExpected(
-            copyLengthSignature(
-              destinationIndexSignature,
-              sourceIndexSignature,
-            ),
-            'table.copy length',
-          );
-          popExpected(sourceIndexSignature, 'table.copy source offset');
-          popExpected(
-            destinationIndexSignature,
-            'table.copy destination offset',
-          );
-        case Opcodes.tableGrow:
-          final tableIndex = instruction.immediate!;
-          final indexSignature = tableIndexSignature(tableIndex);
-          popExpected(indexSignature, 'table.grow delta');
-          popExpected(tableElementSignature(tableIndex), 'table.grow value');
-          stack.add(indexSignature);
-        case Opcodes.tableSize:
-          final tableIndex = instruction.immediate!;
-          stack.add(tableIndexSignature(tableIndex));
-        case Opcodes.tableFill:
-          final tableIndex = instruction.immediate!;
-          final indexSignature = tableIndexSignature(tableIndex);
-          popExpected(indexSignature, 'table.fill length');
-          popExpected(tableElementSignature(tableIndex), 'table.fill value');
-          popExpected(indexSignature, 'table.fill destination offset');
-
-        case Opcodes.i32Eqz:
-          unary('7f', '7f', 'i32.eqz');
-        case Opcodes.i64Eqz:
-          unary('7e', '7f', 'i64.eqz');
-
-        case Opcodes.i32Eq:
-        case Opcodes.i32Ne:
-        case Opcodes.i32LtS:
-        case Opcodes.i32LtU:
-        case Opcodes.i32GtS:
-        case Opcodes.i32GtU:
-        case Opcodes.i32LeS:
-        case Opcodes.i32LeU:
-        case Opcodes.i32GeS:
-        case Opcodes.i32GeU:
-          binary('7f', '7f', 'i32.compare');
-
-        case Opcodes.i64Eq:
-        case Opcodes.i64Ne:
-        case Opcodes.i64LtS:
-        case Opcodes.i64LtU:
-        case Opcodes.i64GtS:
-        case Opcodes.i64GtU:
-        case Opcodes.i64LeS:
-        case Opcodes.i64LeU:
-        case Opcodes.i64GeS:
-        case Opcodes.i64GeU:
-          binary('7e', '7f', 'i64.compare');
-
-        case Opcodes.f32Eq:
-        case Opcodes.f32Ne:
-        case Opcodes.f32Lt:
-        case Opcodes.f32Gt:
-        case Opcodes.f32Le:
-        case Opcodes.f32Ge:
-          binary('7d', '7f', 'f32.compare');
-
-        case Opcodes.f64Eq:
-        case Opcodes.f64Ne:
-        case Opcodes.f64Lt:
-        case Opcodes.f64Gt:
-        case Opcodes.f64Le:
-        case Opcodes.f64Ge:
-          binary('7c', '7f', 'f64.compare');
-
-        case Opcodes.i32Clz:
-        case Opcodes.i32Ctz:
-        case Opcodes.i32Popcnt:
-        case Opcodes.i32Extend8S:
-        case Opcodes.i32Extend16S:
-          unary('7f', '7f', 'i32.unary');
-
-        case Opcodes.i64Clz:
-        case Opcodes.i64Ctz:
-        case Opcodes.i64Popcnt:
-        case Opcodes.i64Extend8S:
-        case Opcodes.i64Extend16S:
-        case Opcodes.i64Extend32S:
-          unary('7e', '7e', 'i64.unary');
-
-        case Opcodes.f32Abs:
-        case Opcodes.f32Neg:
-        case Opcodes.f32Ceil:
-        case Opcodes.f32Floor:
-        case Opcodes.f32Trunc:
-        case Opcodes.f32Nearest:
-        case Opcodes.f32Sqrt:
-          unary('7d', '7d', 'f32.unary');
-
-        case Opcodes.f64Abs:
-        case Opcodes.f64Neg:
-        case Opcodes.f64Ceil:
-        case Opcodes.f64Floor:
-        case Opcodes.f64Trunc:
-        case Opcodes.f64Nearest:
-        case Opcodes.f64Sqrt:
-          unary('7c', '7c', 'f64.unary');
-
-        case Opcodes.i32Add:
-        case Opcodes.i32Sub:
-        case Opcodes.i32Mul:
-        case Opcodes.i32DivS:
-        case Opcodes.i32DivU:
-        case Opcodes.i32RemS:
-        case Opcodes.i32RemU:
-        case Opcodes.i32And:
-        case Opcodes.i32Or:
-        case Opcodes.i32Xor:
-        case Opcodes.i32Shl:
-        case Opcodes.i32ShrS:
-        case Opcodes.i32ShrU:
-        case Opcodes.i32Rotl:
-        case Opcodes.i32Rotr:
-          binary('7f', '7f', 'i32.binary');
-
-        case Opcodes.i64Add:
-        case Opcodes.i64Sub:
-        case Opcodes.i64Mul:
-        case Opcodes.i64DivS:
-        case Opcodes.i64DivU:
-        case Opcodes.i64RemS:
-        case Opcodes.i64RemU:
-        case Opcodes.i64And:
-        case Opcodes.i64Or:
-        case Opcodes.i64Xor:
-        case Opcodes.i64Shl:
-        case Opcodes.i64ShrS:
-        case Opcodes.i64ShrU:
-        case Opcodes.i64Rotl:
-        case Opcodes.i64Rotr:
-          binary('7e', '7e', 'i64.binary');
-
-        case Opcodes.f32Add:
-        case Opcodes.f32Sub:
-        case Opcodes.f32Mul:
-        case Opcodes.f32Div:
-        case Opcodes.f32Min:
-        case Opcodes.f32Max:
-        case Opcodes.f32CopySign:
-          binary('7d', '7d', 'f32.binary');
-
-        case Opcodes.f64Add:
-        case Opcodes.f64Sub:
-        case Opcodes.f64Mul:
-        case Opcodes.f64Div:
-        case Opcodes.f64Min:
-        case Opcodes.f64Max:
-        case Opcodes.f64CopySign:
-          binary('7c', '7c', 'f64.binary');
-
-        case Opcodes.i32WrapI64:
-          unary('7e', '7f', 'i32.wrap_i64');
-        case Opcodes.i32TruncF32S:
-        case Opcodes.i32TruncF32U:
-        case Opcodes.i32TruncSatF32S:
-        case Opcodes.i32TruncSatF32U:
-          unary('7d', '7f', 'i32.trunc_f32');
-        case Opcodes.i32TruncF64S:
-        case Opcodes.i32TruncF64U:
-        case Opcodes.i32TruncSatF64S:
-        case Opcodes.i32TruncSatF64U:
-          unary('7c', '7f', 'i32.trunc_f64');
-        case Opcodes.i64ExtendI32S:
-        case Opcodes.i64ExtendI32U:
-          unary('7f', '7e', 'i64.extend_i32');
-        case Opcodes.i64TruncF32S:
-        case Opcodes.i64TruncF32U:
-        case Opcodes.i64TruncSatF32S:
-        case Opcodes.i64TruncSatF32U:
-          unary('7d', '7e', 'i64.trunc_f32');
-        case Opcodes.i64TruncF64S:
-        case Opcodes.i64TruncF64U:
-        case Opcodes.i64TruncSatF64S:
-        case Opcodes.i64TruncSatF64U:
-          unary('7c', '7e', 'i64.trunc_f64');
-        case Opcodes.f32ConvertI32S:
-        case Opcodes.f32ConvertI32U:
-          unary('7f', '7d', 'f32.convert_i32');
-        case Opcodes.f32ConvertI64S:
-        case Opcodes.f32ConvertI64U:
-          unary('7e', '7d', 'f32.convert_i64');
-        case Opcodes.f32DemoteF64:
-          unary('7c', '7d', 'f32.demote_f64');
-        case Opcodes.f64ConvertI32S:
-        case Opcodes.f64ConvertI32U:
-          unary('7f', '7c', 'f64.convert_i32');
-        case Opcodes.f64ConvertI64S:
-        case Opcodes.f64ConvertI64U:
-          unary('7e', '7c', 'f64.convert_i64');
-        case Opcodes.f64PromoteF32:
-          unary('7d', '7c', 'f64.promote_f32');
-        case Opcodes.i32ReinterpretF32:
-          unary('7d', '7f', 'i32.reinterpret_f32');
-        case Opcodes.i64ReinterpretF64:
-          unary('7c', '7e', 'i64.reinterpret_f64');
-        case Opcodes.f32ReinterpretI32:
-          unary('7f', '7d', 'f32.reinterpret_i32');
-        case Opcodes.f64ReinterpretI64:
-          unary('7e', '7c', 'f64.reinterpret_i64');
-
-        case Opcodes.i8x16Splat:
-        case Opcodes.i16x8Splat:
-        case Opcodes.i32x4Splat:
-          unary('7f', '7b', 'v128.splat');
-        case Opcodes.i64x2Splat:
-          unary('7e', '7b', 'v128.splat');
-        case Opcodes.f32x4Splat:
-          unary('7d', '7b', 'v128.splat');
-        case Opcodes.f64x2Splat:
-          unary('7c', '7b', 'v128.splat');
-        case Opcodes.f32x4DemoteF64x2Zero:
-        case Opcodes.f64x2PromoteLowF32x4:
-          unary('7b', '7b', 'v128.convert');
-        case Opcodes.i8x16Shuffle:
-          binary('7b', '7b', 'i8x16.shuffle');
-        case Opcodes.i8x16Swizzle:
-          binary('7b', '7b', 'i8x16.swizzle');
-        case Opcodes.i8x16ExtractLaneS:
-        case Opcodes.i8x16ExtractLaneU:
-        case Opcodes.i16x8ExtractLaneS:
-        case Opcodes.i16x8ExtractLaneU:
-        case Opcodes.i32x4ExtractLane:
-          unary('7b', '7f', 'v128.extract_lane');
-        case Opcodes.i64x2ExtractLane:
-          unary('7b', '7e', 'v128.extract_lane');
-        case Opcodes.f32x4ExtractLane:
-          unary('7b', '7d', 'v128.extract_lane');
-        case Opcodes.f64x2ExtractLane:
-          unary('7b', '7c', 'v128.extract_lane');
-        case Opcodes.i8x16ReplaceLane:
-        case Opcodes.i16x8ReplaceLane:
-        case Opcodes.i32x4ReplaceLane:
-          popExpected('7f', 'v128.replace_lane value');
-          popExpected('7b', 'v128.replace_lane vector');
-          stack.add('7b');
-        case Opcodes.i64x2ReplaceLane:
-          popExpected('7e', 'i64x2.replace_lane value');
-          popExpected('7b', 'i64x2.replace_lane vector');
-          stack.add('7b');
-        case Opcodes.f32x4ReplaceLane:
-          popExpected('7d', 'f32x4.replace_lane value');
-          popExpected('7b', 'f32x4.replace_lane vector');
-          stack.add('7b');
-        case Opcodes.f64x2ReplaceLane:
-          popExpected('7c', 'f64x2.replace_lane value');
-          popExpected('7b', 'f64x2.replace_lane vector');
-          stack.add('7b');
-        case Opcodes.i8x16AllTrue:
-        case Opcodes.i16x8AllTrue:
-        case Opcodes.i32x4AllTrue:
-        case Opcodes.i64x2AllTrue:
-        case Opcodes.i8x16Bitmask:
-        case Opcodes.i16x8Bitmask:
-        case Opcodes.i32x4Bitmask:
-        case Opcodes.i64x2Bitmask:
-          unary('7b', '7f', 'v128.all_true');
-        case Opcodes.v128Not:
-          unary('7b', '7b', 'v128.not');
-        case Opcodes.i8x16Abs:
-        case Opcodes.i8x16Neg:
-        case Opcodes.i8x16Popcnt:
-        case Opcodes.i16x8Abs:
-        case Opcodes.i16x8Neg:
-        case Opcodes.i32x4ExtendLowI16x8S:
-        case Opcodes.i32x4ExtendHighI16x8S:
-        case Opcodes.i32x4ExtendLowI16x8U:
-        case Opcodes.i32x4ExtendHighI16x8U:
-        case Opcodes.i16x8ExtendLowI8x16S:
-        case Opcodes.i16x8ExtendHighI8x16S:
-        case Opcodes.i16x8ExtendHighI8x16U:
-        case Opcodes.i16x8ExtendLowI8x16U:
-        case Opcodes.i16x8ExtAddPairwiseI8x16S:
-        case Opcodes.i16x8ExtAddPairwiseI8x16U:
-        case Opcodes.i32x4Abs:
-        case Opcodes.i32x4Neg:
-        case Opcodes.i32x4ExtAddPairwiseI16x8S:
-        case Opcodes.i32x4ExtAddPairwiseI16x8U:
-        case Opcodes.i64x2Abs:
-        case Opcodes.i64x2Neg:
-        case Opcodes.i64x2ExtendLowI32x4S:
-        case Opcodes.i64x2ExtendHighI32x4S:
-        case Opcodes.i64x2ExtendLowI32x4U:
-        case Opcodes.i64x2ExtendHighI32x4U:
-        case Opcodes.f32x4Ceil:
-        case Opcodes.f32x4Floor:
-        case Opcodes.f32x4Trunc:
-        case Opcodes.f32x4Nearest:
-        case Opcodes.f32x4Abs:
-        case Opcodes.f32x4Neg:
-        case Opcodes.f32x4Sqrt:
-        case Opcodes.f64x2Ceil:
-        case Opcodes.f64x2Floor:
-        case Opcodes.f64x2Trunc:
-        case Opcodes.f64x2Nearest:
-        case Opcodes.f64x2Abs:
-        case Opcodes.f64x2Neg:
-        case Opcodes.f64x2Sqrt:
-        case Opcodes.f32x4ConvertI32x4S:
-        case Opcodes.f32x4ConvertI32x4U:
-        case Opcodes.f64x2ConvertLowI32x4S:
-        case Opcodes.f64x2ConvertLowI32x4U:
-        case Opcodes.i32x4TruncSatF32x4S:
-        case Opcodes.i32x4TruncSatF32x4U:
-        case Opcodes.i32x4TruncSatF64x2SZero:
-        case Opcodes.i32x4TruncSatF64x2UZero:
-        case Opcodes.i32x4RelaxedTruncF32x4S:
-        case Opcodes.i32x4RelaxedTruncF32x4U:
-        case Opcodes.i32x4RelaxedTruncF64x2SZero:
-        case Opcodes.i32x4RelaxedTruncF64x2UZero:
-          unary('7b', '7b', 'v128.unary');
-        case Opcodes.i8x16Eq:
-        case Opcodes.i8x16Ne:
-        case Opcodes.i8x16LtS:
-        case Opcodes.i8x16LtU:
-        case Opcodes.i8x16GtS:
-        case Opcodes.i8x16GtU:
-        case Opcodes.i8x16LeS:
-        case Opcodes.i8x16LeU:
-        case Opcodes.i8x16GeS:
-        case Opcodes.i8x16GeU:
-        case Opcodes.i16x8Eq:
-        case Opcodes.i16x8Ne:
-        case Opcodes.i16x8LtS:
-        case Opcodes.i16x8LtU:
-        case Opcodes.i16x8GtS:
-        case Opcodes.i16x8GtU:
-        case Opcodes.i16x8LeS:
-        case Opcodes.i16x8LeU:
-        case Opcodes.i16x8GeS:
-        case Opcodes.i16x8GeU:
-        case Opcodes.i32x4Eq:
-        case Opcodes.i32x4Ne:
-        case Opcodes.i32x4LtS:
-        case Opcodes.i32x4LtU:
-        case Opcodes.i32x4GtS:
-        case Opcodes.i32x4GtU:
-        case Opcodes.i32x4LeS:
-        case Opcodes.i32x4LeU:
-        case Opcodes.i32x4GeS:
-        case Opcodes.i32x4GeU:
-        case Opcodes.i64x2Eq:
-        case Opcodes.i64x2Ne:
-        case Opcodes.i64x2LtS:
-        case Opcodes.i64x2GtS:
-        case Opcodes.i64x2LeS:
-        case Opcodes.i64x2GeS:
-        case Opcodes.f32x4Eq:
-        case Opcodes.f32x4Ne:
-        case Opcodes.f32x4Lt:
-        case Opcodes.f32x4Gt:
-        case Opcodes.f32x4Le:
-        case Opcodes.f32x4Ge:
-        case Opcodes.f64x2Eq:
-        case Opcodes.f64x2Ne:
-        case Opcodes.f64x2Lt:
-        case Opcodes.f64x2Gt:
-        case Opcodes.f64x2Le:
-        case Opcodes.f64x2Ge:
-          binary('7b', '7b', 'v128.eq');
-        case Opcodes.v128And:
-        case Opcodes.v128Andnot:
-        case Opcodes.v128Or:
-        case Opcodes.v128Xor:
-        case Opcodes.i8x16Add:
-        case Opcodes.i16x8NarrowI32x4S:
-        case Opcodes.i16x8NarrowI32x4U:
-        case Opcodes.i8x16NarrowI16x8S:
-        case Opcodes.i8x16NarrowI16x8U:
-        case Opcodes.i8x16AddSatS:
-        case Opcodes.i8x16AddSatU:
-        case Opcodes.i8x16Sub:
-        case Opcodes.i8x16SubSatS:
-        case Opcodes.i8x16SubSatU:
-        case Opcodes.i8x16MinS:
-        case Opcodes.i8x16MinU:
-        case Opcodes.i8x16MaxS:
-        case Opcodes.i8x16MaxU:
-        case Opcodes.i8x16AvgrU:
-        case Opcodes.i16x8Add:
-        case Opcodes.i16x8AddSatS:
-        case Opcodes.i16x8AddSatU:
-        case Opcodes.i16x8Sub:
-        case Opcodes.i16x8SubSatS:
-        case Opcodes.i16x8SubSatU:
-        case Opcodes.i16x8Q15MulrSatS:
-        case Opcodes.i16x8Mul:
-        case Opcodes.i16x8MinS:
-        case Opcodes.i16x8MinU:
-        case Opcodes.i16x8MaxS:
-        case Opcodes.i16x8MaxU:
-        case Opcodes.i16x8AvgrU:
-        case Opcodes.i16x8ExtmulLowI8x16S:
-        case Opcodes.i16x8ExtmulHighI8x16S:
-        case Opcodes.i16x8ExtmulLowI8x16U:
-        case Opcodes.i16x8ExtmulHighI8x16U:
-        case Opcodes.i32x4Add:
-        case Opcodes.i32x4Sub:
-        case Opcodes.i32x4Mul:
-        case Opcodes.i32x4MinS:
-        case Opcodes.i32x4MinU:
-        case Opcodes.i32x4MaxS:
-        case Opcodes.i32x4MaxU:
-        case Opcodes.i32x4DotI16x8S:
-        case Opcodes.i32x4ExtmulLowI16x8S:
-        case Opcodes.i32x4ExtmulHighI16x8S:
-        case Opcodes.i32x4ExtmulLowI16x8U:
-        case Opcodes.i32x4ExtmulHighI16x8U:
-        case Opcodes.i64x2Add:
-        case Opcodes.i64x2Sub:
-        case Opcodes.i64x2Mul:
-        case Opcodes.i64x2ExtmulLowI32x4S:
-        case Opcodes.i64x2ExtmulHighI32x4S:
-        case Opcodes.i64x2ExtmulLowI32x4U:
-        case Opcodes.i64x2ExtmulHighI32x4U:
-        case Opcodes.f32x4Add:
-        case Opcodes.f32x4Sub:
-        case Opcodes.f32x4Mul:
-        case Opcodes.f32x4Div:
-        case Opcodes.f32x4Min:
-        case Opcodes.f32x4Max:
-        case Opcodes.f32x4Pmin:
-        case Opcodes.f32x4Pmax:
-        case Opcodes.f32x4RelaxedMin:
-        case Opcodes.f32x4RelaxedMax:
-        case Opcodes.f64x2Add:
-        case Opcodes.f64x2Sub:
-        case Opcodes.f64x2Mul:
-        case Opcodes.f64x2Div:
-        case Opcodes.f64x2Min:
-        case Opcodes.f64x2Max:
-        case Opcodes.f64x2Pmin:
-        case Opcodes.f64x2Pmax:
-        case Opcodes.f64x2RelaxedMin:
-        case Opcodes.f64x2RelaxedMax:
-        case Opcodes.i8x16RelaxedSwizzle:
-        case Opcodes.i16x8RelaxedQ15mulrS:
-        case Opcodes.i16x8RelaxedDotI8x16I7x16S:
-          binary('7b', '7b', 'v128.binary');
-        case Opcodes.i8x16Shl:
-        case Opcodes.i8x16ShrS:
-        case Opcodes.i8x16ShrU:
-        case Opcodes.i16x8Shl:
-        case Opcodes.i16x8ShrS:
-        case Opcodes.i16x8ShrU:
-        case Opcodes.i32x4Shl:
-        case Opcodes.i32x4ShrS:
-        case Opcodes.i32x4ShrU:
-        case Opcodes.i64x2Shl:
-        case Opcodes.i64x2ShrS:
-        case Opcodes.i64x2ShrU:
-          popExpected('7f', 'v128.shift amount');
-          popExpected('7b', 'v128.shift input');
-          stack.add('7b');
-        case Opcodes.v128Bitselect:
-        case Opcodes.i8x16RelaxedLaneselect:
-        case Opcodes.i16x8RelaxedLaneselect:
-        case Opcodes.i32x4RelaxedLaneselect:
-        case Opcodes.i64x2RelaxedLaneselect:
-        case Opcodes.f32x4RelaxedMadd:
-        case Opcodes.f32x4RelaxedNmadd:
-        case Opcodes.f64x2RelaxedMadd:
-        case Opcodes.f64x2RelaxedNmadd:
-        case Opcodes.i32x4RelaxedDotI8x16I7x16AddS:
-          popExpected('7b', 'v128.bitselect mask');
-          popExpected('7b', 'v128.bitselect rhs');
-          popExpected('7b', 'v128.bitselect lhs');
-          stack.add('7b');
-        case Opcodes.v128AnyTrue:
-          unary('7b', '7f', 'v128.any_true');
-
-        case Opcodes.atomicFence:
-        case Opcodes.nop:
-          break;
-
-        default:
-          // Keep this pass lightweight. If unsupported forms are present,
-          // rely on dedicated validators and runtime checks.
-          return;
-      }
-    }
-
-    mismatch('function ended without final end');
-  }
-
-  static void _validateArrayInstructionTyping({
-    required WasmModule module,
-    required WasmFunctionType functionType,
-    required WasmCodeBody body,
-    required List<Instruction> instructions,
-  }) {
-    var hasArrayOps = false;
-    for (final instruction in instructions) {
-      switch (instruction.opcode) {
-        case Opcodes.arrayNew:
-        case Opcodes.arrayNewDefault:
-        case Opcodes.arrayNewFixed:
-        case Opcodes.arrayNewData:
-        case Opcodes.arrayNewElem:
-        case Opcodes.arrayGet:
-        case Opcodes.arrayGetS:
-        case Opcodes.arrayGetU:
-        case Opcodes.arraySet:
-        case Opcodes.arrayInitData:
-        case Opcodes.arrayInitElem:
-        case Opcodes.arrayCopy:
-        case Opcodes.arrayFill:
-          hasArrayOps = true;
-          break;
-      }
-      if (hasArrayOps) {
-        break;
-      }
-    }
-    if (!hasArrayOps) {
-      return;
-    }
-
-    Never mismatch([String? reason]) {
-      assert(reason == null || reason.isNotEmpty);
-      if (reason == null || reason.isEmpty) {
-        throw const FormatException('Validation failed: type mismatch.');
-      }
-      throw FormatException('Validation failed: type mismatch ($reason).');
-    }
-
-    String arrayRefResult(int typeIndex) {
-      return _encodeRefSignature(
-        nullable: false,
-        exact: false,
-        heapType: typeIndex,
-      );
-    }
-
-    String arrayRefOperand(int typeIndex) {
-      return _encodeRefSignature(
-        nullable: true,
-        exact: false,
-        heapType: typeIndex,
-      );
-    }
-
-    void requirePopSubtype(List<String> stack, String expected, String label) {
-      if (stack.isEmpty) {
-        mismatch('$label stack underflow');
-      }
-      final actual = stack.removeLast();
-      if (WasmModule.parseReferenceSignature(expected) != null &&
-          actual == '7f' &&
-          label.endsWith(' array')) {
-        // Local signatures in this lightweight pass are i32-only and can lose
-        // precise ref-nullability/type-index information.
-        return;
-      }
-      if (!_isValueSignatureSubtype(module, actual, expected)) {
-        mismatch('$label expected=$expected actual=$actual');
-      }
-    }
-
-    final locals = <String>[
-      ..._functionParamSignatures(functionType),
-      ..._localSignatures(body),
-    ];
-    final stack = <String>[];
-
-    for (final instruction in instructions) {
-      switch (instruction.opcode) {
-        case Opcodes.localGet:
-          final localIndex = instruction.immediate!;
-          if (localIndex < 0 || localIndex >= locals.length) {
-            mismatch('local.get index out of range: $localIndex');
-          }
-          stack.add(locals[localIndex]);
-
-        case Opcodes.i32Const:
-          stack.add('7f');
-
-        case Opcodes.i64Const:
-          stack.add('7e');
-
-        case Opcodes.f32Const:
-          stack.add('7d');
-
-        case Opcodes.f64Const:
-          stack.add('7c');
-
-        case Opcodes.refNull:
-          stack.add(_gcRefTypeToSignature(instruction.gcRefType!));
-
-        case Opcodes.drop:
-          if (stack.isEmpty) {
-            mismatch('drop stack underflow');
-          }
-          stack.removeLast();
-
-        case Opcodes.arrayNew:
-          final typeIndex = instruction.immediate!;
-          final type = module.types[typeIndex];
-          requirePopSubtype(
-            stack,
-            _fieldStackSignature(type.fieldSignatures.single),
-            'array.new value',
-          );
-          requirePopSubtype(stack, '7f', 'array.new length');
-          stack.add(arrayRefResult(typeIndex));
-
-        case Opcodes.arrayNewDefault:
-          final typeIndex = instruction.immediate!;
-          requirePopSubtype(stack, '7f', 'array.new_default length');
-          stack.add(arrayRefResult(typeIndex));
-
-        case Opcodes.arrayNewFixed:
-          final typeIndex = instruction.immediate!;
-          final type = module.types[typeIndex];
-          final fieldSig = _fieldStackSignature(type.fieldSignatures.single);
-          final count = instruction.secondaryImmediate!;
-          for (var i = 0; i < count; i++) {
-            requirePopSubtype(stack, fieldSig, 'array.new_fixed value[$i]');
-          }
-          stack.add(arrayRefResult(typeIndex));
-
-        case Opcodes.arrayNewData:
-          final typeIndex = instruction.immediate!;
-          requirePopSubtype(stack, '7f', 'array.new_data length');
-          requirePopSubtype(stack, '7f', 'array.new_data source offset');
-          stack.add(arrayRefResult(typeIndex));
-
-        case Opcodes.arrayNewElem:
-          final typeIndex = instruction.immediate!;
-          requirePopSubtype(stack, '7f', 'array.new_elem length');
-          requirePopSubtype(stack, '7f', 'array.new_elem source offset');
-          stack.add(arrayRefResult(typeIndex));
-
-        case Opcodes.arrayGet:
-          final typeIndex = instruction.immediate!;
-          final type = module.types[typeIndex];
-          final parsed = WasmModule.parseFieldSignature(
-            type.fieldSignatures.single,
-          );
-          if (parsed == null) {
-            mismatch('array.get invalid field signature');
-          }
-          requirePopSubtype(stack, '7f', 'array.get index');
-          requirePopSubtype(
-            stack,
-            arrayRefOperand(typeIndex),
-            'array.get array',
-          );
-          stack.add(parsed.valueSignature);
-
-        case Opcodes.arrayGetS:
-        case Opcodes.arrayGetU:
-          final typeIndex = instruction.immediate!;
-          requirePopSubtype(stack, '7f', 'array.get_* index');
-          requirePopSubtype(
-            stack,
-            arrayRefOperand(typeIndex),
-            'array.get_* array',
-          );
-          stack.add('7f');
-
-        case Opcodes.arraySet:
-          final typeIndex = instruction.immediate!;
-          final type = module.types[typeIndex];
-          requirePopSubtype(
-            stack,
-            _fieldStackSignature(type.fieldSignatures.single),
-            'array.set value',
-          );
-          requirePopSubtype(stack, '7f', 'array.set index');
-          requirePopSubtype(
-            stack,
-            arrayRefOperand(typeIndex),
-            'array.set array',
-          );
-
-        case Opcodes.arrayInitData:
-          final typeIndex = instruction.immediate!;
-          requirePopSubtype(stack, '7f', 'array.init_data length');
-          requirePopSubtype(stack, '7f', 'array.init_data source offset');
-          requirePopSubtype(stack, '7f', 'array.init_data destination offset');
-          requirePopSubtype(
-            stack,
-            arrayRefOperand(typeIndex),
-            'array.init_data array',
-          );
-
-        case Opcodes.arrayInitElem:
-          final typeIndex = instruction.immediate!;
-          requirePopSubtype(stack, '7f', 'array.init_elem length');
-          requirePopSubtype(stack, '7f', 'array.init_elem source offset');
-          requirePopSubtype(stack, '7f', 'array.init_elem destination offset');
-          requirePopSubtype(
-            stack,
-            arrayRefOperand(typeIndex),
-            'array.init_elem array',
-          );
-
-        case Opcodes.arrayCopy:
-          final destinationTypeIndex = instruction.immediate!;
-          final sourceTypeIndex = instruction.secondaryImmediate!;
-          requirePopSubtype(stack, '7f', 'array.copy length');
-          requirePopSubtype(stack, '7f', 'array.copy source offset');
-          requirePopSubtype(
-            stack,
-            arrayRefOperand(sourceTypeIndex),
-            'array.copy source array',
-          );
-          requirePopSubtype(stack, '7f', 'array.copy destination offset');
-          requirePopSubtype(
-            stack,
-            arrayRefOperand(destinationTypeIndex),
-            'array.copy destination array',
-          );
-
-        case Opcodes.arrayFill:
-          final typeIndex = instruction.immediate!;
-          final type = module.types[typeIndex];
-          requirePopSubtype(stack, '7f', 'array.fill length');
-          requirePopSubtype(
-            stack,
-            _fieldStackSignature(type.fieldSignatures.single),
-            'array.fill value',
-          );
-          requirePopSubtype(stack, '7f', 'array.fill destination offset');
-          requirePopSubtype(
-            stack,
-            arrayRefOperand(typeIndex),
-            'array.fill array',
-          );
-
-        case Opcodes.end:
-          break;
-
-        default:
-          return;
-      }
-    }
-
-    final expectedResults = _functionResultSignatures(functionType);
-    if (expectedResults.any(
-      (signature) => WasmModule.parseReferenceSignature(signature) != null,
-    )) {
-      return;
-    }
-    if (stack.length != functionType.results.length) {
-      throw const FormatException('Validation failed: type mismatch.');
-    }
-    for (var i = 0; i < expectedResults.length; i++) {
-      if (!_isValueSignatureSubtype(module, stack[i], expectedResults[i])) {
-        throw const FormatException('Validation failed: type mismatch.');
-      }
-    }
-  }
-
-  static void _validateWideArithmeticStack({
-    required WasmFunctionType functionType,
-    required WasmCodeBody body,
-    required List<Instruction> instructions,
-  }) {
-    final locals = <WasmValueType>[...functionType.params];
-    for (final local in body.locals) {
-      final localType = local.type;
-      for (var i = 0; i < local.count; i++) {
-        locals.add(localType);
-      }
-    }
-
-    final stack = <WasmValueType>[];
-
-    void popI64(String context, int count) {
-      for (var i = 0; i < count; i++) {
-        if (stack.isEmpty) {
-          throw FormatException('Validation failed: type mismatch ($context).');
-        }
-        final type = stack.removeLast();
-        if (type != WasmValueType.i64) {
-          throw FormatException('Validation failed: type mismatch ($context).');
-        }
-      }
-    }
-
-    for (final instruction in instructions) {
-      switch (instruction.opcode) {
-        case Opcodes.localGet:
-          final index = instruction.immediate!;
-          _checkIndex(index, locals.length, 'local');
-          stack.add(locals[index]);
-
-        case Opcodes.i64Const:
-          stack.add(WasmValueType.i64);
-
-        case Opcodes.drop:
-          if (stack.isEmpty) {
-            throw const FormatException('Validation failed: drop underflow.');
-          }
-          stack.removeLast();
-
-        case Opcodes.i64Add128:
-        case Opcodes.i64Sub128:
-          popI64('i64.add128/i64.sub128', 4);
-          stack
-            ..add(WasmValueType.i64)
-            ..add(WasmValueType.i64);
-
-        case Opcodes.i64MulWideS:
-        case Opcodes.i64MulWideU:
-          popI64('i64.mul_wide_*', 2);
-          stack
-            ..add(WasmValueType.i64)
-            ..add(WasmValueType.i64);
-
-        case Opcodes.end:
-          // End has no stack effect for this lightweight pass.
-          break;
-
-        default:
-          // Skip full type-checking when this function uses unsupported forms.
-          return;
-      }
-    }
-
-    if (stack.length != functionType.results.length) {
-      throw const FormatException('Validation failed: type mismatch.');
-    }
-    for (var i = 0; i < functionType.results.length; i++) {
-      if (stack[i] != functionType.results[i]) {
-        throw const FormatException('Validation failed: type mismatch.');
-      }
-    }
-  }
-
-  static void _validateBrOnCastTyping({
-    required _ValidationContext context,
-    required WasmFunctionType functionType,
-    required WasmCodeBody body,
-    required List<Instruction> instructions,
-    required bool customDescriptors,
-  }) {
-    final module = context.module;
-    var hasReferenceTypingOps = false;
-    for (final instruction in instructions) {
-      switch (instruction.opcode) {
-        case Opcodes.brOnCast:
-        case Opcodes.brOnCastFail:
-        case Opcodes.brOnCastDescEq:
-        case Opcodes.brOnCastDescEqFail:
-        case Opcodes.refAsNonNull:
-        case Opcodes.refGetDesc:
-        case Opcodes.refCastDesc:
-        case Opcodes.refCastDescEq:
-        case Opcodes.structNew:
-        case Opcodes.structNewDefault:
-        case Opcodes.structNewDesc:
-        case Opcodes.structNewDefaultDesc:
-          hasReferenceTypingOps = true;
-          break;
-      }
-      if (hasReferenceTypingOps) {
-        break;
-      }
-    }
-    if (!hasReferenceTypingOps) {
-      return;
-    }
-
-    Never mismatch([String? reason]) {
-      assert(reason == null || reason.isNotEmpty);
-      if (reason == null || reason.isEmpty) {
-        throw const FormatException('Validation failed: type mismatch.');
-      }
-      throw FormatException('Validation failed: type mismatch ($reason).');
-    }
-
-    ({int typeIndex, int descriptorTypeIndex}) requireDescriptorTargetHeap(
-      int heapType,
-    ) {
-      if (heapType < 0 || heapType >= module.types.length) {
-        mismatch('descriptor target heap must be concrete type: $heapType');
-      }
-      final targetType = module.types[heapType];
-      final descriptorTypeIndex = targetType.descriptorTypeIndex;
-      if (descriptorTypeIndex == null) {
-        mismatch('target type without descriptor: $heapType');
-      }
-      return (typeIndex: heapType, descriptorTypeIndex: descriptorTypeIndex);
-    }
-
-    String brOnCastFailureSignature(
-      String sourceSignature,
-      GcRefTypeImmediate targetType,
-    ) {
-      final sourceRef = WasmModule.parseReferenceSignature(sourceSignature);
-      if (sourceRef == null) {
-        return sourceSignature;
-      }
-      if (sourceRef.nullable && targetType.nullable) {
-        return _encodeRefSignature(
-          nullable: false,
-          exact: sourceRef.exact,
-          heapType: sourceRef.heapType,
-        );
-      }
-      return sourceSignature;
-    }
-
-    final locals = <String>[
-      ..._functionParamSignatures(functionType),
-      ..._localSignatures(body),
-    ];
-    final stack = <String>[];
-    final controlStack = <_ReferenceControlFrame>[
-      _ReferenceControlFrame(
-        stackHeight: 0,
-        resultSignatures: _functionResultSignatures(functionType),
-      ),
-    ];
-
-    for (final instruction in instructions) {
-      final currentFrame = controlStack.last;
-      final inPolymorphicContext = currentFrame.polymorphic;
-      switch (instruction.opcode) {
-        case Opcodes.localGet:
-          if (inPolymorphicContext) {
-            break;
-          }
-          final localIndex = instruction.immediate!;
-          if (localIndex < 0 || localIndex >= locals.length) {
-            mismatch('local.get index out of range: $localIndex');
-          }
-          stack.add(locals[localIndex]);
-
-        case Opcodes.refNull:
-          if (inPolymorphicContext) {
-            break;
-          }
-          stack.add(_gcRefTypeToSignature(instruction.gcRefType!));
-
-        case Opcodes.i32Const:
-          if (inPolymorphicContext) {
-            break;
-          }
-          stack.add('7f');
-
-        case Opcodes.i64Const:
-          if (inPolymorphicContext) {
-            break;
-          }
-          stack.add('7e');
-
-        case Opcodes.f32Const:
-          if (inPolymorphicContext) {
-            break;
-          }
-          stack.add('7d');
-
-        case Opcodes.f64Const:
-          if (inPolymorphicContext) {
-            break;
-          }
-          stack.add('7c');
-
-        case Opcodes.block:
-        case Opcodes.loop:
-        case Opcodes.if_:
-          final signatures = instruction.blockResultTypeSignatures;
-          if (signatures == null) {
-            return;
-          }
-          controlStack.add(
-            _ReferenceControlFrame(
-              stackHeight: stack.length,
-              resultSignatures: signatures,
-              polymorphic: inPolymorphicContext,
-            ),
-          );
-
-        case Opcodes.brOnCast:
-        case Opcodes.brOnCastFail:
-          final brOnCast = instruction.gcBrOnCast;
-          if (brOnCast == null) {
-            mismatch('missing br_on_cast immediate');
-          }
-          final sourceSignature = _gcRefTypeToSignature(brOnCast.sourceType);
-          late final String operandSignature;
-          if (inPolymorphicContext) {
-            operandSignature = sourceSignature;
-          } else {
-            if (stack.isEmpty) {
-              mismatch('br_on_cast stack underflow');
-            }
-            operandSignature = stack.removeLast();
-          }
-          final targetSignature = _gcRefTypeToSignature(brOnCast.targetType);
-          final failureSignature = brOnCastFailureSignature(
-            sourceSignature,
-            brOnCast.targetType,
-          );
-          if (!customDescriptors &&
-              !_isValueSignatureSubtype(
-                module,
-                targetSignature,
-                sourceSignature,
-              )) {
-            mismatch(
-              'target/source mismatch: target=$targetSignature source=$sourceSignature',
-            );
-          }
-          if (!inPolymorphicContext &&
-              !_isValueSignatureSubtype(
-                module,
-                operandSignature,
-                sourceSignature,
-              )) {
-            mismatch(
-              'operand/source mismatch: operand=$operandSignature source=$sourceSignature',
-            );
-          }
-
-          if (!_isHeapCastCompatible(
-            module,
-            brOnCast.sourceType.heapType,
-            brOnCast.targetType.heapType,
-          )) {
-            mismatch(
-              'heap mismatch: target=${brOnCast.targetType.heapType} source=${brOnCast.sourceType.heapType}',
-            );
-          }
-
-          final depth = brOnCast.depth;
-          if (depth < 0 || depth >= controlStack.length) {
-            mismatch('branch depth out of range: $depth');
-          }
-          final labelFrame = controlStack[controlStack.length - 1 - depth];
-          final branchSignature = instruction.opcode == Opcodes.brOnCast
-              ? targetSignature
-              : failureSignature;
-          if (!_matchesLabelResultWithBranchValue(
-            module: module,
-            stack: stack,
-            labelResultSignatures: labelFrame.resultSignatures,
-            branchSignature: branchSignature,
-            allowUnknownPrefix: inPolymorphicContext,
-          )) {
-            mismatch(
-              'label result mismatch: label=${labelFrame.resultSignatures} branch=$branchSignature',
-            );
-          }
-
-          final fallthroughSignature = instruction.opcode == Opcodes.brOnCast
-              ? failureSignature
-              : targetSignature;
-          if (!inPolymorphicContext) {
-            final labelPrefixLength = labelFrame.resultSignatures.length - 1;
-            if (labelPrefixLength < 0 || stack.length < labelPrefixLength) {
-              mismatch('label prefix underflow for br_on_cast');
-            }
-            if (labelPrefixLength > 0) {
-              stack.length -= labelPrefixLength;
-              for (var i = 0; i < labelPrefixLength; i++) {
-                stack.add(labelFrame.resultSignatures[i]);
-              }
-            }
-            stack.add(fallthroughSignature);
-          }
-
-        case Opcodes.brOnCastDescEq:
-        case Opcodes.brOnCastDescEqFail:
-          final brOnCast = instruction.gcBrOnCast;
-          if (brOnCast == null) {
-            mismatch('missing br_on_cast_desc_eq immediate');
-          }
-          final descriptorTarget = requireDescriptorTargetHeap(
-            brOnCast.targetType.heapType,
-          );
-          final expectedDescriptorSignature = _encodeRefSignature(
-            nullable: true,
-            exact: brOnCast.targetType.exact,
-            heapType: descriptorTarget.descriptorTypeIndex,
-          );
-          final sourceSignature = _gcRefTypeToSignature(brOnCast.sourceType);
-          final targetSignature = _gcRefTypeToSignature(brOnCast.targetType);
-          final failureSignature = brOnCastFailureSignature(
-            sourceSignature,
-            brOnCast.targetType,
-          );
-          late final String descriptorSignature;
-          late final String operandSignature;
-          if (inPolymorphicContext) {
-            descriptorSignature = expectedDescriptorSignature;
-            operandSignature = sourceSignature;
-          } else {
-            if (stack.length < 2) {
-              mismatch('br_on_cast_desc_eq stack underflow');
-            }
-            descriptorSignature = stack.removeLast();
-            operandSignature = stack.removeLast();
-          }
-
-          if (!inPolymorphicContext &&
-              !_isValueSignatureSubtype(
-                module,
-                descriptorSignature,
-                expectedDescriptorSignature,
-              )) {
-            mismatch(
-              'descriptor mismatch: descriptor=$descriptorSignature expected=$expectedDescriptorSignature',
-            );
-          }
-          if (!inPolymorphicContext &&
-              !_isValueSignatureSubtype(
-                module,
-                operandSignature,
-                sourceSignature,
-              )) {
-            mismatch(
-              'operand/source mismatch: operand=$operandSignature source=$sourceSignature',
-            );
-          }
-          if (!_isHeapCastCompatible(
-            module,
-            brOnCast.sourceType.heapType,
-            brOnCast.targetType.heapType,
-          )) {
-            mismatch(
-              'heap mismatch: target=${brOnCast.targetType.heapType} source=${brOnCast.sourceType.heapType}',
-            );
-          }
-
-          final depth = brOnCast.depth;
-          if (depth < 0 || depth >= controlStack.length) {
-            mismatch('branch depth out of range: $depth');
-          }
-          final labelFrame = controlStack[controlStack.length - 1 - depth];
-          final branchSignature = instruction.opcode == Opcodes.brOnCastDescEq
-              ? targetSignature
-              : failureSignature;
-          if (!_matchesLabelResultWithBranchValue(
-            module: module,
-            stack: stack,
-            labelResultSignatures: labelFrame.resultSignatures,
-            branchSignature: branchSignature,
-            allowUnknownPrefix: inPolymorphicContext,
-          )) {
-            mismatch(
-              'label result mismatch: label=${labelFrame.resultSignatures} branch=$branchSignature',
-            );
-          }
-
-          final fallthroughSignature =
-              instruction.opcode == Opcodes.brOnCastDescEq
-              ? failureSignature
-              : targetSignature;
-          if (!inPolymorphicContext) {
-            final labelPrefixLength = labelFrame.resultSignatures.length - 1;
-            if (labelPrefixLength < 0 || stack.length < labelPrefixLength) {
-              mismatch('label prefix underflow for br_on_cast_desc_eq');
-            }
-            if (labelPrefixLength > 0) {
-              stack.length -= labelPrefixLength;
-              for (var i = 0; i < labelPrefixLength; i++) {
-                stack.add(labelFrame.resultSignatures[i]);
-              }
-            }
-          }
-          stack.add(fallthroughSignature);
-
-        case Opcodes.refEq:
-          if (stack.length >= 2) {
-            final rhs = stack.removeLast();
-            final lhs = stack.removeLast();
-            if (WasmModule.parseReferenceSignature(lhs) == null ||
-                WasmModule.parseReferenceSignature(rhs) == null) {
-              mismatch('ref.eq requires reference operands');
-            }
-            final eqRefSignature = _encodeRefSignature(
-              nullable: true,
-              exact: false,
-              heapType: HeapType.eq,
-            );
-            if (!_isValueSignatureSubtype(module, lhs, eqRefSignature) ||
-                !_isValueSignatureSubtype(module, rhs, eqRefSignature)) {
-              mismatch('ref.eq requires eqref operands');
-            }
-          } else if (!inPolymorphicContext) {
-            mismatch('ref.eq stack underflow');
-          }
-          stack.add('7f');
-
-        case Opcodes.structNew:
-        case Opcodes.structNewDefault:
-        case Opcodes.structNewDesc:
-        case Opcodes.structNewDefaultDesc:
-          final typeIndex = instruction.immediate;
-          if (typeIndex == null ||
-              typeIndex < 0 ||
-              typeIndex >= module.types.length) {
-            mismatch('invalid struct type index for allocation: $typeIndex');
-          }
-          final type = module.types[typeIndex];
-          if (type.kind != WasmCompositeTypeKind.struct) {
-            mismatch('allocation target must be struct type: $typeIndex');
-          }
-          final hasDescriptor = type.descriptorTypeIndex != null;
-          final usesDescriptorAllocation =
-              instruction.opcode == Opcodes.structNewDesc ||
-              instruction.opcode == Opcodes.structNewDefaultDesc;
-          if (hasDescriptor != usesDescriptorAllocation) {
-            mismatch('descriptor allocation form mismatch');
-          }
-          if (inPolymorphicContext) {
-            break;
-          }
-          if (usesDescriptorAllocation) {
-            final expectedDescriptorSignature = _encodeRefSignature(
-              nullable: true,
-              exact: true,
-              heapType: type.descriptorTypeIndex!,
-            );
-            if (stack.isEmpty) {
-              mismatch('struct.new_desc descriptor underflow');
-            }
-            final descriptorSignature = stack.removeLast();
-            if (!_isValueSignatureSubtype(
-              module,
-              descriptorSignature,
-              expectedDescriptorSignature,
-            )) {
-              mismatch(
-                'struct descriptor mismatch: descriptor=$descriptorSignature expected=$expectedDescriptorSignature',
-              );
-            }
-          }
-          if (instruction.opcode == Opcodes.structNew ||
-              instruction.opcode == Opcodes.structNewDesc) {
-            for (
-              var fieldIndex = type.fieldSignatures.length - 1;
-              fieldIndex >= 0;
-              fieldIndex--
-            ) {
-              if (stack.isEmpty) {
-                mismatch('struct.new field underflow');
-              }
-              final expectedField = _fieldStackSignature(
-                type.fieldSignatures[fieldIndex],
-              );
-              final actualField = stack.removeLast();
-              if (!_isValueSignatureSubtype(
-                module,
-                actualField,
-                expectedField,
-              )) {
-                mismatch(
-                  'struct.new field mismatch: actual=$actualField expected=$expectedField',
-                );
-              }
-            }
-          }
-          stack.add(
-            _encodeRefSignature(
-              nullable: false,
-              exact: true,
-              heapType: typeIndex,
-            ),
-          );
-
-        case Opcodes.refGetDesc:
-          final typeIndex = instruction.immediate;
-          if (typeIndex == null ||
-              typeIndex < 0 ||
-              typeIndex >= module.types.length) {
-            mismatch('invalid ref.get_desc type index: $typeIndex');
-          }
-          final targetType = module.types[typeIndex];
-          final descriptorTypeIndex = targetType.descriptorTypeIndex;
-          if (descriptorTypeIndex == null) {
-            mismatch('ref.get_desc target type has no descriptor');
-          }
-          if (inPolymorphicContext) {
-            break;
-          }
-          if (stack.isEmpty) {
-            mismatch('ref.get_desc stack underflow');
-          }
-          final inputSignature = stack.removeLast();
-          final expectedInput = _encodeRefSignature(
-            nullable: true,
-            exact: false,
-            heapType: typeIndex,
-          );
-          if (!_isValueSignatureSubtype(
-            module,
-            inputSignature,
-            expectedInput,
-          )) {
-            mismatch(
-              'ref.get_desc input mismatch: input=$inputSignature expected=$expectedInput',
-            );
-          }
-          final inputRef = WasmModule.parseReferenceSignature(inputSignature);
-          if (inputRef == null) {
-            mismatch('ref.get_desc input must be ref: $inputSignature');
-          }
-          final exactOutput =
-              inputRef.heapType == HeapType.none ||
-              (inputRef.exact && inputRef.heapType == typeIndex);
-          stack.add(
-            _encodeRefSignature(
-              nullable: false,
-              exact: exactOutput,
-              heapType: descriptorTypeIndex,
-            ),
-          );
-
-        case Opcodes.refCastDesc:
-        case Opcodes.refCastDescEq:
-          final targetType = instruction.gcRefType;
-          if (targetType == null) {
-            mismatch('missing ref.cast_desc_eq immediate');
-          }
-          final descriptorTarget = requireDescriptorTargetHeap(
-            targetType.heapType,
-          );
-          final targetSignature = _gcRefTypeToSignature(targetType);
-          final expectedDescriptorSignature = _encodeRefSignature(
-            nullable: true,
-            exact: targetType.exact,
-            heapType: descriptorTarget.descriptorTypeIndex,
-          );
-          String descriptorSignature;
-          String inputSignature;
-          if (stack.length >= 2) {
-            descriptorSignature = stack.removeLast();
-            inputSignature = stack.removeLast();
-          } else if (inPolymorphicContext) {
-            descriptorSignature = expectedDescriptorSignature;
-            inputSignature = targetSignature;
-          } else {
-            mismatch('ref.cast_desc_eq stack underflow');
-          }
-          if (!_isValueSignatureSubtype(
-            module,
-            descriptorSignature,
-            expectedDescriptorSignature,
-          )) {
-            mismatch(
-              'ref.cast_desc_eq descriptor mismatch: descriptor=$descriptorSignature expected=$expectedDescriptorSignature',
-            );
-          }
-          final inputRef = WasmModule.parseReferenceSignature(inputSignature);
-          if (inputRef == null) {
-            mismatch('ref.cast_desc_eq input must be reference');
-          }
-          if (!_isHeapCastCompatible(
-            module,
-            inputRef.heapType,
-            targetType.heapType,
-          )) {
-            mismatch(
-              'ref.cast_desc_eq source/target mismatch: source=$inputSignature target=$targetSignature',
-            );
-          }
-          stack.add(targetSignature);
-
-        case Opcodes.refAsNonNull:
-          if (inPolymorphicContext) {
-            break;
-          }
-          if (stack.isEmpty) {
-            mismatch('ref.as_non_null stack underflow');
-          }
-          final signature = stack.removeLast();
-          final ref = WasmModule.parseReferenceSignature(signature);
-          if (ref == null) {
-            mismatch('ref.as_non_null requires reference, got $signature');
-          }
-          if (!ref.nullable) {
-            stack.add(signature);
-            break;
-          }
-          stack.add(
-            _encodeRefSignature(
-              nullable: false,
-              exact: ref.exact,
-              heapType: ref.heapType,
-            ),
-          );
-
-        case Opcodes.drop:
-          if (inPolymorphicContext) {
-            break;
-          }
-          if (stack.isEmpty) {
-            mismatch('drop stack underflow');
-          }
-          stack.removeLast();
-
-        case Opcodes.call:
-          final functionIndex = instruction.immediate;
-          if (functionIndex == null) {
-            mismatch('missing call immediate');
-          }
-          final targetType = context.functionType(functionIndex);
-          final params = _functionParamSignatures(targetType);
-          for (var i = params.length - 1; i >= 0; i--) {
-            if (stack.isEmpty) {
-              if (!inPolymorphicContext) {
-                mismatch('call arg underflow[$i]');
-              }
-              continue;
-            }
-            final actual = stack.removeLast();
-            final expected = params[i];
-            if (!_isValueSignatureSubtype(module, actual, expected)) {
-              mismatch(
-                'call arg mismatch[$i]: actual=$actual expected=$expected',
-              );
-            }
-          }
-          stack.addAll(_functionResultSignatures(targetType));
-
-        case Opcodes.end:
-          if (controlStack.isEmpty) {
-            return;
-          }
-          final frame = controlStack.removeLast();
-          final resultLength = frame.resultSignatures.length;
-          final hasConcreteStack = stack.length > frame.stackHeight;
-          final enforceStackCheck = !frame.polymorphic || hasConcreteStack;
-          if (enforceStackCheck &&
-              stack.length != frame.stackHeight + resultLength) {
-            mismatch(
-              'end stack height mismatch: stack=${stack.length} frameBase=${frame.stackHeight} resultLen=$resultLength',
-            );
-          }
-          if (enforceStackCheck) {
-            for (var i = 0; i < resultLength; i++) {
-              final actual = stack[stack.length - resultLength + i];
-              final expected = frame.resultSignatures[i];
-              if (!_isValueSignatureSubtype(module, actual, expected)) {
-                mismatch(
-                  'end result mismatch: actual=$actual expected=$expected index=$i',
-                );
-              }
-            }
-          }
-          stack.length = frame.stackHeight;
-          stack.addAll(frame.resultSignatures);
-          if (controlStack.isEmpty) {
-            return;
-          }
-
-        case Opcodes.unreachable:
-          stack.length = currentFrame.stackHeight;
-          currentFrame.polymorphic = true;
-
-        case Opcodes.nop:
-          break;
-
-        default:
-          // Keep this pass narrow. Fall back to the main validator for
-          // functions using instructions not modeled here.
-          return;
-      }
-    }
-  }
-
-  static bool _matchesLabelResultWithBranchValue({
-    required WasmModule module,
-    required List<String> stack,
-    required List<String> labelResultSignatures,
-    required String branchSignature,
-    required bool allowUnknownPrefix,
-  }) {
-    if (labelResultSignatures.isEmpty) {
-      return false;
-    }
-    final lastExpected = labelResultSignatures.last;
-    if (!_isValueSignatureSubtype(module, branchSignature, lastExpected)) {
-      return false;
-    }
-
-    final requiredPrefix = labelResultSignatures.length - 1;
-    final availablePrefix = stack.length;
-    if (!allowUnknownPrefix && availablePrefix < requiredPrefix) {
-      return false;
-    }
-
-    final compareCount = availablePrefix < requiredPrefix
-        ? availablePrefix
-        : requiredPrefix;
-    final stackStart = availablePrefix - compareCount;
-    final labelStart = requiredPrefix - compareCount;
-    for (var i = 0; i < compareCount; i++) {
-      final actual = stack[stackStart + i];
-      final expected = labelResultSignatures[labelStart + i];
-      if (!_isValueSignatureSubtype(module, actual, expected)) {
-        return false;
-      }
-    }
+  return _bytesToSignature(bytes);
+}
+
+bool _isValueSignatureSubtype(
+  WasmModule module,
+  String sourceSignature,
+  String targetSignature,
+) {
+  if (sourceSignature == _stackBottomSignature ||
+      targetSignature == _stackBottomSignature) {
     return true;
   }
+  return TypeRelation.within(
+    module.types,
+  ).matchesValue(sourceSignature, targetSignature);
+}
 
-  static List<String> _functionParamSignatures(WasmFunctionType functionType) {
-    if (functionType.paramTypeSignatures.length == functionType.params.length) {
-      return functionType.paramTypeSignatures;
-    }
-    return functionType.params
-        .map(_signatureForValueType)
-        .toList(growable: false);
+bool _isFuncLikeHeap(WasmModule module, int heapType) {
+  if (heapType == HeapType.func || heapType == HeapType.nofunc) {
+    return true;
   }
-
-  static List<String> _functionResultSignatures(WasmFunctionType functionType) {
-    if (functionType.resultTypeSignatures.length ==
-        functionType.results.length) {
-      return functionType.resultTypeSignatures;
-    }
-    return functionType.results
-        .map(_signatureForValueType)
-        .toList(growable: false);
-  }
-
-  static List<String> _localSignatures(WasmCodeBody body) {
-    final signatures = <String>[];
-    for (final local in body.locals) {
-      final signature =
-          local.typeSignature != null && local.typeSignature!.isNotEmpty
-          ? local.typeSignature!
-          : _signatureForValueType(local.type);
-      for (var i = 0; i < local.count; i++) {
-        signatures.add(signature);
-      }
-    }
-    return signatures;
-  }
-
-  static List<String> _functionAndLocalSignatures(
-    WasmFunctionType functionType,
-    WasmCodeBody body,
-  ) {
-    final signatures = <String>[..._functionParamSignatures(functionType)];
-    for (final local in body.locals) {
-      final signature =
-          local.typeSignature != null && local.typeSignature!.isNotEmpty
-          ? local.typeSignature!
-          : _signatureForValueType(local.type);
-      for (var i = 0; i < local.count; i++) {
-        signatures.add(signature);
-      }
-    }
-    return signatures;
-  }
-
-  static String _signatureForValueType(WasmValueType type) {
-    return switch (type) {
-      WasmValueType.i32 => '7f',
-      WasmValueType.i64 => '7e',
-      WasmValueType.f32 => '7d',
-      WasmValueType.f64 => '7c',
-    };
-  }
-
-  static String _gcRefTypeToSignature(GcRefTypeImmediate refType) {
-    return _encodeRefSignature(
-      nullable: refType.nullable,
-      exact: refType.exact,
-      heapType: refType.heapType,
-    );
-  }
-
-  static String _encodeRefSignature({
-    required bool nullable,
-    required bool exact,
-    required int heapType,
-  }) {
-    final bytes = <int>[nullable ? 0x63 : 0x64, if (exact) 0x62];
-    // Exact indices are u32. Ordinary concrete indices are signed s33 and
-    // need an extra zero byte when the final payload has its sign bit set.
-    if (heapType < 0) {
-      bytes.add(128 + heapType);
-    } else {
-      var value = heapType;
-      while (value >= (exact ? 128 : 64)) {
-        bytes.add((value & 0x7f) | 0x80);
-        value ~/= 128;
-      }
-      bytes.add(value);
-    }
-    return _bytesToSignature(bytes);
-  }
-
-  static void _validateSimpleReferenceReturnCompatibility({
-    required WasmModule module,
-    required WasmFunctionType functionType,
-    required List<Instruction> instructions,
-  }) {
-    if (functionType.resultTypeSignatures.length != 1 ||
-        instructions.length != 2 ||
-        instructions[0].opcode != Opcodes.localGet ||
-        instructions[1].opcode != Opcodes.end) {
-      return;
-    }
-    final localIndex = instructions[0].immediate!;
-    if (localIndex < 0 ||
-        localIndex >= functionType.params.length ||
-        localIndex >= functionType.paramTypeSignatures.length) {
-      return;
-    }
-    final sourceSignature = functionType.paramTypeSignatures[localIndex];
-    final targetSignature = functionType.resultTypeSignatures.single;
-    if (!_isValueSignatureSubtype(module, sourceSignature, targetSignature)) {
-      throw const FormatException('Validation failed: type mismatch.');
-    }
-  }
-
-  static bool _isValueSignatureSubtype(
-    WasmModule module,
-    String sourceSignature,
-    String targetSignature,
-  ) {
-    if (sourceSignature == _stackBottomSignature ||
-        targetSignature == _stackBottomSignature) {
-      return true;
-    }
-    return TypeRelation.within(
-      module.types,
-    ).matchesValue(sourceSignature, targetSignature);
-  }
-
-  static bool _isHeapSubtype(WasmModule module, int subHeap, int superHeap) =>
-      TypeRelation.within(module.types).subtype(subHeap, superHeap);
-
-  static bool _isHeapCastCompatible(
-    WasmModule module,
-    int sourceHeap,
-    int targetHeap,
-  ) {
-    if (_isHeapSubtype(module, targetHeap, sourceHeap) ||
-        _isHeapSubtype(module, sourceHeap, targetHeap)) {
-      return true;
-    }
-    if (_isEqLikeHeap(module, sourceHeap) &&
-        _isEqLikeHeap(module, targetHeap)) {
-      return true;
-    }
-    if (_isFuncLikeHeap(module, sourceHeap) &&
-        _isFuncLikeHeap(module, targetHeap)) {
-      return true;
-    }
-    if (_isExternLikeHeap(sourceHeap) && _isExternLikeHeap(targetHeap)) {
-      return true;
-    }
+  if (heapType < 0 || heapType >= module.types.length) {
     return false;
   }
+  return module.types[heapType].kind == WasmCompositeTypeKind.function;
+}
 
-  static bool _isExternLikeHeap(int heapType) {
-    return heapType == HeapType.extern || heapType == HeapType.noextern;
+bool _isPackedStorageSignature(String signature) {
+  final lead = _signatureLeadByte(signature);
+  return lead == 0x78 || lead == 0x77;
+}
+
+bool _isNumericOrVectorValueSignature(String signature) {
+  return switch (_signatureLeadByte(signature)) {
+    0x78 || // i8
+    0x77 || // i16
+    0x7f || // i32
+    0x7e || // i64
+    0x7d || // f32
+    0x7c || // f64
+    0x7b => true, // v128
+    _ => false,
+  };
+}
+
+bool _isReferenceValueSignature(String signature) {
+  final lead = _signatureLeadByte(signature);
+  return lead != null && ByteReader.isReferenceType(lead);
+}
+
+String _tableValueSignature(WasmTableType tableType) {
+  final explicitSignature = tableType.refTypeSignature;
+  if (explicitSignature != null &&
+      explicitSignature.isNotEmpty &&
+      WasmModule.parseReferenceSignature(explicitSignature) != null) {
+    return explicitSignature;
   }
+  return switch (tableType.refType) {
+    WasmRefType.funcref => _encodeRefSignature(
+      nullable: true,
+      exact: false,
+      heapType: HeapType.func,
+    ),
+    WasmRefType.externref => _encodeRefSignature(
+      nullable: true,
+      exact: false,
+      heapType: HeapType.extern,
+    ),
+  };
+}
 
-  static bool _isFuncLikeHeap(WasmModule module, int heapType) {
-    if (heapType == HeapType.func || heapType == HeapType.nofunc) {
-      return true;
-    }
-    if (heapType < 0 || heapType >= module.types.length) {
-      return false;
-    }
-    return module.types[heapType].kind == WasmCompositeTypeKind.function;
+bool _tableAcceptsFunctionReferences(
+  WasmModule module,
+  WasmTableType tableType,
+) {
+  final signature = _tableValueSignature(tableType);
+  final parsed = WasmModule.parseReferenceSignature(signature);
+  if (parsed == null) {
+    return false;
   }
+  return _isFuncLikeHeap(module, parsed.heapType);
+}
 
-  static bool _isEqLikeHeap(WasmModule module, int heapType) {
-    if (heapType == HeapType.eq ||
-        heapType == HeapType.struct ||
-        heapType == HeapType.array ||
-        heapType == HeapType.i31 ||
-        heapType == HeapType.none ||
-        heapType == HeapType.any) {
-      return true;
-    }
-    if (heapType < 0 || heapType >= module.types.length) {
-      return false;
-    }
-    final kind = module.types[heapType].kind;
-    return kind == WasmCompositeTypeKind.struct ||
-        kind == WasmCompositeTypeKind.array;
+int? _signatureLeadByte(String signature) {
+  if (signature.isEmpty || signature.length.isOdd) {
+    return null;
   }
+  return _hexByteAt(signature, 0);
+}
 
-  static ({String valueSignature, int mutability})? _arrayFieldInfo(
-    WasmFunctionType type,
-  ) {
-    if (type.kind != WasmCompositeTypeKind.array ||
-        type.fieldSignatures.length != 1) {
-      return null;
-    }
-    return WasmModule.parseFieldSignature(type.fieldSignatures.single);
+int _hexByteAt(String value, int offset) {
+  final high = _hexNibble(value.codeUnitAt(offset));
+  final low = _hexNibble(value.codeUnitAt(offset + 1));
+  if (high < 0 || low < 0) {
+    throw const FormatException('Invalid hexadecimal signature byte.');
   }
+  return (high << 4) | low;
+}
 
-  static bool _isPackedStorageSignature(String signature) {
-    final lead = _signatureLeadByte(signature);
-    return lead == 0x78 || lead == 0x77;
+int _hexNibble(int codeUnit) {
+  if (codeUnit >= 0x30 && codeUnit <= 0x39) {
+    return codeUnit - 0x30;
   }
-
-  static bool _isNumericOrVectorValueSignature(String signature) {
-    return switch (_signatureLeadByte(signature)) {
-      0x78 || // i8
-      0x77 || // i16
-      0x7f || // i32
-      0x7e || // i64
-      0x7d || // f32
-      0x7c || // f64
-      0x7b => true, // v128
-      _ => false,
-    };
+  if (codeUnit >= 0x61 && codeUnit <= 0x66) {
+    return codeUnit - 0x61 + 10;
   }
-
-  static bool _isReferenceValueSignature(String signature) {
-    final lead = _signatureLeadByte(signature);
-    return lead != null && ByteReader.isReferenceType(lead);
+  if (codeUnit >= 0x41 && codeUnit <= 0x46) {
+    return codeUnit - 0x41 + 10;
   }
+  return -1;
+}
 
-  static String _tableValueSignature(WasmTableType tableType) {
-    final explicitSignature = tableType.refTypeSignature;
-    if (explicitSignature != null &&
-        explicitSignature.isNotEmpty &&
-        WasmModule.parseReferenceSignature(explicitSignature) != null) {
-      return explicitSignature;
-    }
-    return switch (tableType.refType) {
-      WasmRefType.funcref => _encodeRefSignature(
-        nullable: true,
-        exact: false,
-        heapType: HeapType.func,
-      ),
-      WasmRefType.externref => _encodeRefSignature(
-        nullable: true,
-        exact: false,
-        heapType: HeapType.extern,
-      ),
-    };
+String _bytesToSignature(List<int> bytes) {
+  final buffer = StringBuffer();
+  for (final byte in bytes) {
+    buffer.write((byte & 0xff).toRadixString(16).padLeft(2, '0'));
   }
+  return buffer.toString();
+}
 
-  static bool _tableAcceptsFunctionReferences(
-    WasmModule module,
-    WasmTableType tableType,
-  ) {
-    final signature = _tableValueSignature(tableType);
-    final parsed = WasmModule.parseReferenceSignature(signature);
-    if (parsed == null) {
-      return false;
-    }
-    return _isFuncLikeHeap(module, parsed.heapType);
+void _checkIndex(int index, int count, String what) {
+  if (index < 0 || index >= count) {
+    throw FormatException(
+      'Validation failed: invalid $what index $index (count=$count).',
+    );
   }
+}
 
-  static int? _signatureLeadByte(String signature) {
-    if (signature.isEmpty || signature.length.isOdd) {
-      return null;
-    }
-    return _hexByteAt(signature, 0);
+void _validateMemArgAlignment(Instruction instruction) {
+  final memArg = instruction.memArg;
+  if (memArg == null) {
+    return;
   }
-
-  static int _hexByteAt(String value, int offset) {
-    final high = _hexNibble(value.codeUnitAt(offset));
-    final low = _hexNibble(value.codeUnitAt(offset + 1));
-    if (high < 0 || low < 0) {
-      throw const FormatException('Invalid hexadecimal signature byte.');
-    }
-    return (high << 4) | low;
-  }
-
-  static int _hexNibble(int codeUnit) {
-    if (codeUnit >= 0x30 && codeUnit <= 0x39) {
-      return codeUnit - 0x30;
-    }
-    if (codeUnit >= 0x61 && codeUnit <= 0x66) {
-      return codeUnit - 0x61 + 10;
-    }
-    if (codeUnit >= 0x41 && codeUnit <= 0x46) {
-      return codeUnit - 0x41 + 10;
-    }
-    return -1;
-  }
-
-  static String _bytesToSignature(List<int> bytes) {
-    final buffer = StringBuffer();
-    for (final byte in bytes) {
-      buffer.write((byte & 0xff).toRadixString(16).padLeft(2, '0'));
-    }
-    return buffer.toString();
-  }
-
-  static void _checkIndex(int index, int count, String what) {
-    if (index < 0 || index >= count) {
-      throw FormatException(
-        'Validation failed: invalid $what index $index (count=$count).',
-      );
-    }
-  }
-
-  static void _validateMemArgAlignment(Instruction instruction) {
-    final memArg = instruction.memArg;
-    if (memArg == null) {
-      return;
-    }
-    if (Opcodes.isAtomicMemory(instruction.opcode)) {
-      if (memArg.align != Opcodes.atomicAlignment(instruction.opcode)) {
-        throw const FormatException(
-          'Validation failed: atomic memory alignment must be natural.',
-        );
-      }
-      return;
-    }
-
-    final naturalAlign = _naturalMemArgAlignment(instruction.opcode);
-    if (naturalAlign != null && memArg.align > naturalAlign) {
+  if (Opcodes.isAtomicMemory(instruction.opcode)) {
+    if (memArg.align != Opcodes.atomicAlignment(instruction.opcode)) {
       throw const FormatException(
-        'Validation failed: alignment must not be larger than natural.',
+        'Validation failed: atomic memory alignment must be natural.',
       );
     }
+    return;
   }
 
-  static int? _naturalMemArgAlignment(int opcode) {
-    switch (opcode) {
-      case Opcodes.i32Load:
-      case Opcodes.f32Load:
-      case Opcodes.i32Store:
-      case Opcodes.f32Store:
-        return 2;
-      case Opcodes.i64Load:
-      case Opcodes.f64Load:
-      case Opcodes.i64Store:
-      case Opcodes.f64Store:
-        return 3;
-      case Opcodes.i32Load8S:
-      case Opcodes.i32Load8U:
-      case Opcodes.i64Load8S:
-      case Opcodes.i64Load8U:
-      case Opcodes.i32Store8:
-      case Opcodes.i64Store8:
-        return 0;
-      case Opcodes.i32Load16S:
-      case Opcodes.i32Load16U:
-      case Opcodes.i64Load16S:
-      case Opcodes.i64Load16U:
-      case Opcodes.i32Store16:
-      case Opcodes.i64Store16:
-        return 1;
-      case Opcodes.i64Load32S:
-      case Opcodes.i64Load32U:
-      case Opcodes.i64Store32:
-        return 2;
-      default:
-        return null;
-    }
+  final naturalAlign = _naturalMemArgAlignment(instruction.opcode);
+  if (naturalAlign != null && memArg.align > naturalAlign) {
+    throw const FormatException(
+      'Validation failed: alignment must not be larger than natural.',
+    );
+  }
+}
+
+int? _naturalMemArgAlignment(int opcode) {
+  switch (opcode) {
+    case Opcodes.i32Load:
+    case Opcodes.f32Load:
+    case Opcodes.i32Store:
+    case Opcodes.f32Store:
+      return 2;
+    case Opcodes.i64Load:
+    case Opcodes.f64Load:
+    case Opcodes.i64Store:
+    case Opcodes.f64Store:
+      return 3;
+    case Opcodes.i32Load8S:
+    case Opcodes.i32Load8U:
+    case Opcodes.i64Load8S:
+    case Opcodes.i64Load8U:
+    case Opcodes.i32Store8:
+    case Opcodes.i64Store8:
+      return 0;
+    case Opcodes.i32Load16S:
+    case Opcodes.i32Load16U:
+    case Opcodes.i64Load16S:
+    case Opcodes.i64Load16U:
+    case Opcodes.i32Store16:
+    case Opcodes.i64Store16:
+      return 1;
+    case Opcodes.i64Load32S:
+    case Opcodes.i64Load32U:
+    case Opcodes.i64Store32:
+      return 2;
+    default:
+      return null;
+  }
+}
+
+void _validateValueSignatureTypeReference(WasmModule module, String signature) {
+  final ref = WasmModule.parseReferenceSignature(signature);
+  if (ref != null) _validateHeapType(module, ref.heapType);
+}
+
+String _fieldStackSignature(String signature) {
+  final field = WasmModule.parseFieldSignature(signature);
+  if (field == null) throw const FormatException('Invalid field signature.');
+  final value = field.valueSignature;
+  return _isPackedStorageSignature(value) ? '7f' : value;
+}
+
+void _requireDefaultable(String signature) {
+  final reference = WasmModule.parseReferenceSignature(signature);
+  if (reference != null && !reference.nullable) {
+    throw const FormatException(
+      'Validation failed: non-defaultable reference.',
+    );
+  }
+}
+
+String _globalSignature(WasmGlobalType type) =>
+    type.valueTypeSignature ?? _signatureForValueType(type.valueType);
+
+void _validateHeapType(WasmModule module, int heapType) {
+  if (heapType >= 0) {
+    _checkIndex(heapType, module.types.length, 'heap type');
   }
 }

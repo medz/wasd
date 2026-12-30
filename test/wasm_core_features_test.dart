@@ -10,6 +10,63 @@ import 'support/runtime_environment.dart';
 import 'support/wasm_fixtures.dart';
 
 void main() {
+  test('function validation checks the entire typed stack', () {
+    Module compile(String bytes) => Module.interpreted(
+      base64Decode(bytes).buffer,
+      features: {CoreFeature.gc},
+    );
+
+    for (final entry in const {
+      'funcref assigned to i32 local':
+          'AGFzbQEAAAABBQFgAX8AAwIBAAoIAQYA0HAhAAs=',
+      'typed select ignores f64 annotation':
+          'AGFzbQEAAAABBAFgAAADAgEACg4BDABBAUECQQAcAXwaCw==',
+      'typed select has two results':
+          'AGFzbQEAAAABBAFgAAADAgEACg8BDQBBAUECQQAcAnx/Ggs=',
+      'numeric mismatch after ref.i31':
+          'AGFzbQEAAAABBAFgAAADAgEAChABDgBBAvscGkMAAEBAUBoL',
+      'wrong initializer in a nested array.new':
+          'AGFzbQEAAAABBwJefwBgAAADAgEBChYBFAACQEQAAAAAAADwP0EA+wYAGgsL',
+      'ref.test with unknown heap type':
+          'AGFzbQEAAAABBAFgAAADAgEACgoBCADQbvsUFBoL',
+      'cast between function and GC reference':
+          'AGFzbQEAAAABBAFgAAADAgEACgoBCADQcPsWbhoL',
+      'br_if fallthrough drops its result':
+          'AGFzbQEAAAABBQFgAAF/AwIBAAoOAQwAAn9BAkEBDQAaCws=',
+      'br_table must satisfy every destination':
+          'AGFzbQEAAAABBQFgAAF9AwIBAAoVARMAAn9BAEEBDgEAAQsaQwAAAEAL',
+      'implicit else leaves an extra parameter':
+          'AGFzbQEAAAABCAJgAABgAX8AAwIBAAoMAQoAQQFBAQQBGgsL',
+      'struct.new_default with non-nullable field':
+          'AGFzbQEAAAABCQJfAWRwAGAAAAMCAQEKCAEGAPsBABoL',
+      'wrong field above unreachable stack bottom':
+          'AGFzbQEAAAABCAJfAX8AYAAAAwIBAQoSARAAAEQAAAAAAADwP/sAABoL',
+    }.entries) {
+      expect(
+        () => compile(entry.value),
+        throwsA(isA<CompileError>()),
+        reason: entry.key,
+      );
+    }
+
+    for (final entry in const {
+      'typed select with i31ref and structref':
+          'AGFzbQEAAAABBQFgAAFuAwIBAAoNAQsA0GzQa0EAHAFuCw==',
+      'unreachable supplies a missing result prefix':
+          'AGFzbQEAAAABBgFgAAJ/fgMCAQAKBwEFAABCAQs=',
+      'non-null input to any.convert_extern':
+          'AGFzbQEAAAABCAFgAWRvAWRuAwIBAAoIAQYAIAD7Ggs=',
+      'nullref satisfies both array and struct labels':
+          'AGFzbQEAAAABBQFgAAFqAwIBAAoSARAAAmvQcUEADgEAAQsa0HEL',
+      'array.copy to a wider reference field':
+          'AGFzbQEAAAABDgNebQFebAFgAmQAZAEAAwIBAgoSARAAIABBACABQQBBAfsRAAEL',
+      'implicit else widens the parameter type':
+          'AGFzbQEAAAABCgJgAAFuYAFsAW4DAgEACgsBCQDQbEEBBAELCw==',
+    }.entries) {
+      expect(() => compile(entry.value), returnsNormally, reason: entry.key);
+    }
+  });
+
   test('Core types use distinct value, reference and heap encodings', () {
     for (final entry in const {
       'function type in a value slot': 'AGFzbQEAAAABBQFgAWAA',

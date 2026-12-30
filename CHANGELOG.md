@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Function validation checks every instruction against the current operand
+  stack, including mixed GC and numeric code. Typed selects use their declared
+  result type. Branches check each target and preserve valid polymorphic
+  results after unreachable instructions.
+
 - An unavailable nested Preview1 directory grant now masks the parent
   mount at that path, including when the configured path names a file.
 

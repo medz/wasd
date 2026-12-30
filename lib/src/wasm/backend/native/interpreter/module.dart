@@ -300,7 +300,7 @@ final class WasmModule {
 
   static ({Map<String, List<String>> tags, Set<String> memory64})
   decodeExportMetadata(Uint8List bytes) {
-    final reader = ByteReader(bytes)..offset = 8;
+    final reader = ByteReader.compiled(bytes)..offset = 8;
     final types = <WasmFunctionType>[];
     final imports = <WasmImport>[];
     final memories = <WasmMemoryType>[];
@@ -939,7 +939,7 @@ final class WasmModule {
     for (var i = 0; i < bytes.length; i++) {
       bytes[i] = int.parse(signature.substring(2 * i, 2 * i + 2), radix: 16);
     }
-    final reader = ByteReader(bytes, customDescriptors: true);
+    final reader = ByteReader.compiled(bytes);
     final ref = reader.readReferenceType();
     return reader.isEOF ? ref : null;
   }

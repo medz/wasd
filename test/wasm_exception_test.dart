@@ -101,16 +101,18 @@ void main() {
     for (final padded in [false, true]) {
       test('explicit nullable $label tag padded=$padded', () {
         final bytes = _explicitRefTagBytes(heapType, padded: padded);
+        final features = hasDartIoRuntime
+            ? {CoreFeature.exceptionHandling}
+            : const <CoreFeature>{};
         if (padded &&
-            !hasDartIoRuntime &&
-            !WebAssembly.validate(bytes.buffer)) {
-          expect(() => Module(bytes.buffer), throwsA(isA<CompileError>()));
+            (hasDartIoRuntime || !WebAssembly.validate(bytes.buffer))) {
+          expect(
+            () => Module(bytes.buffer, features: features),
+            throwsA(isA<CompileError>()),
+          );
           return;
         }
-        final module = Module(
-          bytes.buffer,
-          features: hasDartIoRuntime ? {CoreFeature.exceptionHandling} : {},
-        );
+        final module = Module(bytes.buffer, features: features);
         final tag = _tag(Instance(module), 't');
         final parameters = tag.type().parameters;
         expect(parameters, hasLength(1));

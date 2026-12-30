@@ -98,7 +98,7 @@ void main() {
       );
       expect(
         identical(
-          decoded.instructions[0].blockResultTypeSignatures,
+          decoded.instructions[0].resultTypeSignatures,
           functionType.resultTypeSignatures,
         ),
         true,

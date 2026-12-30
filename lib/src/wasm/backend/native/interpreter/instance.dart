@@ -1013,7 +1013,7 @@ final class WasmInstance {
     List<WasmFunctionType> types, {
     WasmFunctionSpace? functionRefs,
   }) {
-    final reader = ByteReader(expr, customDescriptors: true);
+    final reader = ByteReader.compiled(expr);
     final stack = <WasmValue>[];
 
     WasmValue pop() {
