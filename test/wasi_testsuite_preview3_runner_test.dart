@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
 
+import '../tool/wasi_testsuite_gate.dart' as gate;
 import '../tool/wasi_testsuite_preview3_component_runner.dart'
     as component_runner;
 
@@ -98,7 +99,7 @@ print(json.dumps(payload))
       final adapterPath = File(
         'tool/wasi_testsuite_wasd_adapter.py',
       ).absolute.path;
-      const executable = '/tmp/WASD native AOT runner';
+      final executable = Platform.resolvedExecutable;
       final result = await Process.run(
         python,
         <String>[
@@ -124,7 +125,7 @@ payload["timeout"] = adapter.get_timeout_seconds()
 print(json.dumps(payload))
 ''',
         ],
-        environment: const <String, String>{
+        environment: <String, String>{
           'DART': 'dart --enable-asserts',
           'WASD_PREVIEW3_RUNNER': executable,
         },
@@ -618,13 +619,8 @@ print(json.dumps(payload))
   });
 
   test(
-    'Preview3 testsuite runner requires every discovered fixture to pass',
+    'Preview3 rejects a truncated inventory even if the runner passes',
     () async {
-      final python = await _pythonExecutable();
-      if (python == null) {
-        markTestSkipped('requires Python 3');
-        return;
-      }
       final temp = await Directory.systemTemp.createTemp('wasd_wasip3_suite_');
       addTearDown(() async {
         if (await temp.exists()) {
@@ -632,110 +628,94 @@ print(json.dumps(payload))
         }
       });
 
-      final suite = Directory(
-        '${temp.path}/tests/rust/testsuite/wasm32-wasip3',
-      );
-      await suite.create(recursive: true);
-      await File(
-        '${suite.path}/manifest.json',
-      ).writeAsString('{"name":"fake Preview3","version":"wasm32-wasip3"}');
-      await File('${suite.path}/fixture.wasm').writeAsBytes(const <int>[0]);
-
-      final runnerPackage = Directory(
-        '${temp.path}/test-runner/wasi_test_runner',
-      );
-      await runnerPackage.create(recursive: true);
-      await File('${runnerPackage.path}/__init__.py').writeAsString('');
-      await File('${runnerPackage.path}/__main__.py').writeAsString(r'''
-import argparse
-import json
-import os
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--test-suite', action='append')
-parser.add_argument('--runtime-adapter')
-parser.add_argument('--json-output-location')
-parser.add_argument('--disable-colors', action='store_true')
-args = parser.parse_args()
-if os.path.exists(args.json_output_location):
-    raise RuntimeError('stale official report was not removed')
-with open(args.json_output_location, 'w', encoding='utf-8') as output:
-    json.dump({
-        'results': [{
-            'name': 'fake Preview3',
-            'tests': [{
-                'name': 'fixture.wasm',
-                'outcome': 'pass',
-                'failures': [],
-            }],
-        }],
-    }, output)
-''');
-
+      await _createPreview3Fixture(temp);
       final jsonPath = '${temp.path}/reports/report.json';
       final markdownPath = '${temp.path}/reports/report.md';
       await File(jsonPath).parent.create(recursive: true);
       await File('$jsonPath.raw-official.json').writeAsString(
         '{"results":[{"tests":[{"name":"stale","outcome":"pass"}]}]}',
       );
-      await File(jsonPath).parent.delete(recursive: true);
       final result = await Process.run(Platform.resolvedExecutable, <String>[
         'run',
-        'tool/wasi_testsuite_preview3_runner.dart',
+        'tool/wasi_testsuite_gate.dart',
+        'preview3',
         '--testsuite-dir',
         temp.path,
-        '--runner-dir',
-        '${temp.path}/test-runner',
-        '--python',
-        python,
         '--json',
         jsonPath,
         '--markdown',
         markdownPath,
       ]);
 
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-      final report =
-          json.decode(await File(jsonPath).readAsString())
-              as Map<String, Object?>;
+      expect(
+        result.exitCode,
+        1,
+        reason: 'A single fixture cannot prove 45 passes.',
+      );
+      final report = jsonDecode(await File(jsonPath).readAsString()) as Map;
+      expect(report['status'], 'failed');
+      expect(report['input_verification']['files_total'], 85);
+      expect(report['input_verification']['files_verified'], 0);
       expect(report['suite'], 'official-wasi-testsuite-preview3');
-      expect(report['status'], 'passed');
-      expect(report['fixture_count'], 1);
-      expect(report['totals'], <String, Object?>{
-        'total': 1,
-        'passed': 1,
-        'failed': 0,
-        'skipped': 0,
-        'xfailed': 0,
-        'xpassed': 0,
-      });
-      expect(await File(markdownPath).readAsString(), contains('100%'));
+      expect(report['error'], contains('manifest.json'));
+      expect(File('$jsonPath.raw-official.json').existsSync(), isFalse);
+      expect(
+        await File(markdownPath).readAsString(),
+        contains('manifest.json'),
+      );
     },
   );
 
-  test(
-    'Preview3 testsuite runner bounds pipes held after normal exit',
-    () async {
-      if (Platform.isWindows) {
-        markTestSkipped('requires POSIX process groups');
-        return;
+  test('Preview3 gate rejects duplicate passes with a full case count', () {
+    final contract = gate.readContract(gate.WasiTarget.preview3);
+    final inventory = contract['testsuite'] as Map;
+    expect(inventory['fixture_count'], 45);
+    expect(inventory['inputs'], hasLength(85));
+    final suite = (inventory['suites'] as List).single;
+    final names = (suite['cases'] as List).cast<String>();
+    final results = [
+      for (final name in names)
+        {'name': name, 'executed': true, 'outcome': 'pass', 'failures': []},
+    ];
+    final raw = {
+      'results': [
+        {
+          'name': suite['name'],
+          'runtime': {'name': 'wasd'},
+          'tests': results,
+          'passed': 45,
+          'failed': 0,
+          'skipped': 0,
+          'xfailed': 0,
+          'xpassed': 0,
+        },
+      ],
+    };
+    expect(gate.validateResults(raw, contract)['status'], 'passed');
+    results.last['name'] = names.first;
+    expect(gate.validateResults(raw, contract)['status'], 'failed');
+  });
+
+  test('Official runner bounds pipes held after normal exit', () async {
+    if (Platform.isWindows) {
+      markTestSkipped('requires POSIX process groups');
+      return;
+    }
+    final python = await _pythonExecutable();
+    if (python == null) {
+      markTestSkipped('requires Python 3');
+      return;
+    }
+    final temp = await Directory.systemTemp.createTemp(
+      'wasd_wasip3_runner_pipe_',
+    );
+    addTearDown(() async {
+      if (await temp.exists()) {
+        await temp.delete(recursive: true);
       }
-      final python = await _pythonExecutable();
-      if (python == null) {
-        markTestSkipped('requires Python 3');
-        return;
-      }
-      final temp = await Directory.systemTemp.createTemp(
-        'wasd_wasip3_runner_pipe_',
-      );
-      addTearDown(() async {
-        if (await temp.exists()) {
-          await temp.delete(recursive: true);
-        }
-      });
-      await _createPreview3Fixture(temp);
-      final childPidPath = '${temp.path}/runtime-child.pid';
-      await _writeOfficialRunner(temp, '''
+    });
+    final childPidPath = '${temp.path}/runtime-child.pid';
+    await _writeOfficialRunner(temp, '''
 import json
 import subprocess
 import sys
@@ -748,221 +728,64 @@ child = subprocess.Popen([
 with open(${json.encode(childPidPath)}, 'w', encoding='utf-8') as output:
     output.write(str(child.pid))
 with open(args.json_output_location, 'w', encoding='utf-8') as output:
-    json.dump({
-        'results': [{
-            'tests': [{
-                'name': 'fixture.wasm',
-                'outcome': 'pass',
-                'failures': [],
-            }],
-        }],
-    }, output)
+    json.dump({'results': []}, output)
 ''');
-      final jsonPath = '${temp.path}/reports/report.json';
-      final markdownPath = '${temp.path}/reports/report.md';
-      final stopwatch = Stopwatch()..start();
+    final stopwatch = Stopwatch()..start();
+    final result = await _runTestProcess(temp, python, 5);
+    stopwatch.stop();
 
-      final result = await Process.run(Platform.resolvedExecutable, <String>[
-        'run',
-        'tool/wasi_testsuite_preview3_runner.dart',
-        '--testsuite-dir=${temp.path}',
-        '--runner-dir=${temp.path}/test-runner',
-        '--python=$python',
-        '--runner-timeout-seconds=5',
-        '--json=$jsonPath',
-        '--markdown=$markdownPath',
-      ]);
-      stopwatch.stop();
+    final childPid = int.parse(await File(childPidPath).readAsString());
+    addTearDown(() async {
+      if (await _processIsRunning(childPid)) {
+        Process.killPid(childPid, ProcessSignal.sigkill);
+      }
+    });
+    expect(result, 0);
+    expect(stopwatch.elapsed, lessThan(const Duration(seconds: 6)));
+    expect(await _waitForProcessStop(childPid), isTrue);
+  });
 
-      final childPid = int.parse(await File(childPidPath).readAsString());
-      addTearDown(() async {
-        if (await _processIsRunning(childPid)) {
-          Process.killPid(childPid, ProcessSignal.sigkill);
-        }
-      });
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 6)));
-      expect(await _waitForProcessStop(childPid), isTrue);
+  test(
+    'Official runner removes stale results before launching Python',
+    () async {
+      final temp = await Directory.systemTemp.createTemp(
+        'wasd_runner_missing_',
+      );
+      addTearDown(() => temp.delete(recursive: true));
+      final report = File('${temp.path}/report.json');
+      await report.writeAsString('{"results":[]}');
+      await expectLater(_runTestProcess(temp, 'python3', 1), throwsStateError);
+      expect(report.existsSync(), isFalse);
     },
   );
 
-  test('Preview3 testsuite runner reports a missing official runner', () async {
-    final temp = await Directory.systemTemp.createTemp(
-      'wasd_wasip3_missing_runner_',
-    );
-    addTearDown(() async {
-      if (await temp.exists()) {
-        await temp.delete(recursive: true);
-      }
-    });
-    await _createPreview3Fixture(temp);
-    final jsonPath = '${temp.path}/reports/report.json';
-    final markdownPath = '${temp.path}/reports/report.md';
-
-    final result = await Process.run(Platform.resolvedExecutable, <String>[
-      'run',
-      'tool/wasi_testsuite_preview3_runner.dart',
-      '--testsuite-dir=${temp.path}',
-      '--runner-dir=${temp.path}/missing-runner',
-      '--json=$jsonPath',
-      '--markdown=$markdownPath',
-    ]);
-
-    expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
-    final report =
-        json.decode(await File(jsonPath).readAsString())
-            as Map<String, Object?>;
-    expect(report['status'], 'failed');
-    _expectSyntheticFailureTotals(report);
-    expect(
-      json.encode(report['failures']),
-      contains('official wasi-testsuite runner not found'),
-    );
-  });
-
-  test('Preview3 testsuite runner reports when git is unavailable', () async {
-    final temp = await Directory.systemTemp.createTemp(
-      'wasd_wasip3_missing_git_',
-    );
-    addTearDown(() async {
-      if (await temp.exists()) {
-        await temp.delete(recursive: true);
-      }
-    });
-    final jsonPath = '${temp.path}/reports/report.json';
-    final markdownPath = '${temp.path}/reports/report.md';
-
-    final result = await Process.run(
-      Platform.resolvedExecutable,
-      <String>[
-        'run',
-        'tool/wasi_testsuite_preview3_runner.dart',
-        '--testsuite-dir=${temp.path}',
-        '--json=$jsonPath',
-        '--markdown=$markdownPath',
-      ],
-      environment: const <String, String>{'PATH': '/no/such/bin'},
-    );
-
-    expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
-    final report =
-        json.decode(await File(jsonPath).readAsString())
-            as Map<String, Object?>;
-    expect(report['status'], 'missing-tests');
-    expect(report['testsuite_head'], isNull);
-  });
-
-  test('Preview3 testsuite runner reports suite scan failures', () async {
-    if (Platform.isWindows) {
-      markTestSkipped('requires POSIX directory permissions');
-      return;
+  test('Official runner rejects invalid reports', () async {
+    final temp = await Directory.systemTemp.createTemp('wasd_runner_json_');
+    addTearDown(() => temp.delete(recursive: true));
+    final report = File('${temp.path}/report.json');
+    for (final json in ['{', '[]', '{}']) {
+      await report.writeAsString(json);
+      expect(() => gate.readOfficialResults(report), throwsFormatException);
     }
-    final temp = await Directory.systemTemp.createTemp(
-      'wasd_wasip3_scan_failure_',
-    );
-    final suiteRoot = Directory('${temp.path}/restricted');
-    await suiteRoot.create();
-    addTearDown(() async {
-      await Process.run('/bin/chmod', <String>['700', suiteRoot.path]);
-      if (await temp.exists()) {
-        await temp.delete(recursive: true);
-      }
-    });
-    final chmod = await Process.run('/bin/chmod', <String>[
-      '000',
-      suiteRoot.path,
-    ]);
-    expect(chmod.exitCode, 0);
-    final jsonPath = '${temp.path}/reports/report.json';
-    final markdownPath = '${temp.path}/reports/report.md';
-
-    final result = await Process.run(Platform.resolvedExecutable, <String>[
-      'run',
-      'tool/wasi_testsuite_preview3_runner.dart',
-      '--testsuite-dir=${suiteRoot.path}',
-      '--json=$jsonPath',
-      '--markdown=$markdownPath',
-    ]);
-
-    expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
-    final report =
-        json.decode(await File(jsonPath).readAsString())
-            as Map<String, Object?>;
-    expect(report['status'], 'failed');
-    _expectSyntheticFailureTotals(report);
-    expect(
-      await File(markdownPath).readAsString(),
-      contains('Permission denied'),
-    );
   });
 
-  test('Preview3 testsuite runner reports invalid official JSON', () async {
+  test('Official runner times out and reports a hung runner', () async {
     final python = await _pythonExecutable();
     if (python == null) {
       markTestSkipped('requires Python 3');
       return;
     }
     final temp = await Directory.systemTemp.createTemp(
-      'wasd_wasip3_invalid_json_',
+      'wasd_wasip3_runner_timeout_',
     );
     addTearDown(() async {
       if (await temp.exists()) {
         await temp.delete(recursive: true);
       }
     });
-    await _createPreview3Fixture(temp);
-
-    for (final (index, payload) in <String>['{', '[]', '{}'].indexed) {
-      await _writeOfficialRunner(
-        temp,
-        'with open(args.json_output_location, "w", encoding="utf-8") as output:\n'
-        '    output.write(${json.encode(payload)})\n',
-      );
-      final jsonPath = '${temp.path}/reports/report-$index.json';
-      final markdownPath = '${temp.path}/reports/report-$index.md';
-      final result = await Process.run(Platform.resolvedExecutable, <String>[
-        'run',
-        'tool/wasi_testsuite_preview3_runner.dart',
-        '--testsuite-dir=${temp.path}',
-        '--runner-dir=${temp.path}/test-runner',
-        '--python=$python',
-        '--json=$jsonPath',
-        '--markdown=$markdownPath',
-      ]);
-
-      expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
-      final report =
-          json.decode(await File(jsonPath).readAsString())
-              as Map<String, Object?>;
-      expect(report['status'], 'failed');
-      _expectSyntheticFailureTotals(report);
-      expect(
-        json.encode(report['failures']),
-        contains('Official runner report is not valid JSON'),
-      );
-    }
-  });
-
-  test(
-    'Preview3 testsuite runner times out and reports a hung runner',
-    () async {
-      final python = await _pythonExecutable();
-      if (python == null) {
-        markTestSkipped('requires Python 3');
-        return;
-      }
-      final temp = await Directory.systemTemp.createTemp(
-        'wasd_wasip3_runner_timeout_',
-      );
-      addTearDown(() async {
-        if (await temp.exists()) {
-          await temp.delete(recursive: true);
-        }
-      });
-      await _createPreview3Fixture(temp);
-      final childPidPath = '${temp.path}/runtime-child.pid';
-      final childReadyPath = '${temp.path}/runtime-child.ready';
-      await _writeOfficialRunner(temp, '''
+    final childPidPath = '${temp.path}/runtime-child.pid';
+    final childReadyPath = '${temp.path}/runtime-child.ready';
+    await _writeOfficialRunner(temp, '''
 import subprocess
 import sys
 import time
@@ -976,41 +799,32 @@ with open(${json.encode(childPidPath)}, 'w', encoding='utf-8') as output:
     output.write(str(child.pid))
 time.sleep(10)
 ''');
-      final jsonPath = '${temp.path}/reports/report.json';
-      final markdownPath = '${temp.path}/reports/report.md';
-      final stopwatch = Stopwatch()..start();
-
-      final result = await Process.run(Platform.resolvedExecutable, <String>[
-        'run',
-        'tool/wasi_testsuite_preview3_runner.dart',
-        '--testsuite-dir=${temp.path}',
-        '--runner-dir=${temp.path}/test-runner',
-        '--python=$python',
-        '--runner-timeout-seconds=1',
-        '--json=$jsonPath',
-        '--markdown=$markdownPath',
-      ]);
-      stopwatch.stop();
-
-      final childPid = int.parse(await File(childPidPath).readAsString());
-      addTearDown(() async {
-        if (await _processIsRunning(childPid)) {
-          Process.killPid(childPid, ProcessSignal.sigkill);
-        }
-      });
-      expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
-      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 6)));
-      final report =
-          json.decode(await File(jsonPath).readAsString())
-              as Map<String, Object?>;
-      expect(report['status'], 'failed');
-      _expectSyntheticFailureTotals(report);
-      expect(json.encode(report['failures']), contains('timed out'));
-      expect(await File(childReadyPath).readAsString(), 'ready');
-      expect(await _waitForProcessStop(childPid), isTrue);
-    },
-  );
+    final stopwatch = Stopwatch()..start();
+    await expectLater(
+      _runTestProcess(temp, python, 1),
+      throwsA(isA<TimeoutException>()),
+    );
+    stopwatch.stop();
+    final childPid = int.parse(await File(childPidPath).readAsString());
+    addTearDown(() async {
+      if (await _processIsRunning(childPid)) {
+        Process.killPid(childPid, ProcessSignal.sigkill);
+      }
+    });
+    expect(stopwatch.elapsed, lessThan(const Duration(seconds: 6)));
+    expect(await File(childReadyPath).readAsString(), 'ready');
+    expect(await _waitForProcessStop(childPid), isTrue);
+  });
 }
+
+Future<int> _runTestProcess(Directory temp, String python, int seconds) =>
+    gate.runOfficialRunner(
+      python: python,
+      runnerDir: Directory('${temp.path}/test-runner'),
+      suiteDirs: [temp.path],
+      rawJson: File('${temp.path}/report.json'),
+      timeout: Duration(seconds: seconds),
+    );
 
 Future<String?> _pythonExecutable() async {
   for (final executable in const <String>['python3', 'python']) {
@@ -1106,17 +920,6 @@ ComponentValueData _integerValue(int value) {
     rawBytes: Uint8List(0),
     integer: value,
   );
-}
-
-void _expectSyntheticFailureTotals(Map<String, Object?> report) {
-  expect(report['totals'], <String, Object?>{
-    'total': 1,
-    'passed': 0,
-    'failed': 1,
-    'skipped': 0,
-    'xfailed': 0,
-    'xpassed': 0,
-  });
 }
 
 Future<bool> _waitForProcessStop(int pid) async {

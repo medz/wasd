@@ -174,7 +174,7 @@ void main() {
       final wasi = manifest['wasi']! as Map<String, Object?>;
       final componentModel =
           manifest['component_model']! as Map<String, Object?>;
-      final testsuite = manifest['wasi_testsuite']! as Map<String, Object?>;
+      final testsuite = manifest['testsuite']! as Map<String, Object?>;
       final gateResults = manifest['gate_results']! as Map<String, Object?>;
 
       expect(wasi['version'], '0.3.0');

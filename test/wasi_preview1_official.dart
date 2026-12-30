@@ -6,13 +6,14 @@ import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:wasd/wasd.dart';
 
-import '../tool/src/preview1_contract.dart';
+import '../tool/src/wasi_contract.dart';
 import 'support/fixture.dart';
 import 'support/runtime_environment.dart';
 
 Future<void> main() async {
-  final contract = decodePreview1Contract(
-    await readFixture(preview1ContractPath),
+  final contract = decodeContract(
+    WasiTarget.preview1,
+    await readFixture(WasiTarget.preview1.path),
   );
   final inventory = contract['testsuite'] as Map;
   final inputs = <String, String>{

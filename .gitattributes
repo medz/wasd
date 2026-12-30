@@ -3,3 +3,5 @@ test/fixtures/wasi_preview2/*.wasm binary
 test/fixtures/wasi_preview3/*.wasm binary
 test/fixtures/component_spec/** -text
 tool/component_spec.lock.json -text
+tool/wasi_*_contract.lock.json -text
+tool/wasi_testsuite_runner.lock.json -text

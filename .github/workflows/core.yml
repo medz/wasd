@@ -51,7 +51,7 @@ jobs:
       - run: dart test test/spec_testsuite_runner_test.dart
       - run: dart run tool/public_api.dart
       - run: dart analyze tool/component_spec_runner.dart
-      - run: dart analyze tool/wasi_testsuite_preview1_gate.dart tool/wasi_host_coverage.dart
+      - run: dart analyze tool/wasi_testsuite_gate.dart tool/src/wasi_contract.dart tool/wasi_host_coverage.dart
       - run: dart test test/wasm_core_features_test.dart test/wasm_store_test.dart
       - run: >-
           dart test test/wasi_preview2_conformance_test.dart
@@ -308,20 +308,19 @@ jobs:
         run: dart compile exe tool/wasi_testsuite_preview3_component_runner.dart -o "$GITHUB_WORKSPACE/build/wasi-preview3-runner"
       - name: Run official Preview3 tests (native AOT)
         env:
-          DART: dart
           WASD_PREVIEW3_RUNNER: "${{ github.workspace }}/build/wasi-preview3-runner"
-        run: dart run tool/wasi_testsuite_preview3_runner.dart --testsuite-dir third_party/wasi-testsuite-fixtures --runner-dir third_party/wasi-testsuite-source/test-runner --python build/wasi-testsuite-venv/bin/python --json build/wasi-preview3.json --markdown build/wasi-preview3.md
+        run: dart run tool/wasi_testsuite_gate.dart preview3 --python build/wasi-testsuite-venv/bin/python --markdown build/wasi-preview3.md
       - name: Compile Preview1 runner (native AOT)
         run: dart compile exe tool/wasi_testsuite_preview1_runner.dart -o "$GITHUB_WORKSPACE/build/wasi-preview1-runner"
       - name: Run official Preview1 tests (native AOT)
         env:
           WASD_PREVIEW1_RUNNER: "${{ github.workspace }}/build/wasi-preview1-runner"
-        run: dart run tool/wasi_testsuite_preview1_gate.dart --testsuite-dir third_party/wasi-testsuite-fixtures --runner-dir third_party/wasi-testsuite-source/test-runner --python build/wasi-testsuite-venv/bin/python --json build/wasi-preview1.json
+        run: dart run tool/wasi_testsuite_gate.dart preview1 --python build/wasi-testsuite-venv/bin/python --markdown build/wasi-preview1.md
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: wasi-preview1-native-${{ matrix.os }}
-          path: build/wasi-preview1.json*
+          path: build/wasi-preview1.*
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

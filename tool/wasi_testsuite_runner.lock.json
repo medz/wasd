@@ -1,0 +1,20 @@
+{
+  "source_commit": "6600796756adce3632409d7e207a9834c9d99ff8",
+  "inputs": [
+    {"path": "requirements.txt", "git_blob": "3e2d68e90c78e1b080e7f561d44faf79630a6eaf", "sha256": "089360d7eb4a15a5cde216914179d2bf467560819b4364f10998312ad2ed07be"},
+    {"path": "requirements/common.txt", "git_blob": "86690f90bb7a329302f0cfbe262c1829335aaf98", "sha256": "b6aa1ac33c275385250bafe8483676cc988beab6c3ff0a7aea33c55d42326fa5"},
+    {"path": "requirements/dev.txt", "git_blob": "ceab763279c110d8e57b0e97ee3f0b7bfc4603e0", "sha256": "3b740adb8ac561e01d2176c698bcc03798db2875a6d702c600358dde727ea656"},
+    {"path": "requirements/prod.txt", "git_blob": "c3899b0c47654465e0b6f503128b8932aaaf63cf", "sha256": "2fd41afcedb2dfdcd3506914a73b44649378f75cd4b35c935d70b0ea596a1720"},
+    {"path": "wasi_test_runner/__init__.py", "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+    {"path": "wasi_test_runner/__main__.py", "git_blob": "c3579d4b09a75a425fb17dba88c1773fee385a62", "sha256": "ed5bed70e29c038c5081a363a9b1b483017c61d24d162b1fdc0970832e263acc"},
+    {"path": "wasi_test_runner/filters.py", "git_blob": "06e4f67eb0b2a85bab4524d4be7447abdc0d4dcc", "sha256": "0ecb73f205d3fd2bbefe01aed7ab19e9d9664065cbd7e078181c2e103465bda2"},
+    {"path": "wasi_test_runner/harness.py", "git_blob": "20013f8575ff0e382223a3f1093c65063d367062", "sha256": "e91dc344a63be6b63a2575cb7d21f6f479572270bacc3509e3226d99a86f06a8"},
+    {"path": "wasi_test_runner/reporters/__init__.py", "git_blob": "444cdc44a8cda59b09af520f41645d960d6cc7b2", "sha256": "ae4c159259cd18bfeb29dc495d00d3cbdb7a89cf503e1c5b41256649e87ecd84"},
+    {"path": "wasi_test_runner/reporters/console.py", "git_blob": "e347d739bdfe05fd17259893012535dcd2f5924e", "sha256": "8704d25d595bed402124951447ab3030905686ec9815ef3e8a883af08e068517"},
+    {"path": "wasi_test_runner/reporters/json.py", "git_blob": "b2151cfff412a948ae1eebf9cff586e792269e54", "sha256": "f3663a1fabad681cc22a031e22a1ad0973ef2046994c65a360ac90a70cb78f5c"},
+    {"path": "wasi_test_runner/runtime_adapter.py", "git_blob": "51ec623ed53f98969b75b29389dbde97372a1f6d", "sha256": "19fc8e7b62090f957ed5fd97e224b466046596b2543083f075973dfa2b794f6c"},
+    {"path": "wasi_test_runner/test_case.py", "git_blob": "0d5d1408a14563cc4d49cbfec54f4d023e434d9b", "sha256": "ae77d14ac81870502d410e7c993c591cc54d902b54f8b1edf17738b5c26035cf"},
+    {"path": "wasi_test_runner/test_suite.py", "git_blob": "1d4ad47495c8c59fb2b724fe519fc367a07bd3e6", "sha256": "b5779550072eae60212e9c2eac7e565b12d823381d76fe4ffd387fce58894329"},
+    {"path": "wasi_test_runner/test_suite_runner.py", "git_blob": "6199d565a736992d5d5eb9b215e5bfa630faad78", "sha256": "476d3f3088433ccf3bc6f9751a42cecfefad7f6b1955b4a71710184857c8308f"}
+  ]
+}

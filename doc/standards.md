@@ -116,7 +116,8 @@ commands. The full inventory covers the same inputs and additional scripts.
 
 ## WASI Preview1
 
-The [contract lock](../tool/wasi_preview1_contract.lock.json) pins runner
+The [contract lock](../tool/wasi_preview1_contract.lock.json) pins the
+[upstream runner](../tool/wasi_testsuite_runner.lock.json) at
 `6600796756adce3632409d7e207a9834c9d99ff8` and fixtures
 `c63d52e69316d1aa2c9e7db6251892775204e7e0`. The native gate checks 137
 fixture inputs and 15 runner files, then requires exactly 72 unique results
@@ -154,6 +155,8 @@ stable CLI and HTTP worlds and their dependencies. The [command](../test/wasi_pr
 and [proxy](../test/wasi_preview2_http_proxy_conformance_test.dart) tests
 run complete components using the portable host. The native profile adds
 OS files, sockets and outgoing HTTP when granted by the embedder.
+The pinned upstream fixture revision contains no `wasm32-wasip2` guests.
+The WASI 0.2.12 results come from these WASD-authored components.
 
 The stable Preview3 WIT covers 6 packages, 8 worlds, 25 interfaces and 127
 functions at each of `0.3.0`, `0.3.1` and `0.3.2`. The `0.3.2` sources change
@@ -181,9 +184,20 @@ response, then verify the remaining headers and resource count. These
 WASD-authored guests check world imports and selected operations.
 
 The [official native results](../tool/wasi_preview3_contract.lock.json)
-cover 45/45 `wasm32-wasip3` fixtures. Starting with a clean fixture checkout,
-follow the `native` job in the workflow to install the pinned runner and
-reproduce both AOT reports.
+cover 45/45 `wasm32-wasip3` fixtures for WASI 0.3.0. The
+[shared gate](../tool/wasi_testsuite_gate.dart) checks all 85 guest, configuration
+and filesystem inputs, plus the same 15 runner files used by Preview1. It
+requires exactly one executed, passing result for each case name under the
+WASD runtime. An incomplete checkout, duplicate result or altered input
+fails the run. The official suite supplies no separate 0.3.1 or 0.3.2 results.
+
+Follow the `native` job in the workflow to check out the two pinned revisions,
+install the Python dependencies and build each AOT executable. Run
+`dart run tool/wasi_testsuite_gate.dart preview3` or replace `preview3` with
+`preview1`. Set `WASD_PREVIEW3_RUNNER` or `WASD_PREVIEW1_RUNNER` to the
+corresponding executable for AOT. Unset it for JIT. The JSON report records
+the profile, input counts and executable digest for AOT. The raw upstream
+report contains per-case results.
 
 ## WASI host operations
 

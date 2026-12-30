@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import '../tool/wasi_host_coverage.dart' as coverage;
-import '../tool/wasi_testsuite_preview1_gate.dart' as gate;
+import '../tool/wasi_testsuite_gate.dart' as gate;
 
 import 'support/wasm_fixtures.dart';
 
@@ -81,7 +81,7 @@ payload["executed"] = json.loads(subprocess.run(payload["wasm32-wasip1"], check=
   test(
     'Preview1 default command stays JIT and Preview3 opt-in stays scoped',
     () async {
-      const p3 = '/tmp/Preview3 runner with spaces';
+      final p3 = Platform.resolvedExecutable;
       final result = await _adapterProbe(
         environment: {'WASD_PREVIEW3_RUNNER': p3},
       );
@@ -162,7 +162,7 @@ payload["selected"] = json.loads(subprocess.run(payload["wasm32-wasip1"], check=
     );
   });
 
-  test('Preview1 invalid opt-in paths fail without JIT fallback', () async {
+  test('Invalid native opt-in paths fail without JIT fallback', () async {
     final temp = await Directory.systemTemp.createTemp('wasd-p1-aot-invalid-');
     addTearDown(() => temp.delete(recursive: true));
     final notExecutable = File('${temp.path}/not executable');
@@ -174,19 +174,21 @@ payload["selected"] = json.loads(subprocess.run(payload["wasm32-wasip1"], check=
       notExecutable.path,
       '${Platform.resolvedExecutable} --enable-asserts',
     ]) {
-      final result = await _adapterProbe(
-        environment: {'WASD_PREVIEW1_RUNNER': path},
-      );
-      expect(result.exitCode, isNot(0), reason: path);
-      expect(result.stderr, contains('WASD_PREVIEW1_RUNNER'), reason: path);
+      for (final target in gate.WasiTarget.values) {
+        final key = target.runnerVariable;
+        final result = await _adapterProbe(environment: {key: path});
+        expect(result.exitCode, isNot(0), reason: '$key: $path');
+        expect(result.stderr, contains(key), reason: path);
+      }
     }
   });
 
   test('Preview1 gate records distinct JIT and native AOT identities', () {
-    final jit = gate.preview1RunnerMetadata();
+    final jit = gate.runnerMetadata(gate.WasiTarget.preview1);
     expect(jit['profile'], 'jit');
     expect(jit.containsKey('executable'), false);
-    final aot = gate.preview1RunnerMetadata(
+    final aot = gate.runnerMetadata(
+      gate.WasiTarget.preview1,
       nativeRunner: Platform.resolvedExecutable,
     );
     expect(aot['profile'], 'native-aot');
@@ -215,7 +217,7 @@ payload["selected"] = json.loads(subprocess.run(payload["wasm32-wasip1"], check=
       Directory.current.path,
     ]) {
       expect(
-        () => gate.preview1RunnerMetadata(nativeRunner: path),
+        () => gate.runnerMetadata(gate.WasiTarget.preview1, nativeRunner: path),
         throwsStateError,
       );
     }

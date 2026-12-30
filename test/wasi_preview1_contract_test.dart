@@ -8,11 +8,11 @@ import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:wasd/wasi.dart';
 
-import '../tool/wasi_testsuite_preview1_gate.dart' as gate;
+import '../tool/wasi_testsuite_gate.dart' as gate;
 
 void main() {
   test('Preview1 freezes its own WITX and complete official inventory', () {
-    final contract = gate.readPreview1Contract();
+    final contract = gate.readContract(gate.WasiTarget.preview1);
     final abi = contract['abi'] as Map;
     final suite = contract['testsuite'] as Map;
     expect(abi['commit'], 'fae981bae14809d91f9bc2d63852d461f331d161');
@@ -32,22 +32,19 @@ void main() {
       14,
       46,
     ]);
-    expect(
-      gate.preview1ExpectedCases(contract).values.expand((v) => v).length,
-      72,
-    );
+    expect(gate.expectedCases(contract).values.expand((v) => v).length, 72);
   });
 
   test('the frozen lock has an independent code anchor', () async {
     final directory = await Directory.systemTemp.createTemp('wasd-p1-anchor-');
     addTearDown(() => directory.delete(recursive: true));
     final file = File('${directory.path}/contract.json');
-    final contract = gate.readPreview1Contract();
+    final contract = gate.readContract(gate.WasiTarget.preview1);
     contract['testsuite']['source_commit'] = 'different-source';
     contract['testsuite']['inputs'][0]['sha256'] = 'matching-new-input-hash';
     await file.writeAsString(jsonEncode(contract));
     expect(
-      () => gate.readPreview1Contract(file: file),
+      () => gate.readContract(gate.WasiTarget.preview1, file: file),
       throwsA(
         isA<StateError>().having(
           (error) => error.message,
@@ -77,7 +74,7 @@ void main() {
       );
       final totals = <String, int>{};
       expect(
-        () => gate.verifyPreview1Fixtures(contract, directory, totals: totals),
+        () => gate.verifyFixtures(contract, directory, totals: totals),
         throwsStateError,
       );
       expect(totals['files_total'], 2);
@@ -108,33 +105,32 @@ void main() {
         await File('${directory.path}/a/extra.wasm').writeAsBytes(bytes);
       }
       if (mutation == 'none') {
-        expect(gate.verifyPreview1Fixtures(contract, directory), 1);
+        expect(gate.verifyFixtures(contract, directory), 1);
       } else {
         expect(
-          () => gate.verifyPreview1Fixtures(contract, directory),
+          () => gate.verifyFixtures(contract, directory),
           throwsA(anyOf(isA<StateError>(), isA<FileSystemException>())),
         );
       }
     });
   }
 
-  test('runner inputs are pinned independently of the P3 checkout', () async {
-    final directory = await Directory.systemTemp.createTemp('wasd-p1-runner-');
-    addTearDown(() => directory.delete(recursive: true));
-    final bytes = utf8.encode('official runner');
-    final source = File('${directory.path}/runner.py');
-    await source.writeAsBytes(bytes);
-    final contract = _contract();
-    (contract['testsuite'] as Map)['runner_inputs'] = [
-      _input('runner.py', bytes),
-    ];
-    gate.verifyPreview1Runner(contract, directory);
-    await source.writeAsString('different runner');
-    expect(
-      () => gate.verifyPreview1Runner(contract, directory),
-      throwsStateError,
-    );
-  });
+  test(
+    'runner inputs are pinned independently of the fixture checkout',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'wasd-p1-runner-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final bytes = utf8.encode('official runner');
+      final source = File('${directory.path}/runner.py');
+      await source.writeAsBytes(bytes);
+      final inputs = [_input('runner.py', bytes)];
+      gate.verifyRunner(inputs, directory);
+      await source.writeAsString('different runner');
+      expect(() => gate.verifyRunner(inputs, directory), throwsStateError);
+    },
+  );
 
   for (final invalid in [
     'empty',
@@ -153,7 +149,7 @@ void main() {
       if (invalid == 'count') {
         (contract['testsuite'] as Map)['fixture_count'] = 99;
       }
-      expect(() => gate.preview1ExpectedCases(contract), throwsStateError);
+      expect(() => gate.expectedCases(contract), throwsStateError);
     });
   }
 
@@ -163,7 +159,7 @@ void main() {
     ],
   );
   test('official results require every unique case to execute and pass', () {
-    final report = gate.validatePreview1Results(_results(), contract);
+    final report = gate.validateResults(_results(), contract);
     expect(report['status'], 'passed');
     expect((report['totals'] as Map)['passed'], 2);
     expect((report['totals'] as Map)['executed'], 2);
@@ -172,7 +168,7 @@ void main() {
   test('invalid result records remain in total and failed counts', () {
     final raw = _results();
     raw['results'][0]['tests'][0] = null;
-    final report = gate.validatePreview1Results(raw, contract);
+    final report = gate.validateResults(raw, contract);
     expect(report['status'], 'failed');
     expect((report['totals'] as Map)['total'], 2);
     expect((report['totals'] as Map)['passed'], 1);
@@ -182,7 +178,7 @@ void main() {
   test('duplicate suite cases are counted as rejected results', () {
     final raw = _results();
     (raw['results'] as List).add(jsonDecode(jsonEncode(raw['results'][0])));
-    final report = gate.validatePreview1Results(raw, contract);
+    final report = gate.validateResults(raw, contract);
     expect(report['status'], 'failed');
     expect((report['totals'] as Map)['total'], 4);
     expect((report['totals'] as Map)['passed'], 2);
@@ -239,7 +235,7 @@ void main() {
           case 'exit':
             break;
         }
-        final report = gate.validatePreview1Results(
+        final report = gate.validateResults(
           raw,
           contract,
           runnerExitCode: corruption == 'exit' ? 1 : 0,

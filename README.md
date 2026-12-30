@@ -501,9 +501,9 @@ tool/test_package_consumer.sh
 dart test test/wasi_test.dart test/wasm_test.dart
 dart test test/wasi_preview2_conformance_test.dart test/wasi_preview2_http_proxy_toolchain_test.dart
 dart test test/wasi_preview3_async_runtime_test.dart test/wasi_preview3_service_runner_test.dart test/wasi_preview3_standard_wit_test.dart test/wasi_preview3_sockets_test.dart
-dart run tool/wasi_testsuite_preview3_runner.dart \
-  --testsuite-dir=/path/to/wasi-testsuite \
-  --runner-dir=/path/to/wasi-testsuite/test-runner \
+dart run tool/wasi_testsuite_gate.dart preview3 \
+  --testsuite-dir=/path/to/wasi-testsuite-fixtures \
+  --runner-dir=/path/to/wasi-testsuite-source/test-runner \
   --python=/path/to/venv/bin/python
 ```
 
@@ -520,9 +520,10 @@ text assertions respectively. See the [interpreter options](https://github.com/m
 
 The Preview1 harness exercises the same 72 selected official guests on the
 VM, Node and Chrome interpreters and the Node and Chrome WebAssembly engines.
-The Linux and macOS native AOT jobs run the upstream Preview1 harness and
-the official `0.3.0` suite with 45/45 passing fixtures. Separate command and
-service guests cover each of `0.3.0`, `0.3.1` and `0.3.2` on all three runtimes.
+The Linux and macOS native AOT jobs verify the pinned inputs and require
+72/72 official Preview1 cases and 45/45 official `0.3.0` cases to pass.
+Use `preview1` or `preview3` in the gate command above. Separate command
+and service guests cover each of `0.3.0`, `0.3.1` and `0.3.2` on all three runtimes.
 
 The [Component Model execution suite](https://github.com/medz/wasd/blob/main/doc/standards.md) runs 74 files
 at revision `0220da84209397d9067c19cac83dae969aa85a7b`.
