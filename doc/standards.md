@@ -16,7 +16,7 @@ per commit. Each result below applies to its named inputs and runtime.
 | Custom page sizes proposal | [5 pinned scripts](https://github.com/WebAssembly/testsuite/tree/193e551ff22663995b1ac95dc62344133669e14b/proposals/custom-page-sizes) | 203 WASD commands and 4 external text assertions |
 | Wide arithmetic proposal | [1 pinned script](https://github.com/WebAssembly/testsuite/tree/193e551ff22663995b1ac95dc62344133669e14b/proposals/wide-arithmetic) | 109 WASD commands |
 | Component Model | [WebAssembly/component-model at `0220da8`](https://github.com/WebAssembly/component-model/tree/0220da84209397d9067c19cac83dae969aa85a7b/test) | 74 files, 1,742 WASD commands and five external text assertions |
-| Preview1 | [Frozen WITX](https://github.com/WebAssembly/WASI/tree/fae981bae14809d91f9bc2d63852d461f331d161/preview1/witx) | 72 selected upstream guests on native AOT and five portable runtime profiles |
+| Preview1 | [Frozen WITX](https://github.com/WebAssembly/WASI/tree/fae981bae14809d91f9bc2d63852d461f331d161/preview1/witx) | 72 upstream guests on native AOT and nine portable execution profiles |
 | WASI 0.2.12 | [Stable WIT](https://github.com/WebAssembly/WASI/tree/281ba75fafcd50961ef55f9e52747afcc9b71ede) | CLI command and HTTP proxy components on VM, Node and Chrome |
 | WASI 0.3.0, 0.3.1, 0.3.2 | [Versioned contracts](../tool/wasi_preview3_contract.lock.json) | CLI command and HTTP service per version on VM, Node and Chrome. The upstream native AOT suite runs 0.3.0 only |
 
@@ -147,16 +147,20 @@ Per-guest CPU accounting and CPU timers are unavailable.
 The portable Preview1 gate uses an in-repo Dart harness and the same 72
 upstream guests. It checks the locked SHA-256 for each input, passes the
 configured arguments and environment, mounts a fresh virtual filesystem per
-case and checks exit status and specified byte outputs. It exercises the
-interpreter on VM, Node and Chrome and the host WebAssembly engines on Node
-and Chrome (360 cases). Host filesystem and socket behavior have separate
-regressions in `test/wasi_test.dart`. The portable run does not exercise the
-upstream Python runner or OS durability guarantees.
+case and checks exit status and specified byte outputs. Each guest runs on
+the VM interpreter and on both the interpreter and the host WebAssembly
+engine in Node and Chrome. Each web target runs under both `dart2js` and
+`dart2wasm`, for 72 × (1 + 2 × 2 × 2) = 648 cases.
+
+Host filesystem and socket behavior have separate regressions in
+`test/wasi_test.dart`. The portable runs do not exercise the upstream
+Python runner or OS durability guarantees.
 
 ```sh
 git clone --filter=blob:none --no-checkout https://github.com/WebAssembly/wasi-testsuite.git build/wasi-preview1
 git -C build/wasi-preview1 checkout c63d52e69316d1aa2c9e7db6251892775204e7e0 -- tests/assemblyscript/testsuite/wasm32-wasip1 tests/c/testsuite/wasm32-wasip1 tests/rust/testsuite/wasm32-wasip1
 dart test -p vm -p node -p chrome test/wasi_preview1_official.dart --file-reporter=json:build/preview1-portable.json
+dart test -p node -p chrome -c dart2wasm test/wasi_preview1_official.dart --reporter=expanded
 ```
 
 ## WASI component worlds
@@ -292,7 +296,13 @@ dart pub publish --dry-run
 [The consumer check](../tool/test_package_consumer.sh) stages the library and
 a separate Dart package, rejects imports from `package:wasd/src/`, checks the
 CLI as a native executable and as JavaScript, then runs public tests under
-native AOT, the VM, Node and Chrome. API shape, package consumption and
-specification execution are independent checks. Before tagging a release,
-verify all three on the exact commit and review the platform-specific skips
+native AOT, the VM, Node and Chrome.
+
+The JS job runs Core, Component Model and WASI tests on Node and Chrome with
+both `dart2js` and `dart2wasm`. Use the standard text reporter for Node with
+`dart2wasm`. Adding a JSON file reporter can fail during test discovery
+when the runtime has no `Uri.base`.
+
+Before tagging a release, verify the API snapshot, package consumption and
+specification suites on the exact commit and review platform-specific skips
 in the [workflow reports](https://github.com/medz/wasd/actions/workflows/core.yml).

@@ -129,42 +129,30 @@ jobs:
         with:
           node-version: '26.11.1'
       - run: dart pub get
-      - run: dart test -p node test/wasm_test.dart test/wasm_async_host_js_test.dart
-      - run: dart test -p chrome test/wasm_test.dart test/wasm_async_host_js_test.dart
-      - run: dart test -p node test/wasm_host_globals_test.dart
-      - run: dart test -p chrome test/wasm_host_globals_test.dart
-      - run: dart test -p node test/wasm_table_test.dart
-      - run: dart test -p chrome test/wasm_table_test.dart
-      - run: dart test -p node test/wasm_exception_test.dart
-      - run: dart test -p chrome test/wasm_exception_test.dart
-      - run: dart test -p node test/component_test.dart
-      - run: dart test -p chrome test/component_test.dart
-      - run: dart test -p node test/wasi_component_wit_test.dart test/wasi_component_wit_adapter_runtime_test.dart test/wasi_component_adapter_plan_test.dart test/wasi_component_value_memory_test.dart
-      - run: dart test -p chrome test/wasi_component_wit_test.dart test/wasi_component_wit_adapter_runtime_test.dart test/wasi_component_adapter_plan_test.dart test/wasi_component_value_memory_test.dart
-      - run: dart test -p node test/wasi_test.dart
-      - run: dart test -p chrome test/wasi_test.dart
-      - name: Check Core and host bindings with dart2wasm
+      - name: Check Core, Component Model and WASI on Node and Chrome
         run: >-
-          dart test -p chrome -c dart2wasm
+          dart test -p node -p chrome
           test/wasm_test.dart test/wasm_async_host_js_test.dart
           test/wasm_host_globals_test.dart test/wasm_table_test.dart
           test/wasm_exception_test.dart test/wasm_memory_test.dart
-      - name: Check WASI byte transfers with dart2wasm
-        run: >-
-          dart test -p chrome -c dart2wasm
-          test/wasi_test.dart test/wasi_component_public_api_test.dart
-          test/wasi_component_profiles_test.dart --name 'random|short reads'
-      - run: >-
-          dart test -p node -p chrome
-          test/wasi_preview3_clocks_test.dart
-          test/wasi_preview3_filesystem_test.dart
-          test/wasi_preview3_http_test.dart
-          test/wasi_preview2_host_semantics_test.dart
-      - run: >-
-          dart test -p node -p chrome
+          test/component_test.dart test/wasi_test.dart
+          test/wasi_component_wit_test.dart test/wasi_component_wit_adapter_runtime_test.dart
+          test/wasi_component_adapter_plan_test.dart test/wasi_component_value_memory_test.dart
+          test/wasi_preview3_clocks_test.dart test/wasi_preview3_filesystem_test.dart
+          test/wasi_preview3_http_test.dart test/wasi_preview2_host_semantics_test.dart
           test/wasi_component_profiles_test.dart
-          test/wasi_preview3_standard_wit_test.dart
-          --name 'Preview3 (0[.]3[.][012] (executes|binds)|callback aliases|WIT plans reject)|resolves and caches the Preview3|keeps unsupported Preview3 version keys'
+      - name: Check Core and host bindings with dart2wasm on Node and Chrome
+        run: >-
+          dart test -p node -p chrome -c dart2wasm
+          test/wasm_test.dart test/wasm_async_host_js_test.dart
+          test/wasm_host_globals_test.dart test/wasm_table_test.dart
+          test/wasm_exception_test.dart test/wasm_memory_test.dart
+          test/component_test.dart test/wasi_test.dart
+          test/wasi_component_public_api_test.dart test/wasi_component_profiles_test.dart
+      - name: Resolve embedded Preview3 WIT on Node and Chrome
+        run: >-
+          dart test -p node -p chrome test/wasi_preview3_standard_wit_test.dart
+          --name 'resolves and caches the Preview3|keeps unsupported Preview3 version keys'
 
   package-consumer:
     runs-on: ubuntu-latest
@@ -206,15 +194,22 @@ jobs:
             tests/c/testsuite/wasm32-wasip1
             tests/rust/testsuite/wasm32-wasip1
           persist-credentials: false
-      - name: Execute pinned Preview1 guests on all portable backends
+      - name: Run Preview1 guests on the VM and with dart2js
         run: >-
           dart test -p vm -p node -p chrome test/wasi_preview1_official.dart
           --file-reporter=json:build/preview1-portable.json
+      - name: Run Preview1 guests with dart2wasm on Node and Chrome
+        shell: bash
+        run: >-
+          dart test -p node -p chrome -c dart2wasm test/wasi_preview1_official.dart
+          --reporter=expanded | tee build/preview1-wasm.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: wasi-preview1-portable
-          path: build/preview1-portable.json
+          path: |
+            build/preview1-portable.json
+            build/preview1-wasm.log
 
   windows-host:
     runs-on: windows-latest

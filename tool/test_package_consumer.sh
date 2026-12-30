@@ -27,7 +27,7 @@ dependencies:
     path: ../wasd
 dev_dependencies:
   crypto: ^3.0.7
-  test: ^1.26.3
+  test: ^1.31.2
 YAML
 # Reuse the dependencies fetched by the repository's dart pub get.
 dart pub get --offline
