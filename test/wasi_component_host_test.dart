@@ -386,6 +386,7 @@ void main() {
       final component = Component.decode(_canonicalMixedResourceBytes());
       final host = ComponentHost();
 
+      final before = host.table.defineType<int>('before').id;
       final plan = host.prepareComponent(component, validate: false);
 
       expect(plan.validationErrors, isEmpty);
@@ -395,13 +396,7 @@ void main() {
       expect(plan.canBind, isFalse);
       expect(plan.canBindWithAdapters, isFalse);
       expect(() => plan.bind(), throwsA(isA<ComponentHostBindingException>()));
-      expect(
-        () => host.canonicalHost.resourceHost.defineResourceType<int>(
-          0,
-          'manual-resource',
-        ),
-        returnsNormally,
-      );
+      expect(host.table.defineType<int>('after').id, before + 1);
     });
 
     test('reports async value memory layouts before binding', () {

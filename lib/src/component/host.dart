@@ -38,7 +38,6 @@ final class ComponentHost {
       return ComponentHostBindingPlan._(
         host: this,
         canonicalPlan: canonicalPlan,
-        resourceBindings: const [],
         resourceUses: const [],
         adapterPlans: const [],
         asyncValueBindings: const [],
@@ -46,10 +45,9 @@ final class ComponentHost {
       );
     }
     final resources = _canonicalHost.resourceHost;
-    final resourceBindings = resources.componentResourceBindings(component);
     final resourceUses = resources.componentCanonicalResourceUses(
       component,
-      resourceBindings: resourceBindings,
+      resourceBindings: canonicalPlan.resourceBindings,
     );
     final adapterPlans = componentCanonicalAdapterPlans(
       component,
@@ -65,7 +63,6 @@ final class ComponentHost {
     return ComponentHostBindingPlan._(
       host: this,
       canonicalPlan: canonicalPlan,
-      resourceBindings: resourceBindings,
       resourceUses: resourceUses,
       adapterPlans: adapterPlans,
       asyncValueBindings: asyncValueBindings,
@@ -112,7 +109,6 @@ final class ComponentHostBindingPlan {
   ComponentHostBindingPlan._({
     required ComponentHost host,
     required ComponentCanonicalBindingPlan canonicalPlan,
-    required this.resourceBindings,
     required this.resourceUses,
     required this.adapterPlans,
     required this.asyncValueBindings,
@@ -129,7 +125,8 @@ final class ComponentHostBindingPlan {
   final ComponentCanonicalBindingPlan _canonicalPlan;
 
   /// Component resource bindings captured before host binding.
-  final List<ComponentResourceBinding> resourceBindings;
+  List<ComponentResourceBinding> get resourceBindings =>
+      _canonicalPlan.resourceBindings;
 
   /// Canonical adapter resource-handle uses captured before host binding.
   final List<ComponentResourceUse> resourceUses;
@@ -346,7 +343,6 @@ extension ComponentCanonicalHostPlanBindings on ComponentHostBindingPlan {
     return ComponentHostBindingPlan._(
       host: _host,
       canonicalPlan: plan,
-      resourceBindings: resourceBindings,
       resourceUses: resourceUses,
       adapterPlans: adapterPlans,
       asyncValueBindings: asyncValueBindings,

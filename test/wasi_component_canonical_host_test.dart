@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/component/canonical_host.dart';
+import 'package:wasd/src/component/resource_host.dart';
 import 'package:wasd/src/component/subtask.dart';
 import 'package:wasd/src/component/task.dart';
 import 'package:wasd/src/component/waitable_set.dart';
@@ -13,11 +14,14 @@ void main() {
     test('invokes mixed canonical operations by canonical index', () {
       final host = ComponentCanonicalHost(availableParallelism: 3);
       final dropped = <int>[];
-      host.resourceHost.defineResourceType<int>(
-        0,
-        'descriptor',
-        onDrop: dropped.add,
-      );
+      final bound = host.resourceHost.createResourceBindingSet<int>(const [
+        ComponentResourceBinding(
+          componentTypeIndex: 0,
+          name: 'descriptor',
+          representation: ComponentResourceRepresentation.i32,
+          isAbstract: false,
+        ),
+      ], onDrop: (_, value) => dropped.add(value));
       final program = host.bindCanonicalDefinitions(const [
         ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.resourceNew,
@@ -52,7 +56,7 @@ void main() {
           kind: ComponentCanonicalKind.resourceDrop,
           typeIndex: 0,
         ),
-      ]);
+      ], resourceBindingSet: bound);
 
       expect(program.operations.map((operation) => operation.kind), [
         ComponentCanonicalKind.resourceNew,

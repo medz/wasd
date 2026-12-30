@@ -410,9 +410,8 @@ _Metric _benchmarkDropCallbacks(int iterations) {
 
 _Metric _benchmarkProgramInvoke(int iterations) {
   final component = Component.decode(_resourceProgramBytes());
-  final host = ComponentResourceHost();
-  host.defineResourceTypeFromComponent<int>(component, 0, 'resource');
-  final program = host.bindCanonicalDefinitions(component);
+  final host = ComponentCanonicalHost();
+  final program = host.bindComponent(component);
   var checksum = 0;
 
   final watch = Stopwatch()..start();
@@ -2458,7 +2457,14 @@ int _checksumStringListOutput(Uint8List bytes, ByteData data) {
 
 _Metric _benchmarkCanonicalHostProgram(int iterations) {
   final host = ComponentCanonicalHost(availableParallelism: 4);
-  host.resourceHost.defineResourceType<int>(0, 'resource');
+  final bound = host.resourceHost.createResourceBindingSet<int>(const [
+    ComponentResourceBinding(
+      componentTypeIndex: 0,
+      name: 'resource',
+      representation: ComponentResourceRepresentation.i32,
+      isAbstract: false,
+    ),
+  ]);
   final program = host.bindCanonicalDefinitions(const [
     ComponentCanonicalDefinition(
       kind: ComponentCanonicalKind.resourceNew,
@@ -2489,7 +2495,7 @@ _Metric _benchmarkCanonicalHostProgram(int iterations) {
       kind: ComponentCanonicalKind.resourceDrop,
       typeIndex: 0,
     ),
-  ]);
+  ], resourceBindingSet: bound);
   var checksum = 0;
 
   final watch = Stopwatch()..start();

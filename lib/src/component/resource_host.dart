@@ -59,39 +59,6 @@ final class ComponentResourceHost {
   /// Resource table used by this host.
   final ComponentResourceTable table;
 
-  final Map<int, _RegisteredResourceType> _resourceTypes =
-      <int, _RegisteredResourceType>{};
-
-  /// Defines the host resource type for a component type index.
-  ComponentResourceType<T> defineResourceType<T extends Object>(
-    int componentTypeIndex,
-    String name, {
-    void Function(T resource)? onDrop,
-  }) {
-    return _defineResourceType<T>(
-      componentTypeIndex,
-      name,
-      representation: ComponentResourceRepresentation.unconstrained,
-      onDrop: onDrop,
-    );
-  }
-
-  /// Defines a host resource type from a decoded component resource type.
-  ComponentResourceType<T> defineResourceTypeFromComponent<T extends Object>(
-    Component component,
-    int componentTypeIndex,
-    String name, {
-    void Function(T resource)? onDrop,
-  }) {
-    final resource = _decodedResourceType(component, componentTypeIndex);
-    return _defineResourceType<T>(
-      componentTypeIndex,
-      name,
-      representation: _resourceRepresentation(resource),
-      onDrop: onDrop,
-    );
-  }
-
   /// Returns the component resource type bindings in component type-index order.
   List<ComponentResourceBinding> componentResourceBindings(
     Component component,
@@ -212,46 +179,7 @@ final class ComponentResourceHost {
     return List<ComponentResourceUse>.unmodifiable(uses);
   }
 
-  /// Defines all decoded component resource types from one component scan.
-  List<ComponentResourceType<T>> defineComponentResourceTypes<T extends Object>(
-    Component component, {
-    String Function(ComponentResourceBinding binding)? nameForBinding,
-    void Function(ComponentResourceBinding binding, T resource)? onDrop,
-  }) {
-    return defineResourceBindings<T>(
-      componentResourceBindings(component),
-      nameForBinding: nameForBinding,
-      onDrop: onDrop,
-    );
-  }
-
-  /// Defines resource types from a prepared component resource binding list.
-  List<ComponentResourceType<T>> defineResourceBindings<T extends Object>(
-    Iterable<ComponentResourceBinding> bindings, {
-    String Function(ComponentResourceBinding binding)? nameForBinding,
-    void Function(ComponentResourceBinding binding, T resource)? onDrop,
-  }) {
-    final bindingList = bindings is List<ComponentResourceBinding>
-        ? bindings
-        : bindings.toList(growable: false);
-    checkResourceBindingsAvailable(bindingList);
-    final types = <ComponentResourceType<T>>[];
-    for (final binding in bindingList) {
-      types.add(
-        _defineResourceType<T>(
-          binding.componentTypeIndex,
-          nameForBinding?.call(binding) ?? binding.name,
-          representation: binding.representation,
-          onDrop: onDrop == null
-              ? null
-              : (resource) => onDrop(binding, resource),
-        ),
-      );
-    }
-    return List<ComponentResourceType<T>>.unmodifiable(types);
-  }
-
-  /// Creates an instance-local resource binding without mutating index state.
+  /// Creates fresh nominal types for one component instance.
   ComponentResourceBindingSet<T> createResourceBindingSet<T extends Object>(
     Iterable<ComponentResourceBinding> bindings, {
     String Function(ComponentResourceBinding binding)? nameForBinding,
@@ -295,27 +223,6 @@ final class ComponentResourceHost {
     );
   }
 
-  /// Throws if [bindings] cannot be added to this host's legacy index registry.
-  ///
-  /// Instance-local bindings should use [createResourceBindingSet], which does
-  /// not reserve component-local type indexes on the shared host.
-  void checkResourceBindingsAvailable(
-    Iterable<ComponentResourceBinding> bindings,
-  ) {
-    final bindingList = bindings is List<ComponentResourceBinding>
-        ? bindings
-        : bindings.toList(growable: false);
-    _checkResourceBindingDescriptors(bindingList);
-    for (final binding in bindingList) {
-      final componentTypeIndex = binding.componentTypeIndex;
-      if (_resourceTypes.containsKey(componentTypeIndex)) {
-        throw StateError(
-          'Component resource type index $componentTypeIndex is already bound.',
-        );
-      }
-    }
-  }
-
   void _checkResourceBindingDescriptors(
     Iterable<ComponentResourceBinding> bindings,
   ) {
@@ -333,59 +240,6 @@ final class ComponentResourceHost {
         );
       }
     }
-  }
-
-  ComponentResourceType<T> _defineResourceType<T extends Object>(
-    int componentTypeIndex,
-    String name, {
-    required ComponentResourceRepresentation representation,
-    void Function(T resource)? onDrop,
-  }) {
-    if (_resourceTypes.containsKey(componentTypeIndex)) {
-      throw StateError(
-        'Component resource type index $componentTypeIndex is already bound.',
-      );
-    }
-    final type = table.defineType<T>(name, onDrop: onDrop);
-    _resourceTypes[componentTypeIndex] = _RegisteredResourceType<T>(
-      type,
-      representation,
-    );
-    return type;
-  }
-
-  /// Binds a decoded canonical resource definition to an executable operation.
-  ComponentCanonicalResourceOperation bindCanonicalDefinition(
-    ComponentCanonicalDefinition definition,
-  ) {
-    if (!_isResourceCanonicalKind(definition.kind)) {
-      throw UnsupportedError(
-        'Wasm component canonical ${definition.kind.name} is not a resource operation.',
-      );
-    }
-    final typeIndex = definition.typeIndex;
-    final resourceType = typeIndex == null ? null : _resourceTypes[typeIndex];
-    if (typeIndex == null || resourceType == null) {
-      throw StateError('Unknown component resource type index: $typeIndex.');
-    }
-    return ComponentCanonicalResourceOperation._(
-      table: table,
-      kind: definition.kind,
-      componentTypeIndex: typeIndex,
-      resourceType: resourceType,
-    );
-  }
-
-  /// Binds all decoded canonical resource definitions in [component].
-  ComponentCanonicalResourceProgram bindCanonicalDefinitions(
-    Component component,
-  ) {
-    return ComponentCanonicalResourceProgram(
-      operations: List<ComponentCanonicalResourceOperation>.unmodifiable([
-        for (final definition in component.canonicalDefinitions)
-          bindCanonicalDefinition(definition),
-      ]),
-    );
   }
 }
 
@@ -429,26 +283,49 @@ final class ComponentResourceBindingSet<T extends Object> {
 
   final Map<int, _RegisteredResourceType> _registeredTypes;
 
-  /// Binds [definition] against this instance's local type index space.
-  ComponentCanonicalResourceOperation bindCanonicalDefinition(
+  /// Resolves a canonical builtin once in this instance's local type space.
+  Object? Function(List<Object?>) bindCanonicalDefinition(
     ComponentCanonicalDefinition definition,
+    int canonicalIndex,
   ) {
-    if (!_isResourceCanonicalKind(definition.kind)) {
-      throw UnsupportedError(
-        'Wasm component canonical ${definition.kind.name} is not a resource operation.',
+    final index = definition.typeIndex;
+    final resource = _registeredTypes[index];
+    if (resource == null) {
+      throw StateError('Unknown component resource type index: $index.');
+    }
+
+    Object argument(List<Object?> args) {
+      if (args.length != 1 || args.single == null) {
+        throw StateError(
+          'Component canonical resource index $canonicalIndex expected one argument.',
+        );
+      }
+      return args.single!;
+    }
+
+    int handle(List<Object?> args) {
+      final value = argument(args);
+      if (value is int) return value;
+      throw StateError(
+        'Component canonical resource index $canonicalIndex expected an i32 handle.',
       );
     }
-    final typeIndex = definition.typeIndex;
-    final resourceType = typeIndex == null ? null : _registeredTypes[typeIndex];
-    if (typeIndex == null || resourceType == null) {
-      throw StateError('Unknown component resource type index: $typeIndex.');
-    }
-    return ComponentCanonicalResourceOperation._(
-      table: table,
-      kind: definition.kind,
-      componentTypeIndex: typeIndex,
-      resourceType: resourceType,
-    );
+
+    return switch (definition.kind) {
+      ComponentCanonicalKind.resourceNew => (args) => resource.resourceNew(
+        table,
+        argument(args),
+      ),
+      ComponentCanonicalKind.resourceRep => (args) => resource.resourceRep(
+        table,
+        handle(args),
+      ),
+      ComponentCanonicalKind.resourceDrop => (args) {
+        resource.resourceDrop(table, handle(args));
+        return null;
+      },
+      _ => throw UnsupportedError('Expected a canonical resource operation.'),
+    };
   }
 }
 
@@ -487,101 +364,6 @@ final class ComponentResourceUse {
   /// enough to resolve the handle to a resource type.
   final ComponentResourceBinding? binding;
 }
-
-/// Executable resource-only canonical program for a decoded component.
-final class ComponentCanonicalResourceProgram {
-  /// Creates a canonical resource program from ordered [operations].
-  const ComponentCanonicalResourceProgram({required this.operations});
-
-  /// Resource operations in component canonical definition order.
-  final List<ComponentCanonicalResourceOperation> operations;
-
-  /// Invokes the canonical resource operation at [canonicalIndex].
-  Object? invoke(int canonicalIndex, List<Object?> args) {
-    if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
-      throw StateError(
-        'Unknown component canonical resource index: $canonicalIndex.',
-      );
-    }
-    final operation = operations[canonicalIndex];
-    switch (operation.kind) {
-      case ComponentCanonicalKind.resourceNew:
-        _expectArity(canonicalIndex, args, 1);
-        final representation = args.single;
-        if (representation == null) {
-          throw StateError(
-            'Component canonical resource.new requires a representation.',
-          );
-        }
-        return operation.resourceNew(representation);
-      case ComponentCanonicalKind.resourceRep:
-        _expectArity(canonicalIndex, args, 1);
-        return operation.resourceRep(
-          _expectHandle(canonicalIndex, args.single),
-        );
-      case ComponentCanonicalKind.resourceDrop:
-        _expectArity(canonicalIndex, args, 1);
-        operation.resourceDrop(_expectHandle(canonicalIndex, args.single));
-        return null;
-      default:
-        throw UnsupportedError(
-          'Wasm component canonical ${operation.kind.name} is not executable by the resource program.',
-        );
-    }
-  }
-}
-
-/// Executable form of a canonical resource operation.
-final class ComponentCanonicalResourceOperation {
-  const ComponentCanonicalResourceOperation._({
-    required this.table,
-    required this.kind,
-    required this.componentTypeIndex,
-    required _RegisteredResourceType resourceType,
-  }) : _resourceType = resourceType;
-
-  /// Resource table used by this operation.
-  final ComponentResourceTable table;
-
-  /// Canonical resource operation kind.
-  final ComponentCanonicalKind kind;
-
-  /// Component type index the operation targets.
-  final int componentTypeIndex;
-
-  final _RegisteredResourceType _resourceType;
-
-  /// Executes `resource.new`.
-  int resourceNew(Object representation) {
-    _requireKind(ComponentCanonicalKind.resourceNew);
-    return _resourceType.resourceNew(table, representation);
-  }
-
-  /// Executes `resource.rep`.
-  Object resourceRep(int handle) {
-    _requireKind(ComponentCanonicalKind.resourceRep);
-    return _resourceType.resourceRep(table, handle);
-  }
-
-  /// Executes `resource.drop`.
-  void resourceDrop(int handle) {
-    _requireKind(ComponentCanonicalKind.resourceDrop);
-    _resourceType.resourceDrop(table, handle);
-  }
-
-  void _requireKind(ComponentCanonicalKind expected) {
-    if (kind != expected) {
-      throw StateError(
-        'Component canonical ${kind.name} cannot execute ${expected.name}.',
-      );
-    }
-  }
-}
-
-bool _isResourceCanonicalKind(ComponentCanonicalKind kind) =>
-    kind == ComponentCanonicalKind.resourceNew ||
-    kind == ComponentCanonicalKind.resourceRep ||
-    kind == ComponentCanonicalKind.resourceDrop;
 
 ComponentFunctionTypeContext? _canonicalAdapterFunctionTypeContext(
   Component component,
@@ -856,27 +638,6 @@ final class _RegisteredResourceType<T extends Object> {
   }
 }
 
-ComponentResourceDefinition _decodedResourceType(
-  Component component,
-  int componentTypeIndex,
-) {
-  if (componentTypeIndex < 0 ||
-      componentTypeIndex >= component.componentTypeIndexDefinitions.length) {
-    throw StateError(
-      'Unknown component resource type index: $componentTypeIndex.',
-    );
-  }
-  final definition =
-      component.componentTypeIndexDefinitions[componentTypeIndex];
-  final resource = definition.resource;
-  if (definition.kind != ComponentTypeKind.resource || resource == null) {
-    throw StateError(
-      'component type index $componentTypeIndex is not a resource type.',
-    );
-  }
-  return resource;
-}
-
 ComponentResourceRepresentation _resourceRepresentation(
   ComponentResourceDefinition resource,
 ) {
@@ -911,24 +672,6 @@ void _validateRepresentation(
   }
   throw StateError(
     'Component resource $name expected ${representation.name} representation.',
-  );
-}
-
-void _expectArity(int canonicalIndex, List<Object?> args, int expected) {
-  if (args.length != expected) {
-    throw StateError(
-      'Component canonical resource index $canonicalIndex expected '
-      '$expected arguments, got ${args.length}.',
-    );
-  }
-}
-
-int _expectHandle(int canonicalIndex, Object? value) {
-  if (value is int) {
-    return value;
-  }
-  throw StateError(
-    'Component canonical resource index $canonicalIndex expected an i32 handle.',
   );
 }
 

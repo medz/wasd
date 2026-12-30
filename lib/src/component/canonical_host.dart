@@ -126,6 +126,9 @@ final class ComponentCanonicalHost {
         component.componentTypeIndexDefinitions,
       ),
       typeScope: component.componentTypeIndexScope,
+      resourceBindings: validationErrors.isEmpty
+          ? resourceHost.componentResourceBindings(component)
+          : const [],
       validationErrors: List<ComponentValidationError>.unmodifiable(
         validationErrors,
       ),
@@ -135,8 +138,9 @@ final class ComponentCanonicalHost {
 
   /// Binds canonical definitions in their decoded canonical index order.
   ComponentCanonicalProgram bindCanonicalDefinitions(
-    Iterable<ComponentCanonicalDefinition> definitions,
-  ) {
+    Iterable<ComponentCanonicalDefinition> definitions, {
+    ComponentResourceBindingSet<Object>? resourceBindingSet,
+  }) {
     final definitionList = definitions is List<ComponentCanonicalDefinition>
         ? definitions
         : definitions.toList(growable: false);
@@ -144,7 +148,10 @@ final class ComponentCanonicalHost {
     if (unsupported.isNotEmpty) {
       throw ComponentCanonicalHostUnsupportedException(unsupported);
     }
-    return _bindSupportedCanonicalDefinitions(definitionList);
+    return _bindSupportedCanonicalDefinitions(
+      definitionList,
+      resourceBindingSet: resourceBindingSet,
+    );
   }
 
   ComponentCanonicalProgram _bindSupportedCanonicalDefinitions(
@@ -247,7 +254,18 @@ final class ComponentCanonicalHost {
       case ComponentCanonicalKind.resourceNew:
       case ComponentCanonicalKind.resourceDrop:
       case ComponentCanonicalKind.resourceRep:
-        return _bindResource(definition, resourceBindingSet);
+        if (resourceBindingSet == null) {
+          throw StateError(
+            'Canonical resource operations require instance bindings.',
+          );
+        }
+        return ComponentCanonicalOperation._(
+          kind: definition.kind,
+          invoke: resourceBindingSet.bindCanonicalDefinition(
+            definition,
+            canonicalIndex,
+          ),
+        );
       case ComponentCanonicalKind.backpressureInc:
       case ComponentCanonicalKind.backpressureDec:
       case ComponentCanonicalKind.streamForward:
@@ -349,22 +367,6 @@ final class ComponentCanonicalHost {
             resultPointer: resultPointer,
             realloc: realloc,
           ),
-    );
-  }
-
-  ComponentCanonicalOperation _bindResource(
-    ComponentCanonicalDefinition definition,
-    ComponentResourceBindingSet<Object>? resourceBindingSet,
-  ) {
-    final program = ComponentCanonicalResourceProgram(
-      operations: [
-        resourceBindingSet?.bindCanonicalDefinition(definition) ??
-            resourceHost.bindCanonicalDefinition(definition),
-      ],
-    );
-    return ComponentCanonicalOperation._(
-      kind: definition.kind,
-      invoke: (args) => program.invoke(0, args),
     );
   }
 
@@ -495,6 +497,7 @@ final class ComponentCanonicalBindingPlan {
     required this.canonicalDefinitions,
     required this.typeDefinitions,
     required this.typeScope,
+    required this.resourceBindings,
     required this.validationErrors,
     Map<int, ComponentCanonicalOperation> runtimeOperations = const {},
     required this.unsupportedDefinitions,
@@ -512,6 +515,9 @@ final class ComponentCanonicalBindingPlan {
 
   /// Definition-local type scopes retained for imported aliases.
   final ComponentTypeScope? typeScope;
+
+  /// Resource descriptors in component type-index order.
+  final List<ComponentResourceBinding> resourceBindings;
 
   /// Component validation errors that must be fixed before binding.
   final List<ComponentValidationError> validationErrors;
@@ -558,7 +564,9 @@ final class ComponentCanonicalBindingPlan {
       runtimeOperations: _runtimeOperations,
       typeDefinitions: typeDefinitions,
       typeScope: typeScope,
-      resourceBindingSet: resourceBindingSet,
+      resourceBindingSet:
+          resourceBindingSet ??
+          _host.resourceHost.createResourceBindingSet<Object>(resourceBindings),
       asyncValueBindingSet: asyncValueBindingSet,
       adapterOperations: Map.unmodifiable(adaptersByCanonicalIndex),
     );
@@ -597,6 +605,7 @@ extension ComponentRuntimeOperations on ComponentCanonicalBindingPlan {
       canonicalDefinitions: canonicalDefinitions,
       typeDefinitions: typeDefinitions,
       typeScope: typeScope,
+      resourceBindings: resourceBindings,
       validationErrors: validationErrors,
       runtimeOperations: ops,
       unsupportedDefinitions: [

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/src/component/canonical_host.dart';
 import 'package:wasd/src/component/resource_host.dart';
 import 'package:wasd/src/component/model.dart';
 
@@ -8,79 +9,32 @@ import 'support/component_fixtures.dart';
 
 void main() {
   group('ComponentResourceHost', () {
-    test(
-      'binds decoded canonical resource operations to the resource table',
-      () {
-        final component = Component.decode(_canonicalResourceNewBytes());
-        final host = ComponentResourceHost();
-        final dropped = <int>[];
-        host.defineResourceTypeFromComponent<int>(
-          component,
-          0,
-          'descriptor',
-          onDrop: dropped.add,
-        );
-
-        final newOperation = host.bindCanonicalDefinition(
-          component.canonicalDefinitions.single,
-        );
-        final repOperation = host.bindCanonicalDefinition(
-          const ComponentCanonicalDefinition(
-            kind: ComponentCanonicalKind.resourceRep,
-            typeIndex: 0,
-          ),
-        );
-        final dropOperation = host.bindCanonicalDefinition(
-          const ComponentCanonicalDefinition(
-            kind: ComponentCanonicalKind.resourceDrop,
-            typeIndex: 0,
-          ),
-        );
-
-        final handle = newOperation.resourceNew(9);
-
-        expect(repOperation.resourceRep(handle), 9);
-        expect(() => newOperation.resourceRep(handle), throwsStateError);
-        dropOperation.resourceDrop(handle);
-        expect(dropped, [9]);
-        expect(() => repOperation.resourceRep(handle), throwsStateError);
-      },
-    );
-
-    test('binds decoded canonical resource definitions as a program', () {
-      final component = Component.decode(_canonicalResourceProgramBytes());
-      final host = ComponentResourceHost();
-      final dropped = <int>[];
-      host.defineResourceTypeFromComponent<int>(
-        component,
-        0,
-        'descriptor',
-        onDrop: dropped.add,
+    test('each binding of a canonical plan owns its resource types', () {
+      final host = ComponentCanonicalHost();
+      final plan = host.prepareComponent(
+        Component.decode(_canonicalResourceProgramBytes()),
       );
+      expect(plan.canBind, isTrue);
+      final first = plan.bind();
+      final second = plan.bind();
+      final a = first.invoke(0, [11]);
+      final b = second.invoke(0, [22]);
 
-      final program = host.bindCanonicalDefinitions(component);
-
-      expect(program.operations, hasLength(3));
-      expect(program.operations.map((operation) => operation.kind), [
-        ComponentCanonicalKind.resourceNew,
-        ComponentCanonicalKind.resourceRep,
-        ComponentCanonicalKind.resourceDrop,
-      ]);
-      expect(() => program.operations.clear(), throwsUnsupportedError);
-
-      final handle = program.operations[0].resourceNew(21);
-
-      expect(program.operations[1].resourceRep(handle), 21);
-      program.operations[2].resourceDrop(handle);
-      expect(dropped, [21]);
+      expect(() => first.invoke(1, [b]), throwsStateError);
+      expect(() => second.invoke(2, [a]), throwsStateError);
+      expect(first.invoke(1, [a]), 11);
+      expect(second.invoke(1, [b]), 22);
+      first.invoke(2, [a]);
+      second.invoke(2, [b]);
+      expect(host.table.activeCount, 0);
     });
 
     test('binds resource.drop for imported abstract resources', () {
       final component = Component.decode(_importedResourceDropBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentResourceHost();
+      final host = ComponentCanonicalHost();
       final dropped = <int>[];
-      final bindings = host.componentResourceBindings(component);
+      final bindings = host.resourceHost.componentResourceBindings(component);
 
       expect(bindings, hasLength(1));
       expect(bindings.single.componentTypeIndex, 0);
@@ -91,8 +45,8 @@ void main() {
         ComponentResourceRepresentation.unconstrained,
       );
 
-      final types = host.defineComponentResourceTypes<int>(
-        component,
+      final bound = host.resourceHost.createResourceBindingSet<int>(
+        bindings,
         nameForBinding: (binding) => 'imported-${binding.name}',
         onDrop: (binding, resource) {
           expect(binding.componentTypeIndex, 0);
@@ -100,9 +54,13 @@ void main() {
         },
       );
 
+      final types = bound.resourceTypes;
       expect(types.single.name, 'imported-resource[0]');
 
-      final program = host.bindCanonicalDefinitions(component);
+      final program = host.bindCanonicalDefinitions(
+        component.canonicalDefinitions,
+        resourceBindingSet: bound,
+      );
       final handle = host.table.resourceNew(types.single, 55);
 
       expect(program.operations, hasLength(1));
@@ -137,8 +95,8 @@ void main() {
     test('plans and binds all decoded component resource types', () {
       final component = Component.decode(_canonicalResourceProgramBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentResourceHost();
-      final bindings = host.componentResourceBindings(component);
+      final host = ComponentCanonicalHost();
+      final bindings = host.resourceHost.componentResourceBindings(component);
 
       expect(bindings, hasLength(1));
       expect(bindings.single.componentTypeIndex, 0);
@@ -161,17 +119,21 @@ void main() {
       );
 
       final dropped = <int>[];
-      final types = host.defineComponentResourceTypes<int>(
-        component,
+      final bound = host.resourceHost.createResourceBindingSet<int>(
+        bindings,
         onDrop: (binding, resource) {
           expect(binding.representation, ComponentResourceRepresentation.i32);
           dropped.add(resource);
         },
       );
 
+      final types = bound.resourceTypes;
       expect(types.single.name, 'resource[0]');
 
-      final program = host.bindCanonicalDefinitions(component);
+      final program = host.bindCanonicalDefinitions(
+        component.canonicalDefinitions,
+        resourceBindingSet: bound,
+      );
       final handle = program.invoke(0, <Object?>[123]);
 
       expect(program.invoke(1, <Object?>[handle]), 123);
@@ -182,9 +144,9 @@ void main() {
     test('reports canonical lift resource handle uses', () {
       final component = Component.decode(canonicalResourceLiftComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentResourceHost();
-
-      final uses = host.componentCanonicalResourceUses(component);
+      final uses = ComponentResourceHost().componentCanonicalResourceUses(
+        component,
+      );
 
       expect(uses, hasLength(3));
       expect(() => uses.clear(), throwsUnsupportedError);
@@ -216,9 +178,10 @@ void main() {
 
     test('does not report resource operations as adapter handle uses', () {
       final component = Component.decode(_canonicalResourceProgramBytes());
-      final host = ComponentResourceHost();
-
-      expect(host.componentCanonicalResourceUses(component), isEmpty);
+      expect(
+        ComponentResourceHost().componentCanonicalResourceUses(component),
+        isEmpty,
+      );
     });
 
     test(
@@ -241,12 +204,16 @@ void main() {
         ];
 
         expect(
-          () => host.defineResourceBindings<int>(bindings),
+          () => host.createResourceBindingSet<int>(bindings),
           throwsStateError,
         );
         expect(
-          () => host.defineResourceType<int>(0, 'manual-resource'),
-          returnsNormally,
+          host
+              .createResourceBindingSet<int>([bindings.first])
+              .resourceTypes
+              .single
+              .id,
+          0,
         );
       },
     );
@@ -275,16 +242,17 @@ void main() {
           _aliasedInstanceResourceCanonicalProgramBytes(),
         );
         expect(component.validate(), isEmpty);
-        final host = ComponentResourceHost();
+        final host = ComponentCanonicalHost();
         final dropped = <int>[];
-        host.defineResourceTypeFromComponent<int>(
-          component,
-          1,
-          'aliased-resource',
-          onDrop: dropped.add,
+        final bound = host.resourceHost.createResourceBindingSet<int>(
+          host.resourceHost.componentResourceBindings(component),
+          onDrop: (_, v) => dropped.add(v),
         );
 
-        final program = host.bindCanonicalDefinitions(component);
+        final program = host.bindCanonicalDefinitions(
+          component.canonicalDefinitions,
+          resourceBindingSet: bound,
+        );
         final handle = program.invoke(0, <Object?>[89]);
 
         expect(program.invoke(1, <Object?>[handle]), 89);
@@ -298,16 +266,18 @@ void main() {
         _instantiatedComponentResourceAliasDropBytes(),
       );
       expect(component.validate(), isEmpty);
-      final host = ComponentResourceHost();
+      final host = ComponentCanonicalHost();
       final dropped = <int>[];
-      final type = host.defineResourceTypeFromComponent<int>(
-        component,
-        0,
-        'instantiated-resource',
-        onDrop: dropped.add,
+      final bound = host.resourceHost.createResourceBindingSet<int>(
+        host.resourceHost.componentResourceBindings(component),
+        onDrop: (_, v) => dropped.add(v),
       );
 
-      final program = host.bindCanonicalDefinitions(component);
+      final program = host.bindCanonicalDefinitions(
+        component.canonicalDefinitions,
+        resourceBindingSet: bound,
+      );
+      final type = bound.resourceTypes.single;
       final handle = host.table.resourceNew(type, 144);
 
       expect(program.operations, hasLength(1));
@@ -319,15 +289,16 @@ void main() {
 
     test('invokes decoded canonical resource program operations by index', () {
       final component = Component.decode(_canonicalResourceProgramBytes());
-      final host = ComponentResourceHost();
+      final host = ComponentCanonicalHost();
       final dropped = <int>[];
-      host.defineResourceTypeFromComponent<int>(
-        component,
-        0,
-        'descriptor',
-        onDrop: dropped.add,
+      final bound = host.resourceHost.createResourceBindingSet<int>(
+        host.resourceHost.componentResourceBindings(component),
+        onDrop: (_, v) => dropped.add(v),
       );
-      final program = host.bindCanonicalDefinitions(component);
+      final program = host.bindCanonicalDefinitions(
+        component.canonicalDefinitions,
+        resourceBindingSet: bound,
+      );
 
       final handle = program.invoke(0, <Object?>[34]);
 
@@ -340,88 +311,25 @@ void main() {
       expect(() => program.invoke(1, const <Object?>['bad']), throwsStateError);
     });
 
-    test('rejects non-resource canonical definitions in resource programs', () {
-      final component = Component.decode(_canonicalMixedResourceBytes());
-      final host = ComponentResourceHost();
-      host.defineResourceTypeFromComponent<int>(component, 0, 'descriptor');
-
-      expect(
-        () => host.bindCanonicalDefinitions(component),
-        throwsUnsupportedError,
-      );
-    });
-
-    test('rejects unbound type indexes and non-resource definitions', () {
-      final host = ComponentResourceHost();
-
-      expect(
-        () => host.bindCanonicalDefinition(
-          const ComponentCanonicalDefinition(
-            kind: ComponentCanonicalKind.resourceNew,
-            typeIndex: 0,
-          ),
-        ),
-        throwsStateError,
-      );
-
-      expect(
-        () => host.bindCanonicalDefinition(
-          const ComponentCanonicalDefinition(
-            kind: ComponentCanonicalKind.lower,
-            functionIndex: 0,
-          ),
-        ),
-        throwsUnsupportedError,
-      );
-    });
-
-    test('rejects representation values with the wrong host type', () {
-      final host = ComponentResourceHost();
-      host.defineResourceType<int>(0, 'descriptor');
-      final operation = host.bindCanonicalDefinition(
-        const ComponentCanonicalDefinition(
-          kind: ComponentCanonicalKind.resourceNew,
-          typeIndex: 0,
-        ),
-      );
-
-      expect(() => operation.resourceNew('bad'), throwsStateError);
-    });
-
-    test('rejects missing decoded resource type indexes', () {
-      final component = Component.decode(_canonicalResourceNewBytes());
-      final host = ComponentResourceHost();
-
-      expect(
-        () =>
-            host.defineResourceTypeFromComponent<int>(component, 1, 'missing'),
-        throwsStateError,
-      );
-    });
-
     test('rejects values outside decoded i32 resource representation', () {
       final component = Component.decode(_canonicalResourceNewBytes());
-      final host = ComponentResourceHost();
-      host.defineResourceTypeFromComponent<int>(component, 0, 'descriptor');
-      final operation = host.bindCanonicalDefinition(
-        component.canonicalDefinitions.single,
-      );
-      final dropOperation = host.bindCanonicalDefinition(
-        const ComponentCanonicalDefinition(
-          kind: ComponentCanonicalKind.resourceDrop,
-          typeIndex: 0,
-        ),
-      );
+      final host = ComponentCanonicalHost();
 
-      final maxHandle = operation.resourceNew(0x7fffffff);
-      final minHandle = operation.resourceNew(-0x80000000);
-
-      expect(maxHandle, isA<int>());
-      expect(minHandle, isA<int>());
-      expect(() => operation.resourceNew(0x80000000), throwsStateError);
-      expect(() => operation.resourceNew(-0x80000001), throwsStateError);
-      dropOperation.resourceDrop(maxHandle);
-      dropOperation.resourceDrop(minHandle);
+      final bound = host.resourceHost.createResourceBindingSet<int>(
+        host.resourceHost.componentResourceBindings(component),
+      );
+      final type = bound.resourceTypes.single;
+      final program = host.bindCanonicalDefinitions(
+        component.canonicalDefinitions,
+        resourceBindingSet: bound,
+      );
+      final maxHandle = program.invoke(0, [0x7fffffff]) as int;
+      final minHandle = program.invoke(0, [-0x80000000]) as int;
+      expect(() => program.invoke(0, [0x80000000]), throwsStateError);
+      expect(() => program.invoke(0, [-0x80000001]), throwsStateError);
+      expect(() => program.invoke(0, ['bad']), throwsStateError);
+      host.table.resourceDrop(type, maxHandle);
+      host.table.resourceDrop(type, minHandle);
     });
   });
 }
@@ -622,33 +530,3 @@ Uint8List _instantiatedComponentResourceAliasDropBytes() =>
       0x03,
       0x00,
     ]);
-
-Uint8List _canonicalMixedResourceBytes() => Uint8List.fromList(const <int>[
-  0x00,
-  0x61,
-  0x73,
-  0x6d,
-  0x0d,
-  0x00,
-  0x01,
-  0x00,
-  0x07,
-  0x08,
-  0x02,
-  0x3f,
-  0x7f,
-  0x00,
-  0x40,
-  0x00,
-  0x01,
-  0x00,
-  0x08,
-  0x07,
-  0x02,
-  0x02,
-  0x00,
-  0x01,
-  0x00,
-  0x00,
-  0x00,
-]);
