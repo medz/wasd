@@ -96,7 +96,7 @@ final class WASIPreview3HttpRequest {
     this.contents,
     required this.trailers,
     WASIPreview3HttpRequestOptions? options,
-    WASIComponentFuture<WasmComponentValueData>? transmissionResult,
+    ComponentFuture<ComponentValueData>? transmissionResult,
     void Function()? onDrop,
     WASIPreview3HttpFields Function(int handle)? takeTrailers,
   }) : headers = headers.immutableClone(),
@@ -108,7 +108,7 @@ final class WASIPreview3HttpRequest {
   /// Creates a request whose body has no trailers.
   factory WASIPreview3HttpRequest.noTrailers({
     required WASIPreview3HttpFields headers,
-    WASIComponentStream<int>? contents,
+    ComponentStream<int>? contents,
     WASIPreview3HttpRequestOptions? options,
     void Function()? onDrop,
   }) {
@@ -137,15 +137,15 @@ final class WASIPreview3HttpRequest {
   final WASIPreview3HttpFields headers;
 
   /// Optional request body stream.
-  final WASIComponentStream<int>? contents;
+  final ComponentStream<int>? contents;
 
   /// Body trailers completion supplied with this request.
-  final WASIComponentFuture<WasmComponentValueData> trailers;
+  final ComponentFuture<ComponentValueData> trailers;
 
   /// Immutable transport options.
   final WASIPreview3HttpRequestOptions? options;
 
-  final WASIComponentFuture<WasmComponentValueData>? _transmissionResult;
+  final ComponentFuture<ComponentValueData>? _transmissionResult;
   final WASIPreview3HttpFields Function(int handle)? _takeTrailers;
   void Function()? _onDrop;
   bool _bodyConsumed = false;
@@ -181,9 +181,7 @@ final class WASIPreview3HttpRequest {
     }
   }
 
-  List<Object?> _consumeBody(
-    WASIComponentReadableFuture<Object?> handlingResult,
-  ) {
+  List<Object?> _consumeBody(ComponentReadableFuture<Object?> handlingResult) {
     if (_bodyConsumed) {
       throw StateError('WASI HTTP request body was already consumed.');
     }
@@ -193,9 +191,7 @@ final class WASIPreview3HttpRequest {
     return <Object?>[contents, trailers];
   }
 
-  void _watchHandlingResult(
-    WASIComponentReadableFuture<Object?> handlingResult,
-  ) {
+  void _watchHandlingResult(ComponentReadableFuture<Object?> handlingResult) {
     unawaited(() async {
       var failed = false;
       try {
@@ -248,7 +244,7 @@ final class WASIPreview3HttpResponse {
     required WASIPreview3HttpFields headers,
     this.contents,
     required this.trailers,
-    WASIComponentFuture<WasmComponentValueData>? transmissionResult,
+    ComponentFuture<ComponentValueData>? transmissionResult,
     void Function()? onDrop,
     WASIPreview3HttpFields Function(int handle)? takeTrailers,
   }) : headers = headers.immutableClone(),
@@ -259,7 +255,7 @@ final class WASIPreview3HttpResponse {
   /// Creates a response whose body has no trailers.
   factory WASIPreview3HttpResponse.noTrailers({
     required WASIPreview3HttpFields headers,
-    WASIComponentStream<int>? contents,
+    ComponentStream<int>? contents,
     void Function()? onDrop,
   }) {
     return WASIPreview3HttpResponse(
@@ -277,14 +273,14 @@ final class WASIPreview3HttpResponse {
   final WASIPreview3HttpFields headers;
 
   /// Optional response body stream.
-  final WASIComponentStream<int>? contents;
+  final ComponentStream<int>? contents;
 
   /// Body trailers completion supplied with this response.
-  final WASIComponentFuture<WasmComponentValueData> trailers;
+  final ComponentFuture<ComponentValueData> trailers;
 
-  final WASIComponentFuture<WasmComponentValueData>? _transmissionResult;
+  final ComponentFuture<ComponentValueData>? _transmissionResult;
   final WASIPreview3HttpFields Function(int handle)? _takeTrailers;
-  WASIComponentResourceScopeLease? _resourceScopeLease;
+  ComponentResourceScopeLease? _resourceScopeLease;
   Future<void>? _transmissionCompletion;
   void Function()? _onDrop;
   bool _bodyConsumed = false;
@@ -313,9 +309,9 @@ final class WASIPreview3HttpResponse {
         await future.writable.completeWhenRead(
           result.isOk ? _unitOk() : _errorCodeResult(result.errorCode!),
         );
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        if (error.failure != WASIComponentAsyncEndpointFailure.dropped &&
-            error.failure != WASIComponentAsyncEndpointFailure.cancelled) {
+      } on ComponentAsyncEndpointStateError catch (error) {
+        if (error.failure != ComponentAsyncEndpointFailure.dropped &&
+            error.failure != ComponentAsyncEndpointFailure.cancelled) {
           rethrow;
         }
       }
@@ -365,7 +361,7 @@ final class WASIPreview3HttpResponse {
     }
   }
 
-  void _attachResourceScopeLease(WASIComponentResourceScopeLease lease) {
+  void _attachResourceScopeLease(ComponentResourceScopeLease lease) {
     if (_resourceScopeLease != null) {
       lease.release();
       throw StateError('WASI HTTP response already retains a resource scope.');
@@ -388,9 +384,7 @@ final class WASIPreview3HttpResponse {
     lease?.release();
   }
 
-  List<Object?> _consumeBody(
-    WASIComponentReadableFuture<Object?> handlingResult,
-  ) {
+  List<Object?> _consumeBody(ComponentReadableFuture<Object?> handlingResult) {
     if (_bodyConsumed) {
       throw StateError('WASI HTTP response body was already consumed.');
     }
@@ -400,9 +394,7 @@ final class WASIPreview3HttpResponse {
     return <Object?>[contents, trailers];
   }
 
-  void _watchHandlingResult(
-    WASIComponentReadableFuture<Object?> handlingResult,
-  ) {
+  void _watchHandlingResult(ComponentReadableFuture<Object?> handlingResult) {
     unawaited(() async {
       var failed = false;
       try {
@@ -480,18 +472,18 @@ final class WASIPreview3UnsupportedHttpBackend
 base class WASIPreview3HttpHost {
   /// Creates a Preview3 HTTP host.
   WASIPreview3HttpHost({
-    WASIComponentResourceTable? table,
+    ComponentResourceTable? table,
     WASIPreview3HttpBackend? clientBackend,
     WASIPreview3HttpBackend? handlerBackend,
     this.maximumRequestTimeoutNanos,
-  }) : table = table ?? WASIComponentResourceTable(),
+  }) : table = table ?? ComponentResourceTable(),
        clientBackend =
            clientBackend ?? const WASIPreview3UnsupportedHttpBackend(),
        handlerBackend =
            handlerBackend ?? const WASIPreview3UnsupportedHttpBackend();
 
   /// Shared component resource table.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
   /// Backend for `wasi:http/client.send`.
   final WASIPreview3HttpBackend clientBackend;
@@ -507,26 +499,26 @@ base class WASIPreview3HttpHost {
   /// Backends supplied by callers remain owned by their callers.
   void close({bool force = false}) {}
 
-  late final WASIComponentResourceType<WASIPreview3HttpFields> _fieldsType =
-      table.defineType<WASIPreview3HttpFields>('wasi:http/types@0.3.0.fields');
-  late final WASIComponentResourceType<WASIPreview3HttpRequest> _requestType =
-      table.defineType<WASIPreview3HttpRequest>(
+  late final ComponentResourceType<WASIPreview3HttpFields> _fieldsType = table
+      .defineType<WASIPreview3HttpFields>('wasi:http/types@0.3.0.fields');
+  late final ComponentResourceType<WASIPreview3HttpRequest> _requestType = table
+      .defineType<WASIPreview3HttpRequest>(
         'wasi:http/types@0.3.0.request',
         onDrop: (request) => request._drop(),
       );
-  late final WASIComponentResourceType<WASIPreview3HttpRequestOptions>
+  late final ComponentResourceType<WASIPreview3HttpRequestOptions>
   _requestOptionsType = table.defineType<WASIPreview3HttpRequestOptions>(
     'wasi:http/types@0.3.0.request-options',
   );
-  late final WASIComponentResourceType<WASIPreview3HttpResponse> _responseType =
+  late final ComponentResourceType<WASIPreview3HttpResponse> _responseType =
       table.defineType<WASIPreview3HttpResponse>(
         'wasi:http/types@0.3.0.response',
         onDrop: (response) => unawaited(response._drop()),
       );
 
   /// Stable Preview3 HTTP import callbacks.
-  late final Map<String, WASIComponentWitAdapterCallback>
-  imports = Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback>
+  imports = Map<String, WitAdapterCallback>.unmodifiable({
     'wasi:http/types@0.3.0.fields.constructor': (_) =>
         insertFields(WASIPreview3HttpFields()),
     'wasi:http/types@0.3.0.fields.from-list': (args) =>
@@ -705,7 +697,7 @@ base class WASIPreview3HttpHost {
     return table.get<WASIPreview3HttpResponse>(_responseType, handle);
   }
 
-  WasmComponentValueData _fieldsFromList(Object? value) {
+  ComponentValueData _fieldsFromList(Object? value) {
     final entries = _fieldEntriesFromData(value);
     if (entries.any(
       (entry) => !_validFieldName(entry.name) || !_validFieldValue(entry.value),
@@ -717,13 +709,13 @@ base class WASIPreview3HttpHost {
     );
   }
 
-  WasmComponentValueData _fieldsGet(int handle, String name) {
+  ComponentValueData _fieldsGet(int handle, String name) {
     return _list([
       for (final value in _fields(handle).values(name)) _u8ListData(value),
     ]);
   }
 
-  WasmComponentValueData _fieldsGetAndDelete(int handle, String name) {
+  ComponentValueData _fieldsGetAndDelete(int handle, String name) {
     final fields = _fields(handle);
     final values = fields.values(name);
     final error = fields.delete(name);
@@ -765,7 +757,7 @@ base class WASIPreview3HttpHost {
         optionsHandle,
       );
     }
-    final transmission = WASIComponentFuture<WasmComponentValueData>(
+    final transmission = ComponentFuture<ComponentValueData>(
       'http-request-transmission',
     );
     final request = WASIPreview3HttpRequest(
@@ -792,7 +784,7 @@ base class WASIPreview3HttpHost {
       _fieldsType,
       headersHandle,
     );
-    final transmission = WASIComponentFuture<WasmComponentValueData>(
+    final transmission = ComponentFuture<ComponentValueData>(
       'http-response-transmission',
     );
     final response = WASIPreview3HttpResponse(
@@ -806,7 +798,7 @@ base class WASIPreview3HttpHost {
     return <Object?>[insertResponse(response), transmission];
   }
 
-  WasmComponentValueData _setRequestMethod(int handle, Object? value) {
+  ComponentValueData _setRequestMethod(int handle, Object? value) {
     var method = _methodFromData(value);
     if (method == null || !_validMethod(method.wireName)) {
       return _unitError();
@@ -827,7 +819,7 @@ base class WASIPreview3HttpHost {
     return _unitOk();
   }
 
-  WasmComponentValueData _setRequestPath(int handle, Object? value) {
+  ComponentValueData _setRequestPath(int handle, Object? value) {
     final path = _optionalStringFromData(value);
     if (path != null && !_validPathWithQuery(path)) {
       return _unitError();
@@ -836,7 +828,7 @@ base class WASIPreview3HttpHost {
     return _unitOk();
   }
 
-  WasmComponentValueData _setRequestScheme(int handle, Object? value) {
+  ComponentValueData _setRequestScheme(int handle, Object? value) {
     var scheme = _optionalSchemeFromData(value);
     if (scheme != null && !_validScheme(scheme.wireName)) {
       return _unitError();
@@ -850,7 +842,7 @@ base class WASIPreview3HttpHost {
     return _unitOk();
   }
 
-  WasmComponentValueData _setRequestAuthority(int handle, Object? value) {
+  ComponentValueData _setRequestAuthority(int handle, Object? value) {
     final authority = _optionalStringFromData(value);
     if (authority != null && !_validAuthority(authority)) {
       return _unitError();
@@ -859,7 +851,7 @@ base class WASIPreview3HttpHost {
     return _unitOk();
   }
 
-  WasmComponentValueData _getRequestOptions(int requestHandle) {
+  ComponentValueData _getRequestOptions(int requestHandle) {
     final options = _request(requestHandle).options;
     if (options == null) {
       return _none();
@@ -869,7 +861,7 @@ base class WASIPreview3HttpHost {
     return _some(_integerData(handle));
   }
 
-  WasmComponentValueData _setRequestTimeout(
+  ComponentValueData _setRequestTimeout(
     int handle,
     Object? value,
     void Function(WASIPreview3HttpRequestOptions, BigInt?) setTimeout,
@@ -887,7 +879,7 @@ base class WASIPreview3HttpHost {
     return _unitOk();
   }
 
-  WasmComponentValueData _setResponseStatus(int handle, int status) {
+  ComponentValueData _setResponseStatus(int handle, int status) {
     if (status < 100 || status > 599) {
       return _unitError();
     }
@@ -913,7 +905,7 @@ base class WASIPreview3HttpHost {
     return response._consumeBody(result);
   }
 
-  Future<WasmComponentValueData> _dispatch(
+  Future<ComponentValueData> _dispatch(
     int handle,
     WASIPreview3HttpBackend backend,
   ) async {
@@ -949,7 +941,7 @@ base class WASIPreview3HttpHost {
     }
   }
 
-  void _dropTrailersValue(WasmComponentValueData value) {
+  void _dropTrailersValue(ComponentValueData value) {
     final result = _resultData(value);
     if (!_resultIsOk(result)) {
       return;
@@ -960,47 +952,41 @@ base class WASIPreview3HttpHost {
     }
   }
 
-  WasmComponentValueData _headerMutationResult(String? error) {
+  ComponentValueData _headerMutationResult(String? error) {
     return error == null ? _unitOk() : _result(false, _headerErrorData(error));
   }
 }
 
-WASIComponentReadableFuture<Object?> _readableFuture(
-  Object? value,
-  String name,
-) {
+ComponentReadableFuture<Object?> _readableFuture(Object? value, String name) {
   return switch (value) {
-    WASIComponentReadableFuture<Object?>() => value,
-    WASIComponentFuture<Object?>() => value.readable,
+    ComponentReadableFuture<Object?>() => value,
+    ComponentFuture<Object?>() => value.readable,
     _ => throw StateError('Expected $name future readable endpoint.'),
   };
 }
 
-WASIComponentStream<int>? _optionalStreamFromData(Object? value, String name) {
+ComponentStream<int>? _optionalStreamFromData(Object? value, String name) {
   final data = _optionData(value);
   if (!_optionIsSome(data)) {
     return null;
   }
   final associated = data.payload;
-  if (associated is WASIComponentStream<int>) {
+  if (associated is ComponentStream<int>) {
     return associated.maxBufferedElements == 0
         ? _bufferReadableStream(associated.readable, name)
         : associated;
   }
-  if (associated is WASIComponentReadableStream<Object?>) {
+  if (associated is ComponentReadableStream<Object?>) {
     return _bufferReadableStream(associated, name);
   }
   throw StateError('Expected option<stream<u8>> payload.');
 }
 
-WASIComponentStream<int> _bufferReadableStream(
-  WASIComponentReadableStream<Object?> source,
+ComponentStream<int> _bufferReadableStream(
+  ComponentReadableStream<Object?> source,
   String name,
 ) {
-  final buffered = WASIComponentStream<int>(
-    name,
-    maxBufferedElements: 64 * 1024,
-  );
+  final buffered = ComponentStream<int>(name, maxBufferedElements: 64 * 1024);
   unawaited(() async {
     try {
       while (true) {
@@ -1029,8 +1015,8 @@ WASIComponentStream<int> _bufferReadableStream(
           offset += written;
         }
       }
-    } on WASIComponentAsyncEndpointStateError catch (error) {
-      if (error.failure == WASIComponentAsyncEndpointFailure.dropped) {
+    } on ComponentAsyncEndpointStateError catch (error) {
+      if (error.failure == ComponentAsyncEndpointFailure.dropped) {
         if (!buffered.writable.isClosed) {
           buffered.writable.close();
         }
@@ -1047,24 +1033,24 @@ WASIComponentStream<int> _bufferReadableStream(
   return buffered;
 }
 
-WASIComponentFuture<WasmComponentValueData> _futureFromData(
+ComponentFuture<ComponentValueData> _futureFromData(
   Object? value,
   String name, {
-  void Function(WasmComponentValueData value)? onDiscard,
+  void Function(ComponentValueData value)? onDiscard,
 }) {
   final source = switch (value) {
-    WASIComponentReadableFuture<Object?>() => value,
-    WASIComponentFuture<Object?>() => value.readable,
+    ComponentReadableFuture<Object?>() => value,
+    ComponentFuture<Object?>() => value.readable,
     _ => throw StateError('Expected $name future readable endpoint.'),
   };
-  final buffered = WASIComponentFuture<WasmComponentValueData>(
+  final buffered = ComponentFuture<ComponentValueData>(
     name,
     onDiscard: onDiscard,
   );
   if (source.isReady) {
     try {
       final result = source.read();
-      if (result is! WasmComponentValueData) {
+      if (result is! ComponentValueData) {
         throw StateError('Expected $name component value.');
       }
       buffered.writable.complete(result);
@@ -1080,7 +1066,7 @@ WASIComponentFuture<WasmComponentValueData> _futureFromData(
   unawaited(() async {
     try {
       final result = await source.readWhenReady();
-      if (result is! WasmComponentValueData) {
+      if (result is! ComponentValueData) {
         throw StateError('Expected $name component value.');
       }
       buffered.writable.complete(result);
@@ -1124,14 +1110,14 @@ int? _optionalHandleFromData(Object? value) {
   return _optionIsSome(data) ? _handle(data.associatedValue) : null;
 }
 
-WASIComponentFuture<WasmComponentValueData> _completedTrailersFuture() {
-  final future = WASIComponentFuture<WasmComponentValueData>('http-trailers');
+ComponentFuture<ComponentValueData> _completedTrailersFuture() {
+  final future = ComponentFuture<ComponentValueData>('http-trailers');
   future.writable.complete(_ok(_none()));
   return future;
 }
 
-WASIComponentStream<int> _closedByteStream(String name) {
-  final stream = WASIComponentStream<int>(name);
+ComponentStream<int> _closedByteStream(String name) {
+  final stream = ComponentStream<int>(name);
   stream.writable.close();
   return stream;
 }
@@ -1148,7 +1134,7 @@ WASIPreview3HttpMethod? _methodFromData(Object? value) {
       : null;
 }
 
-WasmComponentValueData _methodData(WASIPreview3HttpMethod method) {
+ComponentValueData _methodData(WASIPreview3HttpMethod method) {
   return _variant(
     method.label,
     _httpMethodCases.indexOf(method.label),
@@ -1168,7 +1154,7 @@ WASIPreview3HttpScheme? _schemeFromData(Object? value) {
       : null;
 }
 
-WasmComponentValueData _schemeData(WASIPreview3HttpScheme scheme) {
+ComponentValueData _schemeData(WASIPreview3HttpScheme scheme) {
   return _variant(
     scheme.label,
     _httpSchemeCases.indexOf(scheme.label),
@@ -1181,7 +1167,7 @@ WASIPreview3HttpScheme? _optionalSchemeFromData(Object? value) {
   return _optionIsSome(data) ? _schemeFromData(data.associatedValue) : null;
 }
 
-WasmComponentValueData _optionalScheme(WASIPreview3HttpScheme? scheme) {
+ComponentValueData _optionalScheme(WASIPreview3HttpScheme? scheme) {
   return scheme == null ? _none() : _some(_schemeData(scheme));
 }
 
@@ -1190,7 +1176,7 @@ String? _optionalStringFromData(Object? value) {
   return _optionIsSome(data) ? _stringFromData(data.associatedValue) : null;
 }
 
-WasmComponentValueData _optionalString(String? value) {
+ComponentValueData _optionalString(String? value) {
   return value == null ? _none() : _some(_stringData(value));
 }
 
@@ -1199,7 +1185,7 @@ BigInt? _optionalDurationFromData(Object? value) {
   return _optionIsSome(data) ? _u64(data.associatedValue) : null;
 }
 
-WasmComponentValueData _optionalDuration(BigInt? value) {
+ComponentValueData _optionalDuration(BigInt? value) {
   return value == null ? _none() : _some(_integerData(value));
 }
 
@@ -1219,12 +1205,12 @@ List<List<int>> _fieldValuesFromData(Object? value) {
   return <List<int>>[for (final item in list.items) _u8ListFromData(item)];
 }
 
-WasmComponentValueData _fieldsEntriesData(
+ComponentValueData _fieldsEntriesData(
   List<WASIPreview3HttpFieldEntry> entries,
 ) {
-  return _list(<WasmComponentValueData>[
+  return _list(<ComponentValueData>[
     for (final entry in entries)
-      _tuple(<WasmComponentValueData>[
+      _tuple(<ComponentValueData>[
         _stringData(entry.name),
         _u8ListData(entry.value),
       ]),
@@ -1272,7 +1258,7 @@ String? _requestValidationError(WASIPreview3HttpRequest request) {
       : (value: null, invalid: true);
 }
 
-WasmComponentValueData _errorCodeResult(String code) {
+ComponentValueData _errorCodeResult(String code) {
   return _result(false, _errorCodeData(code));
 }
 
@@ -1281,7 +1267,7 @@ String _errorCodeFromData(Object? value) {
   return data.label ?? _caseLabel(wasiPreview3HttpErrorCodeCases, data.index);
 }
 
-WasmComponentValueData _errorCodeData(String code) {
+ComponentValueData _errorCodeData(String code) {
   var index = wasiPreview3HttpErrorCodeCases.indexOf(code);
   if (index < 0) {
     index = wasiPreview3HttpErrorCodeCases.indexOf('internal-error');
@@ -1290,13 +1276,13 @@ WasmComponentValueData _errorCodeData(String code) {
   return _variant(label, index, _httpErrorCodePayload(label));
 }
 
-WasmComponentValueData? _httpErrorCodePayload(String code) {
+ComponentValueData? _httpErrorCodePayload(String code) {
   return switch (code) {
     'DNS-error' ||
-    'TLS-alert-received' => _record(<WasmComponentValueData>[_none(), _none()]),
+    'TLS-alert-received' => _record(<ComponentValueData>[_none(), _none()]),
     'HTTP-request-trailer-size' ||
     'HTTP-response-header-size' ||
-    'HTTP-response-trailer-size' => _record(<WasmComponentValueData>[
+    'HTTP-response-trailer-size' => _record(<ComponentValueData>[
       _none(),
       _none(),
     ]),
@@ -1314,7 +1300,7 @@ WasmComponentValueData? _httpErrorCodePayload(String code) {
   };
 }
 
-WasmComponentValueData _headerErrorData(String code) {
+ComponentValueData _headerErrorData(String code) {
   var index = _headerErrorCases.indexOf(code);
   if (index < 0) {
     index = _headerErrorCases.indexOf('other');
@@ -1323,7 +1309,7 @@ WasmComponentValueData _headerErrorData(String code) {
   return _variant(code, index, code == 'other' ? _none() : null);
 }
 
-WasmComponentValueData _requestOptionsErrorData(String code) {
+ComponentValueData _requestOptionsErrorData(String code) {
   var index = _requestOptionsErrorCases.indexOf(code);
   if (index < 0) {
     index = _requestOptionsErrorCases.indexOf('other');
@@ -1332,17 +1318,17 @@ WasmComponentValueData _requestOptionsErrorData(String code) {
   return _variant(code, index, code == 'other' ? _none() : null);
 }
 
-WasmComponentValueData _ok([WasmComponentValueData? value]) {
+ComponentValueData _ok([ComponentValueData? value]) {
   return _result(true, value);
 }
 
-WasmComponentValueData _unitOk() => _ok();
+ComponentValueData _unitOk() => _ok();
 
-WasmComponentValueData _unitError() => _result(false, null);
+ComponentValueData _unitError() => _result(false, null);
 
-WasmComponentValueData _result(bool isOk, WasmComponentValueData? value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _result(bool isOk, ComponentValueData? value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: isOk ? 0 : 1,
     label: isOk ? 'ok' : 'error',
@@ -1351,9 +1337,9 @@ WasmComponentValueData _result(bool isOk, WasmComponentValueData? value) {
   );
 }
 
-WasmComponentValueData _some(WasmComponentValueData value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _some(ComponentValueData value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
@@ -1362,9 +1348,9 @@ WasmComponentValueData _some(WasmComponentValueData value) {
   );
 }
 
-WasmComponentValueData _none() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
@@ -1372,13 +1358,13 @@ WasmComponentValueData _none() {
   );
 }
 
-WasmComponentValueData _variant(
+ComponentValueData _variant(
   String label,
   int index, [
-  WasmComponentValueData? associatedValue,
+  ComponentValueData? associatedValue,
 ]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
@@ -1386,102 +1372,102 @@ WasmComponentValueData _variant(
   );
 }
 
-WasmComponentValueData _list(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _list(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
-    items: List<WasmComponentValueData>.unmodifiable(items),
+    items: List<ComponentValueData>.unmodifiable(items),
   );
 }
 
-WasmComponentValueData _tuple(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.tuple,
+ComponentValueData _tuple(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.tuple,
     rawBytes: Uint8List(0),
-    items: List<WasmComponentValueData>.unmodifiable(items),
+    items: List<ComponentValueData>.unmodifiable(items),
   );
 }
 
-WasmComponentValueData _record(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.record,
+ComponentValueData _record(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.record,
     rawBytes: Uint8List(0),
-    items: List<WasmComponentValueData>.unmodifiable(items),
+    items: List<ComponentValueData>.unmodifiable(items),
   );
 }
 
-WasmComponentValueData _stringData(String value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.string,
+ComponentValueData _stringData(String value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.string,
     rawBytes: Uint8List(0),
     string: value,
   );
 }
 
-WasmComponentValueData _integerData(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integerData(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );
 }
 
-WasmComponentValueData _u8ListData(List<int> bytes) {
-  return _list(<WasmComponentValueData>[
+ComponentValueData _u8ListData(List<int> bytes) {
+  return _list(<ComponentValueData>[
     for (final byte in bytes) _integerData(byte),
   ]);
 }
 
-WasmComponentValueData _listData(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.list) {
+ComponentValueData _listData(Object? value) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.list) {
     throw StateError('Expected list value.');
   }
   return value;
 }
 
-WasmComponentValueData _tupleData(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.tuple) {
+ComponentValueData _tupleData(Object? value) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.tuple) {
     throw StateError('Expected tuple value.');
   }
   return value;
 }
 
-WasmComponentValueData _variantData(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.variant) {
+ComponentValueData _variantData(Object? value) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.variant) {
     throw StateError('Expected variant value.');
   }
   return value;
 }
 
-WasmComponentValueData _optionData(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.option) {
+ComponentValueData _optionData(Object? value) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.option) {
     throw StateError('Expected option value.');
   }
   return value;
 }
 
-WasmComponentValueData _resultData(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.result) {
+ComponentValueData _resultData(Object? value) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.result) {
     throw StateError('Expected result value.');
   }
   return value;
 }
 
-bool _optionIsSome(WasmComponentValueData value) {
+bool _optionIsSome(ComponentValueData value) {
   return value.isSome ?? value.label == 'some' || value.index == 1;
 }
 
-bool _resultIsOk(WasmComponentValueData value) {
+bool _resultIsOk(ComponentValueData value) {
   return value.isOk ?? value.label == 'ok' || value.index == 0;
 }
 
 void _releaseHttpHandlingResult(
-  WASIComponentReadableFuture<Object?> handlingResult,
+  ComponentReadableFuture<Object?> handlingResult,
 ) {
   try {
     handlingResult.drop();
@@ -1513,8 +1499,7 @@ String _caseLabel(List<String> cases, int? index) {
 String? _stringFromData(Object? value) {
   return switch (value) {
     String() => value,
-    WasmComponentValueData(kind: WasmComponentValueDataKind.string) =>
-      value.string,
+    ComponentValueData(kind: ComponentValueDataKind.string) => value.string,
     _ => null,
   };
 }
@@ -1523,7 +1508,7 @@ List<int> _u8ListFromData(Object? value) {
   final list = _listData(value);
   return <int>[
     for (final item in list.items)
-      if (item.kind == WasmComponentValueDataKind.integer)
+      if (item.kind == ComponentValueDataKind.integer)
         _u8(item.integer)
       else
         throw StateError('Expected u8 field value item.'),
@@ -1535,7 +1520,7 @@ int _u8(Object? value) {
     int() when value >= 0 && value <= 0xff => value,
     BigInt() when value >= BigInt.zero && value <= BigInt.from(0xff) =>
       value.toInt(),
-    WasmComponentValueData(kind: WasmComponentValueDataKind.integer) => _u8(
+    ComponentValueData(kind: ComponentValueDataKind.integer) => _u8(
       value.integer,
     ),
     _ => throw StateError('Expected u8 value, got $value.'),
@@ -1547,7 +1532,7 @@ int _u16(Object? value) {
     int() when value >= 0 && value <= 0xffff => value,
     BigInt() when value >= BigInt.zero && value <= BigInt.from(0xffff) =>
       value.toInt(),
-    WasmComponentValueData(kind: WasmComponentValueDataKind.integer) => _u16(
+    ComponentValueData(kind: ComponentValueDataKind.integer) => _u16(
       value.integer,
     ),
     _ => throw StateError('Expected u16 value, got $value.'),
@@ -1558,7 +1543,7 @@ BigInt _u64(Object? value) {
   return switch (value) {
     int() when value >= 0 => BigInt.from(value),
     BigInt() when value >= BigInt.zero => value,
-    WasmComponentValueData(kind: WasmComponentValueDataKind.integer) => _u64(
+    ComponentValueData(kind: ComponentValueDataKind.integer) => _u64(
       value.integer,
     ),
     _ => throw StateError('Expected u64 value, got $value.'),
@@ -1570,7 +1555,7 @@ int _handle(Object? value) {
     int() when value >= 0 && value <= _maxU32 => value,
     BigInt() when value >= BigInt.zero && value <= BigInt.from(_maxU32) =>
       value.toInt(),
-    WasmComponentValueData(kind: WasmComponentValueDataKind.integer) => _handle(
+    ComponentValueData(kind: ComponentValueDataKind.integer) => _handle(
       value.integer,
     ),
     _ => throw StateError('Expected WASI resource handle, got $value.'),
@@ -1745,13 +1730,12 @@ const int _maxU32 = 0xffffffff;
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview3HttpResourceTypes on WASIPreview3HttpHost {
   /// Returns the actual nominal type owned by this host.
-  WASIComponentResourceType<Object>? canonicalResourceType(
-    String resourceName,
-  ) => switch (resourceName) {
-    'fields' => _fieldsType,
-    'request' => _requestType,
-    'request-options' => _requestOptionsType,
-    'response' => _responseType,
-    _ => null,
-  };
+  ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
+      switch (resourceName) {
+        'fields' => _fieldsType,
+        'request' => _requestType,
+        'request-options' => _requestOptionsType,
+        'response' => _responseType,
+        _ => null,
+      };
 }

@@ -2,24 +2,22 @@ import 'model.dart';
 import 'current.dart';
 
 /// Current Canonical ABI limit for `context.get/set` indexes.
-const int wasiComponentContextSlotCount = 2;
+const int componentContextSlotCount = 2;
 
 const int _maxU32 = 0xffffffff;
 
 /// Thread-local storage for Component Model `context.get/set`.
-final class WASIComponentContext {
+final class ComponentContext {
   /// Creates a context with zero-initialized i32 storage.
-  WASIComponentContext({
+  ComponentContext({
     String name = 'context',
     Iterable<int> initialSlots = const [],
   }) : _name = name,
-       _slots = List<int>.filled(wasiComponentContextSlotCount, 0) {
+       _slots = List<int>.filled(componentContextSlotCount, 0) {
     var index = 0;
     for (final value in initialSlots) {
-      if (index >= wasiComponentContextSlotCount) {
-        throw StateError(
-          'WASI component context $name has too many initial slots.',
-        );
+      if (index >= componentContextSlotCount) {
+        throw StateError('Component context $name has too many initial slots.');
       }
       set(index, value);
       index++;
@@ -49,33 +47,33 @@ final class WASIComponentContext {
     RangeError.checkValueInInterval(
       index,
       0,
-      wasiComponentContextSlotCount - 1,
+      componentContextSlotCount - 1,
       'contextIndex',
     );
   }
 }
 
 /// Host for canonical `context.get` and `context.set` operations.
-final class WASIComponentContextHost {
+final class ComponentContextHost {
   /// Creates a context host with a default current context.
-  WASIComponentContextHost({WASIComponentContext? context})
-    : _currentContext = WASIComponentCurrent<WASIComponentContext>(
-        context ?? WASIComponentContext(),
+  ComponentContextHost({ComponentContext? context})
+    : _currentContext = ComponentCurrent<ComponentContext>(
+        context ?? ComponentContext(),
       );
 
-  final WASIComponentCurrent<WASIComponentContext> _currentContext;
+  final ComponentCurrent<ComponentContext> _currentContext;
 
   /// Current thread-local context.
-  WASIComponentContext get currentContext => _currentContext.current!;
+  ComponentContext get currentContext => _currentContext.current!;
 
   /// Runs [callback] with [context] as the current thread-local context.
-  T runWithContext<T>(WASIComponentContext context, T Function() callback) {
+  T runWithContext<T>(ComponentContext context, T Function() callback) {
     return _currentContext.run(context, callback);
   }
 
   /// Runs [callback] with [context] as the current context until it completes.
   Future<T> runWithContextAsync<T>(
-    WASIComponentContext context,
+    ComponentContext context,
     Future<T> Function() callback,
   ) async {
     return await _currentContext.runAsync(context, callback);
@@ -92,8 +90,8 @@ final class WASIComponentContextHost {
   }
 
   /// Binds a decoded canonical context definition.
-  WASIComponentCanonicalContextOperation bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalContextOperation bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition,
   ) {
     if (!_isContextCanonicalKind(definition.kind)) {
       throw UnsupportedError(
@@ -101,10 +99,10 @@ final class WASIComponentContextHost {
       );
     }
     final index = definition.contextIndex;
-    if (index == null || index >= wasiComponentContextSlotCount) {
-      throw StateError('Unknown WASI component context index: $index.');
+    if (index == null || index >= componentContextSlotCount) {
+      throw StateError('Unknown component context index: $index.');
     }
-    return WASIComponentCanonicalContextOperation._(
+    return ComponentCanonicalContextOperation._(
       host: this,
       kind: definition.kind,
       index: index,
@@ -112,11 +110,11 @@ final class WASIComponentContextHost {
   }
 
   /// Binds all decoded canonical context definitions in [component].
-  WASIComponentCanonicalContextProgram bindCanonicalDefinitions(
-    WasmComponent component,
+  ComponentCanonicalContextProgram bindCanonicalDefinitions(
+    Component component,
   ) {
-    return WASIComponentCanonicalContextProgram(
-      operations: List<WASIComponentCanonicalContextOperation>.unmodifiable([
+    return ComponentCanonicalContextProgram(
+      operations: List<ComponentCanonicalContextOperation>.unmodifiable([
         for (final definition in component.canonicalDefinitions)
           bindCanonicalDefinition(definition),
       ]),
@@ -125,21 +123,21 @@ final class WASIComponentContextHost {
 }
 
 /// Executable context-only canonical program for a decoded component.
-final class WASIComponentCanonicalContextProgram {
+final class ComponentCanonicalContextProgram {
   /// Creates a canonical context program from ordered [operations].
-  const WASIComponentCanonicalContextProgram({required this.operations});
+  const ComponentCanonicalContextProgram({required this.operations});
 
   /// Context operations in component canonical definition order.
-  final List<WASIComponentCanonicalContextOperation> operations;
+  final List<ComponentCanonicalContextOperation> operations;
 
   /// Invokes the canonical context operation at [canonicalIndex].
   Object? invoke(int canonicalIndex, List<Object?> args) {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.contextGet:
+      case ComponentCanonicalKind.contextGet:
         _expectArity(canonicalIndex, args, 0);
         return operation.contextGet();
-      case WasmComponentCanonicalKind.contextSet:
+      case ComponentCanonicalKind.contextSet:
         _expectArity(canonicalIndex, args, 1);
         operation.contextSet(_expectI32(canonicalIndex, args.single));
         return null;
@@ -150,10 +148,10 @@ final class WASIComponentCanonicalContextProgram {
     }
   }
 
-  WASIComponentCanonicalContextOperation _operationAt(int canonicalIndex) {
+  ComponentCanonicalContextOperation _operationAt(int canonicalIndex) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical context index: $canonicalIndex.',
+        'Unknown component canonical context index: $canonicalIndex.',
       );
     }
     return operations[canonicalIndex];
@@ -161,50 +159,50 @@ final class WASIComponentCanonicalContextProgram {
 }
 
 /// Executable form of a canonical context operation.
-final class WASIComponentCanonicalContextOperation {
-  const WASIComponentCanonicalContextOperation._({
-    required WASIComponentContextHost host,
+final class ComponentCanonicalContextOperation {
+  const ComponentCanonicalContextOperation._({
+    required ComponentContextHost host,
     required this.kind,
     required this.index,
   }) : _host = host;
 
-  final WASIComponentContextHost _host;
+  final ComponentContextHost _host;
 
   /// Canonical context operation kind.
-  final WasmComponentCanonicalKind kind;
+  final ComponentCanonicalKind kind;
 
   /// Context slot index targeted by this operation.
   final int index;
 
   /// Executes `context.get`.
   int contextGet() {
-    _requireKind(WasmComponentCanonicalKind.contextGet);
+    _requireKind(ComponentCanonicalKind.contextGet);
     return _host.contextGet(index);
   }
 
   /// Executes `context.set`.
   void contextSet(int value) {
-    _requireKind(WasmComponentCanonicalKind.contextSet);
+    _requireKind(ComponentCanonicalKind.contextSet);
     _host.contextSet(index, value);
   }
 
-  void _requireKind(WasmComponentCanonicalKind expected) {
+  void _requireKind(ComponentCanonicalKind expected) {
     if (kind != expected) {
       throw StateError(
-        'WASI component canonical ${kind.name} cannot execute ${expected.name}.',
+        'Component canonical ${kind.name} cannot execute ${expected.name}.',
       );
     }
   }
 }
 
-bool _isContextCanonicalKind(WasmComponentCanonicalKind kind) =>
-    kind == WasmComponentCanonicalKind.contextGet ||
-    kind == WasmComponentCanonicalKind.contextSet;
+bool _isContextCanonicalKind(ComponentCanonicalKind kind) =>
+    kind == ComponentCanonicalKind.contextGet ||
+    kind == ComponentCanonicalKind.contextSet;
 
 void _expectArity(int canonicalIndex, List<Object?> args, int expected) {
   if (args.length != expected) {
     throw StateError(
-      'WASI component canonical context index $canonicalIndex expected '
+      'Component canonical context index $canonicalIndex expected '
       '$expected arguments, got ${args.length}.',
     );
   }
@@ -215,15 +213,15 @@ int _expectI32(int canonicalIndex, Object? value) {
     return value;
   }
   throw StateError(
-    'WASI component canonical context index $canonicalIndex expected i32.',
+    'Component canonical context index $canonicalIndex expected i32.',
   );
 }
 
 /// Runtime-only context binding for a canonical invocation's full lifetime.
-extension WASIComponentCanonicalContextBinding on WASIComponentContextHost {
+extension ComponentCanonicalContextBinding on ComponentContextHost {
   /// Preserves this invocation's TLS context across asynchronous continuations.
   T runWithCanonicalContext<T>(
-    WASIComponentContext context,
+    ComponentContext context,
     T Function() callback,
   ) => _currentContext.runWithLifetime(context, callback);
 }

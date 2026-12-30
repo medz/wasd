@@ -20,19 +20,19 @@ final class WASIComponentVersionedHost {
   /// Creates a versioned host facade for [version].
   WASIComponentVersionedHost({
     required WASIVersion version,
-    WASIComponentHost? componentHost,
+    ComponentHost? componentHost,
   }) : profile = WASIComponentVersionProfile.forVersion(version),
-       componentHost = componentHost ?? WASIComponentHost();
+       componentHost = componentHost ?? ComponentHost();
 
   /// Version profile enforced by this facade.
   final WASIComponentVersionProfile profile;
 
   /// Shared component host.
-  final WASIComponentHost componentHost;
+  final ComponentHost componentHost;
 
   /// Prepares [component] against the selected WASI version and host support.
   WASIComponentVersionedBindingPlan prepareComponent(
-    WasmComponent component, {
+    Component component, {
     bool validate = true,
   }) {
     final componentPlan = componentHost.prepareComponent(
@@ -54,13 +54,13 @@ final class WASIComponentVersionedHost {
   }
 
   /// Prepares and binds canonical `lift`/`lower` adapter operations.
-  WASIComponentCanonicalAdapterProgram bindAdapters(
-    WasmComponent component, {
+  ComponentCanonicalAdapterProgram bindAdapters(
+    Component component, {
     bool validate = true,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
   }) {
     return prepareComponent(component, validate: validate).bindAdapters(
       coreFunctions: coreFunctions,
@@ -69,20 +69,20 @@ final class WASIComponentVersionedHost {
   }
 
   /// Prepares and binds [component].
-  WASIComponentHostBinding bindComponent(
-    WasmComponent component, {
+  ComponentHostBinding bindComponent(
+    Component component, {
     bool validate = true,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    String Function(WASIComponentResourceBinding binding)? resourceName,
-    void Function(WASIComponentResourceBinding binding, Object resource)?
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    String Function(ComponentResourceBinding binding)? resourceName,
+    void Function(ComponentResourceBinding binding, Object resource)?
     onResourceDrop,
-    String Function(WASIComponentAsyncValueBinding binding)? asyncValueName,
-    int? Function(WASIComponentAsyncValueBinding binding)?
+    String Function(ComponentAsyncValueBinding binding)? asyncValueName,
+    int? Function(ComponentAsyncValueBinding binding)?
     maxBufferedElementsForStream,
-    void Function(WASIComponentAsyncValueBinding binding)? onAsyncValueDrop,
+    void Function(ComponentAsyncValueBinding binding)? onAsyncValueDrop,
   }) {
     return prepareComponent(component, validate: validate).bind(
       coreFunctions: coreFunctions,
@@ -97,17 +97,17 @@ final class WASIComponentVersionedHost {
 
   /// Prepares a WIT world against this WASI version profile.
   WASIComponentVersionedWitWorldPlan prepareWitWorld(
-    WASIComponentWitDocument document, {
+    WitDocument document, {
     String? worldName,
     Set<String> features = const {},
   }) {
     validateWASIComponentStandardWitFeatures(features);
     final world = _selectWitWorld(document, worldName);
     final errors = _witWorldVersionErrors(profile, document, world).toList();
-    List<WASIComponentWitFunctionBinding> functions;
-    List<WASIComponentWitInterfaceBinding> interfaces;
+    List<WitFunctionBinding> functions;
+    List<WitInterfaceBinding> interfaces;
     try {
-      final expansion = wasiComponentWitWorldBindings(
+      final expansion = witWorldBindings(
         document,
         world,
         resolveTarget: (target) =>
@@ -157,7 +157,7 @@ final class WASIComponentVersionedHost {
           ),
         );
       }
-    } on WASIComponentWitTargetResolutionException catch (error) {
+    } on WitTargetResolutionException catch (error) {
       final item = _witWorldItemForTarget(document, world, error.target);
       if (item == null) {
         rethrow;
@@ -170,8 +170,8 @@ final class WASIComponentVersionedHost {
           reason: 'Unable to resolve qualified WIT target: ${error.reason}.',
         ),
       );
-      functions = const <WASIComponentWitFunctionBinding>[];
-      interfaces = const <WASIComponentWitInterfaceBinding>[];
+      functions = const <WitFunctionBinding>[];
+      interfaces = const <WitInterfaceBinding>[];
     }
     return WASIComponentVersionedWitWorldPlan._(
       profile: profile,
@@ -184,14 +184,14 @@ final class WASIComponentVersionedHost {
   }
 
   /// Prepares and binds a WIT world through this version profile.
-  WASIComponentWitAdapterProgram bindWitWorld(
-    WASIComponentWitDocument document, {
+  WitAdapterProgram bindWitWorld(
+    WitDocument document, {
     String? worldName,
     Set<String> features = const {},
-    Map<String, WASIComponentWitAdapterCallback> imports =
-        const <String, WASIComponentWitAdapterCallback>{},
-    Map<String, WASIComponentWitAdapterCallback> exports =
-        const <String, WASIComponentWitAdapterCallback>{},
+    Map<String, WitAdapterCallback> imports =
+        const <String, WitAdapterCallback>{},
+    Map<String, WitAdapterCallback> exports =
+        const <String, WitAdapterCallback>{},
   }) {
     return prepareWitWorld(
       document,
@@ -201,9 +201,9 @@ final class WASIComponentVersionedHost {
   }
 }
 
-WASIComponentWitWorldItem? _witWorldItemForTarget(
-  WASIComponentWitDocument document,
-  WASIComponentWitWorld world,
+WitWorldItem? _witWorldItemForTarget(
+  WitDocument document,
+  WitWorld world,
   String target, [
   Set<String>? visiting,
 ]) {
@@ -216,7 +216,7 @@ WASIComponentWitWorldItem? _witWorldItemForTarget(
     if (item.target.text == target) {
       return item;
     }
-    if (item.direction != WASIComponentWitWorldItemDirection.include ||
+    if (item.direction != WitWorldItemDirection.include ||
         item.target.isQualified) {
       continue;
     }
@@ -253,17 +253,17 @@ final class WASIComponentVersionProfile {
   static const preview1 = WASIComponentVersionProfile._(
     version: WASIVersion.preview1,
     label: 'WASI Preview1',
-    canonicalAreas: <WASIComponentCanonicalCapabilityArea>{},
+    canonicalAreas: <ComponentCanonicalCapabilityArea>{},
   );
 
   /// Preview2 profile for synchronous component-model host work.
   static const preview2 = WASIComponentVersionProfile._(
     version: WASIVersion.preview2,
     label: 'WASI 0.2 / Preview2',
-    canonicalAreas: <WASIComponentCanonicalCapabilityArea>{
-      WASIComponentCanonicalCapabilityArea.adapterGeneration,
-      WASIComponentCanonicalCapabilityArea.resource,
-      WASIComponentCanonicalCapabilityArea.errorContext,
+    canonicalAreas: <ComponentCanonicalCapabilityArea>{
+      ComponentCanonicalCapabilityArea.adapterGeneration,
+      ComponentCanonicalCapabilityArea.resource,
+      ComponentCanonicalCapabilityArea.errorContext,
     },
   );
 
@@ -271,17 +271,17 @@ final class WASIComponentVersionProfile {
   static const preview3 = WASIComponentVersionProfile._(
     version: WASIVersion.preview3,
     label: 'WASI 0.3 / Preview3',
-    canonicalAreas: <WASIComponentCanonicalCapabilityArea>{
-      WASIComponentCanonicalCapabilityArea.adapterGeneration,
-      WASIComponentCanonicalCapabilityArea.resource,
-      WASIComponentCanonicalCapabilityArea.asyncValue,
-      WASIComponentCanonicalCapabilityArea.waitable,
-      WASIComponentCanonicalCapabilityArea.subtask,
-      WASIComponentCanonicalCapabilityArea.task,
-      WASIComponentCanonicalCapabilityArea.context,
-      WASIComponentCanonicalCapabilityArea.threadIdentity,
-      WASIComponentCanonicalCapabilityArea.threadScheduling,
-      WASIComponentCanonicalCapabilityArea.errorContext,
+    canonicalAreas: <ComponentCanonicalCapabilityArea>{
+      ComponentCanonicalCapabilityArea.adapterGeneration,
+      ComponentCanonicalCapabilityArea.resource,
+      ComponentCanonicalCapabilityArea.asyncValue,
+      ComponentCanonicalCapabilityArea.waitable,
+      ComponentCanonicalCapabilityArea.subtask,
+      ComponentCanonicalCapabilityArea.task,
+      ComponentCanonicalCapabilityArea.context,
+      ComponentCanonicalCapabilityArea.threadIdentity,
+      ComponentCanonicalCapabilityArea.threadScheduling,
+      ComponentCanonicalCapabilityArea.errorContext,
     },
   );
 
@@ -292,10 +292,10 @@ final class WASIComponentVersionProfile {
   final String label;
 
   /// Canonical operation areas that belong to this version profile.
-  final Set<WASIComponentCanonicalCapabilityArea> canonicalAreas;
+  final Set<ComponentCanonicalCapabilityArea> canonicalAreas;
 
   /// Whether [capability] is part of this version profile.
-  bool includesCapability(WASIComponentCanonicalKindCapability capability) {
+  bool includesCapability(ComponentCanonicalKindCapability capability) {
     return canonicalAreas.contains(capability.area);
   }
 }
@@ -311,29 +311,29 @@ final class WASIComponentVersionedBindingPlan {
   final WASIComponentVersionedHost _host;
 
   /// Underlying component-host binding plan.
-  final WASIComponentHostBindingPlan componentPlan;
+  final ComponentHostBindingPlan componentPlan;
 
   /// Canonical definitions outside this host's WASI version profile.
   final List<WASIComponentVersionSupportError> versionErrors;
 
   /// Component validation errors that must be fixed before binding.
-  List<WasmComponentValidationError> get validationErrors =>
+  List<ComponentValidationError> get validationErrors =>
       componentPlan.validationErrors;
 
   /// Unsupported canonical definitions that are inside the version profile but
   /// not implemented by this host yet.
-  List<WASIComponentCanonicalHostUnsupportedDefinition>
+  List<ComponentCanonicalHostUnsupportedDefinition>
   get unsupportedDefinitions => componentPlan.unsupportedDefinitions;
 
   /// Host-specific binding gaps that must be wired before binding.
-  List<WASIComponentHostBindingError> get bindingErrors =>
+  List<ComponentHostBindingError> get bindingErrors =>
       componentPlan.bindingErrors;
 
   /// Canonical adapter resource-handle uses captured before host binding.
-  List<WASIComponentResourceUse> get resourceUses => componentPlan.resourceUses;
+  List<ComponentResourceUse> get resourceUses => componentPlan.resourceUses;
 
   /// Canonical `lift`/`lower` adapter plans captured before host binding.
-  List<WASIComponentCanonicalAdapterPlan> get adapterPlans =>
+  List<ComponentCanonicalAdapterPlan> get adapterPlans =>
       componentPlan.adapterPlans;
 
   /// Whether [bind] can build a component host binding without throwing.
@@ -344,11 +344,11 @@ final class WASIComponentVersionedBindingPlan {
       versionErrors.isEmpty && componentPlan.canBindWithAdapters;
 
   /// Binds direct primitive canonical `lift`/`lower` adapter operations.
-  WASIComponentCanonicalAdapterProgram bindAdapters({
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
+  ComponentCanonicalAdapterProgram bindAdapters({
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
   }) {
     if (versionErrors.isNotEmpty) {
       throw WASIComponentVersionUnsupportedException(versionErrors);
@@ -360,18 +360,18 @@ final class WASIComponentVersionedBindingPlan {
   }
 
   /// Defines component resources/async values and binds the canonical program.
-  WASIComponentHostBinding bind({
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    String Function(WASIComponentResourceBinding binding)? resourceName,
-    void Function(WASIComponentResourceBinding binding, Object resource)?
+  ComponentHostBinding bind({
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    String Function(ComponentResourceBinding binding)? resourceName,
+    void Function(ComponentResourceBinding binding, Object resource)?
     onResourceDrop,
-    String Function(WASIComponentAsyncValueBinding binding)? asyncValueName,
-    int? Function(WASIComponentAsyncValueBinding binding)?
+    String Function(ComponentAsyncValueBinding binding)? asyncValueName,
+    int? Function(ComponentAsyncValueBinding binding)?
     maxBufferedElementsForStream,
-    void Function(WASIComponentAsyncValueBinding binding)? onAsyncValueDrop,
+    void Function(ComponentAsyncValueBinding binding)? onAsyncValueDrop,
   }) {
     if (versionErrors.isNotEmpty) {
       throw WASIComponentVersionUnsupportedException(versionErrors);
@@ -405,16 +405,16 @@ final class WASIComponentVersionSupportError {
   final int canonicalIndex;
 
   /// Canonical definition outside [profile].
-  final WasmComponentCanonicalDefinition definition;
+  final ComponentCanonicalDefinition definition;
 
   /// Version profile that rejected [definition].
   final WASIComponentVersionProfile profile;
 
   /// Canonical capability required by [definition].
-  final WASIComponentCanonicalKindCapability capability;
+  final ComponentCanonicalKindCapability capability;
 
   /// Canonical kind that cannot be used with [profile].
-  WasmComponentCanonicalKind get kind => definition.kind;
+  ComponentCanonicalKind get kind => definition.kind;
 
   /// Human-readable rejection reason.
   String get reason =>
@@ -433,65 +433,61 @@ final class WASIComponentVersionedWitWorldPlan {
     required this.document,
     required this.world,
     required List<WASIComponentVersionedWitWorldError> versionErrors,
-    required List<WASIComponentWitFunctionBinding> functions,
-    required List<WASIComponentWitInterfaceBinding> interfaces,
+    required List<WitFunctionBinding> functions,
+    required List<WitInterfaceBinding> interfaces,
   }) : versionErrors = List<WASIComponentVersionedWitWorldError>.unmodifiable(
          versionErrors,
        ),
-       functions = List<WASIComponentWitFunctionBinding>.unmodifiable(
-         functions,
-       ),
-       interfaces = List<WASIComponentWitInterfaceBinding>.unmodifiable(
-         interfaces,
-       ),
-       bindingErrors = wasiComponentWitAdapterBindingErrors(functions);
+       functions = List<WitFunctionBinding>.unmodifiable(functions),
+       interfaces = List<WitInterfaceBinding>.unmodifiable(interfaces),
+       bindingErrors = witAdapterBindingErrors(functions);
 
   /// Version profile used for WIT world ingestion.
   final WASIComponentVersionProfile profile;
 
   /// Parsed WIT document.
-  final WASIComponentWitDocument document;
+  final WitDocument document;
 
   /// Selected world boundary.
-  final WASIComponentWitWorld world;
+  final WitWorld world;
 
   /// Version-specific WIT ingestion errors.
   final List<WASIComponentVersionedWitWorldError> versionErrors;
 
   /// Direct world items preserved in declaration order.
-  List<WASIComponentWitWorldItem> get items => world.items;
+  List<WitWorldItem> get items => world.items;
 
   /// Elaborated import/export interfaces, including empty and resource-only
   /// interfaces and implicit dependencies that are absent from [items].
-  final List<WASIComponentWitInterfaceBinding> interfaces;
+  final List<WitInterfaceBinding> interfaces;
 
   /// Whether this WIT world can enter adapter binding for [profile].
   bool get canIngest => versionErrors.isEmpty;
 
   /// Local WIT functions expanded from imports, exports, and local includes.
-  final List<WASIComponentWitFunctionBinding> functions;
+  final List<WitFunctionBinding> functions;
 
   /// Binding errors for WIT functions inside this version profile.
-  final List<WASIComponentWitAdapterBindingError> bindingErrors;
+  final List<WitAdapterBindingError> bindingErrors;
 
   /// Whether this WIT world can bind executable synchronous adapters.
   bool get canBindAdapters => canIngest && bindingErrors.isEmpty;
 
   /// Binds local WIT interface functions to executable adapter callbacks.
-  WASIComponentWitAdapterProgram bindAdapters({
-    Map<String, WASIComponentWitAdapterCallback> imports =
-        const <String, WASIComponentWitAdapterCallback>{},
-    Map<String, WASIComponentWitAdapterCallback> exports =
-        const <String, WASIComponentWitAdapterCallback>{},
+  WitAdapterProgram bindAdapters({
+    Map<String, WitAdapterCallback> imports =
+        const <String, WitAdapterCallback>{},
+    Map<String, WitAdapterCallback> exports =
+        const <String, WitAdapterCallback>{},
   }) {
     if (versionErrors.isNotEmpty) {
       throw WASIComponentVersionedWitWorldUnsupportedException(versionErrors);
     }
     final errors = bindingErrors;
     if (errors.isNotEmpty) {
-      throw WASIComponentWitAdapterBindingException(errors);
+      throw WitAdapterBindingException(errors);
     }
-    return WASIComponentWitAdapterProgram.bind(
+    return WitAdapterProgram.bind(
       functions,
       imports: imports,
       exports: exports,
@@ -514,13 +510,13 @@ final class WASIComponentVersionedWitWorldError {
   final WASIComponentVersionProfile profile;
 
   /// World item that introduced the rejected boundary.
-  final WASIComponentWitWorldItem item;
+  final WitWorldItem item;
 
   /// Human-readable target path, such as `run.run`.
   final String targetName;
 
   /// Optional function boundary when a local interface function was rejected.
-  final WASIComponentWitFunction? function;
+  final WitFunction? function;
 
   /// Human-readable rejection reason.
   final String reason;
@@ -580,8 +576,8 @@ final class WASIComponentVersionUnsupportedException implements Exception {
 
 List<WASIComponentVersionSupportError> _versionSupportErrors(
   WASIComponentVersionProfile profile,
-  WASIComponentHostBindingPlan componentPlan,
-  WASIComponentCanonicalHost canonicalHost,
+  ComponentHostBindingPlan componentPlan,
+  ComponentCanonicalHost canonicalHost,
 ) {
   final errors = <WASIComponentVersionSupportError>[];
   final definitions = componentPlan.canonicalPlan.canonicalDefinitions;
@@ -615,30 +611,27 @@ List<WASIComponentVersionSupportError> _versionSupportErrors(
   return List<WASIComponentVersionSupportError>.unmodifiable(errors);
 }
 
-WASIComponentCanonicalKindCapability? _preview3CanonicalCapability(
-  WasmComponentCanonicalDefinition definition,
+ComponentCanonicalKindCapability? _preview3CanonicalCapability(
+  ComponentCanonicalDefinition definition,
 ) {
   return switch (definition.kind) {
-    WasmComponentCanonicalKind.lift || WasmComponentCanonicalKind.lower
+    ComponentCanonicalKind.lift || ComponentCanonicalKind.lower
         when _hasCanonicalAsyncOption(definition) =>
-      WASIComponentCanonicalKindCapability(
+      ComponentCanonicalKindCapability(
         kind: definition.kind,
-        area: WASIComponentCanonicalCapabilityArea.asyncValue,
+        area: ComponentCanonicalCapabilityArea.asyncValue,
       ),
     _ => null,
   };
 }
 
-bool _hasCanonicalAsyncOption(WasmComponentCanonicalDefinition definition) {
+bool _hasCanonicalAsyncOption(ComponentCanonicalDefinition definition) {
   return definition.options.any(
-    (option) => option.kind == WasmComponentCanonicalOptionKind.async,
+    (option) => option.kind == ComponentCanonicalOptionKind.async,
   );
 }
 
-WASIComponentWitWorld _selectWitWorld(
-  WASIComponentWitDocument document,
-  String? worldName,
-) {
+WitWorld _selectWitWorld(WitDocument document, String? worldName) {
   if (worldName != null) {
     final world = document.worldNamed(worldName);
     if (world == null) {
@@ -657,11 +650,11 @@ WASIComponentWitWorld _selectWitWorld(
 
 List<WASIComponentVersionedWitWorldError> _witWorldVersionErrors(
   WASIComponentVersionProfile profile,
-  WASIComponentWitDocument document,
-  WASIComponentWitWorld world, [
-  Set<WASIComponentWitWorld>? visiting,
+  WitDocument document,
+  WitWorld world, [
+  Set<WitWorld>? visiting,
 ]) {
-  final active = visiting ?? <WASIComponentWitWorld>{};
+  final active = visiting ?? <WitWorld>{};
   if (!active.add(world)) return const [];
   final errors = <WASIComponentVersionedWitWorldError>[];
   for (final item in world.items) {
@@ -680,7 +673,7 @@ List<WASIComponentVersionedWitWorldError> _witWorldVersionErrors(
       }
       continue;
     }
-    if (item.direction == WASIComponentWitWorldItemDirection.include) {
+    if (item.direction == WitWorldItemDirection.include) {
       final included = document.worldNamed(target.text);
       if (included != null) {
         errors.addAll(
@@ -719,7 +712,7 @@ List<WASIComponentVersionedWitWorldError> _witWorldVersionErrors(
 
 bool _profileSupportsPreview3Async(WASIComponentVersionProfile profile) {
   return profile.canonicalAreas.contains(
-    WASIComponentCanonicalCapabilityArea.asyncValue,
+    ComponentCanonicalCapabilityArea.asyncValue,
   );
 }
 

@@ -13,7 +13,7 @@ base class WASIPreview2FilesystemHost {
   WASIPreview2FilesystemHost({
     Map<String, WASIFilesystemDirectory> preopens =
         const <String, WASIFilesystemDirectory>{},
-    WASIComponentResourceTable? table,
+    ComponentResourceTable? table,
     WASIPreview2StreamsHost? streamsHost,
   }) : this._(
          preopens: preopens,
@@ -27,7 +27,7 @@ base class WASIPreview2FilesystemHost {
   final FilesystemBindings _bindings;
 
   static WASIPreview2StreamsHost _resolveStreamsHost(
-    WASIComponentResourceTable? table,
+    ComponentResourceTable? table,
     WASIPreview2StreamsHost? streamsHost,
   ) {
     if (streamsHost == null) return WASIPreview2StreamsHost(table: table);
@@ -42,19 +42,19 @@ base class WASIPreview2FilesystemHost {
   }
 
   /// Resource table used by both filesystem descriptors and streams.
-  WASIComponentResourceTable get table => streamsHost.table;
+  ComponentResourceTable get table => streamsHost.table;
 
   /// Streams host used by file read/write stream operations.
   final WASIPreview2StreamsHost streamsHost;
-  late final WASIComponentResourceType<_WASIPreview2DirectoryEntryStream>
+  late final ComponentResourceType<_WASIPreview2DirectoryEntryStream>
   _directoryEntryStreamType = table
       .defineType<_WASIPreview2DirectoryEntryStream>(
         'wasi:filesystem/types@0.2.0.directory-entry-stream',
       );
 
   /// Import callbacks keyed by canonical WIT adapter names.
-  late final Map<String, WASIComponentWitAdapterCallback>
-  imports = Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback>
+  imports = Map<String, WitAdapterCallback>.unmodifiable({
     ..._bindings.imports,
     'wasi:filesystem/types@0.2.0.descriptor.read-via-stream': (args) =>
         _readViaStream(handle(args[0]), u64(args[1])),
@@ -74,7 +74,7 @@ base class WASIPreview2FilesystemHost {
         _filesystemErrorCode(handle(args[0])),
   });
 
-  WasmComponentValueData _readViaStream(int handle, BigInt offset) {
+  ComponentValueData _readViaStream(int handle, BigInt offset) {
     final descriptor = _bindings.lookup(handle);
     final error = _bindings.readableDescriptorError(descriptor);
     if (error != null) {
@@ -103,7 +103,7 @@ base class WASIPreview2FilesystemHost {
     }
   }
 
-  WasmComponentValueData _writeViaStream(
+  ComponentValueData _writeViaStream(
     int handle,
     BigInt offset, {
     required bool append,
@@ -129,7 +129,7 @@ base class WASIPreview2FilesystemHost {
     return ok(integerData(output));
   }
 
-  WasmComponentValueData _read(int handle, BigInt length, BigInt offset) {
+  ComponentValueData _read(int handle, BigInt length, BigInt offset) {
     final descriptor = _bindings.lookup(handle);
     final error = _bindings.readableDescriptorError(descriptor);
     if (error != null) {
@@ -146,7 +146,7 @@ base class WASIPreview2FilesystemHost {
     return ok(tuple([_u8ListData(chunk), _bool(eof)]));
   }
 
-  WasmComponentValueData _write(int handle, List<int> bytes, BigInt offset) {
+  ComponentValueData _write(int handle, List<int> bytes, BigInt offset) {
     final descriptor = _bindings.lookup(handle);
     final error = _bindings.writableDescriptorError(descriptor);
     if (error != null) {
@@ -159,7 +159,7 @@ base class WASIPreview2FilesystemHost {
     return ok(integerData(BigInt.from(bytes.length)));
   }
 
-  WasmComponentValueData _readDirectory(int handle) {
+  ComponentValueData _readDirectory(int handle) {
     final descriptor = _bindings.lookup(handle);
     if (descriptor == null) {
       return _bindings.errorResult(WASIFilesystemError.badDescriptor);
@@ -178,7 +178,7 @@ base class WASIPreview2FilesystemHost {
     return ok(integerData(stream));
   }
 
-  WasmComponentValueData _readDirectoryEntry(int handle) {
+  ComponentValueData _readDirectoryEntry(int handle) {
     final stream = _directoryEntryStream(handle);
     if (stream == null) {
       return _bindings.errorResult(WASIFilesystemError.badDescriptor);
@@ -200,7 +200,7 @@ base class WASIPreview2FilesystemHost {
     }
   }
 
-  WasmComponentValueData _filesystemErrorCode(int errorHandle) {
+  ComponentValueData _filesystemErrorCode(int errorHandle) {
     final code = streamsHost.errorHost.debugString(errorHandle);
     for (final error in WASIFilesystemError.values) {
       if (error.errorCode == code) return some(preview2Error(error));
@@ -225,26 +225,26 @@ final class _WASIPreview2DirectoryEntryStream {
   }
 }
 
-WasmComponentValueData _bool(bool value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.boolean,
+ComponentValueData _bool(bool value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.boolean,
     rawBytes: Uint8List(0),
     boolean: value,
   );
 }
 
-WasmComponentValueData _u8ListData(List<int> bytes) {
+ComponentValueData _u8ListData(List<int> bytes) {
   return list([for (final byte in bytes) integerData(byte)]);
 }
 
 List<int> _u8List(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.list) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.list) {
     throw StateError('Expected list<u8>.');
   }
   return [
     for (final item in value.items)
-      if (item.kind == WasmComponentValueDataKind.integer)
+      if (item.kind == ComponentValueDataKind.integer)
         _u8(item.integer)
       else
         throw StateError('Expected u8 list item.'),
@@ -271,11 +271,10 @@ int _boundedLength(BigInt value, int available) {
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview2FilesystemResourceTypes on WASIPreview2FilesystemHost {
   /// Returns the actual nominal type owned by this host.
-  WASIComponentResourceType<Object>? canonicalResourceType(
-    String resourceName,
-  ) => switch (resourceName) {
-    'descriptor' => _bindings.descriptorType,
-    'directory-entry-stream' => _directoryEntryStreamType,
-    _ => null,
-  };
+  ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
+      switch (resourceName) {
+        'descriptor' => _bindings.descriptorType,
+        'directory-entry-stream' => _directoryEntryStreamType,
+        _ => null,
+      };
 }

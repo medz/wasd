@@ -1,15 +1,15 @@
 /// Invalid Core bit pattern lifted as a Component Unicode scalar.
-final class WASIComponentInvalidCharException extends StateError {
+final class ComponentInvalidCharException extends StateError {
   /// Retains the canonical adapter's diagnostic [message].
-  WASIComponentInvalidCharException(super.message);
+  ComponentInvalidCharException(super.message);
 }
 
 /// Returns whether [value] is a Unicode scalar value.
-bool isWASIComponentUnicodeScalar(int value) =>
+bool isComponentUnicodeScalar(int value) =>
     value >= 0 && value <= 0x10ffff && (value < 0xd800 || value > 0xdfff);
 
 /// Returns the single Unicode scalar represented by [value], or `null`.
-int? singleWASIComponentUnicodeScalar(Object? value) {
+int? singleComponentUnicodeScalar(Object? value) {
   if (value is! String) {
     return null;
   }
@@ -18,7 +18,7 @@ int? singleWASIComponentUnicodeScalar(Object? value) {
     return null;
   }
   final scalar = iterator.current;
-  if (iterator.moveNext() || !isWASIComponentUnicodeScalar(scalar)) {
+  if (iterator.moveNext() || !isComponentUnicodeScalar(scalar)) {
     return null;
   }
   return scalar;

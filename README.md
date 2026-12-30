@@ -93,8 +93,8 @@ print(add.ref([20, 22])); // 42
 
 [Interpreter options and limits](https://github.com/medz/wasd/blob/main/doc/core_features.md) include instruction
 fuel, call depth, total linear memory bytes and table elements. The same store
-can be passed to `WasmComponentRuntime` and the Preview2/3 runners. Component
-hosts can also cap live handles with `WASIComponentResourceTable(maxHandles: …)`.
+can be passed to `ComponentRuntime` and the Preview2/3 runners. Component
+hosts can also cap live handles with `ComponentResourceTable(maxHandles: …)`.
 
 ### Values and imports
 
@@ -222,18 +222,18 @@ validating their code. `component.coreModuleAt(index)` returns a reusable
 `Module.customSections`, or instantiate it with `Instance` or `WasmStore`.
 Reading a definition validates its code without running any start function.
 
-Use `WasmComponentRuntime` from `package:wasd/wasm.dart` to run a component
+Use `ComponentRuntime` from `package:wasd/component.dart` to run a component
 without a WASI command or HTTP world. The following component imports
 `source: func() -> u32` and exports `call: func() -> u32`. It adds one to
 the value it receives from the host.
 
 ```dart
 import 'dart:typed_data';
-import 'package:wasd/wasm.dart';
+import 'package:wasd/component.dart';
 
 Future<Object?> callComponent(Uint8List bytes) async {
-  final runtime = WasmComponentRuntime(
-    component: WasmComponent.decode(bytes),
+  final runtime = ComponentRuntime(
+    component: Component.decode(bytes),
     imports: {'source': (_) async => 41},
   );
   try {
@@ -285,7 +285,7 @@ import 'package:wasd/wasd.dart';
 
 Future<void> main() async {
   final bytes = await File('app.component.wasm').readAsBytes();
-  final component = WasmComponent.decode(bytes);
+  final component = Component.decode(bytes);
   final host = WASI.preview2(args: const ['app.component.wasm']);
   final result = await WASIPreview2CommandRunner(host).run(component);
 
@@ -318,7 +318,7 @@ accept local or package-qualified callback keys, with the local key taking
 priority; explicitly named interface copies require their own callbacks.
 
 ```dart
-final proxyComponent = WasmComponent.decode(
+final proxyComponent = Component.decode(
   await File('proxy.component.wasm').readAsBytes(),
 );
 final proxyHost = WASI.preview2();
@@ -353,7 +353,7 @@ import 'package:wasd/wasd.dart';
 
 Future<void> main() async {
   final bytes = await File('app.component.wasm').readAsBytes();
-  final component = WasmComponent.decode(bytes);
+  final component = Component.decode(bytes);
   final host = WASI.preview3(args: const ['app.component.wasm']);
   try {
     final result = await WASIPreview3CommandRunner(host).run(component);
@@ -370,7 +370,7 @@ an HTTP server remains an application concern. Use `settle()` and `dispose()`
 to observe and finish work that continues after response delivery.
 
 ```dart
-final serviceComponent = WasmComponent.decode(
+final serviceComponent = Component.decode(
   await File('service.component.wasm').readAsBytes(),
 );
 final serviceHost = WASI.preview3();
@@ -499,7 +499,7 @@ host limits and public API checks.
 | Browser JS | In-repo `wasi_snapshot_preview1`, 72 selected guests on both engines | 0.2.12 command and HTTP proxy, portable host | 0.3.0–0.3.2 command and HTTP service, portable host | Portable in-memory VFS |
 
 The Preview2 and Preview3 runners implement specific WASI worlds. Use
-`WasmComponentRuntime` for custom components. The Preview3 profile excludes
+`ComponentRuntime` for custom components. The Preview3 profile excludes
 the unstable `wasi:clocks/timezone` interface.
 
 Preview1 CPU-clock queries use host process/current OS thread CPU

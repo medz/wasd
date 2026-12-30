@@ -5,34 +5,31 @@ import 'dart:convert';
 /// This parser intentionally stops at package/interface/world boundaries. It
 /// gives adapter generation a structured, diagnosable input without claiming
 /// full WIT semantic coverage.
-final class WASIComponentWitDocument {
+final class WitDocument {
   /// Creates a parsed WIT document from already-normalized declarations.
-  WASIComponentWitDocument({
-    required List<WASIComponentWitInterface> interfaces,
-    required List<WASIComponentWitWorld> worlds,
+  WitDocument({
+    required List<WitInterface> interfaces,
+    required List<WitWorld> worlds,
     this.package,
-  }) : interfaces = List<WASIComponentWitInterface>.unmodifiable(interfaces),
-       worlds = List<WASIComponentWitWorld>.unmodifiable(worlds);
+  }) : interfaces = List<WitInterface>.unmodifiable(interfaces),
+       worlds = List<WitWorld>.unmodifiable(worlds);
 
   /// Parses [source] into the package/interface/world boundary model.
-  factory WASIComponentWitDocument.parse(
-    String source, {
-    String sourceName = '<wit>',
-  }) {
+  factory WitDocument.parse(String source, {String sourceName = '<wit>'}) {
     return _WitParser(source, sourceName).parse();
   }
 
   /// Optional top-level WIT package declaration.
-  final WASIComponentWitPackage? package;
+  final WitPackage? package;
 
   /// Top-level interfaces declared by this document.
-  final List<WASIComponentWitInterface> interfaces;
+  final List<WitInterface> interfaces;
 
   /// Top-level worlds declared by this document.
-  final List<WASIComponentWitWorld> worlds;
+  final List<WitWorld> worlds;
 
   /// Returns the interface named [name], if this document declares one.
-  WASIComponentWitInterface? interfaceNamed(String name) {
+  WitInterface? interfaceNamed(String name) {
     for (final interface in interfaces) {
       if (interface.name == name) {
         return interface;
@@ -42,7 +39,7 @@ final class WASIComponentWitDocument {
   }
 
   /// Returns the world named [name], if this document declares one.
-  WASIComponentWitWorld? worldNamed(String name) {
+  WitWorld? worldNamed(String name) {
     for (final world in worlds) {
       if (world.name == name) {
         return world;
@@ -53,9 +50,9 @@ final class WASIComponentWitDocument {
 }
 
 /// Top-level `package namespace:name@version;` declaration.
-final class WASIComponentWitPackage {
+final class WitPackage {
   /// Creates a package declaration boundary.
-  const WASIComponentWitPackage({
+  const WitPackage({
     required this.namespace,
     required this.name,
     required this.span,
@@ -72,7 +69,7 @@ final class WASIComponentWitPackage {
   final String? version;
 
   /// Source span for the package name boundary.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Canonical text form of the package declaration target.
   String get text {
@@ -82,60 +79,60 @@ final class WASIComponentWitPackage {
 }
 
 /// Top-level WIT interface boundary.
-final class WASIComponentWitInterface {
+final class WitInterface {
   /// Creates an interface declaration boundary.
-  WASIComponentWitInterface({
+  WitInterface({
     required this.name,
-    required List<WASIComponentWitFunction> functions,
-    required List<WASIComponentWitRecord> records,
-    required List<WASIComponentWitVariant> variants,
-    required List<WASIComponentWitFlags> flags,
-    required List<WASIComponentWitEnum> enums,
-    required List<WASIComponentWitResource> resources,
-    required List<WASIComponentWitTypeAlias> typeAliases,
-    required List<WASIComponentWitUse> uses,
+    required List<WitFunction> functions,
+    required List<WitRecord> records,
+    required List<WitVariant> variants,
+    required List<WitFlags> flags,
+    required List<WitEnum> enums,
+    required List<WitResource> resources,
+    required List<WitTypeAlias> typeAliases,
+    required List<WitUse> uses,
     required this.span,
-  }) : functions = List<WASIComponentWitFunction>.unmodifiable(functions),
-       records = List<WASIComponentWitRecord>.unmodifiable(records),
-       variants = List<WASIComponentWitVariant>.unmodifiable(variants),
-       flags = List<WASIComponentWitFlags>.unmodifiable(flags),
-       enums = List<WASIComponentWitEnum>.unmodifiable(enums),
-       resources = List<WASIComponentWitResource>.unmodifiable(resources),
-       typeAliases = List<WASIComponentWitTypeAlias>.unmodifiable(typeAliases),
-       uses = List<WASIComponentWitUse>.unmodifiable(uses);
+  }) : functions = List<WitFunction>.unmodifiable(functions),
+       records = List<WitRecord>.unmodifiable(records),
+       variants = List<WitVariant>.unmodifiable(variants),
+       flags = List<WitFlags>.unmodifiable(flags),
+       enums = List<WitEnum>.unmodifiable(enums),
+       resources = List<WitResource>.unmodifiable(resources),
+       typeAliases = List<WitTypeAlias>.unmodifiable(typeAliases),
+       uses = List<WitUse>.unmodifiable(uses);
 
   /// Interface name.
   final String name;
 
   /// Function declarations captured directly in this interface.
-  final List<WASIComponentWitFunction> functions;
+  final List<WitFunction> functions;
 
   /// Record declarations captured directly in this interface.
-  final List<WASIComponentWitRecord> records;
+  final List<WitRecord> records;
 
   /// Variant declarations captured directly in this interface.
-  final List<WASIComponentWitVariant> variants;
+  final List<WitVariant> variants;
 
   /// Flags declarations captured directly in this interface.
-  final List<WASIComponentWitFlags> flags;
+  final List<WitFlags> flags;
 
   /// Enum declarations captured directly in this interface.
-  final List<WASIComponentWitEnum> enums;
+  final List<WitEnum> enums;
 
   /// Resource declarations captured directly in this interface.
-  final List<WASIComponentWitResource> resources;
+  final List<WitResource> resources;
 
   /// Type aliases declared directly in this interface.
-  final List<WASIComponentWitTypeAlias> typeAliases;
+  final List<WitTypeAlias> typeAliases;
 
   /// `use` declarations captured directly in this interface.
-  final List<WASIComponentWitUse> uses;
+  final List<WitUse> uses;
 
   /// Source span for the interface name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Returns the record named [name], if this interface declares one.
-  WASIComponentWitRecord? recordNamed(String name) {
+  WitRecord? recordNamed(String name) {
     for (final record in records) {
       if (record.name == name) {
         return record;
@@ -145,7 +142,7 @@ final class WASIComponentWitInterface {
   }
 
   /// Returns the variant named [name], if this interface declares one.
-  WASIComponentWitVariant? variantNamed(String name) {
+  WitVariant? variantNamed(String name) {
     for (final variant in variants) {
       if (variant.name == name) {
         return variant;
@@ -155,7 +152,7 @@ final class WASIComponentWitInterface {
   }
 
   /// Returns the flags type named [name], if this interface declares one.
-  WASIComponentWitFlags? flagsNamed(String name) {
+  WitFlags? flagsNamed(String name) {
     for (final flagsType in flags) {
       if (flagsType.name == name) {
         return flagsType;
@@ -165,7 +162,7 @@ final class WASIComponentWitInterface {
   }
 
   /// Returns the enum named [name], if this interface declares one.
-  WASIComponentWitEnum? enumNamed(String name) {
+  WitEnum? enumNamed(String name) {
     for (final enum_ in enums) {
       if (enum_.name == name) {
         return enum_;
@@ -175,7 +172,7 @@ final class WASIComponentWitInterface {
   }
 
   /// Returns the resource named [name], if this interface declares one.
-  WASIComponentWitResource? resourceNamed(String name) {
+  WitResource? resourceNamed(String name) {
     for (final resource in resources) {
       if (resource.name == name) {
         return resource;
@@ -185,7 +182,7 @@ final class WASIComponentWitInterface {
   }
 
   /// Returns the type alias named [name], if this interface declares one.
-  WASIComponentWitTypeAlias? typeAliasNamed(String name) {
+  WitTypeAlias? typeAliasNamed(String name) {
     for (final alias in typeAliases) {
       if (alias.name == name) {
         return alias;
@@ -195,7 +192,7 @@ final class WASIComponentWitInterface {
   }
 
   /// Returns the used type item aliased as [name], if this interface has one.
-  WASIComponentWitUseItem? useItemNamed(String name) {
+  WitUseItem? useItemNamed(String name) {
     for (final use in uses) {
       for (final item in use.items) {
         if (item.alias == name) {
@@ -208,32 +205,32 @@ final class WASIComponentWitInterface {
 }
 
 /// Record type declared directly in a WIT interface.
-final class WASIComponentWitRecord {
+final class WitRecord {
   /// Creates a WIT record declaration boundary.
-  WASIComponentWitRecord({
+  WitRecord({
     required this.name,
-    required List<WASIComponentWitRecordField> fields,
+    required List<WitRecordField> fields,
     required this.span,
     this.externalId,
-  }) : fields = List<WASIComponentWitRecordField>.unmodifiable(fields);
+  }) : fields = List<WitRecordField>.unmodifiable(fields);
 
   /// Record name.
   final String name;
 
   /// Ordered record fields.
-  final List<WASIComponentWitRecordField> fields;
+  final List<WitRecordField> fields;
 
   /// Source span for the record name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Optional platform identifier; the WIT name remains the linking key.
   final String? externalId;
 }
 
 /// Field declared directly in a WIT record.
-final class WASIComponentWitRecordField {
+final class WitRecordField {
   /// Creates a WIT record field boundary.
-  const WASIComponentWitRecordField({
+  const WitRecordField({
     required this.name,
     required this.type,
     required this.span,
@@ -246,36 +243,36 @@ final class WASIComponentWitRecordField {
   final String type;
 
   /// Source span for the field name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 }
 
 /// Variant type declared directly in a WIT interface.
-final class WASIComponentWitVariant {
+final class WitVariant {
   /// Creates a WIT variant declaration boundary.
-  WASIComponentWitVariant({
+  WitVariant({
     required this.name,
-    required List<WASIComponentWitVariantCase> cases,
+    required List<WitVariantCase> cases,
     required this.span,
     this.externalId,
-  }) : cases = List<WASIComponentWitVariantCase>.unmodifiable(cases);
+  }) : cases = List<WitVariantCase>.unmodifiable(cases);
 
   /// Variant name.
   final String name;
 
   /// Ordered variant cases.
-  final List<WASIComponentWitVariantCase> cases;
+  final List<WitVariantCase> cases;
 
   /// Source span for the variant name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Optional platform identifier; the WIT name remains the linking key.
   final String? externalId;
 }
 
 /// Case declared directly in a WIT variant.
-final class WASIComponentWitVariantCase {
+final class WitVariantCase {
   /// Creates a WIT variant case boundary.
-  const WASIComponentWitVariantCase({
+  const WitVariantCase({
     required this.name,
     required this.type,
     required this.span,
@@ -288,90 +285,86 @@ final class WASIComponentWitVariantCase {
   final String? type;
 
   /// Source span for the case name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 }
 
 /// Flags type declared directly in a WIT interface.
-final class WASIComponentWitFlags {
+final class WitFlags {
   /// Creates a WIT flags declaration boundary.
-  WASIComponentWitFlags({
+  WitFlags({
     required this.name,
-    required List<WASIComponentWitLabel> labels,
+    required List<WitLabel> labels,
     required this.span,
     this.externalId,
-  }) : labels = List<WASIComponentWitLabel>.unmodifiable(labels);
+  }) : labels = List<WitLabel>.unmodifiable(labels);
 
   /// Flags type name.
   final String name;
 
   /// Ordered flag labels.
-  final List<WASIComponentWitLabel> labels;
+  final List<WitLabel> labels;
 
   /// Source span for the flags name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Optional platform identifier; the WIT name remains the linking key.
   final String? externalId;
 }
 
 /// Enum type declared directly in a WIT interface.
-final class WASIComponentWitEnum {
+final class WitEnum {
   /// Creates a WIT enum declaration boundary.
-  WASIComponentWitEnum({
+  WitEnum({
     required this.name,
-    required List<WASIComponentWitLabel> cases,
+    required List<WitLabel> cases,
     required this.span,
     this.externalId,
-  }) : cases = List<WASIComponentWitLabel>.unmodifiable(cases);
+  }) : cases = List<WitLabel>.unmodifiable(cases);
 
   /// Enum name.
   final String name;
 
   /// Ordered enum cases.
-  final List<WASIComponentWitLabel> cases;
+  final List<WitLabel> cases;
 
   /// Source span for the enum name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Optional platform identifier; the WIT name remains the linking key.
   final String? externalId;
 }
 
 /// Label declared in a WIT flags or enum type.
-final class WASIComponentWitLabel {
+final class WitLabel {
   /// Creates a WIT label boundary.
-  const WASIComponentWitLabel({required this.name, required this.span});
+  const WitLabel({required this.name, required this.span});
 
   /// Label name.
   final String name;
 
   /// Source span for the label name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 }
 
 /// Resource type declared directly in a WIT interface.
-final class WASIComponentWitResource {
+final class WitResource {
   /// Creates a WIT resource declaration boundary.
-  const WASIComponentWitResource({
-    required this.name,
-    required this.span,
-    this.externalId,
-  });
+  const WitResource({required this.name, required this.span, this.externalId});
 
   /// Resource name.
   final String name;
 
   /// Source span for the resource name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Optional platform identifier; the WIT name remains the linking key.
   final String? externalId;
 }
 
 /// Type alias declared directly in a WIT interface.
-final class WASIComponentWitTypeAlias {
+final class WitTypeAlias {
   /// Creates a WIT type alias boundary.
-  const WASIComponentWitTypeAlias({
+  const WitTypeAlias({
     required this.name,
     required this.target,
     required this.span,
@@ -385,35 +378,35 @@ final class WASIComponentWitTypeAlias {
   final String target;
 
   /// Source span for the alias name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Optional platform identifier; the WIT name remains the linking key.
   final String? externalId;
 }
 
 /// WIT `use target.{items}` declaration captured in an interface.
-final class WASIComponentWitUse {
+final class WitUse {
   /// Creates a WIT use boundary.
-  WASIComponentWitUse({
+  WitUse({
     required this.target,
-    required List<WASIComponentWitUseItem> items,
+    required List<WitUseItem> items,
     required this.span,
-  }) : items = List<WASIComponentWitUseItem>.unmodifiable(items);
+  }) : items = List<WitUseItem>.unmodifiable(items);
 
   /// Qualified interface target being used.
-  final WASIComponentWitTarget target;
+  final WitTarget target;
 
   /// Used items, preserving declaration order.
-  final List<WASIComponentWitUseItem> items;
+  final List<WitUseItem> items;
 
   /// Source span for the use declaration target.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 }
 
 /// One item inside a WIT `use` declaration.
-final class WASIComponentWitUseItem {
+final class WitUseItem {
   /// Creates a WIT use item boundary.
-  const WASIComponentWitUseItem({
+  const WitUseItem({
     required this.name,
     required this.alias,
     required this.target,
@@ -427,16 +420,16 @@ final class WASIComponentWitUseItem {
   final String alias;
 
   /// Target interface containing [name].
-  final WASIComponentWitTarget target;
+  final WitTarget target;
 
   /// Source span for the item name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 }
 
 /// Function boundary declared directly in a WIT interface.
-final class WASIComponentWitFunction {
+final class WitFunction {
   /// Creates a WIT function boundary.
-  const WASIComponentWitFunction({
+  const WitFunction({
     required this.name,
     required this.signature,
     required this.span,
@@ -460,7 +453,7 @@ final class WASIComponentWitFunction {
       : name;
 
   /// Source span for the function name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Optional platform identifier; the WIT name remains the linking key.
   final String? externalId;
@@ -474,41 +467,38 @@ final class WASIComponentWitFunction {
 }
 
 /// Top-level WIT world boundary.
-final class WASIComponentWitWorld {
+final class WitWorld {
   /// Creates a world declaration boundary.
-  WASIComponentWitWorld({
+  WitWorld({
     required this.name,
-    required List<WASIComponentWitWorldItem> items,
+    required List<WitWorldItem> items,
     required this.span,
-  }) : items = List<WASIComponentWitWorldItem>.unmodifiable(items);
+  }) : items = List<WitWorldItem>.unmodifiable(items);
 
   /// World name.
   final String name;
 
   /// Import/export items declared directly in this world.
-  final List<WASIComponentWitWorldItem> items;
+  final List<WitWorldItem> items;
 
   /// Source span for the world name.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Import items declared directly in this world.
-  Iterable<WASIComponentWitWorldItem> get imports => items.where(
-    (item) => item.direction == WASIComponentWitWorldItemDirection.import,
-  );
+  Iterable<WitWorldItem> get imports =>
+      items.where((item) => item.direction == WitWorldItemDirection.import);
 
   /// Export items declared directly in this world.
-  Iterable<WASIComponentWitWorldItem> get exports => items.where(
-    (item) => item.direction == WASIComponentWitWorldItemDirection.export,
-  );
+  Iterable<WitWorldItem> get exports =>
+      items.where((item) => item.direction == WitWorldItemDirection.export);
 
   /// Include items declared directly in this world.
-  Iterable<WASIComponentWitWorldItem> get includes => items.where(
-    (item) => item.direction == WASIComponentWitWorldItemDirection.include,
-  );
+  Iterable<WitWorldItem> get includes =>
+      items.where((item) => item.direction == WitWorldItemDirection.include);
 }
 
 /// Direction of a WIT world boundary item.
-enum WASIComponentWitWorldItemDirection {
+enum WitWorldItemDirection {
   /// `import` world item.
   import,
 
@@ -520,9 +510,9 @@ enum WASIComponentWitWorldItemDirection {
 }
 
 /// Import or export target declared directly in a WIT world.
-final class WASIComponentWitWorldItem {
+final class WitWorldItem {
   /// Creates a world item boundary.
-  const WASIComponentWitWorldItem({
+  const WitWorldItem({
     required this.direction,
     required this.target,
     required this.span,
@@ -532,7 +522,7 @@ final class WASIComponentWitWorldItem {
   });
 
   /// Whether this item is an import or export.
-  final WASIComponentWitWorldItemDirection direction;
+  final WitWorldItemDirection direction;
 
   /// Plain binding label for an explicitly named import or export.
   final String? name;
@@ -544,28 +534,28 @@ final class WASIComponentWitWorldItem {
   final Map<String, String> renames;
 
   /// Parsed item target.
-  final WASIComponentWitTarget target;
+  final WitTarget target;
 
   /// Source span for the item target.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Whether this item is an import.
-  bool get isImport => direction == WASIComponentWitWorldItemDirection.import;
+  bool get isImport => direction == WitWorldItemDirection.import;
 
   /// Whether this item is an export.
-  bool get isExport => direction == WASIComponentWitWorldItemDirection.export;
+  bool get isExport => direction == WitWorldItemDirection.export;
 }
 
 /// WIT world import/export target text.
-final class WASIComponentWitTarget {
+final class WitTarget {
   /// Creates a target boundary.
-  const WASIComponentWitTarget({required this.text, required this.span});
+  const WitTarget({required this.text, required this.span});
 
   /// Target text without trivia.
   final String text;
 
   /// Source span for the target start.
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   /// Whether this target names an external package/interface path.
   bool get isQualified =>
@@ -576,9 +566,9 @@ final class WASIComponentWitTarget {
 }
 
 /// Source span used for WIT diagnostics.
-final class WASIComponentWitSpan {
+final class WitSpan {
   /// Creates a source span.
-  const WASIComponentWitSpan({
+  const WitSpan({
     required this.sourceName,
     required this.offset,
     required this.line,
@@ -606,9 +596,9 @@ final class WASIComponentWitSpan {
 }
 
 /// Structured WIT parse diagnostic.
-final class WASIComponentWitDiagnostic {
+final class WitDiagnostic {
   /// Creates a parse diagnostic.
-  const WASIComponentWitDiagnostic({
+  const WitDiagnostic({
     required this.sourceName,
     required this.line,
     required this.column,
@@ -632,12 +622,12 @@ final class WASIComponentWitDiagnostic {
 }
 
 /// Exception thrown when WIT boundary parsing fails.
-final class WASIComponentWitParseException implements Exception {
+final class WitParseException implements Exception {
   /// Creates a WIT parse exception from [diagnostic].
-  const WASIComponentWitParseException(this.diagnostic);
+  const WitParseException(this.diagnostic);
 
   /// Structured parse diagnostic.
-  final WASIComponentWitDiagnostic diagnostic;
+  final WitDiagnostic diagnostic;
 
   @override
   String toString() => diagnostic.toString();
@@ -650,14 +640,14 @@ final class _WitParser {
   }
 
   final _WitLexer _lexer;
-  final _interfacesByName = <String, WASIComponentWitInterface>{};
-  final _worldsByName = <String, WASIComponentWitWorld>{};
+  final _interfacesByName = <String, WitInterface>{};
+  final _worldsByName = <String, WitWorld>{};
   late _WitToken _current;
 
-  WASIComponentWitDocument parse() {
-    WASIComponentWitPackage? package;
-    final interfaces = <WASIComponentWitInterface>[];
-    final worlds = <WASIComponentWitWorld>[];
+  WitDocument parse() {
+    WitPackage? package;
+    final interfaces = <WitInterface>[];
+    final worlds = <WitWorld>[];
 
     while (!_checkKind(_WitTokenKind.eof)) {
       if (_checkSymbol('@')) {
@@ -710,14 +700,14 @@ final class _WitParser {
       _validateWorldReferences(world);
     }
 
-    return WASIComponentWitDocument(
+    return WitDocument(
       package: package,
       interfaces: interfaces,
       worlds: worlds,
     );
   }
 
-  WASIComponentWitPackage _parsePackage() {
+  WitPackage _parsePackage() {
     final namespace = _expectWord('package namespace');
     _expectSymbol(':');
     final name = _expectWord('package name');
@@ -735,7 +725,7 @@ final class _WitParser {
       version = versionText.toString();
     }
     _expectSymbol(';');
-    return WASIComponentWitPackage(
+    return WitPackage(
       namespace: namespace.identifier,
       name: name.identifier,
       version: version,
@@ -743,17 +733,17 @@ final class _WitParser {
     );
   }
 
-  WASIComponentWitInterface _parseInterface() {
+  WitInterface _parseInterface() {
     final name = _expectWord('interface name');
     _expectSymbol('{');
-    final functions = <WASIComponentWitFunction>[];
-    final records = <WASIComponentWitRecord>[];
-    final variants = <WASIComponentWitVariant>[];
-    final flags = <WASIComponentWitFlags>[];
-    final enums = <WASIComponentWitEnum>[];
-    final resources = <WASIComponentWitResource>[];
-    final typeAliases = <WASIComponentWitTypeAlias>[];
-    final uses = <WASIComponentWitUse>[];
+    final functions = <WitFunction>[];
+    final records = <WitRecord>[];
+    final variants = <WitVariant>[];
+    final flags = <WitFlags>[];
+    final enums = <WitEnum>[];
+    final resources = <WitResource>[];
+    final typeAliases = <WitTypeAlias>[];
+    final uses = <WitUse>[];
     _parseInterfaceBlock(
       functions,
       records,
@@ -766,7 +756,7 @@ final class _WitParser {
       prefix: '',
       receiverResource: null,
     );
-    return WASIComponentWitInterface(
+    return WitInterface(
       name: name.identifier,
       functions: functions,
       records: records,
@@ -781,14 +771,14 @@ final class _WitParser {
   }
 
   void _parseInterfaceBlock(
-    List<WASIComponentWitFunction> functions,
-    List<WASIComponentWitRecord> records,
-    List<WASIComponentWitVariant> variantTypes,
-    List<WASIComponentWitFlags> flagsTypes,
-    List<WASIComponentWitEnum> enumTypes,
-    List<WASIComponentWitResource> resourceTypes, {
-    required List<WASIComponentWitTypeAlias> typeAliases,
-    required List<WASIComponentWitUse> uses,
+    List<WitFunction> functions,
+    List<WitRecord> records,
+    List<WitVariant> variantTypes,
+    List<WitFlags> flagsTypes,
+    List<WitEnum> enumTypes,
+    List<WitResource> resourceTypes, {
+    required List<WitTypeAlias> typeAliases,
+    required List<WitUse> uses,
     required String prefix,
     required String? receiverResource,
   }) {
@@ -916,7 +906,7 @@ final class _WitParser {
           final params = _parseConstructorParams(item.span);
           _addInterfaceFunction(
             functions,
-            WASIComponentWitFunction(
+            WitFunction(
               name: '$prefix${item.identifier}',
               signature: 'func($params)->$receiverResource',
               span: item.span,
@@ -935,7 +925,7 @@ final class _WitParser {
           if (_isFunctionSignature(signature)) {
             _addInterfaceFunction(
               functions,
-              WASIComponentWitFunction(
+              WitFunction(
                 name: '$prefix${item.identifier}',
                 signature: signature,
                 span: item.span,
@@ -985,8 +975,8 @@ final class _WitParser {
   }
 
   void _addInterfaceFunction(
-    List<WASIComponentWitFunction> functions,
-    WASIComponentWitFunction function,
+    List<WitFunction> functions,
+    WitFunction function,
   ) {
     for (final first in functions) {
       if (first.name == function.name &&
@@ -1001,7 +991,7 @@ final class _WitParser {
     functions.add(function);
   }
 
-  String _parseConstructorParams(WASIComponentWitSpan start) {
+  String _parseConstructorParams(WitSpan start) {
     final text = StringBuffer();
     _expectSymbol('(');
     var parenDepth = 1;
@@ -1027,7 +1017,7 @@ final class _WitParser {
     _fail(start, 'unterminated resource constructor');
   }
 
-  WASIComponentWitUse _parseUse() {
+  WitUse _parseUse() {
     final targetStart = _current.span;
     final targetText = StringBuffer();
     while (!_checkKind(_WitTokenKind.eof)) {
@@ -1050,11 +1040,8 @@ final class _WitParser {
       _fail(targetStart, 'expected WIT use target');
     }
     _expectSymbol('{');
-    final target = WASIComponentWitTarget(
-      text: targetText.toString(),
-      span: targetStart,
-    );
-    final items = <WASIComponentWitUseItem>[];
+    final target = WitTarget(text: targetText.toString(), span: targetStart);
+    final items = <WitUseItem>[];
     while (!_checkSymbol('}') && !_checkKind(_WitTokenKind.eof)) {
       final item = _expectWord('use item name');
       var alias = item.identifier;
@@ -1070,7 +1057,7 @@ final class _WitParser {
         );
       }
       items.add(
-        WASIComponentWitUseItem(
+        WitUseItem(
           name: item.identifier,
           alias: alias,
           target: target,
@@ -1084,17 +1071,17 @@ final class _WitParser {
     if (items.isEmpty) {
       _fail(targetStart, 'WIT use declaration must name at least one item');
     }
-    return WASIComponentWitUse(target: target, items: items, span: targetStart);
+    return WitUse(target: target, items: items, span: targetStart);
   }
 
-  WASIComponentWitTypeAlias _parseTypeAlias({String? externalId}) {
+  WitTypeAlias _parseTypeAlias({String? externalId}) {
     final name = _expectWord('type alias name');
     _expectSymbol('=');
     final target = _parseInterfaceItemSignature(name.span);
     if (target.isEmpty) {
       _fail(name.span, "type alias '${name.lexeme}' has empty target");
     }
-    return WASIComponentWitTypeAlias(
+    return WitTypeAlias(
       name: name.identifier,
       target: target,
       span: name.span,
@@ -1103,14 +1090,14 @@ final class _WitParser {
   }
 
   void _parseResource(
-    List<WASIComponentWitFunction> functions,
-    List<WASIComponentWitRecord> records,
-    List<WASIComponentWitVariant> variantTypes,
-    List<WASIComponentWitFlags> flagsTypes,
-    List<WASIComponentWitEnum> enumTypes,
-    List<WASIComponentWitResource> resourceTypes, {
-    required List<WASIComponentWitTypeAlias> typeAliases,
-    required List<WASIComponentWitUse> uses,
+    List<WitFunction> functions,
+    List<WitRecord> records,
+    List<WitVariant> variantTypes,
+    List<WitFlags> flagsTypes,
+    List<WitEnum> enumTypes,
+    List<WitResource> resourceTypes, {
+    required List<WitTypeAlias> typeAliases,
+    required List<WitUse> uses,
     required String prefix,
     String? externalId,
   }) {
@@ -1127,7 +1114,7 @@ final class _WitParser {
       uses,
     );
     resourceTypes.add(
-      WASIComponentWitResource(
+      WitResource(
         name: name.identifier,
         span: name.span,
         externalId: externalId,
@@ -1151,10 +1138,10 @@ final class _WitParser {
     );
   }
 
-  WASIComponentWitRecord _parseRecord({String? externalId}) {
+  WitRecord _parseRecord({String? externalId}) {
     final name = _expectWord('record name');
     _expectSymbol('{');
-    final fields = <WASIComponentWitRecordField>[];
+    final fields = <WitRecordField>[];
     while (!_checkSymbol('}') && !_checkKind(_WitTokenKind.eof)) {
       if (_checkSymbol('@')) {
         _skipAnnotation();
@@ -1167,15 +1154,11 @@ final class _WitParser {
         _fail(field.span, "record field '${field.lexeme}' has empty type");
       }
       fields.add(
-        WASIComponentWitRecordField(
-          name: field.identifier,
-          type: type,
-          span: field.span,
-        ),
+        WitRecordField(name: field.identifier, type: type, span: field.span),
       );
     }
     _expectSymbol('}');
-    return WASIComponentWitRecord(
+    return WitRecord(
       name: name.identifier,
       fields: fields,
       span: name.span,
@@ -1183,10 +1166,10 @@ final class _WitParser {
     );
   }
 
-  WASIComponentWitVariant _parseVariant({String? externalId}) {
+  WitVariant _parseVariant({String? externalId}) {
     final name = _expectWord('variant name');
     _expectSymbol('{');
-    final cases = <WASIComponentWitVariantCase>[];
+    final cases = <WitVariantCase>[];
     while (!_checkSymbol('}') && !_checkKind(_WitTokenKind.eof)) {
       if (_checkSymbol('@')) {
         _skipAnnotation();
@@ -1205,16 +1188,12 @@ final class _WitParser {
           ? _parseVariantCasePayloadType(case_.span)
           : null;
       cases.add(
-        WASIComponentWitVariantCase(
-          name: case_.identifier,
-          type: type,
-          span: case_.span,
-        ),
+        WitVariantCase(name: case_.identifier, type: type, span: case_.span),
       );
       _matchSymbol(',');
     }
     _expectSymbol('}');
-    return WASIComponentWitVariant(
+    return WitVariant(
       name: name.identifier,
       cases: cases,
       span: name.span,
@@ -1222,7 +1201,7 @@ final class _WitParser {
     );
   }
 
-  String _parseVariantCasePayloadType(WASIComponentWitSpan start) {
+  String _parseVariantCasePayloadType(WitSpan start) {
     final text = StringBuffer();
     var parenDepth = 1;
     var angleDepth = 0;
@@ -1250,11 +1229,11 @@ final class _WitParser {
     _fail(start, 'unterminated variant case payload type');
   }
 
-  WASIComponentWitFlags _parseFlags({String? externalId}) {
+  WitFlags _parseFlags({String? externalId}) {
     final name = _expectWord('flags name');
     _expectSymbol('{');
     final labels = _parseLabels('flag');
-    return WASIComponentWitFlags(
+    return WitFlags(
       name: name.identifier,
       labels: labels,
       span: name.span,
@@ -1262,11 +1241,11 @@ final class _WitParser {
     );
   }
 
-  WASIComponentWitEnum _parseEnum({String? externalId}) {
+  WitEnum _parseEnum({String? externalId}) {
     final name = _expectWord('enum name');
     _expectSymbol('{');
     final cases = _parseLabels('enum case');
-    return WASIComponentWitEnum(
+    return WitEnum(
       name: name.identifier,
       cases: cases,
       span: name.span,
@@ -1274,8 +1253,8 @@ final class _WitParser {
     );
   }
 
-  List<WASIComponentWitLabel> _parseLabels(String labelKind) {
-    final labels = <WASIComponentWitLabel>[];
+  List<WitLabel> _parseLabels(String labelKind) {
+    final labels = <WitLabel>[];
     while (!_checkSymbol('}') && !_checkKind(_WitTokenKind.eof)) {
       if (_checkSymbol('@')) {
         _skipAnnotation();
@@ -1290,19 +1269,14 @@ final class _WitParser {
           '${first.span.location}',
         );
       }
-      labels.add(
-        WASIComponentWitLabel(name: label.identifier, span: label.span),
-      );
+      labels.add(WitLabel(name: label.identifier, span: label.span));
       _matchSymbol(',');
     }
     _expectSymbol('}');
     return labels;
   }
 
-  WASIComponentWitRecord? _recordNamed(
-    List<WASIComponentWitRecord> records,
-    String name,
-  ) {
+  WitRecord? _recordNamed(List<WitRecord> records, String name) {
     for (final record in records) {
       if (record.name == name) {
         return record;
@@ -1311,10 +1285,7 @@ final class _WitParser {
     return null;
   }
 
-  WASIComponentWitVariantCase? _variantCaseNamed(
-    List<WASIComponentWitVariantCase> cases,
-    String name,
-  ) {
+  WitVariantCase? _variantCaseNamed(List<WitVariantCase> cases, String name) {
     for (final case_ in cases) {
       if (case_.name == name) {
         return case_;
@@ -1323,10 +1294,7 @@ final class _WitParser {
     return null;
   }
 
-  WASIComponentWitLabel? _labelNamed(
-    List<WASIComponentWitLabel> labels,
-    String name,
-  ) {
+  WitLabel? _labelNamed(List<WitLabel> labels, String name) {
     for (final label in labels) {
       if (label.name == name) {
         return label;
@@ -1335,10 +1303,7 @@ final class _WitParser {
     return null;
   }
 
-  WASIComponentWitUseItem? _useItemNamed(
-    List<WASIComponentWitUseItem> items,
-    String alias,
-  ) {
+  WitUseItem? _useItemNamed(List<WitUseItem> items, String alias) {
     for (final item in items) {
       if (item.alias == alias) {
         return item;
@@ -1348,14 +1313,14 @@ final class _WitParser {
   }
 
   void _failDuplicateUseItems(
-    WASIComponentWitUse use,
-    List<WASIComponentWitRecord> records,
-    List<WASIComponentWitVariant> variants,
-    List<WASIComponentWitFlags> flags,
-    List<WASIComponentWitEnum> enums,
-    List<WASIComponentWitResource> resources,
-    List<WASIComponentWitTypeAlias> aliases,
-    List<WASIComponentWitUse> uses,
+    WitUse use,
+    List<WitRecord> records,
+    List<WitVariant> variants,
+    List<WitFlags> flags,
+    List<WitEnum> enums,
+    List<WitResource> resources,
+    List<WitTypeAlias> aliases,
+    List<WitUse> uses,
   ) {
     for (final item in use.items) {
       _failDuplicateInterfaceType(
@@ -1374,14 +1339,14 @@ final class _WitParser {
 
   void _failDuplicateInterfaceType(
     String name,
-    WASIComponentWitSpan span,
-    List<WASIComponentWitRecord> records,
-    List<WASIComponentWitVariant> variants,
-    List<WASIComponentWitFlags> flags,
-    List<WASIComponentWitEnum> enums,
-    List<WASIComponentWitResource> resources,
-    List<WASIComponentWitTypeAlias> aliases,
-    List<WASIComponentWitUse> uses,
+    WitSpan span,
+    List<WitRecord> records,
+    List<WitVariant> variants,
+    List<WitFlags> flags,
+    List<WitEnum> enums,
+    List<WitResource> resources,
+    List<WitTypeAlias> aliases,
+    List<WitUse> uses,
   ) {
     final first = _interfaceTypeNamed(
       name,
@@ -1403,15 +1368,15 @@ final class _WitParser {
     );
   }
 
-  ({String kind, WASIComponentWitSpan span})? _interfaceTypeNamed(
+  ({String kind, WitSpan span})? _interfaceTypeNamed(
     String name,
-    List<WASIComponentWitRecord> records,
-    List<WASIComponentWitVariant> variants,
-    List<WASIComponentWitFlags> flags,
-    List<WASIComponentWitEnum> enums,
-    List<WASIComponentWitResource> resources,
-    List<WASIComponentWitTypeAlias> aliases,
-    List<WASIComponentWitUse> uses,
+    List<WitRecord> records,
+    List<WitVariant> variants,
+    List<WitFlags> flags,
+    List<WitEnum> enums,
+    List<WitResource> resources,
+    List<WitTypeAlias> aliases,
+    List<WitUse> uses,
   ) {
     final record = _recordNamed(records, name);
     if (record != null) {
@@ -1452,27 +1417,21 @@ final class _WitParser {
     return null;
   }
 
-  WASIComponentWitWorld _parseWorld() {
+  WitWorld _parseWorld() {
     final name = _expectWord('world name');
     _expectSymbol('{');
-    final items = <WASIComponentWitWorldItem>[];
+    final items = <WitWorldItem>[];
     while (!_checkSymbol('}') && !_checkKind(_WitTokenKind.eof)) {
       final externalId = _parseAnnotations(allowExternalId: true);
       if (_matchWord('import')) {
         items.add(
-          _parseWorldItem(
-            WASIComponentWitWorldItemDirection.import,
-            externalId: externalId,
-          ),
+          _parseWorldItem(WitWorldItemDirection.import, externalId: externalId),
         );
         continue;
       }
       if (_matchWord('export')) {
         items.add(
-          _parseWorldItem(
-            WASIComponentWitWorldItemDirection.export,
-            externalId: externalId,
-          ),
+          _parseWorldItem(WitWorldItemDirection.export, externalId: externalId),
         );
         continue;
       }
@@ -1480,21 +1439,17 @@ final class _WitParser {
         _fail(_current.span, 'external-id requires a named import or export');
       }
       if (_matchWord('include')) {
-        items.add(_parseWorldItem(WASIComponentWitWorldItemDirection.include));
+        items.add(_parseWorldItem(WitWorldItemDirection.include));
         continue;
       }
       _skipWorldDeclaration();
     }
     _expectSymbol('}');
-    return WASIComponentWitWorld(
-      name: name.identifier,
-      items: items,
-      span: name.span,
-    );
+    return WitWorld(name: name.identifier, items: items, span: name.span);
   }
 
-  WASIComponentWitWorldItem _parseWorldItem(
-    WASIComponentWitWorldItemDirection direction, {
+  WitWorldItem _parseWorldItem(
+    WitWorldItemDirection direction, {
     String? externalId,
   }) {
     final tokens = <_WitToken>[];
@@ -1503,8 +1458,7 @@ final class _WitParser {
     var terminated = false;
     while (!_checkSymbol(';') && !_checkKind(_WitTokenKind.eof)) {
       if (_checkSymbol('}')) break;
-      if (direction == WASIComponentWitWorldItemDirection.include &&
-          _matchWord('with')) {
+      if (direction == WitWorldItemDirection.include && _matchWord('with')) {
         _expectSymbol('{');
         while (!_checkSymbol('}') && !_checkKind(_WitTokenKind.eof)) {
           final from = _expectWord('included plain name');
@@ -1540,7 +1494,7 @@ final class _WitParser {
     }
     String? name;
     var targetTokens = tokens;
-    if (direction != WASIComponentWitWorldItemDirection.include &&
+    if (direction != WitWorldItemDirection.include &&
         tokens.length >= 3 &&
         tokens[0].kind == _WitTokenKind.word &&
         tokens[1].lexeme == ':' &&
@@ -1560,7 +1514,7 @@ final class _WitParser {
     if (externalId != null && name == null) {
       _fail(targetStart, 'external-id requires a plain binding name');
     }
-    final target = WASIComponentWitTarget(
+    final target = WitTarget(
       text: targetTokens.map((token) => token.identifier).join(),
       span: targetTokens.first.span,
     );
@@ -1569,7 +1523,7 @@ final class _WitParser {
         !target.text.contains('/')) {
       _fail(target.span, 'expected an interface path or a spaced plain label');
     }
-    return WASIComponentWitWorldItem(
+    return WitWorldItem(
       direction: direction,
       name: name,
       target: target,
@@ -1579,20 +1533,19 @@ final class _WitParser {
     );
   }
 
-  void _validateWorldReferences(WASIComponentWitWorld world) {
+  void _validateWorldReferences(WitWorld world) {
     for (final item in world.items) {
       if (!item.target.isLocal) {
         continue;
       }
-      final found = item.direction == WASIComponentWitWorldItemDirection.include
+      final found = item.direction == WitWorldItemDirection.include
           ? _worldsByName.containsKey(item.target.text)
           : _interfacesByName.containsKey(item.target.text);
       if (found) {
         continue;
       }
       final direction = item.direction.name;
-      final boundary =
-          item.direction == WASIComponentWitWorldItemDirection.include
+      final boundary = item.direction == WitWorldItemDirection.include
           ? 'world'
           : 'interface';
       _fail(
@@ -1603,7 +1556,7 @@ final class _WitParser {
     }
   }
 
-  String _parseInterfaceItemSignature(WASIComponentWitSpan start) {
+  String _parseInterfaceItemSignature(WitSpan start) {
     final text = StringBuffer();
     var parenDepth = 0;
     var angleDepth = 0;
@@ -1811,9 +1764,9 @@ final class _WitParser {
     _current = _lexer.next();
   }
 
-  Never _fail(WASIComponentWitSpan span, String message) {
-    throw WASIComponentWitParseException(
-      WASIComponentWitDiagnostic(
+  Never _fail(WitSpan span, String message) {
+    throw WitParseException(
+      WitDiagnostic(
         sourceName: span.sourceName,
         line: span.line,
         column: span.column,
@@ -1834,7 +1787,7 @@ final class _WitToken {
 
   final _WitTokenKind kind;
   final String lexeme;
-  final WASIComponentWitSpan span;
+  final WitSpan span;
 
   String get identifier => kind == _WitTokenKind.word && lexeme.startsWith('%')
       ? lexeme.substring(1)
@@ -1892,8 +1845,8 @@ final class _WitLexer {
   _WitToken _stringToken(int startOffset, int startLine, int startColumn) {
     final start = _spanAtCurrent(1);
     Never fail(String message) {
-      throw WASIComponentWitParseException(
-        WASIComponentWitDiagnostic(
+      throw WitParseException(
+        WitDiagnostic(
           sourceName: start.sourceName,
           line: start.line,
           column: start.column,
@@ -2030,8 +1983,8 @@ final class _WitLexer {
       }
       _advanceChar();
     }
-    throw WASIComponentWitParseException(
-      WASIComponentWitDiagnostic(
+    throw WitParseException(
+      WitDiagnostic(
         sourceName: start.sourceName,
         line: start.line,
         column: start.column,
@@ -2044,8 +1997,8 @@ final class _WitLexer {
 
   bool get _isAtEnd => _offset >= _source.length;
 
-  WASIComponentWitSpan _spanAtCurrent(int length) {
-    return WASIComponentWitSpan(
+  WitSpan _spanAtCurrent(int length) {
+    return WitSpan(
       sourceName: _sourceName,
       offset: _offset,
       line: _line,
@@ -2054,8 +2007,8 @@ final class _WitLexer {
     );
   }
 
-  WASIComponentWitSpan _span(int offset, int line, int column) {
-    return WASIComponentWitSpan(
+  WitSpan _span(int offset, int line, int column) {
+    return WitSpan(
       sourceName: _sourceName,
       offset: offset,
       line: line,
@@ -2078,8 +2031,8 @@ final class _WitLexer {
         code == 0x061c ||
         code == 0x200e ||
         code == 0x200f) {
-      throw WASIComponentWitParseException(
-        WASIComponentWitDiagnostic(
+      throw WitParseException(
+        WitDiagnostic(
           sourceName: _sourceName,
           line: _line,
           column: _column,

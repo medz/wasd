@@ -292,7 +292,7 @@ Future<void> _runWarmup(_Options options) async {
 }
 
 _Metric _benchmarkInsertGetDrop(int iterations) {
-  final table = WASIComponentResourceTable();
+  final table = ComponentResourceTable();
   final resourceType = table.defineType<int>('resource');
   var checksum = 0;
 
@@ -318,7 +318,7 @@ _Metric _benchmarkInsertGetDrop(int iterations) {
 }
 
 _Metric _benchmarkBorrow(_Options options) {
-  final table = WASIComponentResourceTable();
+  final table = ComponentResourceTable();
   final resourceType = table.defineType<int>('resource');
   final handles = <int>[];
   for (var i = 0; i < options.resources; i++) {
@@ -349,7 +349,7 @@ _Metric _benchmarkBorrow(_Options options) {
 }
 
 Future<_Metric> _benchmarkBorrowAsync(_Options options) async {
-  final table = WASIComponentResourceTable();
+  final table = ComponentResourceTable();
   final resourceType = table.defineType<int>('resource');
   final handles = <int>[];
   for (var i = 0; i < options.resources; i++) {
@@ -382,7 +382,7 @@ Future<_Metric> _benchmarkBorrowAsync(_Options options) async {
 }
 
 _Metric _benchmarkDropCallbacks(int iterations) {
-  final table = WASIComponentResourceTable();
+  final table = ComponentResourceTable();
   var checksum = 0;
   final resourceType = table.defineType<int>(
     'resource',
@@ -409,8 +409,8 @@ _Metric _benchmarkDropCallbacks(int iterations) {
 }
 
 _Metric _benchmarkProgramInvoke(int iterations) {
-  final component = WasmComponent.decode(_resourceProgramBytes());
-  final host = WASIComponentResourceHost();
+  final component = Component.decode(_resourceProgramBytes());
+  final host = ComponentResourceHost();
   host.defineResourceTypeFromComponent<int>(component, 0, 'resource');
   final program = host.bindCanonicalDefinitions(component);
   var checksum = 0;
@@ -443,8 +443,8 @@ _Metric _benchmarkProgramInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentResourceBindings(int iterations) {
-  final component = WasmComponent.decode(_resourceProgramBytes());
-  final host = WASIComponentResourceHost();
+  final component = Component.decode(_resourceProgramBytes());
+  final host = ComponentResourceHost();
   var checksum = 0;
 
   final watch = Stopwatch()..start();
@@ -466,12 +466,12 @@ _Metric _benchmarkComponentResourceBindings(int iterations) {
 }
 
 _Metric _benchmarkComponentHostBinding(int iterations) {
-  final component = WasmComponent.decode(_resourceProgramBytes());
+  final component = Component.decode(_resourceProgramBytes());
   var checksum = 0;
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final handle = binding.program.invoke(0, <Object?>[i]);
     if (handle is! int) {
@@ -499,7 +499,7 @@ _Metric _benchmarkComponentHostBinding(int iterations) {
 }
 
 _Metric _benchmarkComponentVersionedPreview2Binding(int iterations) {
-  final component = WasmComponent.decode(_resourceProgramBytes());
+  final component = Component.decode(_resourceProgramBytes());
   var checksum = 0;
 
   final watch = Stopwatch()..start();
@@ -536,18 +536,18 @@ _Metric _benchmarkComponentVersionedPreview2Binding(int iterations) {
 }
 
 _Metric _benchmarkComponentHostStreamBinding(int iterations) {
-  final component = WasmComponent.decode(_streamProgramBytes());
+  final component = Component.decode(_streamProgramBytes());
   var checksum = 0;
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final packed = binding.program.invoke(0, const <Object?>[]);
     if (packed is! int) {
       throw StateError('component host stream.new returned non-i64');
     }
-    final handles = WASIComponentAsyncEndpointHandles.unpack(packed);
+    final handles = ComponentAsyncEndpointHandles.unpack(packed);
     checksum +=
         binding.program.invoke(2, <Object?>[
               handles.writable,
@@ -576,7 +576,7 @@ _Metric _benchmarkComponentHostStreamBinding(int iterations) {
 }
 
 _Metric _benchmarkComponentVersionedPreview3StreamBinding(int iterations) {
-  final component = WasmComponent.decode(_streamProgramBytes());
+  final component = Component.decode(_streamProgramBytes());
   var checksum = 0;
 
   final watch = Stopwatch()..start();
@@ -589,7 +589,7 @@ _Metric _benchmarkComponentVersionedPreview3StreamBinding(int iterations) {
         'component versioned Preview3 stream.new returned non-i64',
       );
     }
-    final handles = WASIComponentAsyncEndpointHandles.unpack(packed);
+    final handles = ComponentAsyncEndpointHandles.unpack(packed);
     checksum +=
         binding.program.invoke(2, <Object?>[
               handles.writable,
@@ -618,9 +618,9 @@ _Metric _benchmarkComponentVersionedPreview3StreamBinding(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterDirectInvoke(int iterations) {
-  final component = WasmComponent.decode(_primitiveAdapterProgramBytes());
+  final component = Component.decode(_primitiveAdapterProgramBytes());
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final lift = host.bindLiftCoreFunction(plans[0], (_) => 41);
   final lower = host.bindLowerComponentFunction(plans[1], (_) => 42);
   var checksum = 0;
@@ -640,9 +640,9 @@ _Metric _benchmarkComponentAdapterDirectInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterProgramInvoke(int iterations) {
-  final component = WasmComponent.decode(_primitiveAdapterProgramBytes());
+  final component = Component.decode(_primitiveAdapterProgramBytes());
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {0: (_) => 41},
@@ -665,7 +665,7 @@ _Metric _benchmarkComponentAdapterProgramInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentVersionedAdapterProgramInvoke(int iterations) {
-  final component = WasmComponent.decode(_primitiveAdapterProgramBytes());
+  final component = Component.decode(_primitiveAdapterProgramBytes());
   final preview2Program = WASIPreview2ComponentHost().bindAdapters(
     component,
     coreFunctions: {0: (_) => 51},
@@ -711,7 +711,7 @@ world command {
   export sink;
 }
 ''';
-  final document = WASIComponentWitDocument.parse(source);
+  final document = WitDocument.parse(source);
   final program = WASIPreview2ComponentHost()
       .prepareWitWorld(document, worldName: 'command')
       .bindAdapters(
@@ -748,13 +748,13 @@ world command {
   import lookup;
 }
 ''';
-  final document = WASIComponentWitDocument.parse(source);
+  final document = WitDocument.parse(source);
   final program = WASIPreview2ComponentHost()
       .prepareWitWorld(document, worldName: 'command')
       .bindAdapters(
         imports: {
           'lookup.get': (args) {
-            final key = args.single as WasmComponentValueData;
+            final key = args.single as ComponentValueData;
             if (key.isSome ?? false) {
               final value = key.associatedValue!.integer as int;
               return _u32OkValue(value + 7);
@@ -772,10 +772,10 @@ world command {
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     final ok =
-        program.invokeImport('lookup.get', someArgs) as WasmComponentValueData;
+        program.invokeImport('lookup.get', someArgs) as ComponentValueData;
     checksum += ok.associatedValue!.integer as int;
     final error =
-        program.invokeImport('lookup.get', noneArgs) as WasmComponentValueData;
+        program.invokeImport('lookup.get', noneArgs) as ComponentValueData;
     checksum += error.associatedValue!.integer as int;
   }
   watch.stop();
@@ -799,13 +799,13 @@ world command {
   import expand;
 }
 ''';
-  final document = WASIComponentWitDocument.parse(source);
+  final document = WitDocument.parse(source);
   final program = WASIPreview2ComponentHost()
       .prepareWitWorld(document, worldName: 'command')
       .bindAdapters(
         imports: {
           'expand.grow': (args) {
-            final seed = args.single as WasmComponentValueData;
+            final seed = args.single as ComponentValueData;
             final left = seed.items[0].integer as int;
             final right = seed.items[1].integer as int;
             return _u32TupleListValue([
@@ -816,16 +816,13 @@ world command {
         },
       );
   var checksum = 0;
-  final seed = _u32CompositeValue(WasmComponentValueDataKind.tuple, const [
-    11,
-    13,
-  ]);
+  final seed = _u32CompositeValue(ComponentValueDataKind.tuple, const [11, 13]);
   final seedArgs = <Object?>[seed];
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     final list =
-        program.invokeImport('expand.grow', seedArgs) as WasmComponentValueData;
+        program.invokeImport('expand.grow', seedArgs) as ComponentValueData;
     for (final tuple in list.items) {
       checksum += tuple.items[0].integer as int;
       checksum += tuple.items[1].integer as int;
@@ -857,13 +854,13 @@ world command {
   import records;
 }
 ''';
-  final document = WASIComponentWitDocument.parse(source);
+  final document = WitDocument.parse(source);
   final program = WASIPreview2ComponentHost()
       .prepareWitWorld(document, worldName: 'command')
       .bindAdapters(
         imports: {
           'records.swap': (args) {
-            final pair = args.single as WasmComponentValueData;
+            final pair = args.single as ComponentValueData;
             final left = pair.items[0].integer as int;
             final right = pair.items[1].integer as int;
             return _recordValue(right, left);
@@ -877,8 +874,7 @@ world command {
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     final swapped =
-        program.invokeImport('records.swap', pairArgs)
-            as WasmComponentValueData;
+        program.invokeImport('records.swap', pairArgs) as ComponentValueData;
     checksum += swapped.items[0].integer as int;
     checksum += swapped.items[1].integer as int;
   }
@@ -921,14 +917,14 @@ world command {
   import access;
 }
 ''';
-  final document = WASIComponentWitDocument.parse(source);
+  final document = WitDocument.parse(source);
   final program = WASIPreview2ComponentHost()
       .prepareWitWorld(document, worldName: 'command')
       .bindAdapters(
         imports: {
           'access.check': (args) {
-            final request = args[0] as WasmComponentValueData;
-            final allowed = args[1] as WasmComponentValueData;
+            final request = args[0] as ComponentValueData;
+            final allowed = args[1] as ComponentValueData;
             final value = request.associatedValue?.integer as int? ?? 0;
             final canRead = allowed.labels.contains('read');
             return _enumValue(label: canRead && value >= 0 ? 'allow' : 'deny');
@@ -943,7 +939,7 @@ world command {
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     final decision =
-        program.invokeImport('access.check', args) as WasmComponentValueData;
+        program.invokeImport('access.check', args) as ComponentValueData;
     checksum += decision.index ?? 0;
     checksum += decision.label?.length ?? 0;
   }
@@ -973,7 +969,7 @@ world command {
   import files;
 }
 ''';
-  final document = WASIComponentWitDocument.parse(source);
+  final document = WitDocument.parse(source);
   final program = WASIPreview2ComponentHost()
       .prepareWitWorld(document, worldName: 'command')
       .bindAdapters(
@@ -1005,11 +1001,11 @@ world command {
 }
 
 _Metric _benchmarkComponentAdapterStringProgramInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalStringLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {
@@ -1048,22 +1044,22 @@ _Metric _benchmarkComponentAdapterStringProgramInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterStringFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalStringLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {0: (_) => 'lifted'},
     componentFunctions: {0: (_) => 'lowered'},
   );
   final memory = Memory(const MemoryDescriptor(initial: 1));
-  final input = writeWASIComponentCanonicalString(
+  final input = writeComponentCanonicalString(
     memory,
     (_, _, _, _) => 256,
     'guest',
-    WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding.utf8,
   );
   var checksum = 0;
 
@@ -1075,11 +1071,11 @@ _Metric _benchmarkComponentAdapterStringFlatInvoke(int iterations) {
       memory: memory,
       realloc: (_, _, _, _) => 512,
     );
-    checksum += readWASIComponentCanonicalString(
+    checksum += readComponentCanonicalString(
       memory,
       lifted[0]! as int,
       lifted[1]! as int,
-      WASIComponentCanonicalStringEncoding.utf8,
+      ComponentCanonicalStringEncoding.utf8,
     ).length;
     final lowered = program.invokeFlat(
       1,
@@ -1087,11 +1083,11 @@ _Metric _benchmarkComponentAdapterStringFlatInvoke(int iterations) {
       memory: memory,
       realloc: (_, _, _, _) => 512,
     );
-    checksum += readWASIComponentCanonicalString(
+    checksum += readComponentCanonicalString(
       memory,
       lowered[0]! as int,
       lowered[1]! as int,
-      WASIComponentCanonicalStringEncoding.utf8,
+      ComponentCanonicalStringEncoding.utf8,
     ).length;
   }
   watch.stop();
@@ -1104,11 +1100,11 @@ _Metric _benchmarkComponentAdapterStringFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterRecordFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalRecordLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {0: (_) => _recordValue(21, 22)},
@@ -1135,20 +1131,20 @@ _Metric _benchmarkComponentAdapterRecordFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterTupleFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalTupleLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {
       0: (_) =>
-          _u32CompositeValue(WasmComponentValueDataKind.tuple, const [21, 22]),
+          _u32CompositeValue(ComponentValueDataKind.tuple, const [21, 22]),
     },
     componentFunctions: {
       0: (_) =>
-          _u32CompositeValue(WasmComponentValueDataKind.tuple, const [41, 42]),
+          _u32CompositeValue(ComponentValueDataKind.tuple, const [41, 42]),
     },
   );
   var checksum = 0;
@@ -1172,22 +1168,19 @@ _Metric _benchmarkComponentAdapterTupleFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterFixedListFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalFixedListLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {
-      0: (_) => _u32CompositeValue(WasmComponentValueDataKind.fixedList, const [
-        4,
-        5,
-        6,
-      ]),
+      0: (_) =>
+          _u32CompositeValue(ComponentValueDataKind.fixedList, const [4, 5, 6]),
     },
     componentFunctions: {
-      0: (_) => _u32CompositeValue(WasmComponentValueDataKind.fixedList, const [
+      0: (_) => _u32CompositeValue(ComponentValueDataKind.fixedList, const [
         10,
         11,
         12,
@@ -1217,11 +1210,11 @@ _Metric _benchmarkComponentAdapterFixedListFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterFlagsEnumFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalFlagsEnumLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {
@@ -1252,11 +1245,11 @@ _Metric _benchmarkComponentAdapterFlagsEnumFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterListFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalU32ListLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final realloc = (_, _, _, _) => 512;
   _writeU32List(memory, 64, const [3, 5]);
@@ -1299,11 +1292,11 @@ _Metric _benchmarkComponentAdapterListFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterOptionFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalU32OptionLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {1: (_) => _u32SomeValue(41)},
@@ -1330,11 +1323,11 @@ _Metric _benchmarkComponentAdapterOptionFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterVariantFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalU32VariantLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {1: (_) => _u32VariantValue(label: 'right', value: 41)},
@@ -1361,11 +1354,11 @@ _Metric _benchmarkComponentAdapterVariantFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterResultFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalU32ResultLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {1: (_) => _u32OkValue(41)},
@@ -1392,12 +1385,12 @@ _Metric _benchmarkComponentAdapterResultFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterResourceDirectInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalResourceLiftComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
   final plan = plans.single;
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {plan.definition.coreFunctionIndex!: (_) => 51},
@@ -1418,12 +1411,12 @@ _Metric _benchmarkComponentAdapterResourceDirectInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterResourceFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalResourceLiftComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
   final plan = plans.single;
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {plan.definition.coreFunctionIndex!: (_) => 51},
@@ -1445,12 +1438,12 @@ _Metric _benchmarkComponentAdapterResourceFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterResourceMemoryInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalResourceLiftComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
   final plan = plans.single;
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {plan.definition.coreFunctionIndex!: (_) => 51},
@@ -1482,10 +1475,10 @@ _Metric _benchmarkComponentAdapterResourceMemoryInvoke(int iterations) {
 
 _Metric _benchmarkComponentAdapterResourceRecordMemoryInvoke(int iterations) {
   final plan = _resourceRecordAdapterPlan();
-  final program = const WASIComponentCanonicalAdapterHost().bindAdapterPlans(
+  final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
     [plan],
     coreFunctions: {
-      0: (_) => _u32CompositeValue(WasmComponentValueDataKind.record, const [
+      0: (_) => _u32CompositeValue(ComponentValueDataKind.record, const [
         303,
         404,
         9,
@@ -1503,7 +1496,7 @@ _Metric _benchmarkComponentAdapterResourceRecordMemoryInvoke(int iterations) {
     data.setUint16(40, 7, Endian.little);
     final result =
         program.invokeWithMemory(0, memory, const <int>[32], resultPointer: 64)!
-            as WasmComponentValueData;
+            as ComponentValueData;
     checksum += result.items[0].integer! as int;
     checksum += data.getUint32(64, Endian.little);
     checksum += data.getUint32(68, Endian.little);
@@ -1518,55 +1511,54 @@ _Metric _benchmarkComponentAdapterResourceRecordMemoryInvoke(int iterations) {
   );
 }
 
-WASIComponentCanonicalAdapterPlan _resourceRecordAdapterPlan() {
-  final memoryCodec =
-      WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
-        component_fixtures.canonicalResourceRecordValueType,
-        component_fixtures.canonicalResourceRecordDefinitions,
-      )!;
-  final resourceUses = <WASIComponentResourceUse>[
-    const WASIComponentResourceUse(
+ComponentCanonicalAdapterPlan _resourceRecordAdapterPlan() {
+  final memoryCodec = ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+    component_fixtures.canonicalResourceRecordValueType,
+    component_fixtures.canonicalResourceRecordDefinitions,
+  )!;
+  final resourceUses = <ComponentResourceUse>[
+    const ComponentResourceUse(
       canonicalIndex: 0,
-      canonicalKind: WasmComponentCanonicalKind.lift,
+      canonicalKind: ComponentCanonicalKind.lift,
       path: 'canonical[0].param[0].input.owned',
-      handleKind: WASIComponentResourceHandleKind.own,
+      handleKind: ComponentResourceHandleKind.own,
       resourceTypeIndex: 0,
       binding: null,
     ),
-    const WASIComponentResourceUse(
+    const ComponentResourceUse(
       canonicalIndex: 0,
-      canonicalKind: WasmComponentCanonicalKind.lift,
+      canonicalKind: ComponentCanonicalKind.lift,
       path: 'canonical[0].param[0].input.borrowed',
-      handleKind: WASIComponentResourceHandleKind.borrow,
+      handleKind: ComponentResourceHandleKind.borrow,
       resourceTypeIndex: 0,
       binding: null,
     ),
-    const WASIComponentResourceUse(
+    const ComponentResourceUse(
       canonicalIndex: 0,
-      canonicalKind: WasmComponentCanonicalKind.lift,
+      canonicalKind: ComponentCanonicalKind.lift,
       path: 'canonical[0].result.owned',
-      handleKind: WASIComponentResourceHandleKind.own,
+      handleKind: ComponentResourceHandleKind.own,
       resourceTypeIndex: 0,
       binding: null,
     ),
-    const WASIComponentResourceUse(
+    const ComponentResourceUse(
       canonicalIndex: 0,
-      canonicalKind: WasmComponentCanonicalKind.lift,
+      canonicalKind: ComponentCanonicalKind.lift,
       path: 'canonical[0].result.borrowed',
-      handleKind: WASIComponentResourceHandleKind.borrow,
+      handleKind: ComponentResourceHandleKind.borrow,
       resourceTypeIndex: 0,
       binding: null,
     ),
   ];
-  return WASIComponentCanonicalAdapterPlan(
+  return ComponentCanonicalAdapterPlan(
     canonicalIndex: 0,
-    definition: const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.lift,
+    definition: const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.lift,
       coreFunctionIndex: 0,
     ),
-    functionType: const WasmComponentFunctionType(
+    functionType: const ComponentFunctionType(
       params: [
-        WasmComponentLabeledValueType(
+        ComponentLabeledValueType(
           label: 'input',
           type: component_fixtures.canonicalResourceRecordValueType,
         ),
@@ -1574,7 +1566,7 @@ WASIComponentCanonicalAdapterPlan _resourceRecordAdapterPlan() {
       result: component_fixtures.canonicalResourceRecordValueType,
     ),
     params: [
-      WASIComponentCanonicalAdapterValuePlan(
+      ComponentCanonicalAdapterValuePlan(
         path: 'canonical[0].param[0].input',
         label: 'input',
         type: component_fixtures.canonicalResourceRecordValueType,
@@ -1585,7 +1577,7 @@ WASIComponentCanonicalAdapterPlan _resourceRecordAdapterPlan() {
             .toList(growable: false),
       ),
     ],
-    result: WASIComponentCanonicalAdapterValuePlan(
+    result: ComponentCanonicalAdapterValuePlan(
       path: 'canonical[0].result',
       label: null,
       type: component_fixtures.canonicalResourceRecordValueType,
@@ -1596,7 +1588,7 @@ WASIComponentCanonicalAdapterPlan _resourceRecordAdapterPlan() {
           .toList(growable: false),
     ),
     resourceUses: resourceUses,
-    stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+    stringEncoding: ComponentCanonicalStringEncoding.utf8,
     memoryIndex: 0,
     reallocIndex: null,
     postReturnIndex: null,
@@ -1606,11 +1598,11 @@ WASIComponentCanonicalAdapterPlan _resourceRecordAdapterPlan() {
 }
 
 _Metric _benchmarkComponentAdapterErrorContextDirectInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalErrorContextLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {1: (_) => 19},
@@ -1633,11 +1625,11 @@ _Metric _benchmarkComponentAdapterErrorContextDirectInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterErrorContextFlatInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalErrorContextLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {1: (_) => 19},
@@ -1662,11 +1654,11 @@ _Metric _benchmarkComponentAdapterErrorContextFlatInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentAdapterErrorContextMemoryInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalErrorContextLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {1: (_) => 19},
@@ -1698,18 +1690,18 @@ _Metric _benchmarkComponentAdapterErrorContextMemoryInvoke(int iterations) {
   );
 }
 
-WasmComponentValueData _recordValue(int left, int right) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.record,
+ComponentValueData _recordValue(int left, int right) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.record,
     rawBytes: Uint8List(0),
     items: [
-      WasmComponentValueData(
-        kind: WasmComponentValueDataKind.integer,
+      ComponentValueData(
+        kind: ComponentValueDataKind.integer,
         rawBytes: Uint8List(0),
         integer: left,
       ),
-      WasmComponentValueData(
-        kind: WasmComponentValueDataKind.integer,
+      ComponentValueData(
+        kind: ComponentValueDataKind.integer,
         rawBytes: Uint8List(0),
         integer: right,
       ),
@@ -1717,17 +1709,17 @@ WasmComponentValueData _recordValue(int left, int right) {
   );
 }
 
-WasmComponentValueData _u32CompositeValue(
-  WasmComponentValueDataKind kind,
+ComponentValueData _u32CompositeValue(
+  ComponentValueDataKind kind,
   List<int> values,
 ) {
-  return WasmComponentValueData(
+  return ComponentValueData(
     kind: kind,
     rawBytes: Uint8List(0),
     items: [
       for (final value in values)
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: value,
         ),
@@ -1735,14 +1727,14 @@ WasmComponentValueData _u32CompositeValue(
   );
 }
 
-WasmComponentValueData _u32ListValue(List<int> values) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _u32ListValue(List<int> values) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: [
       for (final value in values)
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: value,
         ),
@@ -1750,13 +1742,13 @@ WasmComponentValueData _u32ListValue(List<int> values) {
   );
 }
 
-WasmComponentValueData _u32TupleListValue(List<(int, int)> rows) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _u32TupleListValue(List<(int, int)> rows) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: [
       for (final row in rows)
-        _u32CompositeValue(WasmComponentValueDataKind.tuple, [row.$1, row.$2]),
+        _u32CompositeValue(ComponentValueDataKind.tuple, [row.$1, row.$2]),
     ],
   );
 }
@@ -1768,84 +1760,80 @@ void _writeU32List(Memory memory, int pointer, List<int> values) {
   }
 }
 
-WasmComponentValueData _u32SomeValue(int value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _u32SomeValue(int value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     isSome: true,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.integer,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.integer,
       rawBytes: Uint8List(0),
       integer: value,
     ),
   );
 }
 
-WasmComponentValueData _u32NoneValue() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _u32NoneValue() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     isSome: false,
   );
 }
 
-WasmComponentValueData _u32VariantValue({
-  int? index,
-  String? label,
-  int? value,
-}) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+ComponentValueData _u32VariantValue({int? index, String? label, int? value}) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
     associatedValue: value == null
         ? null
-        : WasmComponentValueData(
-            kind: WasmComponentValueDataKind.integer,
+        : ComponentValueData(
+            kind: ComponentValueDataKind.integer,
             rawBytes: Uint8List(0),
             integer: value,
           ),
   );
 }
 
-WasmComponentValueData _u32OkValue(int value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _u32OkValue(int value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     isOk: true,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.integer,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.integer,
       rawBytes: Uint8List(0),
       integer: value,
     ),
   );
 }
 
-WasmComponentValueData _u32ErrorValue(int value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _u32ErrorValue(int value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     isOk: false,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.integer,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.integer,
       rawBytes: Uint8List(0),
       integer: value,
     ),
   );
 }
 
-WasmComponentValueData _flagsValue(List<String> labels) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.flags,
+ComponentValueData _flagsValue(List<String> labels) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.flags,
     rawBytes: Uint8List(0),
     labels: List<String>.unmodifiable(labels),
   );
 }
 
-WasmComponentValueData _enumValue({int? index, String? label}) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.enumeration,
+ComponentValueData _enumValue({int? index, String? label}) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.enumeration,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
@@ -1853,24 +1841,24 @@ WasmComponentValueData _enumValue({int? index, String? label}) {
 }
 
 _Metric _benchmarkComponentAdapterStringMemoryInvoke(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalStringLiftLowerComponentBytes(),
   );
   final plans = componentCanonicalAdapterPlans(component);
-  final host = const WASIComponentCanonicalAdapterHost();
+  final host = const ComponentCanonicalAdapterHost();
   final program = host.bindAdapterPlans(
     plans,
     coreFunctions: {0: (_) => 'lifted'},
     componentFunctions: {0: (_) => 'lowered'},
   );
   final memory = Memory(const MemoryDescriptor(initial: 1));
-  final input = writeWASIComponentCanonicalString(
+  final input = writeComponentCanonicalString(
     memory,
     (_, _, _, _) => 256,
     'guest',
-    WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding.utf8,
   );
-  writeWASIComponentMemoryStringRecord(memory, 32, input);
+  writeComponentMemoryStringRecord(memory, 32, input);
   var checksum = 0;
 
   final watch = Stopwatch()..start();
@@ -1885,10 +1873,10 @@ _Metric _benchmarkComponentAdapterStringMemoryInvoke(int iterations) {
                 )
                 as String)
             .length;
-    checksum += readWASIComponentCanonicalStringRecord(
+    checksum += readComponentCanonicalStringRecord(
       memory,
       64,
-      WASIComponentCanonicalStringEncoding.utf8,
+      ComponentCanonicalStringEncoding.utf8,
     ).length;
     checksum +=
         (program.invokeWithMemory(
@@ -1900,10 +1888,10 @@ _Metric _benchmarkComponentAdapterStringMemoryInvoke(int iterations) {
                 )
                 as String)
             .length;
-    checksum += readWASIComponentCanonicalStringRecord(
+    checksum += readComponentCanonicalStringRecord(
       memory,
       96,
-      WASIComponentCanonicalStringEncoding.utf8,
+      ComponentCanonicalStringEncoding.utf8,
     ).length;
   }
   watch.stop();
@@ -1916,7 +1904,7 @@ _Metric _benchmarkComponentAdapterStringMemoryInvoke(int iterations) {
 }
 
 _Metric _benchmarkComponentHostStreamMemoryBinding(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalU32StreamMemoryComponentBytes(),
   );
   final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -1927,13 +1915,13 @@ _Metric _benchmarkComponentHostStreamMemoryBinding(int iterations) {
   for (var i = 0; i < iterations; i++) {
     data.setUint32(32, i & 0xffffffff, Endian.little);
     data.setUint32(36, (i + 1) & 0xffffffff, Endian.little);
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final packed = binding.program.invoke(0, const <Object?>[]);
     if (packed is! int) {
       throw StateError('component host stream.new returned non-i64');
     }
-    final handles = WASIComponentAsyncEndpointHandles.unpack(packed);
+    final handles = ComponentAsyncEndpointHandles.unpack(packed);
     checksum +=
         binding.program.invokeWithMemory(2, memory, <Object?>[
               handles.writable,
@@ -1970,7 +1958,7 @@ _Metric _benchmarkComponentHostStreamMemoryBinding(int iterations) {
 _Metric _benchmarkComponentHostOwnedResourceStreamMemoryBinding(
   int iterations,
 ) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.ownedResourceAsyncMemoryProgramFromU32(
       component_fixtures.canonicalU32StreamMemoryComponentBytes(),
       isStream: true,
@@ -1984,7 +1972,7 @@ _Metric _benchmarkComponentHostOwnedResourceStreamMemoryBinding(
   for (var i = 0; i < iterations; i++) {
     data.setUint32(32, i & 0xffffffff, Endian.little);
     data.setUint32(36, (i + 1) & 0xffffffff, Endian.little);
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final packed = binding.program.invoke(0, const <Object?>[]);
     if (packed is! int) {
@@ -1992,7 +1980,7 @@ _Metric _benchmarkComponentHostOwnedResourceStreamMemoryBinding(
         'component host owned-resource stream.new returned non-i64',
       );
     }
-    final handles = WASIComponentAsyncEndpointHandles.unpack(packed);
+    final handles = ComponentAsyncEndpointHandles.unpack(packed);
     checksum +=
         binding.program.invokeWithMemory(2, memory, <Object?>[
               handles.writable,
@@ -2027,7 +2015,7 @@ _Metric _benchmarkComponentHostOwnedResourceStreamMemoryBinding(
 }
 
 _Metric _benchmarkComponentHostRecordStreamMemoryBinding(int iterations) {
-  final component = WasmComponent.decode(_recordStreamMemoryProgramBytes());
+  final component = Component.decode(_recordStreamMemoryProgramBytes());
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final data = ByteData.view(memory.buffer);
   var checksum = 0;
@@ -2038,13 +2026,13 @@ _Metric _benchmarkComponentHostRecordStreamMemoryBinding(int iterations) {
     data.setUint16(36, (i + 1) & 0xffff, Endian.little);
     data.setUint32(40, (i + 2) & 0xffffffff, Endian.little);
     data.setUint16(44, (i + 3) & 0xffff, Endian.little);
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final packed = binding.program.invoke(0, const <Object?>[]);
     if (packed is! int) {
       throw StateError('component host record stream.new returned non-i64');
     }
-    final handles = WASIComponentAsyncEndpointHandles.unpack(packed);
+    final handles = ComponentAsyncEndpointHandles.unpack(packed);
     checksum +=
         binding.program.invokeWithMemory(2, memory, <Object?>[
               handles.writable,
@@ -2081,7 +2069,7 @@ _Metric _benchmarkComponentHostRecordStreamMemoryBinding(int iterations) {
 }
 
 _Metric _benchmarkComponentHostListStreamMemoryBinding(int iterations) {
-  final component = WasmComponent.decode(_listStreamMemoryProgramBytes());
+  final component = Component.decode(_listStreamMemoryProgramBytes());
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final data = ByteData.view(memory.buffer);
   var checksum = 0;
@@ -2092,12 +2080,12 @@ _Metric _benchmarkComponentHostListStreamMemoryBinding(int iterations) {
     data.setUint32(36, 2, Endian.little);
     data.setUint32(256, i & 0xffffffff, Endian.little);
     data.setUint32(260, (i + 1) & 0xffffffff, Endian.little);
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final handles = host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.streamNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.streamNew,
             typeIndex: 1,
           ),
         )
@@ -2122,16 +2110,16 @@ _Metric _benchmarkComponentHostListStreamMemoryBinding(int iterations) {
     checksum += data.getUint32(516, Endian.little);
     host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.streamDropReadable,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.streamDropReadable,
             typeIndex: 1,
           ),
         )
         .streamDropReadableHandle(handles.readable);
     host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.streamDropWritable,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.streamDropWritable,
             typeIndex: 1,
           ),
         )
@@ -2152,7 +2140,7 @@ _Metric _benchmarkComponentHostListStreamMemoryBinding(int iterations) {
 }
 
 _Metric _benchmarkComponentHostStringListStreamMemoryBinding(int iterations) {
-  final component = WasmComponent.decode(_stringListStreamMemoryProgramBytes());
+  final component = Component.decode(_stringListStreamMemoryProgramBytes());
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final bytes = Uint8List.view(memory.buffer);
   final data = ByteData.view(memory.buffer);
@@ -2161,12 +2149,12 @@ _Metric _benchmarkComponentHostStringListStreamMemoryBinding(int iterations) {
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     _writeStringListInput(bytes, data, i);
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final handles = host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.streamNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.streamNew,
             typeIndex: 1,
           ),
         )
@@ -2198,16 +2186,16 @@ _Metric _benchmarkComponentHostStringListStreamMemoryBinding(int iterations) {
     checksum += _checksumStringListOutput(bytes, data);
     host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.streamDropReadable,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.streamDropReadable,
             typeIndex: 1,
           ),
         )
         .streamDropReadableHandle(handles.readable);
     host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.streamDropWritable,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.streamDropWritable,
             typeIndex: 1,
           ),
         )
@@ -2228,7 +2216,7 @@ _Metric _benchmarkComponentHostStringListStreamMemoryBinding(int iterations) {
 }
 
 _Metric _benchmarkComponentHostListFutureMemoryBinding(int iterations) {
-  final component = WasmComponent.decode(_listFutureMemoryProgramBytes());
+  final component = Component.decode(_listFutureMemoryProgramBytes());
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final data = ByteData.view(memory.buffer);
   var checksum = 0;
@@ -2239,12 +2227,12 @@ _Metric _benchmarkComponentHostListFutureMemoryBinding(int iterations) {
     data.setUint32(36, 2, Endian.little);
     data.setUint32(256, i & 0xffffffff, Endian.little);
     data.setUint32(260, (i + 1) & 0xffffffff, Endian.little);
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final handles = host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.futureNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.futureNew,
             typeIndex: 1,
           ),
         )
@@ -2267,16 +2255,16 @@ _Metric _benchmarkComponentHostListFutureMemoryBinding(int iterations) {
     checksum += data.getUint32(516, Endian.little);
     host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.futureDropReadable,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.futureDropReadable,
             typeIndex: 1,
           ),
         )
         .futureDropReadableHandle(handles.readable);
     host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.futureDropWritable,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.futureDropWritable,
             typeIndex: 1,
           ),
         )
@@ -2297,7 +2285,7 @@ _Metric _benchmarkComponentHostListFutureMemoryBinding(int iterations) {
 }
 
 _Metric _benchmarkComponentHostStringListFutureMemoryBinding(int iterations) {
-  final component = WasmComponent.decode(_stringListFutureMemoryProgramBytes());
+  final component = Component.decode(_stringListFutureMemoryProgramBytes());
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final bytes = Uint8List.view(memory.buffer);
   final data = ByteData.view(memory.buffer);
@@ -2306,12 +2294,12 @@ _Metric _benchmarkComponentHostStringListFutureMemoryBinding(int iterations) {
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     _writeStringListInput(bytes, data, i);
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final handles = host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.futureNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.futureNew,
             typeIndex: 1,
           ),
         )
@@ -2342,16 +2330,16 @@ _Metric _benchmarkComponentHostStringListFutureMemoryBinding(int iterations) {
     checksum += _checksumStringListOutput(bytes, data);
     host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.futureDropReadable,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.futureDropReadable,
             typeIndex: 1,
           ),
         )
         .futureDropReadableHandle(handles.readable);
     host.canonicalHost.asyncHost
         .bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.futureDropWritable,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.futureDropWritable,
             typeIndex: 1,
           ),
         )
@@ -2372,7 +2360,7 @@ _Metric _benchmarkComponentHostStringListFutureMemoryBinding(int iterations) {
 }
 
 _Metric _benchmarkComponentHostFutureMemoryBinding(int iterations) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.canonicalU32FutureMemoryComponentBytes(),
   );
   final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -2382,13 +2370,13 @@ _Metric _benchmarkComponentHostFutureMemoryBinding(int iterations) {
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     data.setUint32(32, i & 0xffffffff, Endian.little);
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final packed = binding.program.invoke(0, const <Object?>[]);
     if (packed is! int) {
       throw StateError('component host future.new returned non-i64');
     }
-    final handles = WASIComponentAsyncEndpointHandles.unpack(packed);
+    final handles = ComponentAsyncEndpointHandles.unpack(packed);
     checksum +=
         binding.program.invokeWithMemory(2, memory, <Object?>[
               handles.writable,
@@ -2422,7 +2410,7 @@ _Metric _benchmarkComponentHostFutureMemoryBinding(int iterations) {
 _Metric _benchmarkComponentHostOwnedResourceFutureMemoryBinding(
   int iterations,
 ) {
-  final component = WasmComponent.decode(
+  final component = Component.decode(
     component_fixtures.ownedResourceAsyncMemoryProgramFromU32(
       component_fixtures.canonicalU32FutureMemoryComponentBytes(),
       isStream: false,
@@ -2435,7 +2423,7 @@ _Metric _benchmarkComponentHostOwnedResourceFutureMemoryBinding(
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     data.setUint32(32, i & 0xffffffff, Endian.little);
-    final host = WASIComponentHost();
+    final host = ComponentHost();
     final binding = host.bindComponent(component);
     final packed = binding.program.invoke(0, const <Object?>[]);
     if (packed is! int) {
@@ -2443,7 +2431,7 @@ _Metric _benchmarkComponentHostOwnedResourceFutureMemoryBinding(
         'component host owned-resource future.new returned non-i64',
       );
     }
-    final handles = WASIComponentAsyncEndpointHandles.unpack(packed);
+    final handles = ComponentAsyncEndpointHandles.unpack(packed);
     checksum +=
         binding.program.invokeWithMemory(2, memory, <Object?>[
               handles.writable,
@@ -2503,42 +2491,36 @@ int _checksumStringListOutput(Uint8List bytes, ByteData data) {
 }
 
 _Metric _benchmarkCanonicalHostProgram(int iterations) {
-  final host = WASIComponentCanonicalHost(availableParallelism: 4);
+  final host = ComponentCanonicalHost(availableParallelism: 4);
   host.resourceHost.defineResourceType<int>(0, 'resource');
   final program = host.bindCanonicalDefinitions(const [
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.resourceNew,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.resourceNew,
       typeIndex: 0,
     ),
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.resourceRep,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.resourceRep,
       typeIndex: 0,
     ),
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.contextSet,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.contextSet,
       contextIndex: 0,
     ),
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.contextGet,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.contextGet,
       contextIndex: 0,
     ),
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.threadIndex,
+    ComponentCanonicalDefinition(kind: ComponentCanonicalKind.threadIndex),
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.threadAvailableParallelism,
     ),
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.threadAvailableParallelism,
+    ComponentCanonicalDefinition(kind: ComponentCanonicalKind.errorContextNew),
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.errorContextDebugMessage,
     ),
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.errorContextNew,
-    ),
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.errorContextDebugMessage,
-    ),
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.errorContextDrop,
-    ),
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.resourceDrop,
+    ComponentCanonicalDefinition(kind: ComponentCanonicalKind.errorContextDrop),
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.resourceDrop,
       typeIndex: 0,
     ),
   ]);
@@ -2592,22 +2574,22 @@ _Metric _benchmarkCanonicalHostProgram(int iterations) {
 }
 
 _Metric _benchmarkErrorContextProgram(int iterations) {
-  final host = WASIComponentErrorContextHost();
-  final program = WASIComponentCanonicalErrorContextProgram(
+  final host = ComponentErrorContextHost();
+  final program = ComponentCanonicalErrorContextProgram(
     operations: [
       host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
         ),
       ),
       host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDebugMessage,
         ),
       ),
       host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDrop,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDrop,
         ),
       ),
     ],
@@ -2651,42 +2633,42 @@ _Metric _benchmarkErrorContextMemory(int iterations) {
   final resultPointer = 8192;
   final resultView = ByteData.view(memory.buffer);
   final inputBytes = utf8.encode('canonical error-context');
-  final host = WASIComponentErrorContextHost();
+  final host = ComponentErrorContextHost();
   final newOperation = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.errorContextNew,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.errorContextNew,
       options: [
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.stringEncodingUtf8,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.stringEncodingUtf8,
         ),
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.memory,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.memory,
           index: 0,
         ),
       ],
     ),
   );
   final debugOperation = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.errorContextDebugMessage,
       options: [
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.stringEncodingUtf8,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.stringEncodingUtf8,
         ),
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.memory,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.memory,
           index: 0,
         ),
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.realloc,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.realloc,
           index: 0,
         ),
       ],
     ),
   );
   final dropOperation = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.errorContextDrop,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.errorContextDrop,
     ),
   );
   var checksum = 0;
@@ -2725,19 +2707,19 @@ _Metric _benchmarkErrorContextMemory(int iterations) {
 }
 
 _Metric _benchmarkCanonicalVariantStore(int iterations) {
-  final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-    const WasmComponentValueType.typeIndex(0),
+  final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+    const ComponentValueType.typeIndex(0),
     [
-      const WasmComponentTypeDefinition(
-        kind: WasmComponentTypeKind.definedValue,
-        definedValue: WasmComponentDefinedValueType(
-          kind: WasmComponentDefinedValueTypeKind.variant,
+      const ComponentTypeDefinition(
+        kind: ComponentTypeKind.definedValue,
+        definedValue: ComponentDefinedValueType(
+          kind: ComponentDefinedValueTypeKind.variant,
           cases: [
-            WasmComponentVariantCase(label: 'empty'),
-            WasmComponentVariantCase(
+            ComponentVariantCase(label: 'empty'),
+            ComponentVariantCase(
               label: 'number',
-              type: WasmComponentValueType.primitive(
-                WasmComponentPrimitiveValueType.u32,
+              type: ComponentValueType.primitive(
+                ComponentPrimitiveValueType.u32,
               ),
             ),
           ],

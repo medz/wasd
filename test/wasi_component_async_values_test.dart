@@ -4,8 +4,8 @@ import 'package:wasd/src/component/async_values.dart';
 void main() {
   test('covariant target preserves the typed prefix without copying', () {
     List<int>? stored;
-    final WASIComponentAsyncCopyTarget<Object?> target =
-        WASIComponentAsyncCopyTarget<int>(
+    final ComponentAsyncCopyTarget<Object?> target =
+        ComponentAsyncCopyTarget<int>(
           length: 2,
           writePrefix: (values) => stored = values,
         );
@@ -22,14 +22,14 @@ void main() {
   test(
     'covariant source keeps both pending prefixes in a typed stream',
     () async {
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'typed prefixes',
         maxBufferedElements: 0,
       );
-      final WASIComponentWritableStream<Object?> writable = stream.writable;
+      final ComponentWritableStream<Object?> writable = stream.writable;
       var offset = 0;
       final pending = writable.writeSourceWhenAvailableForCopy(
-        WASIComponentAsyncCopySource<Object?>(
+        ComponentAsyncCopySource<Object?>(
           length: 2,
           readPrefix: (count) => <Object?>[
             for (var i = 0; i < count; i++) ++offset,
@@ -48,11 +48,11 @@ void main() {
   );
 
   test('covariant source validates every accepted value before queueing', () {
-    final stream = WASIComponentStream<int>('typed validation');
-    final WASIComponentWritableStream<Object?> writable = stream.writable;
+    final stream = ComponentStream<int>('typed validation');
+    final ComponentWritableStream<Object?> writable = stream.writable;
     expect(
       () => writable.writeSourceForCopy(
-        WASIComponentAsyncCopySource<Object?>(
+        ComponentAsyncCopySource<Object?>(
           length: 2,
           readPrefix: (_) => <Object?>[1, 'wrong type'],
         ),
@@ -68,12 +68,12 @@ void main() {
     test(
       'covariant future source preserves typed value: reader first=$readerFirst',
       () async {
-        final future = WASIComponentFuture<int>('typed future');
-        final WASIComponentWritableFuture<Object?> writable = future.writable;
+        final future = ComponentFuture<int>('typed future');
+        final ComponentWritableFuture<Object?> writable = future.writable;
         Future<int>? read;
         if (readerFirst) read = future.readable.readWhenReadyForCopy();
         final write = writable.completeSourceWhenReadForCopy(
-          WASIComponentAsyncCopySource<Object?>(
+          ComponentAsyncCopySource<Object?>(
             length: 1,
             readPrefix: (_) => <Object?>[42],
           ),
@@ -94,10 +94,7 @@ void main() {
     'drop writer',
   ]) {
     test('terminal stream copy is immediately observable: $terminal', () async {
-      final stream = WASIComponentStream<int>(
-        'terminal',
-        maxBufferedElements: 0,
-      );
+      final stream = ComponentStream<int>('terminal', maxBufferedElements: 0);
       expect(stream.readable.canReadImmediatelyForCopy, isFalse);
       switch (terminal) {
         case 'cancel reader':
@@ -128,13 +125,13 @@ void main() {
       'reader-first stream traps before loading a same-owner source',
       () async {
         final owner = Object();
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'same reader first',
           maxBufferedElements: 0,
         );
         var loads = 0;
         final reader = stream.readable.readIntoWhenAvailableForCopy(
-          WASIComponentAsyncCopyTarget<int>(
+          ComponentAsyncCopyTarget<int>(
             length: 1,
             owner: owner,
             writePrefix: (_) => fail('must not store'),
@@ -143,7 +140,7 @@ void main() {
         final failedReader = expectLater(reader, throwsStateError);
         expect(
           () => stream.writable.writeSourceForCopy(
-            WASIComponentAsyncCopySource<int>(
+            ComponentAsyncCopySource<int>(
               length: 1,
               owner: owner,
               checkSameOwner: true,
@@ -164,13 +161,13 @@ void main() {
       'writer-first stream traps before loading a synchronous target',
       () async {
         final owner = Object();
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'same writer first sync',
           maxBufferedElements: 0,
         );
         var loads = 0;
         final writer = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             owner: owner,
             checkSameOwner: true,
@@ -183,7 +180,7 @@ void main() {
         final failedWriter = expectLater(writer, throwsStateError);
         expect(
           () => stream.readable.readIntoForCopy(
-            WASIComponentAsyncCopyTarget<int>(
+            ComponentAsyncCopyTarget<int>(
               length: 1,
               owner: owner,
               writePrefix: (_) => fail('must not store'),
@@ -200,13 +197,13 @@ void main() {
       'writer-first stream traps before loading an asynchronous target',
       () async {
         final owner = Object();
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'same writer first async',
           maxBufferedElements: 0,
         );
         var loads = 0;
         final writer = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             owner: owner,
             checkSameOwner: true,
@@ -219,7 +216,7 @@ void main() {
         final failedWriter = expectLater(writer, throwsStateError);
         await expectLater(
           stream.readable.readIntoWhenAvailableForCopy(
-            WASIComponentAsyncCopyTarget<int>(
+            ComponentAsyncCopyTarget<int>(
               length: 1,
               owner: owner,
               writePrefix: (_) => fail('must not store'),
@@ -236,7 +233,7 @@ void main() {
       'reader-first future traps before loading a same-owner source',
       () async {
         final owner = Object();
-        final future = WASIComponentFuture<int>('same future reader first');
+        final future = ComponentFuture<int>('same future reader first');
         var loads = 0;
         final reader = future.readable.readWhenReadyForCanonicalCopy(
           owner: owner,
@@ -244,7 +241,7 @@ void main() {
         final failedReader = expectLater(reader, throwsStateError);
         expect(
           () => future.writable.completeSourceForCopy(
-            WASIComponentAsyncCopySource<int>(
+            ComponentAsyncCopySource<int>(
               length: 1,
               owner: owner,
               checkSameOwner: true,
@@ -265,10 +262,10 @@ void main() {
       'writer-first future traps before loading a same-owner source',
       () async {
         final owner = Object();
-        final future = WASIComponentFuture<int>('same future writer first');
+        final future = ComponentFuture<int>('same future writer first');
         var loads = 0;
         final writer = future.writable.completeSourceWhenReadForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             owner: owner,
             checkSameOwner: true,
@@ -298,13 +295,13 @@ void main() {
           (null, owner, true),
           (owner, null, true),
         ]) {
-          final stream = WASIComponentStream<int>(
+          final stream = ComponentStream<int>(
             'allowed stream',
             maxBufferedElements: 0,
           );
           final values = <int>[];
           final reader = stream.readable.readIntoWhenAvailableForCopy(
-            WASIComponentAsyncCopyTarget<int>(
+            ComponentAsyncCopyTarget<int>(
               length: 1,
               owner: targetOwner,
               writePrefix: values.addAll,
@@ -312,7 +309,7 @@ void main() {
           );
           expect(
             stream.writable.writeSourceForCopy(
-              WASIComponentAsyncCopySource<int>(
+              ComponentAsyncCopySource<int>(
                 length: 1,
                 owner: sourceOwner,
                 checkSameOwner: check,
@@ -335,12 +332,12 @@ void main() {
         (null, owner, true),
         (owner, null, true),
       ]) {
-        final future = WASIComponentFuture<int>('allowed future');
+        final future = ComponentFuture<int>('allowed future');
         final reader = future.readable.readWhenReadyForCanonicalCopy(
           owner: targetOwner,
         );
         future.writable.completeSourceForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             owner: sourceOwner,
             checkSameOwner: check,
@@ -355,13 +352,13 @@ void main() {
       'a retained source checks the owner before every later prefix',
       () async {
         final owner = Object();
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'retained checked source',
           maxBufferedElements: 0,
         );
         var loads = 0;
         final writer = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 2,
             owner: owner,
             checkSameOwner: true,
@@ -372,7 +369,7 @@ void main() {
         final copied = <int>[];
         expect(
           stream.readable.readIntoForCopy(
-            WASIComponentAsyncCopyTarget<int>(
+            ComponentAsyncCopyTarget<int>(
               length: 1,
               owner: Object(),
               writePrefix: copied.addAll,
@@ -383,7 +380,7 @@ void main() {
         expect(await writer, 1);
         expect(
           () => stream.readable.readIntoForCopy(
-            WASIComponentAsyncCopyTarget<int>(
+            ComponentAsyncCopyTarget<int>(
               length: 1,
               owner: owner,
               writePrefix: copied.addAll,
@@ -399,13 +396,13 @@ void main() {
 
     test('a retained target checks each new source before it loads', () async {
       final owner = Object();
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'retained checked target',
         maxBufferedElements: 0,
       );
       final copied = <int>[];
       final reader = stream.readable.readIntoWhenAvailableForCopy(
-        WASIComponentAsyncCopyTarget<int>(
+        ComponentAsyncCopyTarget<int>(
           length: 2,
           owner: owner,
           writePrefix: copied.addAll,
@@ -413,7 +410,7 @@ void main() {
         deferCompletion: true,
       );
       stream.writable.writeSourceForCopy(
-        WASIComponentAsyncCopySource<int>(
+        ComponentAsyncCopySource<int>(
           length: 1,
           owner: Object(),
           checkSameOwner: true,
@@ -424,7 +421,7 @@ void main() {
       var loads = 0;
       expect(
         () => stream.writable.writeSourceForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             owner: owner,
             checkSameOwner: true,
@@ -443,13 +440,13 @@ void main() {
 
     test('bounded direct copies also reject before source loading', () async {
       final owner = Object();
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'bounded checked source',
         maxBufferedElements: 1,
       );
       var loads = 0;
       final reader = stream.readable.readIntoWhenAvailableForCopy(
-        WASIComponentAsyncCopyTarget<int>(
+        ComponentAsyncCopyTarget<int>(
           length: 1,
           owner: owner,
           writePrefix: (_) => fail('must not store'),
@@ -458,7 +455,7 @@ void main() {
       final failedReader = expectLater(reader, throwsStateError);
       expect(
         () => stream.writable.writeSourceForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             owner: owner,
             checkSameOwner: true,
@@ -478,10 +475,10 @@ void main() {
       'writer-first future checks an asynchronous canonical reader',
       () async {
         final owner = Object();
-        final future = WASIComponentFuture<int>('same async future reader');
+        final future = ComponentFuture<int>('same async future reader');
         var loads = 0;
         final writer = future.writable.completeSourceWhenReadForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             owner: owner,
             checkSameOwner: true,
@@ -507,7 +504,7 @@ void main() {
       'cancelled future reader releases its buffer owner before a host retry',
       () async {
         final owner = Object();
-        final future = WASIComponentFuture<int>('cancelled checked future');
+        final future = ComponentFuture<int>('cancelled checked future');
         final reader = future.readable.readWhenReadyForCanonicalCopy(
           owner: owner,
         );
@@ -516,7 +513,7 @@ void main() {
         future.readable.cancelRequestedCopy();
         await cancelled;
         final writer = future.writable.completeSourceWhenReadForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             owner: owner,
             checkSameOwner: true,
@@ -530,12 +527,12 @@ void main() {
 
     test('legacy host reads accept a checked guest source', () async {
       final owner = Object();
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'host reader',
         maxBufferedElements: 0,
       );
       final writer = stream.writable.writeSourceWhenAvailableForCopy(
-        WASIComponentAsyncCopySource<int>(
+        ComponentAsyncCopySource<int>(
           length: 1,
           owner: owner,
           checkSameOwner: true,
@@ -544,9 +541,9 @@ void main() {
       );
       expect(stream.readable.readForCopy(1), [7]);
       expect(await writer, 1);
-      final future = WASIComponentFuture<int>('host future reader');
+      final future = ComponentFuture<int>('host future reader');
       final completed = future.writable.completeSourceWhenReadForCopy(
-        WASIComponentAsyncCopySource<int>(
+        ComponentAsyncCopySource<int>(
           length: 1,
           owner: owner,
           checkSameOwner: true,
@@ -562,7 +559,7 @@ void main() {
     test(
       'blocked writer keeps its suffix until the completion event is delivered',
       () async {
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'pending writer',
           maxBufferedElements: 0,
         );
@@ -570,7 +567,7 @@ void main() {
         var offset = 0;
         final loaded = <int>[];
         final pending = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: values.length,
             readPrefix: (count) {
               loaded.add(count);
@@ -594,14 +591,14 @@ void main() {
     test(
       'blocked bounded writer retains its cursor across freed capacity',
       () async {
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'bounded pending writer',
           maxBufferedElements: 1,
         );
         stream.writable.write(3);
         var offset = 0;
         final pending = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 2,
             readPrefix: (count) {
               final prefix = [7, 8].sublist(offset, offset + count);
@@ -621,13 +618,13 @@ void main() {
     );
 
     test('event delivery releases an unaccepted writer suffix', () async {
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'delivered writer',
         maxBufferedElements: 0,
       );
       var loaded = 0;
       final pending = stream.writable.writeSourceWhenAvailableForCopy(
-        WASIComponentAsyncCopySource<int>(
+        ComponentAsyncCopySource<int>(
           length: 2,
           readPrefix: (count) {
             loaded += count;
@@ -644,13 +641,13 @@ void main() {
     });
 
     test('cancellation releases an unaccepted writer suffix', () async {
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'cancelled writer',
         maxBufferedElements: 0,
       );
       var loaded = 0;
       final pending = stream.writable.writeSourceWhenAvailableForCopy(
-        WASIComponentAsyncCopySource<int>(
+        ComponentAsyncCopySource<int>(
           length: 2,
           readPrefix: (count) {
             loaded += count;
@@ -673,14 +670,14 @@ void main() {
     test(
       'a failure in a retained source stops the cursor without reloading',
       () async {
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'failed suffix',
           maxBufferedElements: 0,
         );
         final failure = StateError('suffix failed');
         var loaded = 0;
         final pending = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 2,
             readPrefix: (count) {
               if (loaded++ != 0) throw failure;
@@ -701,23 +698,20 @@ void main() {
 
   group('retained stream targets', () {
     test('blocked target accepts two writes before event delivery', () async {
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'pending target',
         maxBufferedElements: 0,
       );
       final copied = <int>[];
       final pending = stream.readable.readIntoWhenAvailableForCopy(
-        WASIComponentAsyncCopyTarget<int>(
-          length: 2,
-          writePrefix: copied.addAll,
-        ),
+        ComponentAsyncCopyTarget<int>(length: 2, writePrefix: copied.addAll),
         deferCompletion: true,
       );
       expect(stream.writable.canWriteImmediately(2), isFalse);
       expect(stream.writable.canWriteSourceImmediately(2), isTrue);
       expect(
         stream.writable.writeSourceForCopy(
-          WASIComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
+          ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
         ),
         1,
       );
@@ -725,7 +719,7 @@ void main() {
       expect(stream.readable.copyProgress, 1);
       expect(
         stream.writable.writeSourceForCopy(
-          WASIComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [8]),
+          ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [8]),
         ),
         1,
       );
@@ -736,16 +730,13 @@ void main() {
     });
 
     test('blocked target also accepts successive queued prefixes', () async {
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'bounded target',
         maxBufferedElements: 1,
       );
       final copied = <int>[];
       final pending = stream.readable.readIntoWhenAvailableForCopy(
-        WASIComponentAsyncCopyTarget<int>(
-          length: 2,
-          writePrefix: copied.addAll,
-        ),
+        ComponentAsyncCopyTarget<int>(length: 2, writePrefix: copied.addAll),
         deferCompletion: true,
       );
       stream.writable.write(7);
@@ -759,20 +750,17 @@ void main() {
     test(
       'event delivery clears a target before it accepts its suffix',
       () async {
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'delivered target',
           maxBufferedElements: 0,
         );
         final copied = <int>[];
         final pending = stream.readable.readIntoWhenAvailableForCopy(
-          WASIComponentAsyncCopyTarget<int>(
-            length: 2,
-            writePrefix: copied.addAll,
-          ),
+          ComponentAsyncCopyTarget<int>(length: 2, writePrefix: copied.addAll),
           deferCompletion: true,
         );
         stream.writable.writeSourceForCopy(
-          WASIComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
+          ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
         );
         expect(await pending, 1);
         stream.readable.finishDeferredCopy(dropped: false);
@@ -780,7 +768,7 @@ void main() {
         var loaded = 0;
         expect(
           () => stream.writable.writeSourceForCopy(
-            WASIComponentAsyncCopySource<int>(
+            ComponentAsyncCopySource<int>(
               length: 1,
               readPrefix: (_) {
                 loaded++;
@@ -799,31 +787,25 @@ void main() {
       'cancellation keeps target progress and releases the remaining buffer',
       () async {
         for (final count in [1, 2]) {
-          final stream = WASIComponentStream<int>(
+          final stream = ComponentStream<int>(
             'cancel target',
             maxBufferedElements: 0,
           );
           final copied = <int>[];
           final pending = stream.readable.readIntoWhenAvailableForCopy(
-            WASIComponentAsyncCopyTarget<int>(
+            ComponentAsyncCopyTarget<int>(
               length: 3,
               writePrefix: copied.addAll,
             ),
             deferCompletion: true,
           );
           stream.writable.writeSourceForCopy(
-            WASIComponentAsyncCopySource<int>(
-              length: 1,
-              readPrefix: (_) => [7],
-            ),
+            ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
           );
           expect(await pending, 1);
           if (count == 2) {
             stream.writable.writeSourceForCopy(
-              WASIComponentAsyncCopySource<int>(
-                length: 1,
-                readPrefix: (_) => [8],
-              ),
+              ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [8]),
             );
           }
           stream.readable.requestCopyCancellation();
@@ -839,19 +821,16 @@ void main() {
     test(
       'an immediately matched target does not retain its own suffix',
       () async {
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'immediate target',
           maxBufferedElements: 0,
         );
         final writer = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
+          ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
         );
         final copied = <int>[];
         final count = await stream.readable.readIntoWhenAvailableForCopy(
-          WASIComponentAsyncCopyTarget<int>(
-            length: 2,
-            writePrefix: copied.addAll,
-          ),
+          ComponentAsyncCopyTarget<int>(length: 2, writePrefix: copied.addAll),
           deferCompletion: true,
         );
         expect(count, 1);
@@ -865,14 +844,14 @@ void main() {
     test(
       'an immediately matched source does not retain its own suffix',
       () async {
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'immediate source',
           maxBufferedElements: 0,
         );
         final reader = stream.readable.readWhenAvailableForCopy(1);
         var loaded = 0;
         final count = await stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 2,
             readPrefix: (_) {
               loaded++;
@@ -892,14 +871,14 @@ void main() {
     test(
       'a failing target fails both endpoints and stops its cursor',
       () async {
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'failed target',
           maxBufferedElements: 0,
         );
         final failure = StateError('target store failed');
         var attempts = 0;
         final reader = stream.readable.readIntoWhenAvailableForCopy(
-          WASIComponentAsyncCopyTarget<int>(
+          ComponentAsyncCopyTarget<int>(
             length: 2,
             writePrefix: (_) {
               attempts++;
@@ -911,10 +890,7 @@ void main() {
         final observed = expectLater(reader, throwsA(same(failure)));
         expect(
           () => stream.writable.writeSourceForCopy(
-            WASIComponentAsyncCopySource<int>(
-              length: 1,
-              readPrefix: (_) => [7],
-            ),
+            ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
           ),
           throwsA(same(failure)),
         );
@@ -926,19 +902,19 @@ void main() {
     );
 
     test('a target failure also rejects an already blocked writer', () async {
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'writer before failed target',
         maxBufferedElements: 0,
       );
       final failure = StateError('target store failed');
       final writer = stream.writable.writeSourceWhenAvailableForCopy(
-        WASIComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
+        ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [7]),
       );
       final observedWriter = expectLater(writer, throwsA(same(failure)));
       await expectLater(
         Future<int>.sync(
           () => stream.readable.readIntoWhenAvailableForCopy(
-            WASIComponentAsyncCopyTarget<int>(
+            ComponentAsyncCopyTarget<int>(
               length: 2,
               writePrefix: (_) => throw failure,
             ),
@@ -951,14 +927,14 @@ void main() {
     });
 
     test('empty targets never call the value store', () async {
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'empty target',
         maxBufferedElements: 0,
       );
       var stored = 0;
       expect(
         await stream.readable.readIntoWhenAvailableForCopy(
-          WASIComponentAsyncCopyTarget<int>(
+          ComponentAsyncCopyTarget<int>(
             length: 0,
             writePrefix: (_) => stored++,
           ),
@@ -974,12 +950,12 @@ void main() {
       'synchronous read accepts a waiting unbuffered source prefix',
       () async {
         final loaded = <int>[];
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'sync rendezvous',
           maxBufferedElements: 0,
         );
         final pending = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 2,
             readPrefix: (count) {
               loaded.add(count);
@@ -997,12 +973,12 @@ void main() {
     test('stream loads only the accepted bounded prefix', () async {
       final loaded = <int>[];
       final discarded = <int>[];
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'prefix',
         maxBufferedElements: 1,
         onDiscard: discarded.add,
       );
-      final source = WASIComponentAsyncCopySource<int>(
+      final source = ComponentAsyncCopySource<int>(
         length: 2,
         readPrefix: (count) {
           loaded.add(count);
@@ -1020,13 +996,10 @@ void main() {
       'stream waits and cancels without loading an unaccepted source',
       () async {
         var loaded = 0;
-        final stream = WASIComponentStream<int>(
-          'cancel',
-          maxBufferedElements: 1,
-        );
+        final stream = ComponentStream<int>('cancel', maxBufferedElements: 1);
         stream.writable.write(1);
         final pending = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 2,
             readPrefix: (count) {
               loaded++;
@@ -1036,7 +1009,7 @@ void main() {
         );
         final observed = expectLater(
           pending,
-          throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+          throwsA(isA<ComponentAsyncEndpointStateError>()),
         );
         expect(loaded, 0);
         stream.writable.cancelPendingCopy();
@@ -1050,9 +1023,9 @@ void main() {
       'stream reader drop rejects a waiting source without loading',
       () async {
         var loaded = 0;
-        final stream = WASIComponentStream<int>('drop', maxBufferedElements: 0);
+        final stream = ComponentStream<int>('drop', maxBufferedElements: 0);
         final pending = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             readPrefix: (count) {
               loaded++;
@@ -1062,7 +1035,7 @@ void main() {
         );
         final observed = expectLater(
           pending,
-          throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+          throwsA(isA<ComponentAsyncEndpointStateError>()),
         );
         stream.readable.drop();
         await observed;
@@ -1072,12 +1045,9 @@ void main() {
 
     test('stream rendezvous loads exactly the matched reader prefix', () async {
       final loaded = <int>[];
-      final stream = WASIComponentStream<int>(
-        'rendezvous',
-        maxBufferedElements: 0,
-      );
+      final stream = ComponentStream<int>('rendezvous', maxBufferedElements: 0);
       final pending = stream.writable.writeSourceWhenAvailableForCopy(
-        WASIComponentAsyncCopySource<int>(
+        ComponentAsyncCopySource<int>(
           length: 2,
           readPrefix: (count) {
             loaded.add(count);
@@ -1096,11 +1066,11 @@ void main() {
       'synchronous source copies accept a prefix and preserve eager APIs',
       () {
         final loaded = <int>[];
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'sync-prefix',
           maxBufferedElements: 1,
         );
-        final source = WASIComponentAsyncCopySource<int>(
+        final source = ComponentAsyncCopySource<int>(
           length: 2,
           readPrefix: (count) {
             loaded.add(count);
@@ -1123,14 +1093,14 @@ void main() {
       'synchronous rendezvous source copies match an awaiting reader',
       () async {
         var loaded = 0;
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'sync-rendezvous',
           maxBufferedElements: 0,
         );
         final read = stream.readable.readWhenAvailableForCopy(1);
         expect(
           stream.writable.writeSourceForCopy(
-            WASIComponentAsyncCopySource<int>(
+            ComponentAsyncCopySource<int>(
               length: 2,
               readPrefix: (count) {
                 loaded++;
@@ -1148,8 +1118,8 @@ void main() {
 
     test('empty stream sources do not load values', () async {
       var loaded = 0;
-      final stream = WASIComponentStream<int>('empty', maxBufferedElements: 0);
-      final source = WASIComponentAsyncCopySource<int>(
+      final stream = ComponentStream<int>('empty', maxBufferedElements: 0);
+      final source = ComponentAsyncCopySource<int>(
         length: 0,
         readPrefix: (count) {
           loaded++;
@@ -1164,13 +1134,10 @@ void main() {
     test(
       'a failing rendezvous source fails both waits and permits retry',
       () async {
-        final stream = WASIComponentStream<int>(
-          'failure',
-          maxBufferedElements: 0,
-        );
+        final stream = ComponentStream<int>('failure', maxBufferedElements: 0);
         final failure = StateError('source failed');
         final write = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             readPrefix: (_) => throw failure,
           ),
@@ -1184,10 +1151,7 @@ void main() {
         final read = stream.readable.readWhenAvailableForCopy(1);
         expect(
           await stream.writable.writeSourceWhenAvailableForCopy(
-            WASIComponentAsyncCopySource<int>(
-              length: 1,
-              readPrefix: (_) => [9],
-            ),
+            ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [9]),
           ),
           1,
         );
@@ -1198,14 +1162,14 @@ void main() {
     test(
       'a failing bounded source does not lose an unrelated queued read',
       () async {
-        final stream = WASIComponentStream<int>(
+        final stream = ComponentStream<int>(
           'bounded-failure',
           maxBufferedElements: 1,
         );
         stream.writable.write(3);
         final failure = StateError('source failed');
         final write = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             readPrefix: (_) => throw failure,
           ),
@@ -1216,10 +1180,7 @@ void main() {
         expect(stream.queuedLength, 0);
         expect(
           stream.writable.writeSourceForCopy(
-            WASIComponentAsyncCopySource<int>(
-              length: 1,
-              readPrefix: (_) => [9],
-            ),
+            ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [9]),
           ),
           1,
         );
@@ -1230,12 +1191,9 @@ void main() {
     test('future loads only when a reader actually accepts', () async {
       var loaded = 0;
       final discarded = <int>[];
-      final future = WASIComponentFuture<int>(
-        'future',
-        onDiscard: discarded.add,
-      );
+      final future = ComponentFuture<int>('future', onDiscard: discarded.add);
       final write = future.writable.completeSourceWhenReadForCopy(
-        WASIComponentAsyncCopySource<int>(
+        ComponentAsyncCopySource<int>(
           length: 1,
           readPrefix: (count) {
             loaded++;
@@ -1260,8 +1218,8 @@ void main() {
 
     test('future cancellation leaves the offered source untouched', () async {
       var loaded = 0;
-      final future = WASIComponentFuture<int>('cancelled-future');
-      final source = WASIComponentAsyncCopySource<int>(
+      final future = ComponentFuture<int>('cancelled-future');
+      final source = ComponentAsyncCopySource<int>(
         length: 1,
         readPrefix: (_) {
           loaded++;
@@ -1271,7 +1229,7 @@ void main() {
       final write = future.writable.completeSourceWhenReadForCopy(source);
       final observed = expectLater(
         write,
-        throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+        throwsA(isA<ComponentAsyncEndpointStateError>()),
       );
       future.writable.cancelPendingCopy();
       await observed;
@@ -1287,12 +1245,12 @@ void main() {
       () async {
         var loaded = 0;
         final discarded = <int>[];
-        final future = WASIComponentFuture<int>(
+        final future = ComponentFuture<int>(
           'dropped-future',
           onDiscard: discarded.add,
         );
         final write = future.writable.completeSourceWhenReadForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             readPrefix: (_) {
               loaded++;
@@ -1302,7 +1260,7 @@ void main() {
         );
         final observed = expectLater(
           write,
-          throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+          throwsA(isA<ComponentAsyncEndpointStateError>()),
         );
         future.readable.drop();
         await observed;
@@ -1313,8 +1271,8 @@ void main() {
 
     test('synchronous future source requires an accepting reader', () async {
       var loaded = 0;
-      final future = WASIComponentFuture<int>('sync-future');
-      final source = WASIComponentAsyncCopySource<int>(
+      final future = ComponentFuture<int>('sync-future');
+      final source = ComponentAsyncCopySource<int>(
         length: 1,
         readPrefix: (_) {
           loaded++;
@@ -1335,12 +1293,12 @@ void main() {
     test(
       'a failing future source fails both waits and permits retry',
       () async {
-        final future = WASIComponentFuture<int>('failed-future');
+        final future = ComponentFuture<int>('failed-future');
         final failure = StateError('future source failed');
         final read = future.readable.readWhenReadyForCopy();
         final observed = expectLater(read, throwsA(same(failure)));
         final write = future.writable.completeSourceWhenReadForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             readPrefix: (_) => throw failure,
           ),
@@ -1348,7 +1306,7 @@ void main() {
         await expectLater(write, throwsA(same(failure)));
         await observed;
         final retry = future.writable.completeSourceWhenReadForCopy(
-          WASIComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [9]),
+          ComponentAsyncCopySource<int>(length: 1, readPrefix: (_) => [9]),
         );
         expect(await future.readable.readWhenReadyForCopy(), 9);
         await retry;
@@ -1358,12 +1316,12 @@ void main() {
     test('future producer disposal clears an unaccepted source', () async {
       var loaded = 0;
       final discarded = <int>[];
-      final future = WASIComponentFuture<int>(
+      final future = ComponentFuture<int>(
         'disposed-future',
         onDiscard: discarded.add,
       );
       final write = future.writable.completeSourceWhenReadForCopy(
-        WASIComponentAsyncCopySource<int>(
+        ComponentAsyncCopySource<int>(
           length: 1,
           readPrefix: (_) {
             loaded++;
@@ -1373,7 +1331,7 @@ void main() {
       );
       final observed = expectLater(
         write,
-        throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+        throwsA(isA<ComponentAsyncEndpointStateError>()),
       );
       future.writable.dispose();
       await observed;
@@ -1385,9 +1343,9 @@ void main() {
 
     test('future source arity errors never invoke the loader', () {
       var loaded = 0;
-      final future = WASIComponentFuture<int>('arity');
+      final future = ComponentFuture<int>('arity');
       for (final length in [0, 2]) {
-        final source = WASIComponentAsyncCopySource<int>(
+        final source = ComponentAsyncCopySource<int>(
           length: length,
           readPrefix: (_) {
             loaded++;
@@ -1410,8 +1368,8 @@ void main() {
       'deferred future cancellation retains copy state until delivery',
       () async {
         var loaded = 0;
-        final future = WASIComponentFuture<int>('deferred-cancel');
-        final source = WASIComponentAsyncCopySource<int>(
+        final future = ComponentFuture<int>('deferred-cancel');
+        final source = ComponentAsyncCopySource<int>(
           length: 1,
           readPrefix: (_) {
             loaded++;
@@ -1424,7 +1382,7 @@ void main() {
         );
         final observed = expectLater(
           pending,
-          throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+          throwsA(isA<ComponentAsyncEndpointStateError>()),
         );
         future.writable.cancelPendingCopy();
         await observed;
@@ -1442,11 +1400,11 @@ void main() {
       'queued host writes retain priority over a waiting guest source',
       () async {
         var loaded = 0;
-        final stream = WASIComponentStream<int>('fifo', maxBufferedElements: 1);
+        final stream = ComponentStream<int>('fifo', maxBufferedElements: 1);
         stream.writable.write(3);
         final host = stream.writable.writeWhenAvailable([4]);
         final guest = stream.writable.writeSourceWhenAvailableForCopy(
-          WASIComponentAsyncCopySource<int>(
+          ComponentAsyncCopySource<int>(
             length: 1,
             readPrefix: (_) {
               loaded++;
@@ -1465,10 +1423,10 @@ void main() {
     );
   });
 
-  group('WASIComponentStream', () {
+  group('ComponentStream', () {
     test('moves values through readable and writable endpoints', () {
       final dropped = <String>[];
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'numbers',
         onDrop: () => dropped.add('numbers'),
       );
@@ -1497,7 +1455,7 @@ void main() {
 
     test('host stream termination consumes both endpoints exactly once', () {
       var dropCount = 0;
-      final stream = WASIComponentStream<int>(
+      final stream = ComponentStream<int>(
         'terminated-stream',
         onDrop: () => dropCount++,
       );
@@ -1516,7 +1474,7 @@ void main() {
     });
 
     test('cancels streams without retaining queued values', () {
-      final stream = WASIComponentStream<String>('events');
+      final stream = ComponentStream<String>('events');
 
       stream.writable.writeAll(<String>['open', 'close']);
       stream.readable.cancel();
@@ -1528,7 +1486,7 @@ void main() {
     });
 
     test('reports writable closed after the readable endpoint drops', () {
-      final stream = WASIComponentStream<int>('events');
+      final stream = ComponentStream<int>('events');
 
       stream.readable.drop();
 
@@ -1539,7 +1497,7 @@ void main() {
     test(
       'completes pending readable stream waits when values arrive',
       () async {
-        final stream = WASIComponentStream<int>('numbers');
+        final stream = ComponentStream<int>('numbers');
         var completed = false;
 
         final pending = stream.readable.readWhenAvailable(2)
@@ -1559,7 +1517,7 @@ void main() {
     );
 
     test('completes pending readable stream waits on close', () async {
-      final stream = WASIComponentStream<int>('numbers');
+      final stream = ComponentStream<int>('numbers');
       final pending = stream.readable.readWhenAvailable(2);
 
       stream.writable.close();
@@ -1569,14 +1527,14 @@ void main() {
     });
 
     test('fails pending readable stream waits on cancel or drop', () async {
-      final cancelled = WASIComponentStream<String>('cancelled');
+      final cancelled = ComponentStream<String>('cancelled');
       final cancelledRead = cancelled.readable.readWhenAvailable(1);
 
       cancelled.readable.cancel();
 
       await expectLater(cancelledRead, throwsStateError);
 
-      final dropped = WASIComponentStream<String>('dropped');
+      final dropped = ComponentStream<String>('dropped');
       final droppedRead = dropped.readable.readWhenAvailable(1);
 
       dropped.readable.drop();
@@ -1585,7 +1543,7 @@ void main() {
     });
 
     test('reports writer cancellation to pending and later readers', () async {
-      final stream = WASIComponentStream<int>('cancelled-writer');
+      final stream = ComponentStream<int>('cancelled-writer');
       final pending = stream.readable.readWhenAvailable(1);
 
       stream.writable.cancel();
@@ -1593,20 +1551,20 @@ void main() {
       await expectLater(
         pending,
         throwsA(
-          isA<WASIComponentAsyncEndpointStateError>().having(
+          isA<ComponentAsyncEndpointStateError>().having(
             (error) => error.failure,
             'failure',
-            WASIComponentAsyncEndpointFailure.cancelled,
+            ComponentAsyncEndpointFailure.cancelled,
           ),
         ),
       );
       await expectLater(
         stream.readable.readWhenAvailable(1),
         throwsA(
-          isA<WASIComponentAsyncEndpointStateError>().having(
+          isA<ComponentAsyncEndpointStateError>().having(
             (error) => error.failure,
             'failure',
-            WASIComponentAsyncEndpointFailure.cancelled,
+            ComponentAsyncEndpointFailure.cancelled,
           ),
         ),
       );
@@ -1615,10 +1573,7 @@ void main() {
     test(
       'completes pending bounded stream writes when capacity opens',
       () async {
-        final stream = WASIComponentStream<int>(
-          'numbers',
-          maxBufferedElements: 2,
-        );
+        final stream = ComponentStream<int>('numbers', maxBufferedElements: 2);
         stream.writable.writeAll(<int>[1, 2]);
         var completed = false;
 
@@ -1641,10 +1596,7 @@ void main() {
     test(
       'rendezvous streams copy directly between pending endpoints',
       () async {
-        final stream = WASIComponentStream<int>(
-          'numbers',
-          maxBufferedElements: 0,
-        );
+        final stream = ComponentStream<int>('numbers', maxBufferedElements: 0);
         var completed = false;
 
         final pendingWrite = stream.writable.writeWhenAvailable(<int>[1, 2, 3])
@@ -1669,11 +1621,8 @@ void main() {
     test(
       'forwards queued stream values without retaining source values',
       () async {
-        final source = WASIComponentStream<int>(
-          'source',
-          maxBufferedElements: 3,
-        );
-        final target = WASIComponentStream<int>('target');
+        final source = ComponentStream<int>('source', maxBufferedElements: 3);
+        final target = ComponentStream<int>('target');
         source.writable.writeAll(<int>[1, 2, 3]);
         final pendingSourceWrite = source.writable.writeWhenAvailable(<int>[4]);
 
@@ -1688,8 +1637,8 @@ void main() {
     );
 
     test('awaits bounded stream forwarding destination capacity', () async {
-      final source = WASIComponentStream<int>('source');
-      final target = WASIComponentStream<int>('target', maxBufferedElements: 1);
+      final source = ComponentStream<int>('source');
+      final target = ComponentStream<int>('target', maxBufferedElements: 1);
       source.writable.writeAll(<int>[1, 2]);
       target.writable.write(0);
       var completed = false;
@@ -1715,8 +1664,8 @@ void main() {
     });
 
     test('does not bypass pending bounded writes while forwarding', () async {
-      final source = WASIComponentStream<int>('source');
-      final target = WASIComponentStream<int>('target', maxBufferedElements: 1);
+      final source = ComponentStream<int>('source');
+      final target = ComponentStream<int>('target', maxBufferedElements: 1);
       target.writable.write(0);
       final pendingWrite = target.writable.writeWhenAvailable(<int>[1]);
       source.writable.write(2);
@@ -1743,8 +1692,8 @@ void main() {
     });
 
     test('stops stream forwarding when the source closes', () async {
-      final source = WASIComponentStream<int>('source');
-      final target = WASIComponentStream<int>('target');
+      final source = ComponentStream<int>('source');
+      final target = ComponentStream<int>('target');
       source.writable.write(7);
       source.writable.close();
 
@@ -1754,8 +1703,8 @@ void main() {
     });
 
     test('rejects invalid stream forwarding operations', () async {
-      final source = WASIComponentStream<int>('source');
-      final target = WASIComponentStream<int>('target');
+      final source = ComponentStream<int>('source');
+      final target = ComponentStream<int>('target');
 
       await expectLater(
         source.readable.forwardTo(source.writable, 1),
@@ -1774,11 +1723,8 @@ void main() {
     test(
       'fails pending stream forwarding when the destination drops',
       () async {
-        final source = WASIComponentStream<int>('source');
-        final target = WASIComponentStream<int>(
-          'target',
-          maxBufferedElements: 1,
-        );
+        final source = ComponentStream<int>('source');
+        final target = ComponentStream<int>('target', maxBufferedElements: 1);
         source.writable.write(1);
         target.writable.write(0);
 
@@ -1792,7 +1738,7 @@ void main() {
     );
 
     test('fails pending bounded stream writes on cancel or drop', () async {
-      final cancelled = WASIComponentStream<String>(
+      final cancelled = ComponentStream<String>(
         'cancelled',
         maxBufferedElements: 1,
       );
@@ -1805,7 +1751,7 @@ void main() {
 
       await expectLater(cancelledWrite, throwsStateError);
 
-      final dropped = WASIComponentStream<String>(
+      final dropped = ComponentStream<String>(
         'dropped',
         maxBufferedElements: 1,
       );
@@ -1820,10 +1766,7 @@ void main() {
     });
 
     test('rejects synchronous bounded writes without partial enqueue', () {
-      final stream = WASIComponentStream<int>(
-        'numbers',
-        maxBufferedElements: 2,
-      );
+      final stream = ComponentStream<int>('numbers', maxBufferedElements: 2);
 
       expect(() => stream.writable.writeAll(<int>[1, 2, 3]), throwsStateError);
       expect(stream.queuedLength, 0);
@@ -1835,7 +1778,7 @@ void main() {
     });
 
     test('moves unit events through nullable stream endpoints', () {
-      final stream = WASIComponentStream<Object?>('ticks');
+      final stream = ComponentStream<Object?>('ticks');
 
       stream.writable.write(null);
       stream.writable.writeAll(<Object?>[null, null]);
@@ -1847,7 +1790,7 @@ void main() {
 
     test('discards only values accepted by an unread stream', () async {
       final discarded = <int>[];
-      final buffered = WASIComponentStream<int>(
+      final buffered = ComponentStream<int>(
         'buffered-owned-values',
         onDiscard: discarded.add,
       );
@@ -1857,7 +1800,7 @@ void main() {
       buffered.readable.drop();
       expect(discarded, <int>[2, 3]);
 
-      final rendezvous = WASIComponentStream<int>(
+      final rendezvous = ComponentStream<int>(
         'pending-owned-values',
         maxBufferedElements: 0,
         onDiscard: discarded.add,
@@ -1867,16 +1810,16 @@ void main() {
 
       await expectLater(
         pending,
-        throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+        throwsA(isA<ComponentAsyncEndpointStateError>()),
       );
       expect(discarded, <int>[2, 3]);
     });
   });
 
-  group('WASIComponentFuture', () {
+  group('ComponentFuture', () {
     test('host completion consumes the producer endpoint exactly once', () {
       final dropped = <String>[];
-      final future = WASIComponentFuture<int>(
+      final future = ComponentFuture<int>(
         'answer',
         onDrop: () => dropped.add('answer'),
       );
@@ -1904,7 +1847,7 @@ void main() {
       'host completion waiting for delivery releases its producer',
       () async {
         var dropCount = 0;
-        final future = WASIComponentFuture<int>(
+        final future = ComponentFuture<int>(
           'delivered-answer',
           onDrop: () => dropCount++,
         );
@@ -1924,7 +1867,7 @@ void main() {
     );
 
     test('completes pending readable future waits', () async {
-      final future = WASIComponentFuture<int>('answer');
+      final future = ComponentFuture<int>('answer');
       var completed = false;
 
       final pending = future.readable.readWhenReady()
@@ -1943,7 +1886,7 @@ void main() {
     });
 
     test('cancels pending futures', () {
-      final future = WASIComponentFuture<String>('message');
+      final future = ComponentFuture<String>('message');
 
       future.readable.cancel();
 
@@ -1955,7 +1898,7 @@ void main() {
 
     test('host future cancellation consumes both endpoints exactly once', () {
       var dropCount = 0;
-      final future = WASIComponentFuture<String>(
+      final future = ComponentFuture<String>(
         'cancelled-host-future',
         onDrop: () => dropCount++,
       );
@@ -1976,7 +1919,7 @@ void main() {
     test('discards rejected and raced host values exactly once', () async {
       final discarded = <String>[];
       var rejectedDrops = 0;
-      final rejected = WASIComponentFuture<String>(
+      final rejected = ComponentFuture<String>(
         'rejected-host-value',
         onDrop: () => rejectedDrops++,
         onDiscard: discarded.add,
@@ -1985,14 +1928,14 @@ void main() {
       rejected.readable.drop();
       expect(
         () => rejected.writable.complete('rejected'),
-        throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+        throwsA(isA<ComponentAsyncEndpointStateError>()),
       );
       expect(discarded, <String>['rejected']);
       expect(rejected.isDropped, isTrue);
       expect(rejectedDrops, 1);
 
       var racedDrops = 0;
-      final raced = WASIComponentFuture<String>(
+      final raced = ComponentFuture<String>(
         'raced-host-value',
         onDrop: () => racedDrops++,
         onDiscard: discarded.add,
@@ -2004,10 +1947,10 @@ void main() {
       await expectLater(
         delivery,
         throwsA(
-          isA<WASIComponentAsyncEndpointStateError>().having(
+          isA<ComponentAsyncEndpointStateError>().having(
             (error) => error.failure,
             'failure',
-            WASIComponentAsyncEndpointFailure.dropped,
+            ComponentAsyncEndpointFailure.dropped,
           ),
         ),
       );
@@ -2017,25 +1960,25 @@ void main() {
     });
 
     test('fails pending readable future waits on cancel or drop', () async {
-      final cancelled = WASIComponentFuture<String>('cancelled');
+      final cancelled = ComponentFuture<String>('cancelled');
       final cancelledRead = cancelled.readable.readWhenReady();
 
       cancelled.readable.cancel();
 
       await expectLater(cancelledRead, throwsStateError);
 
-      final dropped = WASIComponentFuture<String>('dropped');
+      final dropped = ComponentFuture<String>('dropped');
       expect(() => dropped.writable.drop(), throwsStateError);
       dropped.readable.drop();
       expect(
         () => dropped.writable.complete('returned'),
-        throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+        throwsA(isA<ComponentAsyncEndpointStateError>()),
       );
       dropped.writable.drop();
     });
 
     test('completes unit futures with null', () async {
-      final future = WASIComponentFuture<Object?>('ready');
+      final future = ComponentFuture<Object?>('ready');
       final pending = future.readable.readWhenReady();
 
       future.writable.complete(null);
@@ -2045,7 +1988,7 @@ void main() {
     });
 
     test('allows only one pending read copy', () async {
-      final future = WASIComponentFuture<int>('single-reader');
+      final future = ComponentFuture<int>('single-reader');
       final pending = future.readable.readWhenReady();
 
       expect(() => future.readable.readWhenReady(), throwsStateError);
@@ -2059,7 +2002,7 @@ void main() {
       'discards accepted unread values without taking cancelled writes',
       () async {
         final discarded = <String>[];
-        final unread = WASIComponentFuture<String>(
+        final unread = ComponentFuture<String>(
           'unread-owned-value',
           onDiscard: discarded.add,
         );
@@ -2069,7 +2012,7 @@ void main() {
         unread.writable.drop();
         expect(discarded, <String>['accepted']);
 
-        final cancelled = WASIComponentFuture<String>(
+        final cancelled = ComponentFuture<String>(
           'cancelled-owned-value',
           onDiscard: discarded.add,
         );
@@ -2080,7 +2023,7 @@ void main() {
 
         await expectLater(
           pendingWrite,
-          throwsA(isA<WASIComponentAsyncEndpointStateError>()),
+          throwsA(isA<ComponentAsyncEndpointStateError>()),
         );
         expect(discarded, <String>['accepted']);
 

@@ -21,8 +21,8 @@ final class WASIPreview2RandomHost {
   (BigInt, BigInt)? _insecureSeed;
 
   /// Import callbacks keyed by canonical WIT adapter names.
-  late final Map<String, WASIComponentWitAdapterCallback> imports =
-      Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback> imports =
+      Map<String, WitAdapterCallback>.unmodifiable({
         'wasi:random/random@0.2.0.get-random-bytes': (args) =>
             _secureRandomBytes(args.single),
         'wasi:random/random@0.2.0.get-random-u64': (_) => _secureRandomU64(),
@@ -34,12 +34,12 @@ final class WASIPreview2RandomHost {
             _insecureSeedTuple(),
       });
 
-  WasmComponentValueData _randomBytes(Object? lengthValue, math.Random random) {
+  ComponentValueData _randomBytes(Object? lengthValue, math.Random random) {
     final length = _length(lengthValue);
     return _bytesData(_randomRawBytes(length, random));
   }
 
-  WasmComponentValueData _secureRandomBytes(Object? lengthValue) {
+  ComponentValueData _secureRandomBytes(Object? lengthValue) {
     final length = _length(lengthValue);
     final injected = _secureRandom;
     final bytes = injected == null
@@ -55,13 +55,13 @@ final class WASIPreview2RandomHost {
         : _nextU64(injected);
   }
 
-  WasmComponentValueData _insecureSeedTuple() {
+  ComponentValueData _insecureSeedTuple() {
     final seed = _insecureSeed ??= (
       _nextU64(_insecureRandom),
       _nextU64(_insecureRandom),
     );
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.tuple,
+    return ComponentValueData(
+      kind: ComponentValueDataKind.tuple,
       rawBytes: Uint8List(0),
       items: [_u64Data(seed.$1), _u64Data(seed.$2)],
     );
@@ -72,7 +72,7 @@ int _length(Object? value) {
   final length = switch (value) {
     int() => BigInt.from(value),
     BigInt() => value,
-    WasmComponentValueData(kind: WasmComponentValueDataKind.integer) =>
+    ComponentValueData(kind: ComponentValueDataKind.integer) =>
       switch (value.integer) {
         final int integer => BigInt.from(integer),
         final BigInt integer => integer,
@@ -111,17 +111,17 @@ BigInt _u64FromBytes(Uint8List bytes) {
   return value;
 }
 
-WasmComponentValueData _bytesData(Uint8List bytes) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _bytesData(Uint8List bytes) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List.fromList(bytes),
     items: [for (final byte in bytes) _u64Data(byte)],
   );
 }
 
-WasmComponentValueData _u64Data(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _u64Data(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );

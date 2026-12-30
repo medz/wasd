@@ -57,7 +57,7 @@ void main() {
               ),
             );
           }
-          for (final target in <WASIComponentWitTarget>[
+          for (final target in <WitTarget>[
             for (final interface in document.interfaces)
               for (final use in interface.uses) use.target,
             for (final world in document.worlds)
@@ -460,7 +460,7 @@ void main() {
         }
 
         expect(
-          () => wasiComponentWitWorldFunctions(
+          () => witWorldFunctions(
             cli,
             command,
             resolveTarget: resolveWASIComponentStandardWitTarget,
@@ -557,7 +557,7 @@ void main() {
         'func(headers:headers,contents:option<stream<u8>>,trailers:future<result<option<trailers>,error-code>>,options:option<request-options>)->tuple<request,future<result<_,error-code>>>',
       );
       expect(
-        () => wasiComponentWitWorldFunctions(
+        () => witWorldFunctions(
           http,
           http.worldNamed('middleware')!,
           resolveTarget: resolveWASIComponentStandardWitTarget,
@@ -568,14 +568,14 @@ void main() {
   });
 }
 
-WASIComponentWitDocument _document(String target) {
+WitDocument _document(String target) {
   final resolved = resolveWASIComponentStandardWitTarget(target);
   expect(resolved, isNotNull, reason: target);
   return resolved!.document;
 }
 
-WASIComponentWitFunction _function(
-  WASIComponentWitDocument document,
+WitFunction _function(
+  WitDocument document,
   String interfaceName,
   String functionName,
 ) {

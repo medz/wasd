@@ -2,9 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/src/component/native_runtime.dart';
-import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 void main() {
   group('Component equality type imports', () {
@@ -12,8 +11,8 @@ void main() {
       test(
         'forwards numeric ${fixture == _eqNumber ? 'type' : 'alias chain'}',
         () async {
-          final host = WASIComponentHost();
-          final runtime = ComponentRuntime(
+          final host = ComponentHost();
+          final runtime = LinkedComponent(
             component: _component(fixture),
             host: host,
           );
@@ -31,21 +30,21 @@ void main() {
       test(
         'retains the source record type context with ${fixture == _eqRecordContext ? 'numeric' : 'string'} shadow',
         () async {
-          final host = WASIComponentHost();
-          final runtime = ComponentRuntime(
+          final host = ComponentHost();
+          final runtime = LinkedComponent(
             component: _component(fixture),
             host: host,
           );
           try {
             final result =
                 await runtime.invokeExport('run', [
-                      WasmComponentValueData(
-                        kind: WasmComponentValueDataKind.record,
+                      ComponentValueData(
+                        kind: ComponentValueDataKind.record,
                         rawBytes: Uint8List(0),
                         runtimeItems: [300],
                       ),
                     ])
-                    as WasmComponentValueData;
+                    as ComponentValueData;
             expect(result.items.single.integer, 301);
           } finally {
             await runtime.dispose();
@@ -58,7 +57,7 @@ void main() {
     test(
       'requires canonical memory for a source string despite numeric shadow',
       () async {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           base64Decode(_eqStringRecordContext),
         );
         final errors = component.validate();
@@ -78,14 +77,14 @@ void main() {
           ),
           isTrue,
         );
-        final runtime = ComponentRuntime(
+        final runtime = LinkedComponent(
           component: component,
-          host: WASIComponentHost(),
+          host: ComponentHost(),
         );
         try {
           await expectLater(
             runtime.initialize(),
-            throwsA(isA<WasmComponentExecutionException>()),
+            throwsA(isA<ComponentExecutionException>()),
           );
         } finally {
           await runtime.dispose();
@@ -97,9 +96,9 @@ void main() {
       test(
         'keeps registered abstract source ${equality ? 'through equality' : 'directly'}',
         () async {
-          final host = WASIComponentHost();
+          final host = ComponentHost();
           host.canonicalHost.resourceHost.defineResourceType<int>(0, 'source');
-          final runtime = ComponentRuntime(
+          final runtime = LinkedComponent(
             component: _component(
               equality ? _eqHostResource : _abstractRegistered,
             ),
@@ -119,7 +118,7 @@ void main() {
       test(
         'uses source owner and destructor across aliases with noise=$registerAliases',
         () async {
-          final host = WASIComponentHost();
+          final host = ComponentHost();
           final sourceDrops = <int>[];
           final otherDrops = <int>[];
           final resourceHost = host.canonicalHost.resourceHost;
@@ -145,7 +144,7 @@ void main() {
           await host.table.runScoped(() async {
             final owner = host.table.insert(source, 7);
             final wrongOwner = host.table.insert(other, 11);
-            final runtime = ComponentRuntime(
+            final runtime = LinkedComponent(
               component: _component(_eqResourceChainDrop),
               host: host,
             );
@@ -180,7 +179,7 @@ void main() {
     test(
       'rejects an owner from another scope and preserves its source',
       () async {
-        final host = WASIComponentHost();
+        final host = ComponentHost();
         final dropped = <int>[];
         final source = host.canonicalHost.resourceHost.defineResourceType<int>(
           0,
@@ -189,7 +188,7 @@ void main() {
         );
         await host.table.runScoped(() async {
           final owner = host.table.insert(source, 7);
-          final runtime = ComponentRuntime(
+          final runtime = LinkedComponent(
             component: _component(_eqResourceChainDrop),
             host: host,
           );
@@ -224,14 +223,14 @@ void main() {
       test(
         'rejects unregistered source with alias registration=$registerOnlyAlias',
         () async {
-          final host = WASIComponentHost();
+          final host = ComponentHost();
           if (registerOnlyAlias) {
             host.canonicalHost.resourceHost.defineResourceType<int>(
               1,
               'unrelated',
             );
           }
-          final runtime = ComponentRuntime(
+          final runtime = LinkedComponent(
             component: _component(_eqHostResource),
             host: host,
           );
@@ -239,7 +238,7 @@ void main() {
             await expectLater(
               runtime.initialize(),
               throwsA(
-                isA<WasmComponentExecutionException>().having(
+                isA<ComponentExecutionException>().having(
                   (error) => error.message,
                   'message',
                   contains('Unregistered abstract host resource `r`'),
@@ -257,15 +256,15 @@ void main() {
     test(
       'rejects an equality import that references an unavailable type',
       () async {
-        final component = WasmComponent.decode(base64Decode(_invalidEqIndex));
+        final component = Component.decode(base64Decode(_invalidEqIndex));
         expect(component.validate(), isNotEmpty);
-        final host = WASIComponentHost();
-        final runtime = ComponentRuntime(component: component, host: host);
+        final host = ComponentHost();
+        final runtime = LinkedComponent(component: component, host: host);
         try {
           await expectLater(
             runtime.initialize(),
             throwsA(
-              isA<WasmComponentExecutionException>().having(
+              isA<ComponentExecutionException>().having(
                 (error) => error.message,
                 'message',
                 contains('validation failed'),
@@ -281,8 +280,8 @@ void main() {
   });
 }
 
-WasmComponent _component(String encoded) {
-  final component = WasmComponent.decode(base64Decode(encoded));
+Component _component(String encoded) {
+  final component = Component.decode(base64Decode(encoded));
   expect(component.validate(), isEmpty);
   return component;
 }

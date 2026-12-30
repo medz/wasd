@@ -11,30 +11,28 @@ import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
 void main() {
-  group('WASIComponentTaskHost', () {
+  group('ComponentTaskHost', () {
     test('returns through a caller subtask', () {
-      final subtaskHost = WASIComponentSubtaskHost();
-      final waitableHost = WASIComponentWaitableHost(
+      final subtaskHost = ComponentSubtaskHost();
+      final waitableHost = ComponentWaitableHost(
         table: subtaskHost.table,
         waitableResolvers: [subtaskHost.waitableForHandle],
       );
-      final taskHost = WASIComponentTaskHost(waitableHost: waitableHost);
+      final taskHost = ComponentTaskHost(waitableHost: waitableHost);
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      final subtask = WASIComponentSubtask(name: 'caller-subtask');
+      final subtask = ComponentSubtask(name: 'caller-subtask');
       final subtaskHandle = subtaskHost.insertSubtask(subtask);
       final waitableSet = waitableHost.waitableSetNew();
       waitableHost.waitableJoin(subtaskHandle, waitableSet);
       final task = taskHost.createTask(name: 'callee-task', subtask: subtask);
-      final program = WASIComponentCanonicalTaskProgram(
+      final program = ComponentCanonicalTaskProgram(
         operations: [
           taskHost.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.taskReturn,
-              result: WasmComponentCanonicalResult.value(
-                WasmComponentValueType.primitive(
-                  WasmComponentPrimitiveValueType.u32,
-                ),
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.taskReturn,
+              result: ComponentCanonicalResult.value(
+                ComponentValueType.primitive(ComponentPrimitiveValueType.u32),
               ),
             ),
           ),
@@ -45,18 +43,18 @@ void main() {
         expect(program.invoke(0, <Object?>[42]), isNull);
       });
 
-      expect(task.state, WASIComponentTaskState.returned);
+      expect(task.state, ComponentTaskState.returned);
       expect(task.result, 42);
       expect(subtask.hasResult, isTrue);
       expect(subtask.result, 42);
       expect(
         waitableHost.waitableSetPollToMemory(waitableSet, memory, 64),
-        WASIComponentWaitableEventCode.subtask.value,
+        ComponentWaitableEventCode.subtask.value,
       );
       expect(data.getUint32(64, Endian.little), subtaskHandle);
       expect(
         data.getUint32(68, Endian.little),
-        WASIComponentSubtaskState.returned.code,
+        ComponentSubtaskState.returned.code,
       );
 
       waitableHost.waitableJoin(subtaskHandle, 0);
@@ -68,15 +66,15 @@ void main() {
     test(
       'bridges subtask cancellation to cancellable waits and task.cancel',
       () async {
-        final subtaskHost = WASIComponentSubtaskHost();
-        final waitableHost = WASIComponentWaitableHost(
+        final subtaskHost = ComponentSubtaskHost();
+        final waitableHost = ComponentWaitableHost(
           table: subtaskHost.table,
           waitableResolvers: [subtaskHost.waitableForHandle],
         );
-        final taskHost = WASIComponentTaskHost(waitableHost: waitableHost);
+        final taskHost = ComponentTaskHost(waitableHost: waitableHost);
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
-        final subtask = WASIComponentSubtask(name: 'cancelled-subtask');
+        final subtask = ComponentSubtask(name: 'cancelled-subtask');
         final subtaskHandle = subtaskHost.insertSubtask(subtask);
         final subtaskSet = waitableHost.waitableSetNew();
         final cancellationSet = waitableHost.waitableSetNew();
@@ -86,22 +84,22 @@ void main() {
           subtask: subtask,
         );
         final subtaskCancel = subtaskHost.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.subtaskCancel,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.subtaskCancel,
             isAsync: true,
           ),
         );
-        final program = WASIComponentCanonicalTaskProgram(
+        final program = ComponentCanonicalTaskProgram(
           operations: [
             taskHost.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.taskReturn,
-                result: WasmComponentCanonicalResult.none(),
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.taskReturn,
+                result: ComponentCanonicalResult.none(),
               ),
             ),
             taskHost.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.taskCancel,
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.taskCancel,
               ),
             ),
           ],
@@ -111,11 +109,11 @@ void main() {
         task.markStarted();
         expect(
           waitableHost.waitableSetPollToMemory(subtaskSet, memory, 80),
-          WASIComponentWaitableEventCode.subtask.value,
+          ComponentWaitableEventCode.subtask.value,
         );
         expect(
           data.getUint32(84, Endian.little),
-          WASIComponentSubtaskState.started.code,
+          ComponentSubtaskState.started.code,
         );
 
         final pendingCancellation =
@@ -135,22 +133,19 @@ void main() {
         expect(cancellationDelivered, isFalse);
         expect(
           subtaskCancel.subtaskCancel(subtaskHandle),
-          wasiComponentSubtaskBlocked,
+          componentSubtaskBlocked,
         );
         expect(task.cancellationRequested, isTrue);
-        expect(
-          task.cancellationState,
-          WASIComponentTaskCancellationState.pending,
-        );
+        expect(task.cancellationState, ComponentTaskCancellationState.pending);
 
         await expectLater(
           pendingCancellation,
-          completion(WASIComponentWaitableEventCode.taskCancelled.value),
+          completion(ComponentWaitableEventCode.taskCancelled.value),
         );
         expect(cancellationDelivered, isTrue);
         expect(
           task.cancellationState,
-          WASIComponentTaskCancellationState.delivered,
+          ComponentTaskCancellationState.delivered,
         );
         expect(data.getUint32(88, Endian.little), 0);
         expect(data.getUint32(92, Endian.little), 0);
@@ -158,16 +153,16 @@ void main() {
         taskHost.runWithTask(task, () {
           expect(program.invoke(1, const <Object?>[]), isNull);
         });
-        expect(task.state, WASIComponentTaskState.cancelled);
+        expect(task.state, ComponentTaskState.cancelled);
 
         await expectLater(
           waitableHost.waitableSetWaitToMemory(subtaskSet, memory, 96),
-          completion(WASIComponentWaitableEventCode.subtask.value),
+          completion(ComponentWaitableEventCode.subtask.value),
         );
         expect(data.getUint32(96, Endian.little), subtaskHandle);
         expect(
           data.getUint32(100, Endian.little),
-          WASIComponentSubtaskState.cancelledBeforeReturned.code,
+          ComponentSubtaskState.cancelledBeforeReturned.code,
         );
 
         waitableHost.waitableJoin(subtaskHandle, 0);
@@ -179,8 +174,8 @@ void main() {
     );
 
     test('isolates cancellable polls between task scopes', () {
-      final waitableHost = WASIComponentWaitableHost();
-      final taskHost = WASIComponentTaskHost(waitableHost: waitableHost);
+      final waitableHost = ComponentWaitableHost();
+      final taskHost = ComponentTaskHost(waitableHost: waitableHost);
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final set = waitableHost.waitableSetNew();
       final left = taskHost.createTask(name: 'left');
@@ -198,7 +193,7 @@ void main() {
             cancellable: true,
           ),
         ),
-        WASIComponentWaitableEventCode.none.value,
+        ComponentWaitableEventCode.none.value,
       );
       expect(
         taskHost.runWithTask(
@@ -210,19 +205,16 @@ void main() {
             cancellable: true,
           ),
         ),
-        WASIComponentWaitableEventCode.taskCancelled.value,
+        ComponentWaitableEventCode.taskCancelled.value,
       );
-      expect(
-        left.cancellationState,
-        WASIComponentTaskCancellationState.delivered,
-      );
+      expect(left.cancellationState, ComponentTaskCancellationState.delivered);
 
       waitableHost.waitableSetDrop(set);
     });
 
     test('isolates concurrent cancellable waits between task zones', () async {
-      final waitableHost = WASIComponentWaitableHost();
-      final taskHost = WASIComponentTaskHost(waitableHost: waitableHost);
+      final waitableHost = ComponentWaitableHost();
+      final taskHost = ComponentTaskHost(waitableHost: waitableHost);
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final leftSet = waitableHost.waitableSetNew();
       final rightSet = waitableHost.waitableSetNew();
@@ -257,29 +249,29 @@ void main() {
 
       await expectLater(
         leftWait,
-        completion(WASIComponentWaitableEventCode.taskCancelled.value),
+        completion(ComponentWaitableEventCode.taskCancelled.value),
       );
       expect(rightCompleted, isFalse);
 
       right.requestCancellation();
       await expectLater(
         rightWait,
-        completion(WASIComponentWaitableEventCode.taskCancelled.value),
+        completion(ComponentWaitableEventCode.taskCancelled.value),
       );
       waitableHost.waitableSetDrop(leftSet);
       waitableHost.waitableSetDrop(rightSet);
     });
 
     test('preserves existing subtask cancellation listeners', () {
-      final subtaskHost = WASIComponentSubtaskHost();
-      final waitableHost = WASIComponentWaitableHost(
+      final subtaskHost = ComponentSubtaskHost();
+      final waitableHost = ComponentWaitableHost(
         table: subtaskHost.table,
         waitableResolvers: [subtaskHost.waitableForHandle],
       );
-      final taskHost = WASIComponentTaskHost();
+      final taskHost = ComponentTaskHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       var schedulerObservedCancellation = false;
-      final subtask = WASIComponentSubtask(
+      final subtask = ComponentSubtask(
         name: 'observed-subtask',
         onCancel: (_) {
           schedulerObservedCancellation = true;
@@ -290,27 +282,24 @@ void main() {
       waitableHost.waitableJoin(subtaskHandle, waitableSet);
       final task = taskHost.createTask(name: 'observed-task', subtask: subtask);
       final subtaskCancel = subtaskHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.subtaskCancel,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.subtaskCancel,
           isAsync: true,
         ),
       );
       final subtaskDrop = subtaskHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.subtaskDrop,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.subtaskDrop,
         ),
       );
 
       expect(
         subtaskCancel.subtaskCancel(subtaskHandle),
-        wasiComponentSubtaskBlocked,
+        componentSubtaskBlocked,
       );
       expect(schedulerObservedCancellation, isTrue);
       expect(task.cancellationRequested, isTrue);
-      expect(
-        task.cancellationState,
-        WASIComponentTaskCancellationState.pending,
-      );
+      expect(task.cancellationState, ComponentTaskCancellationState.pending);
 
       expect(
         () => taskHost.runWithTask(task, taskHost.taskCancel),
@@ -319,12 +308,12 @@ void main() {
 
       task.deliverCancellation();
       taskHost.runWithTask(task, taskHost.taskCancel);
-      expect(task.state, WASIComponentTaskState.cancelled);
-      expect(subtask.state, WASIComponentSubtaskState.cancelledBeforeStarted);
+      expect(task.state, ComponentTaskState.cancelled);
+      expect(subtask.state, ComponentSubtaskState.cancelledBeforeStarted);
 
       expect(
         waitableHost.waitableSetPollToMemory(waitableSet, memory, 112),
-        WASIComponentWaitableEventCode.subtask.value,
+        ComponentWaitableEventCode.subtask.value,
       );
       waitableHost.waitableJoin(subtaskHandle, 0);
       waitableHost.waitableSetDrop(waitableSet);
@@ -333,16 +322,16 @@ void main() {
     });
 
     test('rejects task operations without a current task', () {
-      final host = WASIComponentTaskHost();
+      final host = ComponentTaskHost();
       final returnOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.taskReturn,
-          result: WasmComponentCanonicalResult.none(),
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.taskReturn,
+          result: ComponentCanonicalResult.none(),
         ),
       );
       final cancelOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.taskCancel,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.taskCancel,
         ),
       );
 
@@ -351,20 +340,18 @@ void main() {
     });
 
     test('keeps overlapping async tasks isolated', () async {
-      final host = WASIComponentTaskHost();
+      final host = ComponentTaskHost();
       final returnOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.taskReturn,
-          result: WasmComponentCanonicalResult.value(
-            WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.u32,
-            ),
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.taskReturn,
+          result: ComponentCanonicalResult.value(
+            ComponentValueType.primitive(ComponentPrimitiveValueType.u32),
           ),
         ),
       );
       final cancelOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.taskCancel,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.taskCancel,
         ),
       );
       final leftTask = host.createTask(name: 'left-task');
@@ -408,31 +395,28 @@ void main() {
       }
       expect(await rightResult, same(rightTask));
       expect(host.currentTask, isNull);
-      expect(leftTask.state, WASIComponentTaskState.returned);
+      expect(leftTask.state, ComponentTaskState.returned);
       expect(leftTask.result, 7);
-      expect(rightTask.state, WASIComponentTaskState.cancelled);
+      expect(rightTask.state, ComponentTaskState.cancelled);
     });
 
     test('cancels before entering guest code under backpressure', () async {
-      final backpressure = WASIComponentBackpressure()..increment();
-      final task = WASIComponentTask(name: 'blocked-entry');
+      final backpressure = ComponentBackpressure()..increment();
+      final task = ComponentTask(name: 'blocked-entry');
       final entry = task.enter(backpressure);
 
       await Future<void>.delayed(Duration.zero);
       task.requestCancellation();
 
       await expectLater(entry, completion(isFalse));
-      expect(task.state, WASIComponentTaskState.cancelled);
-      expect(
-        task.cancellationState,
-        WASIComponentTaskCancellationState.delivered,
-      );
+      expect(task.state, ComponentTaskState.cancelled);
+      expect(task.cancellationState, ComponentTaskCancellationState.delivered);
 
       backpressure.decrement();
     });
 
     test('lets synchronous task scopes override async current tasks', () async {
-      final host = WASIComponentTaskHost();
+      final host = ComponentTaskHost();
       final outer = host.createTask(name: 'outer-task');
       final nested = host.createTask(name: 'nested-task');
 
@@ -451,26 +435,26 @@ void main() {
     });
 
     test('returns direct canonical string scalars without pre-lifting', () {
-      final host = WASIComponentTaskHost();
+      final host = ComponentTaskHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final bytes = Uint8List.view(memory.buffer);
       bytes.setAll(96, 'done'.codeUnits);
-      final program = WASIComponentCanonicalTaskProgram(
+      final program = ComponentCanonicalTaskProgram(
         operations: [
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.taskReturn,
-              result: WasmComponentCanonicalResult.value(
-                WasmComponentValueType.primitive(
-                  WasmComponentPrimitiveValueType.string,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.taskReturn,
+              result: ComponentCanonicalResult.value(
+                ComponentValueType.primitive(
+                  ComponentPrimitiveValueType.string,
                 ),
               ),
               options: [
-                WasmComponentCanonicalOption(
-                  kind: WasmComponentCanonicalOptionKind.stringEncodingUtf8,
+                ComponentCanonicalOption(
+                  kind: ComponentCanonicalOptionKind.stringEncodingUtf8,
                 ),
-                WasmComponentCanonicalOption(
-                  kind: WasmComponentCanonicalOptionKind.memory,
+                ComponentCanonicalOption(
+                  kind: ComponentCanonicalOptionKind.memory,
                   index: 0,
                 ),
               ],
@@ -486,7 +470,7 @@ void main() {
           throwsStateError,
         );
       });
-      expect(indirectTask.state, WASIComponentTaskState.created);
+      expect(indirectTask.state, ComponentTaskState.created);
 
       final task = host.createTask(name: 'direct-result-task');
 
@@ -494,43 +478,43 @@ void main() {
         expect(program.invoke(0, const <Object?>[96, 4]), isNull);
       });
 
-      expect(task.state, WASIComponentTaskState.returned);
+      expect(task.state, ComponentTaskState.returned);
       expect(task.result, const <Object?>[96, 4]);
     });
 
     test('returns direct type-indexed scalars without pre-lifting', () {
-      final host = WASIComponentTaskHost();
-      final recordType = WasmComponentTypeDefinition(
-        kind: WasmComponentTypeKind.definedValue,
-        definedValue: WasmComponentDefinedValueType(
-          kind: WasmComponentDefinedValueTypeKind.record,
+      final host = ComponentTaskHost();
+      final recordType = ComponentTypeDefinition(
+        kind: ComponentTypeKind.definedValue,
+        definedValue: ComponentDefinedValueType(
+          kind: ComponentDefinedValueTypeKind.record,
           fields: [
-            WasmComponentLabeledValueType(
+            ComponentLabeledValueType(
               label: 'left',
-              type: WasmComponentValueType.primitive(
-                WasmComponentPrimitiveValueType.u32,
+              type: ComponentValueType.primitive(
+                ComponentPrimitiveValueType.u32,
               ),
             ),
-            WasmComponentLabeledValueType(
+            ComponentLabeledValueType(
               label: 'right',
-              type: WasmComponentValueType.primitive(
-                WasmComponentPrimitiveValueType.u32,
+              type: ComponentValueType.primitive(
+                ComponentPrimitiveValueType.u32,
               ),
             ),
           ],
         ),
       );
-      final program = WASIComponentCanonicalTaskProgram(
+      final program = ComponentCanonicalTaskProgram(
         operations: [
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.taskReturn,
-              result: WasmComponentCanonicalResult.value(
-                WasmComponentValueType.typeIndex(0),
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.taskReturn,
+              result: ComponentCanonicalResult.value(
+                ComponentValueType.typeIndex(0),
               ),
               options: [
-                WasmComponentCanonicalOption(
-                  kind: WasmComponentCanonicalOptionKind.memory,
+                ComponentCanonicalOption(
+                  kind: ComponentCanonicalOptionKind.memory,
                   index: 0,
                 ),
               ],
@@ -549,38 +533,34 @@ void main() {
     });
 
     test('returns one pointer for canonical results wider than 16 scalars', () {
-      final host = WASIComponentTaskHost();
+      final host = ComponentTaskHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final tupleType = WasmComponentTypeDefinition(
-        kind: WasmComponentTypeKind.definedValue,
-        definedValue: WasmComponentDefinedValueType(
-          kind: WasmComponentDefinedValueTypeKind.tuple,
-          types: List<WasmComponentValueType>.filled(
+      final tupleType = ComponentTypeDefinition(
+        kind: ComponentTypeKind.definedValue,
+        definedValue: ComponentDefinedValueType(
+          kind: ComponentDefinedValueTypeKind.tuple,
+          types: List<ComponentValueType>.filled(
             17,
-            const WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.u32,
-            ),
+            const ComponentValueType.primitive(ComponentPrimitiveValueType.u32),
           ),
         ),
       );
       final operation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.taskReturn,
-          result: WasmComponentCanonicalResult.value(
-            WasmComponentValueType.typeIndex(0),
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.taskReturn,
+          result: ComponentCanonicalResult.value(
+            ComponentValueType.typeIndex(0),
           ),
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
         ),
         typeDefinitions: [tupleType],
       );
-      final program = WASIComponentCanonicalTaskProgram(
-        operations: [operation],
-      );
+      final program = ComponentCanonicalTaskProgram(operations: [operation]);
       final task = host.createTask(name: 'indirect-result-task');
 
       expect(operation.resultFlatLength, 17);
@@ -595,31 +575,29 @@ void main() {
     });
 
     test('normalizes indirect task return pointers to canonical u32', () {
-      final host = WASIComponentTaskHost();
+      final host = ComponentTaskHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final tupleType = WasmComponentTypeDefinition(
-        kind: WasmComponentTypeKind.definedValue,
-        definedValue: WasmComponentDefinedValueType(
-          kind: WasmComponentDefinedValueTypeKind.tuple,
-          types: List<WasmComponentValueType>.filled(
+      final tupleType = ComponentTypeDefinition(
+        kind: ComponentTypeKind.definedValue,
+        definedValue: ComponentDefinedValueType(
+          kind: ComponentDefinedValueTypeKind.tuple,
+          types: List<ComponentValueType>.filled(
             17,
-            const WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.u32,
-            ),
+            const ComponentValueType.primitive(ComponentPrimitiveValueType.u32),
           ),
         ),
       );
-      final program = WASIComponentCanonicalTaskProgram(
+      final program = ComponentCanonicalTaskProgram(
         operations: [
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.taskReturn,
-              result: WasmComponentCanonicalResult.value(
-                WasmComponentValueType.typeIndex(0),
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.taskReturn,
+              result: ComponentCanonicalResult.value(
+                ComponentValueType.typeIndex(0),
               ),
               options: [
-                WasmComponentCanonicalOption(
-                  kind: WasmComponentCanonicalOptionKind.memory,
+                ComponentCanonicalOption(
+                  kind: ComponentCanonicalOptionKind.memory,
                   index: 0,
                 ),
               ],
@@ -643,14 +621,14 @@ void main() {
     });
 
     test('rejects a task return result without a canonical flat layout', () {
-      final host = WASIComponentTaskHost();
+      final host = ComponentTaskHost();
 
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.taskReturn,
-            result: WasmComponentCanonicalResult.value(
-              WasmComponentValueType.typeIndex(0),
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.taskReturn,
+            result: ComponentCanonicalResult.value(
+              ComponentValueType.typeIndex(0),
             ),
           ),
         ),
@@ -661,42 +639,42 @@ void main() {
     test(
       'validates return arity, cancellation request, and active borrows',
       () {
-        final host = WASIComponentTaskHost();
-        final noResultProgram = WASIComponentCanonicalTaskProgram(
+        final host = ComponentTaskHost();
+        final noResultProgram = ComponentCanonicalTaskProgram(
           operations: [
             host.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.taskReturn,
-                result: WasmComponentCanonicalResult.none(),
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.taskReturn,
+                result: ComponentCanonicalResult.none(),
               ),
             ),
           ],
         );
-        final resultProgram = WASIComponentCanonicalTaskProgram(
+        final resultProgram = ComponentCanonicalTaskProgram(
           operations: [
             host.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.taskReturn,
-                result: WasmComponentCanonicalResult.value(
-                  WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.string,
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.taskReturn,
+                result: ComponentCanonicalResult.value(
+                  ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.string,
                   ),
                 ),
               ),
             ),
           ],
         );
-        final cancelProgram = WASIComponentCanonicalTaskProgram(
+        final cancelProgram = ComponentCanonicalTaskProgram(
           operations: [
             host.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.taskCancel,
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.taskCancel,
               ),
             ),
           ],
         );
 
-        host.runWithTask(WASIComponentTask(name: 'arity'), () {
+        host.runWithTask(ComponentTask(name: 'arity'), () {
           expect(
             () => noResultProgram.invoke(0, <Object?>['unexpected']),
             throwsStateError,
@@ -707,14 +685,14 @@ void main() {
           );
         });
 
-        host.runWithTask(WASIComponentTask(name: 'cancel-without-request'), () {
+        host.runWithTask(ComponentTask(name: 'cancel-without-request'), () {
           expect(
             () => cancelProgram.invoke(0, const <Object?>[]),
             throwsStateError,
           );
         });
 
-        final borrowed = WASIComponentTask(name: 'borrowed');
+        final borrowed = ComponentTask(name: 'borrowed');
         borrowed.addBorrow();
         host.runWithTask(borrowed, () {
           expect(
@@ -732,15 +710,15 @@ void main() {
         host.runWithTask(borrowed, () {
           expect(noResultProgram.invoke(0, const <Object?>[]), isNull);
         });
-        expect(borrowed.state, WASIComponentTaskState.returned);
+        expect(borrowed.state, ComponentTaskState.returned);
         expect(borrowed.hasResult, isFalse);
         expect(() => borrowed.result, throwsStateError);
       },
     );
 
     test('tracks canonical borrow handles by their original task', () {
-      final table = WASIComponentResourceTable();
-      final taskHost = WASIComponentTaskHost();
+      final table = ComponentResourceTable();
+      final taskHost = ComponentTaskHost();
       final dropped = <int>[];
       final resourceType = table.defineType<int>(
         'resource',
@@ -748,10 +726,10 @@ void main() {
       );
       final owned = table.insert<int>(resourceType, 42);
 
-      final waiting = WASIComponentTask(name: 'waiting');
+      final waiting = ComponentTask(name: 'waiting');
       waiting.markStarted();
       final waitingBorrow = table.insertBorrowHandle(owned, waiting);
-      final other = WASIComponentTask(name: 'other');
+      final other = ComponentTask(name: 'other');
       other.markStarted();
       taskHost.runWithTask(
         other,
@@ -762,10 +740,10 @@ void main() {
       waiting.returnResult();
       other.returnResult();
 
-      final waitingAgain = WASIComponentTask(name: 'waiting-again');
+      final waitingAgain = ComponentTask(name: 'waiting-again');
       waitingAgain.markStarted();
       final otherBorrow = table.insertBorrowHandle(owned, waitingAgain);
-      final self = WASIComponentTask(name: 'self');
+      final self = ComponentTask(name: 'self');
       self.markStarted();
       final selfBorrow = table.insertBorrowHandle(owned, self);
       taskHost.runWithTask(self, () {
@@ -777,10 +755,10 @@ void main() {
       expect(self.borrowCount, 0);
       waitingAgain.returnResult();
 
-      final finalWaiting = WASIComponentTask(name: 'final-waiting');
+      final finalWaiting = ComponentTask(name: 'final-waiting');
       finalWaiting.markStarted();
       final finalOtherBorrow = table.insertBorrowHandle(owned, finalWaiting);
-      final wrong = WASIComponentTask(name: 'wrong');
+      final wrong = ComponentTask(name: 'wrong');
       wrong.markStarted();
       final wrongBorrow = table.insertBorrowHandle(owned, wrong);
       taskHost.runWithTask(wrong, () {
@@ -793,7 +771,7 @@ void main() {
       table.drop<int>(resourceType, wrongBorrow);
       wrong.returnResult();
 
-      final cancelled = WASIComponentTask(name: 'cancelled');
+      final cancelled = ComponentTask(name: 'cancelled');
       cancelled.markStarted();
       final cancelledBorrow = table.insertBorrowHandle(owned, cancelled);
       cancelled.requestCancellation();
@@ -801,7 +779,7 @@ void main() {
       expect(() => cancelled.cancel(), throwsStateError);
       table.drop<int>(resourceType, cancelledBorrow);
       cancelled.cancel();
-      expect(cancelled.state, WASIComponentTaskState.cancelled);
+      expect(cancelled.state, ComponentTaskState.cancelled);
 
       expect(table.contains(owned), isTrue);
       expect(table.get<int>(resourceType, owned), 42);
@@ -811,12 +789,12 @@ void main() {
     });
 
     test('rejects non-task canonical definitions', () {
-      final host = WASIComponentTaskHost();
+      final host = ComponentTaskHost();
 
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.waitableSetNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.waitableSetNew,
           ),
         ),
         throwsUnsupportedError,

@@ -26,8 +26,8 @@ value and ownership checks. Static component value declarations cannot contain
 resources, borrows, futures, streams or error contexts, even inside an empty map
 or an inactive option.
 
-`WasmComponentDefinedValueTypeKind.map` has separate `keyType` and `valueType`
-fields. A `WasmComponentValueDataKind.map` stores ordered tuple pairs in
+`ComponentDefinedValueTypeKind.map` has separate `keyType` and `valueType`
+fields. A `ComponentValueDataKind.map` stores ordered tuple pairs in
 `items` or `runtimeItems`: each tuple contains a key followed by a value.
 The adapters preserve entry order and duplicate keys; they do not allocate a
 Dart `Map` to deduplicate entries.

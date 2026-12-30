@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 import '../tool/wasi_testsuite_preview2_component_runner.dart'
     as component_runner_tool;
@@ -146,7 +146,7 @@ print(json.dumps(payload))
       final stderrFile = File('${temp.path}/stderr.txt');
       final stdout = stdoutFile.openWrite();
       final stderr = stderrFile.openWrite();
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         Uint8List.fromList(const <int>[
           0x00,
           0x61,
@@ -218,7 +218,7 @@ print(json.dumps(payload))
         'export_index',
         _sequentialInstanceExportCommandWat,
       );
-      final component = WasmComponent.decode(await fixture.readAsBytes());
+      final component = Component.decode(await fixture.readAsBytes());
 
       final result = await WASIPreview2CommandRunner(
         WASIPreview2ComponentHost.native(),
@@ -349,9 +349,9 @@ print(json.dumps(payload))
       'resource_identity',
       _resourceTypeIdentityComponentWat,
     );
-    final component = WasmComponent.decode(await fixture.readAsBytes());
+    final component = Component.decode(await fixture.readAsBytes());
     final resources = component.componentTypeIndexDefinitions.where(
-      (definition) => definition.kind == WasmComponentTypeKind.resource,
+      (definition) => definition.kind == ComponentTypeKind.resource,
     );
 
     expect(resources, hasLength(2));
@@ -435,7 +435,7 @@ print(json.dumps(payload))
       'stdout_drop',
       _stdoutDropCommandWat,
     );
-    final component = WasmComponent.decode(await fixture.readAsBytes());
+    final component = Component.decode(await fixture.readAsBytes());
     final host = WASIPreview2ComponentHost.native();
 
     final result = await WASIPreview2CommandRunner(host).run(component);
@@ -614,13 +614,13 @@ void _writeCliOutput(
   ]);
   host.standardImports['wasi:io/streams@0.2.0.output-stream.write']!([
     handle,
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.list,
+    ComponentValueData(
+      kind: ComponentValueDataKind.list,
       rawBytes: Uint8List(0),
       items: [
         for (final byte in bytes)
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.integer,
+          ComponentValueData(
+            kind: ComponentValueDataKind.integer,
             rawBytes: Uint8List(0),
             integer: byte,
           ),
@@ -648,7 +648,7 @@ Future<void> _insertEmptyComponentStart(
 }) async {
   RangeError.checkValueInInterval(functionIndex, 0, 0x7f, 'functionIndex');
   final sourceBytes = await componentFile.readAsBytes();
-  final component = WasmComponent.decode(sourceBytes);
+  final component = Component.decode(sourceBytes);
   final bytes = sourceBytes.toList();
   final canonicalSection = component.sections.lastWhere(
     (section) => section.id == 8,

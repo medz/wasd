@@ -261,7 +261,7 @@ abstract interface class WASI {
     Map<String, String> env = const <String, String>{},
     String? initialCwd,
     List<int> stdinData = const <int>[],
-    WASIComponentReadableStream<int>? stdin,
+    ComponentReadableStream<int>? stdin,
     WASIPreview3CliOutputHandler? stdout,
     WASIPreview3CliOutputHandler? stderr,
     Map<String, String> preopens = const <String, String>{},
@@ -328,8 +328,8 @@ String _wasiVersionLabel(WASIVersion version) => switch (version) {
   WASIVersion.preview3 => 'WASI 0.3 / Preview3',
 };
 
-WASIComponentHost _componentHost(int? maxHandles) => WASIComponentHost(
-  canonicalHost: WASIComponentCanonicalHost(
-    table: WASIComponentResourceTable(maxHandles: maxHandles),
+ComponentHost _componentHost(int? maxHandles) => ComponentHost(
+  canonicalHost: ComponentCanonicalHost(
+    table: ComponentResourceTable(maxHandles: maxHandles),
   ),
 );

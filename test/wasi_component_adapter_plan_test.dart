@@ -41,23 +41,23 @@ Uint8List _mapLiftLowerComponentBytes() {
   throw StateError('Missing canonical list fixture type section.');
 }
 
-WasmComponentValueData _mapAdapterValue(List<(int, String)> entries) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.map,
+ComponentValueData _mapAdapterValue(List<(int, String)> entries) =>
+    ComponentValueData(
+      kind: ComponentValueDataKind.map,
       rawBytes: Uint8List(0),
       items: [
         for (final entry in entries)
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.tuple,
+          ComponentValueData(
+            kind: ComponentValueDataKind.tuple,
             rawBytes: Uint8List(0),
             items: [
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.integer,
+              ComponentValueData(
+                kind: ComponentValueDataKind.integer,
                 rawBytes: Uint8List(0),
                 integer: entry.$1,
               ),
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.string,
+              ComponentValueData(
+                kind: ComponentValueDataKind.string,
                 rawBytes: Uint8List(0),
                 string: entry.$2,
               ),
@@ -66,25 +66,25 @@ WasmComponentValueData _mapAdapterValue(List<(int, String)> entries) =>
       ],
     );
 
-List<(int, String)> _mapAdapterEntries(WasmComponentValueData value) => [
+List<(int, String)> _mapAdapterEntries(ComponentValueData value) => [
   for (final entry in value.items)
     (entry.items[0].integer! as int, entry.items[1].string!),
 ];
 
 void main() {
-  group('WASI component canonical adapter plans', () {
+  group('component canonical adapter plans', () {
     for (final future in [false, true]) {
       test(
         'plans exported async aliases with their component scope future=$future',
         () {
           final bytes = exportedAsyncAliasComponentBytes(future: future);
-          final component = WasmComponent.decode(bytes);
-          final foreign = WasmComponent.decode(bytes);
+          final component = Component.decode(bytes);
+          final foreign = Component.decode(bytes);
           expect(component.validate(), isEmpty);
           final definitions = component.componentTypeIndexDefinitions;
           for (var index = 0; index < 3; index++) {
             expect(
-              wasiComponentAsyncValueTypeIndex(
+              componentAsyncValueTypeIndex(
                 component,
                 index,
                 definitions,
@@ -94,7 +94,7 @@ void main() {
             );
           }
           expect(
-            wasiComponentAsyncValueTypeIndex(
+            componentAsyncValueTypeIndex(
               component,
               3,
               definitions,
@@ -103,7 +103,7 @@ void main() {
             isNull,
           );
           expect(
-            wasiComponentAsyncValueTypeIndex(
+            componentAsyncValueTypeIndex(
               component,
               1,
               foreign.componentTypeIndexDefinitions,
@@ -113,8 +113,8 @@ void main() {
           );
           final plan = componentCanonicalAdapterPlans(component).single;
           final kind = future
-              ? WASIComponentCanonicalAdapterFlatValueKind.future
-              : WASIComponentCanonicalAdapterFlatValueKind.stream;
+              ? ComponentCanonicalAdapterFlatValueKind.future
+              : ComponentCanonicalAdapterFlatValueKind.stream;
           for (final value in [...plan.params, plan.result!]) {
             expect(value.flatLayout?.kind, kind);
             final index = value.flatLayout!.asyncTypeIndex!;
@@ -127,7 +127,7 @@ void main() {
       );
     }
     test('plans a decoded map as a typed pointer length pair', () {
-      final component = WasmComponent.decode(_mapLiftLowerComponentBytes());
+      final component = Component.decode(_mapLiftLowerComponentBytes());
       expect(component.validate(), isEmpty);
       final plans = componentCanonicalAdapterPlans(component);
       expect(plans, hasLength(2));
@@ -138,8 +138,8 @@ void main() {
         expect(plan.params.single.alignment, 4);
         expect(plan.params.single.flatLength, 2);
         expect(plan.params.single.flatLayout!.flatTypes, [
-          WASIComponentCanonicalAdapterFlatType.i32,
-          WASIComponentCanonicalAdapterFlatType.i32,
+          ComponentCanonicalAdapterFlatType.i32,
+          ComponentCanonicalAdapterFlatType.i32,
         ]);
         expect(plan.result!.flatLayout!.kind.name, 'map');
         expect(plan.hasDynamicPayload, isTrue);
@@ -149,7 +149,7 @@ void main() {
     test(
       'invokes map lift and lower callbacks through pointer length pairs',
       () {
-        final component = WasmComponent.decode(_mapLiftLowerComponentBytes());
+        final component = Component.decode(_mapLiftLowerComponentBytes());
         final plans = componentCanonicalAdapterPlans(component);
         final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
         final realloc = _bumpRealloc(memory, start: 512);
@@ -157,28 +157,27 @@ void main() {
         final input = _mapAdapterValue([(7, 'one'), (7, 'two')]);
         final output = _mapAdapterValue([(9, 'three'), (9, 'four')]);
         final inputFlat = codec.storeFlatList(memory, input, realloc: realloc);
-        final seen = <WasmComponentCanonicalKind>[];
-        WasmComponentValueData callback(
+        final seen = <ComponentCanonicalKind>[];
+        ComponentValueData callback(
           List<Object?> args,
-          WasmComponentCanonicalKind direction,
+          ComponentCanonicalKind direction,
         ) {
           seen.add(direction);
-          final actual = args.single! as WasmComponentValueData;
-          expect(actual.kind, WasmComponentValueDataKind.map);
+          final actual = args.single! as ComponentValueData;
+          expect(actual.kind, ComponentValueDataKind.map);
           expect(_mapAdapterEntries(actual), [(7, 'one'), (7, 'two')]);
           return output;
         }
 
-        final program = const WASIComponentCanonicalAdapterHost()
-            .bindAdapterPlans(
-              plans,
-              coreFunctions: {
-                1: (args) => callback(args, WasmComponentCanonicalKind.lift),
-              },
-              componentFunctions: {
-                0: (args) => callback(args, WasmComponentCanonicalKind.lower),
-              },
-            );
+        final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+          plans,
+          coreFunctions: {
+            1: (args) => callback(args, ComponentCanonicalKind.lift),
+          },
+          componentFunctions: {
+            0: (args) => callback(args, ComponentCanonicalKind.lower),
+          },
+        );
         for (final index in [0, 1]) {
           final flat = program.invokeFlat(
             index,
@@ -191,12 +190,12 @@ void main() {
             flat[0]! as int,
             flat[1]! as int,
           );
-          expect(actual.kind, WasmComponentValueDataKind.map);
+          expect(actual.kind, ComponentValueDataKind.map);
           expect(_mapAdapterEntries(actual), [(9, 'three'), (9, 'four')]);
         }
         expect(seen, [
-          WasmComponentCanonicalKind.lift,
-          WasmComponentCanonicalKind.lower,
+          ComponentCanonicalKind.lift,
+          ComponentCanonicalKind.lower,
         ]);
         expect(
           () => program.invokeFlat(
@@ -232,7 +231,7 @@ void main() {
           0x66, 0x01, 0x01,
           0x66, 0x01, 0x02,
         ];
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           Uint8List.fromList([
             0x00,
             0x61,
@@ -251,7 +250,7 @@ void main() {
         expect(component.validate(), isEmpty);
         for (var index = 0; index < 3; index++) {
           final mapBytes = typeBytes.sublist(index * 3, index * 3 + 3);
-          final source = WasmComponent.decode(
+          final source = Component.decode(
             Uint8List.fromList([
               0x00,
               0x61,
@@ -271,7 +270,7 @@ void main() {
             ]),
           );
           expect(
-            wasiComponentAsyncValueTypeIndex(
+            componentAsyncValueTypeIndex(
               component,
               1,
               source.componentTypeIndexDefinitions,
@@ -283,55 +282,55 @@ void main() {
     );
 
     test('lowers borrowed handles inside ordered map tuples', () {
-      const definitions = <WasmComponentTypeDefinition>[
-        WasmComponentTypeDefinition(
-          kind: WasmComponentTypeKind.resource,
-          resource: WasmComponentResourceType.abstract(),
+      const definitions = <ComponentTypeDefinition>[
+        ComponentTypeDefinition(
+          kind: ComponentTypeKind.resource,
+          resource: ComponentResourceDefinition.abstract(),
         ),
-        WasmComponentTypeDefinition(
-          kind: WasmComponentTypeKind.definedValue,
-          definedValue: WasmComponentDefinedValueType(
-            kind: WasmComponentDefinedValueTypeKind.borrow,
+        ComponentTypeDefinition(
+          kind: ComponentTypeKind.definedValue,
+          definedValue: ComponentDefinedValueType(
+            kind: ComponentDefinedValueTypeKind.borrow,
             typeIndex: 0,
           ),
         ),
-        WasmComponentTypeDefinition(
-          kind: WasmComponentTypeKind.definedValue,
-          definedValue: WasmComponentDefinedValueType(
-            kind: WasmComponentDefinedValueTypeKind.map,
-            keyType: WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.u32,
+        ComponentTypeDefinition(
+          kind: ComponentTypeKind.definedValue,
+          definedValue: ComponentDefinedValueType(
+            kind: ComponentDefinedValueTypeKind.map,
+            keyType: ComponentValueType.primitive(
+              ComponentPrimitiveValueType.u32,
             ),
-            valueType: WasmComponentValueType.typeIndex(1),
+            valueType: ComponentValueType.typeIndex(1),
           ),
         ),
       ];
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
-        const WasmComponentValueType.typeIndex(2),
+      final codec = ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+        const ComponentValueType.typeIndex(2),
         definitions,
       )!;
       expect(
-        WASIComponentCanonicalValueMemoryCodec.fromAsyncElementType(
-          const WasmComponentValueType.typeIndex(2),
+        ComponentCanonicalValueMemoryCodec.fromAsyncElementType(
+          const ComponentValueType.typeIndex(2),
           definitions,
         ),
         isNull,
       );
-      final layout = WASIComponentCanonicalAdapterFlatValuePlan.map(
+      final layout = ComponentCanonicalAdapterFlatValuePlan.map(
         memoryCodec: codec,
-        element: const WASIComponentCanonicalAdapterFlatValuePlan.composite(
-          kind: WASIComponentCanonicalAdapterFlatValueKind.tuple,
+        element: const ComponentCanonicalAdapterFlatValuePlan.composite(
+          kind: ComponentCanonicalAdapterFlatValueKind.tuple,
           fields: [
-            WASIComponentCanonicalAdapterFlatFieldPlan(
+            ComponentCanonicalAdapterFlatFieldPlan(
               label: '0',
-              value: WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-                WasmComponentPrimitiveValueType.u32,
+              value: ComponentCanonicalAdapterFlatValuePlan.primitive(
+                ComponentPrimitiveValueType.u32,
               ),
             ),
-            WASIComponentCanonicalAdapterFlatFieldPlan(
+            ComponentCanonicalAdapterFlatFieldPlan(
               label: '1',
-              value: WASIComponentCanonicalAdapterFlatValuePlan.resource(
-                handleKind: WASIComponentResourceHandleKind.borrow,
+              value: ComponentCanonicalAdapterFlatValuePlan.resource(
+                handleKind: ComponentResourceHandleKind.borrow,
                 resourceTypeIndex: 0,
               ),
             ),
@@ -342,8 +341,8 @@ void main() {
       var closed = 0;
       List<Object?>? received;
       final program =
-          WASIComponentCanonicalAdapterHost(
-            borrowLowering: (_) => WASIComponentCanonicalBorrowLowering(
+          ComponentCanonicalAdapterHost(
+            borrowLowering: (_) => ComponentCanonicalBorrowLowering(
               lower: (handle) => handle + 1000,
               close: () {
                 closed++;
@@ -360,7 +359,7 @@ void main() {
                   args[0]! as int,
                   args[1]! as int,
                 );
-                expect(value.kind, WasmComponentValueDataKind.map);
+                expect(value.kind, ComponentValueDataKind.map);
                 expect(
                   value.items.map(
                     (item) => item.items.map((part) => part.integer),
@@ -374,12 +373,12 @@ void main() {
               },
             },
           );
-      final value = WasmComponentValueData(
-        kind: WasmComponentValueDataKind.map,
+      final value = ComponentValueData(
+        kind: ComponentValueDataKind.map,
         rawBytes: Uint8List(0),
         items: [
-          _u32CompositeValue(WasmComponentValueDataKind.tuple, [7, 8]),
-          _u32CompositeValue(WasmComponentValueDataKind.tuple, [7, 9]),
+          _u32CompositeValue(ComponentValueDataKind.tuple, [7, 8]),
+          _u32CompositeValue(ComponentValueDataKind.tuple, [7, 9]),
         ],
       );
       expect(
@@ -424,9 +423,9 @@ void main() {
             break;
           }
         }
-        final component = WasmComponent.decode(Uint8List.fromList(bytes));
+        final component = Component.decode(Uint8List.fromList(bytes));
         expect(component.validate(), isEmpty);
-        final uses = WASIComponentResourceHost().componentCanonicalResourceUses(
+        final uses = ComponentResourceHost().componentCanonicalResourceUses(
           component,
         );
         expect(uses.map((use) => use.path), [
@@ -438,7 +437,7 @@ void main() {
         expect(uses.map((use) => use.resourceTypeIndex), everyElement(0));
         expect(
           uses.map((use) => use.handleKind),
-          everyElement(WASIComponentResourceHandleKind.own),
+          everyElement(ComponentResourceHandleKind.own),
         );
         expect(
           componentCanonicalAdapterPlans(
@@ -450,18 +449,16 @@ void main() {
     );
 
     test('maps a scoped async alias by identity among duplicate shapes', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         duplicateU32StreamTypeComponentBytes(),
       );
       final definitions = component.componentTypeIndexDefinitions;
 
       expect(definitions, hasLength(2));
       expect(
-        wasiComponentAsyncValueTypeIndex(
-          component,
-          0,
-          <WasmComponentTypeDefinition>[definitions[1]],
-        ),
+        componentAsyncValueTypeIndex(component, 0, <ComponentTypeDefinition>[
+          definitions[1],
+        ]),
         1,
       );
     });
@@ -469,11 +466,11 @@ void main() {
     test(
       'resolves an imported scoped option stream among duplicate shapes',
       () {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           importedScopedOptionStreamComponentBytes(),
         );
         final scopedContexts = component.componentFunctionIndexTypeContexts
-            .whereType<WasmComponentFunctionTypeContext>()
+            .whereType<ComponentFunctionTypeContext>()
             .where((context) => context.typeScope != null)
             .toList(growable: false);
 
@@ -487,7 +484,7 @@ void main() {
                 index < context.typeDefinitions.length;
                 index++
               )
-                wasiComponentAsyncValueTypeIndex(
+                componentAsyncValueTypeIndex(
                   component,
                   index,
                   context.typeDefinitions,
@@ -497,21 +494,21 @@ void main() {
           containsAll(<int>[2, 3]),
         );
         final plans = componentCanonicalAdapterPlans(component);
-        final contents = <WASIComponentCanonicalAdapterFlatValuePlan?>[
+        final contents = <ComponentCanonicalAdapterFlatValuePlan?>[
           for (final plan in plans) plan.params[1].flatLayout,
         ];
 
         expect(contents, everyElement(isNotNull));
         expect(
           contents.map((layout) => layout!.kind),
-          everyElement(WASIComponentCanonicalAdapterFlatValueKind.option),
+          everyElement(ComponentCanonicalAdapterFlatValueKind.option),
         );
         expect(contents.map((layout) => layout!.element!.asyncTypeIndex), <int>[
           2,
           3,
         ]);
         expect(
-          WASIComponentAsyncHost()
+          ComponentAsyncHost()
               .componentAsyncValueBindings(component)
               .map((binding) => binding.componentTypeIndex),
           <int>[2, 3],
@@ -520,7 +517,7 @@ void main() {
     );
 
     test('plan primitive lift and lower value memory layouts', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalPrimitiveLiftLowerComponentBytes(),
       );
 
@@ -533,7 +530,7 @@ void main() {
 
       final lift = plans[0];
       expect(lift.canonicalIndex, 0);
-      expect(lift.kind, WasmComponentCanonicalKind.lift);
+      expect(lift.kind, ComponentCanonicalKind.lift);
       expect(lift.params, isEmpty);
       expect(lift.result, isNotNull);
       expect(lift.result!.path, 'canonical[0].result');
@@ -543,14 +540,14 @@ void main() {
       expect(lift.resourceUses, isEmpty);
       expect(lift.hasResourceHandles, isFalse);
       expect(lift.hasDynamicPayload, isFalse);
-      expect(lift.stringEncoding, WASIComponentCanonicalStringEncoding.utf8);
+      expect(lift.stringEncoding, ComponentCanonicalStringEncoding.utf8);
       expect(lift.memoryIndex, 0);
       expect(lift.reallocIndex, isNull);
       expect(lift.isAsync, isFalse);
 
       final lower = plans[1];
       expect(lower.canonicalIndex, 1);
-      expect(lower.kind, WasmComponentCanonicalKind.lower);
+      expect(lower.kind, ComponentCanonicalKind.lower);
       expect(lower.params, isEmpty);
       expect(lower.result, isNotNull);
       expect(lower.result!.byteLength, 4);
@@ -560,7 +557,7 @@ void main() {
     });
 
     test('plan async primitive lift and lower adapters', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalAsyncPrimitiveLiftLowerComponentBytes(),
       );
 
@@ -570,18 +567,18 @@ void main() {
 
       expect(plans, hasLength(2));
       expect(plans.every((plan) => plan.isAsync), isTrue);
-      expect(plans[0].kind, WasmComponentCanonicalKind.lift);
+      expect(plans[0].kind, ComponentCanonicalKind.lift);
       expect(plans[0].params, isEmpty);
       expect(plans[0].result!.byteLength, 4);
       expect(plans[0].memoryIndex, 0);
-      expect(plans[1].kind, WasmComponentCanonicalKind.lower);
+      expect(plans[1].kind, ComponentCanonicalKind.lower);
       expect(plans[1].params, isEmpty);
       expect(plans[1].result!.byteLength, 4);
       expect(plans[1].memoryIndex, 0);
     });
 
     test('plan string lift and lower value memory layouts', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalStringLiftLowerComponentBytes(),
       );
 
@@ -601,17 +598,17 @@ void main() {
         expect(plan.result!.alignment, 4);
         expect(plan.result!.hasDynamicPayload, isTrue);
         expect(plan.hasDynamicPayload, isTrue);
-        expect(plan.stringEncoding, WASIComponentCanonicalStringEncoding.utf8);
+        expect(plan.stringEncoding, ComponentCanonicalStringEncoding.utf8);
         expect(plan.memoryIndex, 0);
       }
-      expect(plans[0].kind, WasmComponentCanonicalKind.lift);
+      expect(plans[0].kind, ComponentCanonicalKind.lift);
       expect(plans[0].reallocIndex, 1);
-      expect(plans[1].kind, WasmComponentCanonicalKind.lower);
+      expect(plans[1].kind, ComponentCanonicalKind.lower);
       expect(plans[1].reallocIndex, 1);
     });
 
     test('plan error-context flat handle layouts', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalErrorContextLiftLowerComponentBytes(),
       );
 
@@ -629,7 +626,7 @@ void main() {
         expect(plan.params.single.flatLength, 1);
         expect(
           plan.params.single.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.errorContext,
+          ComponentCanonicalAdapterFlatValueKind.errorContext,
         );
         expect(plan.result, isNotNull);
         expect(plan.result!.hasMemoryCodec, isTrue);
@@ -638,7 +635,7 @@ void main() {
         expect(plan.result!.flatLength, 1);
         expect(
           plan.result!.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.errorContext,
+          ComponentCanonicalAdapterFlatValueKind.errorContext,
         );
         expect(plan.hasDynamicPayload, isFalse);
         expect(plan.hasResourceHandles, isFalse);
@@ -648,7 +645,7 @@ void main() {
     });
 
     test('plan record lift and lower flat value layouts', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalRecordLiftLowerComponentBytes(),
       );
 
@@ -672,10 +669,10 @@ void main() {
     });
 
     test('plan tuple and fixed-list lift and lower flat value layouts', () {
-      final tupleComponent = WasmComponent.decode(
+      final tupleComponent = Component.decode(
         canonicalTupleLiftLowerComponentBytes(),
       );
-      final fixedListComponent = WasmComponent.decode(
+      final fixedListComponent = Component.decode(
         canonicalFixedListLiftLowerComponentBytes(),
       );
 
@@ -685,14 +682,14 @@ void main() {
       final cases = [
         (
           plans: componentCanonicalAdapterPlans(tupleComponent),
-          kind: WASIComponentCanonicalAdapterFlatValueKind.tuple,
+          kind: ComponentCanonicalAdapterFlatValueKind.tuple,
           flatLength: 2,
           byteLength: 8,
           alignment: 4,
         ),
         (
           plans: componentCanonicalAdapterPlans(fixedListComponent),
-          kind: WASIComponentCanonicalAdapterFlatValueKind.fixedList,
+          kind: ComponentCanonicalAdapterFlatValueKind.fixedList,
           flatLength: 3,
           byteLength: 12,
           alignment: 4,
@@ -719,7 +716,7 @@ void main() {
     });
 
     test('plan flags and enum flat value layouts', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalFlagsEnumLiftLowerComponentBytes(),
       );
 
@@ -732,30 +729,30 @@ void main() {
         expect(plan.params.single.flatLength, 1);
         expect(
           plan.params.single.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.flags,
+          ComponentCanonicalAdapterFlatValueKind.flags,
         );
         expect(plan.result!.flatLength, 1);
         expect(
           plan.result!.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.flags,
+          ComponentCanonicalAdapterFlatValueKind.flags,
         );
       }
       for (final plan in plans.skip(2)) {
         expect(plan.params.single.flatLength, 1);
         expect(
           plan.params.single.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.enumeration,
+          ComponentCanonicalAdapterFlatValueKind.enumeration,
         );
         expect(plan.result!.flatLength, 1);
         expect(
           plan.result!.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.enumeration,
+          ComponentCanonicalAdapterFlatValueKind.enumeration,
         );
       }
     });
 
     test('plan list flat value layouts', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalU32ListLiftLowerComponentBytes(),
       );
 
@@ -772,7 +769,7 @@ void main() {
         expect(plan.params.single.flatLength, 2);
         expect(
           plan.params.single.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.list,
+          ComponentCanonicalAdapterFlatValueKind.list,
         );
         expect(plan.result, isNotNull);
         expect(plan.result!.byteLength, 8);
@@ -780,7 +777,7 @@ void main() {
         expect(plan.result!.flatLength, 2);
         expect(
           plan.result!.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.list,
+          ComponentCanonicalAdapterFlatValueKind.list,
         );
         expect(plan.hasDynamicPayload, isTrue);
         expect(plan.memoryIndex, 0);
@@ -789,7 +786,7 @@ void main() {
     });
 
     test('plan variant flat value layouts', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalU32VariantLiftLowerComponentBytes(),
       );
 
@@ -807,7 +804,7 @@ void main() {
         final paramLayout = plan.params.single.flatLayout!;
         expect(
           paramLayout.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.variant,
+          ComponentCanonicalAdapterFlatValueKind.variant,
         );
         expect(paramLayout.cases.map((case_) => case_.label), [
           'empty',
@@ -823,7 +820,7 @@ void main() {
         expect(plan.result!.flatLength, 2);
         expect(
           plan.result!.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.variant,
+          ComponentCanonicalAdapterFlatValueKind.variant,
         );
         expect(plan.hasDynamicPayload, isFalse);
         expect(plan.memoryIndex, 0);
@@ -832,7 +829,7 @@ void main() {
     });
 
     test('plan option flat value layouts', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalU32OptionLiftLowerComponentBytes(),
       );
 
@@ -849,7 +846,7 @@ void main() {
         expect(plan.params.single.flatLength, 2);
         expect(
           plan.params.single.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.option,
+          ComponentCanonicalAdapterFlatValueKind.option,
         );
         expect(plan.result, isNotNull);
         expect(plan.result!.byteLength, 8);
@@ -857,7 +854,7 @@ void main() {
         expect(plan.result!.flatLength, 2);
         expect(
           plan.result!.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.option,
+          ComponentCanonicalAdapterFlatValueKind.option,
         );
         expect(plan.hasDynamicPayload, isFalse);
         expect(plan.memoryIndex, 0);
@@ -866,7 +863,7 @@ void main() {
     });
 
     test('plan result flat value layouts', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalU32ResultLiftLowerComponentBytes(),
       );
 
@@ -883,7 +880,7 @@ void main() {
         expect(plan.params.single.flatLength, 2);
         expect(
           plan.params.single.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.result,
+          ComponentCanonicalAdapterFlatValueKind.result,
         );
         expect(plan.result, isNotNull);
         expect(plan.result!.byteLength, 8);
@@ -891,7 +888,7 @@ void main() {
         expect(plan.result!.flatLength, 2);
         expect(
           plan.result!.flatLayout!.kind,
-          WASIComponentCanonicalAdapterFlatValueKind.result,
+          ComponentCanonicalAdapterFlatValueKind.result,
         );
         expect(plan.hasDynamicPayload, isFalse);
         expect(plan.memoryIndex, 0);
@@ -900,11 +897,11 @@ void main() {
     });
 
     test('executes primitive lift and lower plans with direct callbacks', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalPrimitiveLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
 
       final lift = host.bindLiftCoreFunction(plans[0], (args) {
         expect(args, isEmpty);
@@ -915,10 +912,10 @@ void main() {
         return 42;
       });
 
-      expect(lift.kind, WasmComponentCanonicalKind.lift);
+      expect(lift.kind, ComponentCanonicalKind.lift);
       expect(lift.canonicalIndex, 0);
       expect(lift.invoke(const <Object?>[]), 41);
-      expect(lower.kind, WasmComponentCanonicalKind.lower);
+      expect(lower.kind, ComponentCanonicalKind.lower);
       expect(lower.canonicalIndex, 1);
       expect(lower.invoke(const <Object?>[]), 42);
       expect(() => lift.invoke(const <Object?>[1]), throwsStateError);
@@ -931,11 +928,11 @@ void main() {
     });
 
     test('executes string lift and lower plans with direct callbacks', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalStringLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
 
       final lift = host.bindLiftCoreFunction(plans[0], (args) {
         expect(args, ['guest']);
@@ -960,11 +957,11 @@ void main() {
     });
 
     test('binds primitive adapter programs by decoded function indexes', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalPrimitiveLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
       var coreInvocations = 0;
       var componentInvocations = 0;
 
@@ -1000,11 +997,11 @@ void main() {
     });
 
     test('invokes async primitive adapter programs', () async {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalAsyncPrimitiveLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
 
@@ -1069,53 +1066,50 @@ void main() {
     });
 
     test('async lower passes more than four flat parameters indirectly', () {
-      const valueType = WasmComponentValueType.primitive(
-        WasmComponentPrimitiveValueType.u32,
+      const valueType = ComponentValueType.primitive(
+        ComponentPrimitiveValueType.u32,
       );
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+      final codec = ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
         valueType,
-        const <WasmComponentTypeDefinition>[],
+        const <ComponentTypeDefinition>[],
       )!;
-      final params = <WASIComponentCanonicalAdapterValuePlan>[
+      final params = <ComponentCanonicalAdapterValuePlan>[
         for (var index = 0; index < 5; index++)
-          WASIComponentCanonicalAdapterValuePlan(
+          ComponentCanonicalAdapterValuePlan(
             path: 'canonical[0].param[$index]',
             label: 'p$index',
             type: valueType,
             memoryCodec: codec,
-            flatLayout:
-                const WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-                  WasmComponentPrimitiveValueType.u32,
-                ),
-            resourceUses: const <WASIComponentResourceUse>[],
+            flatLayout: const ComponentCanonicalAdapterFlatValuePlan.primitive(
+              ComponentPrimitiveValueType.u32,
+            ),
+            resourceUses: const <ComponentResourceUse>[],
           ),
       ];
-      final plan = WASIComponentCanonicalAdapterPlan(
+      final plan = ComponentCanonicalAdapterPlan(
         canonicalIndex: 0,
-        definition: const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.lower,
+        definition: const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.lower,
           functionIndex: 0,
-          options: <WasmComponentCanonicalOption>[
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.async,
-            ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+          options: <ComponentCanonicalOption>[
+            ComponentCanonicalOption(kind: ComponentCanonicalOptionKind.async),
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
         ),
-        functionType: WasmComponentFunctionType(
-          params: <WasmComponentLabeledValueType>[
+        functionType: ComponentFunctionType(
+          params: <ComponentLabeledValueType>[
             for (var index = 0; index < 5; index++)
-              WasmComponentLabeledValueType(label: 'p$index', type: valueType),
+              ComponentLabeledValueType(label: 'p$index', type: valueType),
           ],
           isAsync: true,
         ),
         params: params,
         result: null,
-        resourceUses: const <WASIComponentResourceUse>[],
-        stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+        resourceUses: const <ComponentResourceUse>[],
+        stringEncoding: ComponentCanonicalStringEncoding.utf8,
         memoryIndex: 0,
         reallocIndex: null,
         postReturnIndex: null,
@@ -1128,16 +1122,15 @@ void main() {
         data.setUint32(32 + index * 4, index + 1, Endian.little);
       }
       List<Object?>? received;
-      final program = const WASIComponentCanonicalAdapterHost()
-          .bindAdapterPlans(
-            <WASIComponentCanonicalAdapterPlan>[plan],
-            componentFunctions: <int, WASIComponentCanonicalAdapterCallback>{
-              0: (args) {
-                received = args;
-                return null;
-              },
-            },
-          );
+      final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+        <ComponentCanonicalAdapterPlan>[plan],
+        componentFunctions: <int, ComponentCanonicalAdapterCallback>{
+          0: (args) {
+            received = args;
+            return null;
+          },
+        },
+      );
 
       final call = program.startAsyncLowerCore(0, <Object?>[
         32,
@@ -1150,43 +1143,42 @@ void main() {
     test(
       'transfers flat stream values through nested async payloads',
       () async {
-        final canonicalHost = WASIComponentCanonicalHost();
+        final canonicalHost = ComponentCanonicalHost();
         canonicalHost.asyncHost.defineStreamType<Object?>(0, 'test-stream');
-        const streamType = WasmComponentValueType.typeIndex(0);
-        const optionType = WasmComponentValueType.typeIndex(1);
-        const streamLayout =
-            WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-              kind: WASIComponentCanonicalAdapterFlatValueKind.stream,
-              asyncTypeIndex: 0,
-            );
-        const optionLayout = WASIComponentCanonicalAdapterFlatValuePlan.option(
+        const streamType = ComponentValueType.typeIndex(0);
+        const optionType = ComponentValueType.typeIndex(1);
+        const streamLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+          kind: ComponentCanonicalAdapterFlatValueKind.stream,
+          asyncTypeIndex: 0,
+        );
+        const optionLayout = ComponentCanonicalAdapterFlatValuePlan.option(
           element: streamLayout,
         );
-        final resultPlan = WASIComponentCanonicalAdapterValuePlan(
+        final resultPlan = ComponentCanonicalAdapterValuePlan(
           path: 'canonical[0].result',
           label: null,
           type: optionType,
           memoryCodec: null,
           flatLayout: optionLayout,
-          resourceUses: const <WASIComponentResourceUse>[],
+          resourceUses: const <ComponentResourceUse>[],
         );
-        final stream = WASIComponentStream<Object?>('host-stream');
-        final lower = WASIComponentCanonicalAdapterPlan(
+        final stream = ComponentStream<Object?>('host-stream');
+        final lower = ComponentCanonicalAdapterPlan(
           canonicalIndex: 0,
-          definition: const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.lower,
+          definition: const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.lower,
             functionIndex: 0,
             isAsync: true,
           ),
-          functionType: const WasmComponentFunctionType(
-            params: <WasmComponentLabeledValueType>[],
+          functionType: const ComponentFunctionType(
+            params: <ComponentLabeledValueType>[],
             result: optionType,
             isAsync: true,
           ),
-          params: const <WASIComponentCanonicalAdapterValuePlan>[],
+          params: const <ComponentCanonicalAdapterValuePlan>[],
           result: resultPlan,
-          resourceUses: const <WASIComponentResourceUse>[],
-          stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+          resourceUses: const <ComponentResourceUse>[],
+          stringEncoding: ComponentCanonicalStringEncoding.utf8,
           memoryIndex: null,
           reallocIndex: null,
           postReturnIndex: null,
@@ -1194,10 +1186,10 @@ void main() {
           isAsync: true,
         );
         final lowerProgram = canonicalHost.adapterHost.bindAdapterPlans(
-          <WASIComponentCanonicalAdapterPlan>[lower],
-          componentFunctions: <int, WASIComponentCanonicalAdapterCallback>{
-            0: (_) => WasmComponentValueData(
-              kind: WasmComponentValueDataKind.option,
+          <ComponentCanonicalAdapterPlan>[lower],
+          componentFunctions: <int, ComponentCanonicalAdapterCallback>{
+            0: (_) => ComponentValueData(
+              kind: ComponentValueDataKind.option,
               rawBytes: Uint8List(0),
               isSome: true,
               associatedPayload: stream,
@@ -1210,28 +1202,28 @@ void main() {
         expect(flat.first, 1);
         final handle = flat.last as int;
 
-        final liftedPlan = WASIComponentCanonicalAdapterValuePlan(
+        final liftedPlan = ComponentCanonicalAdapterValuePlan(
           path: 'canonical[1].result',
           label: null,
           type: streamType,
           memoryCodec: null,
           flatLayout: streamLayout,
-          resourceUses: const <WASIComponentResourceUse>[],
+          resourceUses: const <ComponentResourceUse>[],
         );
-        final lift = WASIComponentCanonicalAdapterPlan(
+        final lift = ComponentCanonicalAdapterPlan(
           canonicalIndex: 1,
-          definition: const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.lift,
+          definition: const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.lift,
             coreFunctionIndex: 0,
           ),
-          functionType: const WasmComponentFunctionType(
-            params: <WasmComponentLabeledValueType>[],
+          functionType: const ComponentFunctionType(
+            params: <ComponentLabeledValueType>[],
             result: streamType,
           ),
-          params: const <WASIComponentCanonicalAdapterValuePlan>[],
+          params: const <ComponentCanonicalAdapterValuePlan>[],
           result: liftedPlan,
-          resourceUses: const <WASIComponentResourceUse>[],
-          stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+          resourceUses: const <ComponentResourceUse>[],
+          stringEncoding: ComponentCanonicalStringEncoding.utf8,
           memoryIndex: null,
           reallocIndex: null,
           postReturnIndex: null,
@@ -1239,8 +1231,8 @@ void main() {
           isAsync: false,
         );
         final liftProgram = canonicalHost.adapterHost.bindAdapterPlans(
-          <WASIComponentCanonicalAdapterPlan>[lift],
-          coreFunctions: <int, WASIComponentCanonicalAdapterCallback>{
+          <ComponentCanonicalAdapterPlan>[lift],
+          coreFunctions: <int, ComponentCanonicalAdapterCallback>{
             0: (_) => handle,
           },
         );
@@ -1249,21 +1241,21 @@ void main() {
           1,
           const <Object?>[],
         );
-        expect(readable, isA<WASIComponentReadableStream<Object?>>());
+        expect(readable, isA<ComponentReadableStream<Object?>>());
         stream.writable.write('ready');
         expect(
-          (readable as WASIComponentReadableStream<Object?>).read(1),
+          (readable as ComponentReadableStream<Object?>).read(1),
           <Object?>['ready'],
         );
       },
     );
 
     test('binds string adapter programs by decoded function indexes', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalStringLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
       var coreInvocations = 0;
       var componentInvocations = 0;
 
@@ -1296,31 +1288,31 @@ void main() {
     });
 
     test('invokes record adapter programs through flat scalar values', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalRecordLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
 
       final program = host.bindAdapterPlans(
         plans,
         coreFunctions: {
           0: (args) {
-            expect(args.single, isA<WasmComponentValueData>());
-            final record = args.single! as WasmComponentValueData;
-            expect(record.kind, WasmComponentValueDataKind.record);
+            expect(args.single, isA<ComponentValueData>());
+            final record = args.single! as ComponentValueData;
+            expect(record.kind, ComponentValueDataKind.record);
             expect(record.items.map((item) => item.integer), [11, 12]);
-            return WasmComponentValueData(
-              kind: WasmComponentValueDataKind.record,
+            return ComponentValueData(
+              kind: ComponentValueDataKind.record,
               rawBytes: Uint8List(0),
               items: [
-                WasmComponentValueData(
-                  kind: WasmComponentValueDataKind.integer,
+                ComponentValueData(
+                  kind: ComponentValueDataKind.integer,
                   rawBytes: Uint8List(0),
                   integer: 21,
                 ),
-                WasmComponentValueData(
-                  kind: WasmComponentValueDataKind.integer,
+                ComponentValueData(
+                  kind: ComponentValueDataKind.integer,
                   rawBytes: Uint8List(0),
                   integer: 22,
                 ),
@@ -1330,20 +1322,20 @@ void main() {
         },
         componentFunctions: {
           0: (args) {
-            final record = args.single! as WasmComponentValueData;
-            expect(record.kind, WasmComponentValueDataKind.record);
+            final record = args.single! as ComponentValueData;
+            expect(record.kind, ComponentValueDataKind.record);
             expect(record.items.map((item) => item.integer), [31, 32]);
-            return WasmComponentValueData(
-              kind: WasmComponentValueDataKind.record,
+            return ComponentValueData(
+              kind: ComponentValueDataKind.record,
               rawBytes: Uint8List(0),
               items: [
-                WasmComponentValueData(
-                  kind: WasmComponentValueDataKind.integer,
+                ComponentValueData(
+                  kind: ComponentValueDataKind.integer,
                   rawBytes: Uint8List(0),
                   integer: 41,
                 ),
-                WasmComponentValueData(
-                  kind: WasmComponentValueDataKind.integer,
+                ComponentValueData(
+                  kind: ComponentValueDataKind.integer,
                   rawBytes: Uint8List(0),
                   integer: 42,
                 ),
@@ -1362,27 +1354,26 @@ void main() {
     });
 
     test('invokes lowered core functions with an indirect result', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalRecordLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      final program = const WASIComponentCanonicalAdapterHost()
-          .bindAdapterPlans(
-            plans,
-            coreFunctions: {0: (_) => null},
-            componentFunctions: {
-              0: (args) {
-                final record = args.single! as WasmComponentValueData;
-                expect(record.items.map((item) => item.integer), [31, 32]);
-                return _u32CompositeValue(
-                  WasmComponentValueDataKind.record,
-                  const [41, 42],
-                );
-              },
-            },
-          );
+      final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+        plans,
+        coreFunctions: {0: (_) => null},
+        componentFunctions: {
+          0: (args) {
+            final record = args.single! as ComponentValueData;
+            expect(record.items.map((item) => item.integer), [31, 32]);
+            return _u32CompositeValue(ComponentValueDataKind.record, const [
+              41,
+              42,
+            ]);
+          },
+        },
+      );
 
       expect(
         program.invokeLoweredCore(1, const [31, 32, 64], memory: memory),
@@ -1395,10 +1386,10 @@ void main() {
     test(
       'stores stream and future handles in a lowered indirect tuple result',
       () {
-        final canonicalHost = WASIComponentCanonicalHost();
+        final canonicalHost = ComponentCanonicalHost();
         canonicalHost.asyncHost.defineStreamType<Object?>(0, 'test-stream');
         canonicalHost.asyncHost.defineFutureType<Object?>(1, 'test-future');
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           Uint8List.fromList([
             0x00,
             0x61,
@@ -1424,45 +1415,42 @@ void main() {
             .createAsyncValueBindingSet<Object?>(
               canonicalHost.asyncHost.componentAsyncValueBindings(component),
             );
-        const streamLayout =
-            WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-              kind: WASIComponentCanonicalAdapterFlatValueKind.stream,
-              asyncTypeIndex: 0,
-            );
-        const futureLayout =
-            WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-              kind: WASIComponentCanonicalAdapterFlatValueKind.future,
-              asyncTypeIndex: 1,
-            );
-        const tupleType = WasmComponentValueType.typeIndex(2);
-        const tupleLayout =
-            WASIComponentCanonicalAdapterFlatValuePlan.composite(
-              kind: WASIComponentCanonicalAdapterFlatValueKind.tuple,
-              fields: [
-                WASIComponentCanonicalAdapterFlatFieldPlan(
-                  label: '0',
-                  value: streamLayout,
-                ),
-                WASIComponentCanonicalAdapterFlatFieldPlan(
-                  label: '1',
-                  value: futureLayout,
-                ),
-              ],
-            );
-        final stream = WASIComponentStream<Object?>('host-stream');
-        final future = WASIComponentFuture<Object?>('host-future');
-        final plan = WASIComponentCanonicalAdapterPlan(
+        const streamLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+          kind: ComponentCanonicalAdapterFlatValueKind.stream,
+          asyncTypeIndex: 0,
+        );
+        const futureLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+          kind: ComponentCanonicalAdapterFlatValueKind.future,
+          asyncTypeIndex: 1,
+        );
+        const tupleType = ComponentValueType.typeIndex(2);
+        const tupleLayout = ComponentCanonicalAdapterFlatValuePlan.composite(
+          kind: ComponentCanonicalAdapterFlatValueKind.tuple,
+          fields: [
+            ComponentCanonicalAdapterFlatFieldPlan(
+              label: '0',
+              value: streamLayout,
+            ),
+            ComponentCanonicalAdapterFlatFieldPlan(
+              label: '1',
+              value: futureLayout,
+            ),
+          ],
+        );
+        final stream = ComponentStream<Object?>('host-stream');
+        final future = ComponentFuture<Object?>('host-future');
+        final plan = ComponentCanonicalAdapterPlan(
           canonicalIndex: 0,
-          definition: const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.lower,
+          definition: const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.lower,
             functionIndex: 0,
           ),
-          functionType: const WasmComponentFunctionType(
+          functionType: const ComponentFunctionType(
             params: [],
             result: tupleType,
           ),
           params: const [],
-          result: const WASIComponentCanonicalAdapterValuePlan(
+          result: const ComponentCanonicalAdapterValuePlan(
             path: 'canonical[0].result',
             label: null,
             type: tupleType,
@@ -1471,7 +1459,7 @@ void main() {
             resourceUses: [],
           ),
           resourceUses: const [],
-          stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+          stringEncoding: ComponentCanonicalStringEncoding.utf8,
           memoryIndex: 0,
           reallocIndex: null,
           postReturnIndex: null,
@@ -1495,7 +1483,7 @@ void main() {
           );
           expect(data.getUint32(64, Endian.little), greaterThan(0));
           expect(data.getUint32(68, Endian.little), greaterThan(0));
-          final WASIComponentAsyncEndpointBindings endpoints = instanceLocal
+          final ComponentAsyncEndpointBindings endpoints = instanceLocal
               ? scoped
               : canonicalHost.asyncHost;
           expect(
@@ -1522,10 +1510,10 @@ void main() {
     );
 
     test('loads stream and future handles from a lifted indirect result', () {
-      final canonicalHost = WASIComponentCanonicalHost();
+      final canonicalHost = ComponentCanonicalHost();
       canonicalHost.asyncHost.defineStreamType<Object?>(0, 'test-stream');
       canonicalHost.asyncHost.defineFutureType<Object?>(1, 'test-future');
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         Uint8List.fromList([
           0x00,
           0x61,
@@ -1551,45 +1539,43 @@ void main() {
           .createAsyncValueBindingSet<Object?>(
             canonicalHost.asyncHost.componentAsyncValueBindings(component),
           );
-      const streamLayout =
-          WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-            kind: WASIComponentCanonicalAdapterFlatValueKind.stream,
-            asyncTypeIndex: 0,
-          );
-      const futureLayout =
-          WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-            kind: WASIComponentCanonicalAdapterFlatValueKind.future,
-            asyncTypeIndex: 1,
-          );
-      const tupleType = WasmComponentValueType.typeIndex(2);
-      const tupleLayout = WASIComponentCanonicalAdapterFlatValuePlan.composite(
-        kind: WASIComponentCanonicalAdapterFlatValueKind.tuple,
+      const streamLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+        kind: ComponentCanonicalAdapterFlatValueKind.stream,
+        asyncTypeIndex: 0,
+      );
+      const futureLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+        kind: ComponentCanonicalAdapterFlatValueKind.future,
+        asyncTypeIndex: 1,
+      );
+      const tupleType = ComponentValueType.typeIndex(2);
+      const tupleLayout = ComponentCanonicalAdapterFlatValuePlan.composite(
+        kind: ComponentCanonicalAdapterFlatValueKind.tuple,
         fields: [
-          WASIComponentCanonicalAdapterFlatFieldPlan(
+          ComponentCanonicalAdapterFlatFieldPlan(
             label: '0',
             value: streamLayout,
           ),
-          WASIComponentCanonicalAdapterFlatFieldPlan(
+          ComponentCanonicalAdapterFlatFieldPlan(
             label: '1',
             value: futureLayout,
           ),
         ],
       );
-      final stream = WASIComponentStream<Object?>('host-stream');
-      final future = WASIComponentFuture<Object?>('host-future');
+      final stream = ComponentStream<Object?>('host-stream');
+      final future = ComponentFuture<Object?>('host-future');
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
-      final plan = WASIComponentCanonicalAdapterPlan(
+      final plan = ComponentCanonicalAdapterPlan(
         canonicalIndex: 0,
-        definition: const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.lift,
+        definition: const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.lift,
           coreFunctionIndex: 0,
         ),
-        functionType: const WasmComponentFunctionType(
+        functionType: const ComponentFunctionType(
           params: [],
           result: tupleType,
         ),
         params: const [],
-        result: const WASIComponentCanonicalAdapterValuePlan(
+        result: const ComponentCanonicalAdapterValuePlan(
           path: 'canonical[0].result',
           label: null,
           type: tupleType,
@@ -1598,7 +1584,7 @@ void main() {
           resourceUses: [],
         ),
         resourceUses: const [],
-        stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+        stringEncoding: ComponentCanonicalStringEncoding.utf8,
         memoryIndex: 0,
         reallocIndex: null,
         postReturnIndex: null,
@@ -1606,7 +1592,7 @@ void main() {
         isAsync: false,
       );
       for (final instanceLocal in [false, true]) {
-        final WASIComponentAsyncEndpointBindings endpoints = instanceLocal
+        final ComponentAsyncEndpointBindings endpoints = instanceLocal
             ? scoped
             : canonicalHost.asyncHost;
         ByteData.view(memory.buffer)
@@ -1628,9 +1614,9 @@ void main() {
 
         final result =
             program.invokeLiftedCore(0, const <Object?>[], memory: memory)!
-                as WasmComponentValueData;
+                as ComponentValueData;
 
-        expect(result.kind, WasmComponentValueDataKind.tuple);
+        expect(result.kind, ComponentValueDataKind.tuple);
         expect(result.items, isEmpty);
         expect(result.itemValues[0], same(stream.readable));
         expect(result.itemValues[1], same(future.readable));
@@ -1648,18 +1634,17 @@ void main() {
         final cases =
             <
               ({
-                WASIComponentCanonicalAdapterFlatValuePlan layout,
-                WasmComponentValueData Function(Object endpoint) value,
-                void Function(WASIComponentCanonicalHost host) defineType,
+                ComponentCanonicalAdapterFlatValuePlan layout,
+                ComponentValueData Function(Object endpoint) value,
+                void Function(ComponentCanonicalHost host) defineType,
               })
             >[
               (
-                layout: const WASIComponentCanonicalAdapterFlatValuePlan.option(
-                  element:
-                      WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-                        kind: WASIComponentCanonicalAdapterFlatValueKind.stream,
-                        asyncTypeIndex: 0,
-                      ),
+                layout: const ComponentCanonicalAdapterFlatValuePlan.option(
+                  element: ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+                    kind: ComponentCanonicalAdapterFlatValueKind.stream,
+                    asyncTypeIndex: 0,
+                  ),
                 ),
                 value: _asyncOptionValue,
                 defineType: (host) => host.asyncHost.defineStreamType<Object?>(
@@ -1668,13 +1653,13 @@ void main() {
                 ),
               ),
               (
-                layout: const WASIComponentCanonicalAdapterFlatValuePlan.result(
-                  ok: WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-                    kind: WASIComponentCanonicalAdapterFlatValueKind.future,
+                layout: const ComponentCanonicalAdapterFlatValuePlan.result(
+                  ok: ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+                    kind: ComponentCanonicalAdapterFlatValueKind.future,
                     asyncTypeIndex: 0,
                   ),
-                  error: WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-                    WasmComponentPrimitiveValueType.u32,
+                  error: ComponentCanonicalAdapterFlatValuePlan.primitive(
+                    ComponentPrimitiveValueType.u32,
                   ),
                 ),
                 value: _asyncResultValue,
@@ -1684,23 +1669,20 @@ void main() {
                 ),
               ),
               (
-                layout: const WASIComponentCanonicalAdapterFlatValuePlan.variant(
+                layout: const ComponentCanonicalAdapterFlatValuePlan.variant(
                   cases: [
-                    WASIComponentCanonicalAdapterFlatCasePlan(
+                    ComponentCanonicalAdapterFlatCasePlan(
                       label: 'ready',
-                      value:
-                          WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-                            kind: WASIComponentCanonicalAdapterFlatValueKind
-                                .future,
-                            asyncTypeIndex: 0,
-                          ),
+                      value: ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+                        kind: ComponentCanonicalAdapterFlatValueKind.future,
+                        asyncTypeIndex: 0,
+                      ),
                     ),
-                    WASIComponentCanonicalAdapterFlatCasePlan(
+                    ComponentCanonicalAdapterFlatCasePlan(
                       label: 'error',
-                      value:
-                          WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-                            WasmComponentPrimitiveValueType.u32,
-                          ),
+                      value: ComponentCanonicalAdapterFlatValuePlan.primitive(
+                        ComponentPrimitiveValueType.u32,
+                      ),
                     ),
                   ],
                 ),
@@ -1713,33 +1695,33 @@ void main() {
             ];
 
         for (final testCase in cases) {
-          final host = WASIComponentCanonicalHost();
+          final host = ComponentCanonicalHost();
           testCase.defineType(host);
           final endpoint =
               testCase.layout.kind ==
-                  WASIComponentCanonicalAdapterFlatValueKind.option
-              ? WASIComponentStream<Object?>('conflicting-stream').readable
-              : WASIComponentFuture<Object?>('conflicting-future').readable;
+                  ComponentCanonicalAdapterFlatValueKind.option
+              ? ComponentStream<Object?>('conflicting-stream').readable
+              : ComponentFuture<Object?>('conflicting-future').readable;
           final value = testCase.value(endpoint);
-          final plan = WASIComponentCanonicalAdapterPlan(
+          final plan = ComponentCanonicalAdapterPlan(
             canonicalIndex: 0,
-            definition: const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.lift,
+            definition: const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.lift,
               coreFunctionIndex: 0,
             ),
-            functionType: const WasmComponentFunctionType(
+            functionType: const ComponentFunctionType(
               params: [
-                WasmComponentLabeledValueType(
+                ComponentLabeledValueType(
                   label: 'value',
-                  type: WasmComponentValueType.typeIndex(0),
+                  type: ComponentValueType.typeIndex(0),
                 ),
               ],
             ),
             params: [
-              WASIComponentCanonicalAdapterValuePlan(
+              ComponentCanonicalAdapterValuePlan(
                 path: 'canonical[0].param[0].value',
                 label: 'value',
-                type: const WasmComponentValueType.typeIndex(0),
+                type: const ComponentValueType.typeIndex(0),
                 memoryCodec: null,
                 flatLayout: testCase.layout,
                 resourceUses: const [],
@@ -1747,7 +1729,7 @@ void main() {
             ],
             result: null,
             resourceUses: const [],
-            stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+            stringEncoding: ComponentCanonicalStringEncoding.utf8,
             memoryIndex: null,
             reallocIndex: null,
             postReturnIndex: null,
@@ -1771,64 +1753,58 @@ void main() {
     test(
       'stores and loads mixed async-handle records through indirect memory',
       () {
-        final canonicalHost = WASIComponentCanonicalHost();
+        final canonicalHost = ComponentCanonicalHost();
         canonicalHost.asyncHost.defineFutureType<Object?>(0, 'test-future');
-        const futureType = WasmComponentValueType.typeIndex(0);
-        const recordType = WasmComponentValueType.typeIndex(1);
-        const definitions = <WasmComponentTypeDefinition>[
-          WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.future,
+        const futureType = ComponentValueType.typeIndex(0);
+        const recordType = ComponentValueType.typeIndex(1);
+        const definitions = <ComponentTypeDefinition>[
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.future,
             ),
           ),
-          WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.record,
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.record,
               fields: [
-                WasmComponentLabeledValueType(
-                  label: 'endpoint',
-                  type: futureType,
-                ),
-                WasmComponentLabeledValueType(
+                ComponentLabeledValueType(label: 'endpoint', type: futureType),
+                ComponentLabeledValueType(
                   label: 'value',
-                  type: WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.u32,
+                  type: ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.u32,
                   ),
                 ),
               ],
             ),
           ),
         ];
-        const futureLayout =
-            WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-              kind: WASIComponentCanonicalAdapterFlatValueKind.future,
-              asyncTypeIndex: 0,
-            );
-        const recordLayout =
-            WASIComponentCanonicalAdapterFlatValuePlan.composite(
-              kind: WASIComponentCanonicalAdapterFlatValueKind.record,
-              fields: [
-                WASIComponentCanonicalAdapterFlatFieldPlan(
-                  label: 'endpoint',
-                  value: futureLayout,
-                ),
-                WASIComponentCanonicalAdapterFlatFieldPlan(
-                  label: 'value',
-                  value: WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-                    WasmComponentPrimitiveValueType.u32,
-                  ),
-                ),
-              ],
-            );
-        final codec =
-            WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
-              recordType,
-              definitions,
-            )!;
-        WASIComponentCanonicalAdapterValuePlan resultPlan(int index) =>
-            WASIComponentCanonicalAdapterValuePlan(
+        const futureLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+          kind: ComponentCanonicalAdapterFlatValueKind.future,
+          asyncTypeIndex: 0,
+        );
+        const recordLayout = ComponentCanonicalAdapterFlatValuePlan.composite(
+          kind: ComponentCanonicalAdapterFlatValueKind.record,
+          fields: [
+            ComponentCanonicalAdapterFlatFieldPlan(
+              label: 'endpoint',
+              value: futureLayout,
+            ),
+            ComponentCanonicalAdapterFlatFieldPlan(
+              label: 'value',
+              value: ComponentCanonicalAdapterFlatValuePlan.primitive(
+                ComponentPrimitiveValueType.u32,
+              ),
+            ),
+          ],
+        );
+        final codec = ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+          recordType,
+          definitions,
+        )!;
+        ComponentCanonicalAdapterValuePlan resultPlan(int index) =>
+            ComponentCanonicalAdapterValuePlan(
               path: 'canonical[$index].result',
               label: null,
               type: recordType,
@@ -1836,41 +1812,41 @@ void main() {
               flatLayout: recordLayout,
               resourceUses: const [],
             );
-        final plans = <WASIComponentCanonicalAdapterPlan>[
-          WASIComponentCanonicalAdapterPlan(
+        final plans = <ComponentCanonicalAdapterPlan>[
+          ComponentCanonicalAdapterPlan(
             canonicalIndex: 0,
-            definition: const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.lower,
+            definition: const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.lower,
               functionIndex: 0,
             ),
-            functionType: const WasmComponentFunctionType(
+            functionType: const ComponentFunctionType(
               params: [],
               result: recordType,
             ),
             params: const [],
             result: resultPlan(0),
             resourceUses: const [],
-            stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+            stringEncoding: ComponentCanonicalStringEncoding.utf8,
             memoryIndex: 0,
             reallocIndex: null,
             postReturnIndex: null,
             callbackIndex: null,
             isAsync: false,
           ),
-          WASIComponentCanonicalAdapterPlan(
+          ComponentCanonicalAdapterPlan(
             canonicalIndex: 1,
-            definition: const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.lift,
+            definition: const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.lift,
               coreFunctionIndex: 0,
             ),
-            functionType: const WasmComponentFunctionType(
+            functionType: const ComponentFunctionType(
               params: [],
               result: recordType,
             ),
             params: const [],
             result: resultPlan(1),
             resourceUses: const [],
-            stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+            stringEncoding: ComponentCanonicalStringEncoding.utf8,
             memoryIndex: 0,
             reallocIndex: null,
             postReturnIndex: null,
@@ -1878,14 +1854,14 @@ void main() {
             isAsync: false,
           ),
         ];
-        final future = WASIComponentFuture<Object?>('host-future');
-        final record = WasmComponentValueData(
-          kind: WasmComponentValueDataKind.record,
+        final future = ComponentFuture<Object?>('host-future');
+        final record = ComponentValueData(
+          kind: ComponentValueDataKind.record,
           rawBytes: Uint8List(0),
           runtimeItems: <Object?>[
             future.readable,
-            WasmComponentValueData(
-              kind: WasmComponentValueDataKind.integer,
+            ComponentValueData(
+              kind: ComponentValueDataKind.integer,
               rawBytes: Uint8List(0),
               integer: 7,
             ),
@@ -1904,48 +1880,47 @@ void main() {
         );
         final lifted =
             program.invokeLiftedCore(1, const [], memory: memory)!
-                as WasmComponentValueData;
+                as ComponentValueData;
 
-        expect(lifted.kind, WasmComponentValueDataKind.record);
+        expect(lifted.kind, ComponentValueDataKind.record);
         expect(lifted.runtimeItems![0], same(future.readable));
-        expect((lifted.runtimeItems![1] as WasmComponentValueData).integer, 7);
+        expect((lifted.runtimeItems![1] as ComponentValueData).integer, 7);
       },
     );
 
     test('stores and loads option<stream> through indirect memory', () {
-      final canonicalHost = WASIComponentCanonicalHost();
+      final canonicalHost = ComponentCanonicalHost();
       canonicalHost.asyncHost.defineStreamType<Object?>(0, 'test-stream');
-      const streamType = WasmComponentValueType.typeIndex(0);
-      const optionType = WasmComponentValueType.typeIndex(1);
-      const definitions = <WasmComponentTypeDefinition>[
-        WasmComponentTypeDefinition(
-          kind: WasmComponentTypeKind.definedValue,
-          definedValue: WasmComponentDefinedValueType(
-            kind: WasmComponentDefinedValueTypeKind.stream,
+      const streamType = ComponentValueType.typeIndex(0);
+      const optionType = ComponentValueType.typeIndex(1);
+      const definitions = <ComponentTypeDefinition>[
+        ComponentTypeDefinition(
+          kind: ComponentTypeKind.definedValue,
+          definedValue: ComponentDefinedValueType(
+            kind: ComponentDefinedValueTypeKind.stream,
           ),
         ),
-        WasmComponentTypeDefinition(
-          kind: WasmComponentTypeKind.definedValue,
-          definedValue: WasmComponentDefinedValueType(
-            kind: WasmComponentDefinedValueTypeKind.option,
+        ComponentTypeDefinition(
+          kind: ComponentTypeKind.definedValue,
+          definedValue: ComponentDefinedValueType(
+            kind: ComponentDefinedValueTypeKind.option,
             elementType: streamType,
           ),
         ),
       ];
-      const streamLayout =
-          WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-            kind: WASIComponentCanonicalAdapterFlatValueKind.stream,
-            asyncTypeIndex: 0,
-          );
-      const optionLayout = WASIComponentCanonicalAdapterFlatValuePlan.option(
+      const streamLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+        kind: ComponentCanonicalAdapterFlatValueKind.stream,
+        asyncTypeIndex: 0,
+      );
+      const optionLayout = ComponentCanonicalAdapterFlatValuePlan.option(
         element: streamLayout,
       );
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+      final codec = ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
         optionType,
         definitions,
       )!;
-      WASIComponentCanonicalAdapterValuePlan resultPlan(int index) =>
-          WASIComponentCanonicalAdapterValuePlan(
+      ComponentCanonicalAdapterValuePlan resultPlan(int index) =>
+          ComponentCanonicalAdapterValuePlan(
             path: 'canonical[$index].result',
             label: null,
             type: optionType,
@@ -1953,9 +1928,9 @@ void main() {
             flatLayout: optionLayout,
             resourceUses: const [],
           );
-      final stream = WASIComponentStream<Object?>('host-stream');
-      final some = WasmComponentValueData(
-        kind: WasmComponentValueDataKind.option,
+      final stream = ComponentStream<Object?>('host-stream');
+      final some = ComponentValueData(
+        kind: ComponentValueDataKind.option,
         rawBytes: Uint8List(0),
         index: 1,
         label: 'some',
@@ -1965,40 +1940,40 @@ void main() {
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
       final program = canonicalHost.adapterHost.bindAdapterPlans(
         [
-          WASIComponentCanonicalAdapterPlan(
+          ComponentCanonicalAdapterPlan(
             canonicalIndex: 0,
-            definition: const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.lower,
+            definition: const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.lower,
               functionIndex: 0,
             ),
-            functionType: const WasmComponentFunctionType(
+            functionType: const ComponentFunctionType(
               params: [],
               result: optionType,
             ),
             params: const [],
             result: resultPlan(0),
             resourceUses: const [],
-            stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+            stringEncoding: ComponentCanonicalStringEncoding.utf8,
             memoryIndex: 0,
             reallocIndex: null,
             postReturnIndex: null,
             callbackIndex: null,
             isAsync: false,
           ),
-          WASIComponentCanonicalAdapterPlan(
+          ComponentCanonicalAdapterPlan(
             canonicalIndex: 1,
-            definition: const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.lift,
+            definition: const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.lift,
               coreFunctionIndex: 0,
             ),
-            functionType: const WasmComponentFunctionType(
+            functionType: const ComponentFunctionType(
               params: [],
               result: optionType,
             ),
             params: const [],
             result: resultPlan(1),
             resourceUses: const [],
-            stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+            stringEncoding: ComponentCanonicalStringEncoding.utf8,
             memoryIndex: 0,
             reallocIndex: null,
             postReturnIndex: null,
@@ -2013,41 +1988,40 @@ void main() {
       expect(program.invokeLoweredCore(0, const [96], memory: memory), isEmpty);
       final lifted =
           program.invokeLiftedCore(1, const [], memory: memory)!
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(lifted.isSome, isTrue);
       expect(lifted.associatedPayload, same(stream.readable));
     });
 
     test('loads async endpoints from lowered indirect parameters', () {
-      final canonicalHost = WASIComponentCanonicalHost();
+      final canonicalHost = ComponentCanonicalHost();
       canonicalHost.asyncHost.defineFutureType<Object?>(0, 'test-future');
-      const futureType = WasmComponentValueType.typeIndex(0);
-      const valueType = WasmComponentValueType.primitive(
-        WasmComponentPrimitiveValueType.u32,
+      const futureType = ComponentValueType.typeIndex(0);
+      const valueType = ComponentValueType.primitive(
+        ComponentPrimitiveValueType.u32,
       );
-      const futureLayout =
-          WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-            kind: WASIComponentCanonicalAdapterFlatValueKind.future,
-            asyncTypeIndex: 0,
-          );
+      const futureLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+        kind: ComponentCanonicalAdapterFlatValueKind.future,
+        asyncTypeIndex: 0,
+      );
       final valueCodec =
-          WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+          ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
             valueType,
-            const <WasmComponentTypeDefinition>[],
+            const <ComponentTypeDefinition>[],
           )!;
-      final valuePlan = WASIComponentCanonicalAdapterValuePlan(
+      final valuePlan = ComponentCanonicalAdapterValuePlan(
         path: 'canonical[0].param[1]',
         label: 'value',
         type: valueType,
         memoryCodec: valueCodec,
-        flatLayout: const WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-          WasmComponentPrimitiveValueType.u32,
+        flatLayout: const ComponentCanonicalAdapterFlatValuePlan.primitive(
+          ComponentPrimitiveValueType.u32,
         ),
         resourceUses: const [],
       );
-      final params = <WASIComponentCanonicalAdapterValuePlan>[
-        const WASIComponentCanonicalAdapterValuePlan(
+      final params = <ComponentCanonicalAdapterValuePlan>[
+        const ComponentCanonicalAdapterValuePlan(
           path: 'canonical[0].param[0]',
           label: 'future',
           type: futureType,
@@ -2056,7 +2030,7 @@ void main() {
           resourceUses: [],
         ),
         for (var index = 0; index < 4; index++)
-          WASIComponentCanonicalAdapterValuePlan(
+          ComponentCanonicalAdapterValuePlan(
             path: 'canonical[0].param[${index + 1}]',
             label: 'value$index',
             type: valuePlan.type,
@@ -2065,42 +2039,40 @@ void main() {
             resourceUses: valuePlan.resourceUses,
           ),
       ];
-      final plan = WASIComponentCanonicalAdapterPlan(
+      final plan = ComponentCanonicalAdapterPlan(
         canonicalIndex: 0,
-        definition: const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.lower,
+        definition: const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.lower,
           functionIndex: 0,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.async,
-            ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(kind: ComponentCanonicalOptionKind.async),
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
         ),
-        functionType: const WasmComponentFunctionType(
+        functionType: const ComponentFunctionType(
           params: [
-            WasmComponentLabeledValueType(label: 'future', type: futureType),
-            WasmComponentLabeledValueType(label: 'value0', type: valueType),
-            WasmComponentLabeledValueType(label: 'value1', type: valueType),
-            WasmComponentLabeledValueType(label: 'value2', type: valueType),
-            WasmComponentLabeledValueType(label: 'value3', type: valueType),
+            ComponentLabeledValueType(label: 'future', type: futureType),
+            ComponentLabeledValueType(label: 'value0', type: valueType),
+            ComponentLabeledValueType(label: 'value1', type: valueType),
+            ComponentLabeledValueType(label: 'value2', type: valueType),
+            ComponentLabeledValueType(label: 'value3', type: valueType),
           ],
           isAsync: true,
         ),
         params: params,
         result: null,
         resourceUses: const [],
-        stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+        stringEncoding: ComponentCanonicalStringEncoding.utf8,
         memoryIndex: 0,
         reallocIndex: null,
         postReturnIndex: null,
         callbackIndex: null,
         isAsync: true,
       );
-      final future = WASIComponentFuture<Object?>('host-future');
+      final future = ComponentFuture<Object?>('host-future');
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer)
         ..setUint32(
@@ -2130,43 +2102,42 @@ void main() {
     });
 
     test('invokes lowered core functions with indirect parameters', () {
-      const valueType = WasmComponentValueType.primitive(
-        WasmComponentPrimitiveValueType.u32,
+      const valueType = ComponentValueType.primitive(
+        ComponentPrimitiveValueType.u32,
       );
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+      final codec = ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
         valueType,
-        const <WasmComponentTypeDefinition>[],
+        const <ComponentTypeDefinition>[],
       )!;
-      final params = List<WASIComponentCanonicalAdapterValuePlan>.generate(
+      final params = List<ComponentCanonicalAdapterValuePlan>.generate(
         17,
-        (index) => WASIComponentCanonicalAdapterValuePlan(
+        (index) => ComponentCanonicalAdapterValuePlan(
           path: 'canonical[0].param[$index]',
           label: 'p$index',
           type: valueType,
           memoryCodec: codec,
-          flatLayout:
-              const WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-                WasmComponentPrimitiveValueType.u32,
-              ),
-          resourceUses: const <WASIComponentResourceUse>[],
+          flatLayout: const ComponentCanonicalAdapterFlatValuePlan.primitive(
+            ComponentPrimitiveValueType.u32,
+          ),
+          resourceUses: const <ComponentResourceUse>[],
         ),
       );
-      final plan = WASIComponentCanonicalAdapterPlan(
+      final plan = ComponentCanonicalAdapterPlan(
         canonicalIndex: 0,
-        definition: const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.lower,
+        definition: const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.lower,
           functionIndex: 0,
         ),
-        functionType: WasmComponentFunctionType(
+        functionType: ComponentFunctionType(
           params: [
             for (var index = 0; index < params.length; index++)
-              WasmComponentLabeledValueType(label: 'p$index', type: valueType),
+              ComponentLabeledValueType(label: 'p$index', type: valueType),
           ],
         ),
         params: params,
         result: null,
-        resourceUses: const <WASIComponentResourceUse>[],
-        stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+        resourceUses: const <ComponentResourceUse>[],
+        stringEncoding: ComponentCanonicalStringEncoding.utf8,
         memoryIndex: 0,
         reallocIndex: null,
         postReturnIndex: null,
@@ -2178,74 +2149,69 @@ void main() {
       for (var index = 0; index < 17; index++) {
         data.setUint32(64 + index * 4, index + 1, Endian.little);
       }
-      final program = const WASIComponentCanonicalAdapterHost()
-          .bindAdapterPlans(
-            [plan],
-            componentFunctions: {
-              0: (args) {
-                expect(args, List<Object?>.generate(17, (index) => index + 1));
-                return null;
-              },
-            },
-          );
+      final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+        [plan],
+        componentFunctions: {
+          0: (args) {
+            expect(args, List<Object?>.generate(17, (index) => index + 1));
+            return null;
+          },
+        },
+      );
 
       expect(program.invokeLoweredCore(0, const [64], memory: memory), isEmpty);
     });
 
     test('lifts up to 16 flat parameters directly for both ABIs', () async {
-      const valueType = WasmComponentValueType.primitive(
-        WasmComponentPrimitiveValueType.u32,
+      const valueType = ComponentValueType.primitive(
+        ComponentPrimitiveValueType.u32,
       );
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+      final codec = ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
         valueType,
-        const <WasmComponentTypeDefinition>[],
+        const <ComponentTypeDefinition>[],
       )!;
       for (final testCase in <({bool asyncMode, int count, bool indirect})>[
         (asyncMode: false, count: 17, indirect: true),
         (asyncMode: true, count: 17, indirect: true),
         (asyncMode: true, count: 16, indirect: false),
       ]) {
-        final params = List<WASIComponentCanonicalAdapterValuePlan>.generate(
+        final params = List<ComponentCanonicalAdapterValuePlan>.generate(
           testCase.count,
-          (index) => WASIComponentCanonicalAdapterValuePlan(
+          (index) => ComponentCanonicalAdapterValuePlan(
             path: 'canonical[0].param[$index]',
             label: 'p$index',
             type: valueType,
             memoryCodec: codec,
-            flatLayout:
-                const WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-                  WasmComponentPrimitiveValueType.u32,
-                ),
-            resourceUses: const <WASIComponentResourceUse>[],
+            flatLayout: const ComponentCanonicalAdapterFlatValuePlan.primitive(
+              ComponentPrimitiveValueType.u32,
+            ),
+            resourceUses: const <ComponentResourceUse>[],
           ),
         );
-        final plan = WASIComponentCanonicalAdapterPlan(
+        final plan = ComponentCanonicalAdapterPlan(
           canonicalIndex: 0,
-          definition: WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.lift,
+          definition: ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.lift,
             coreFunctionIndex: 0,
             options: testCase.asyncMode
-                ? const <WasmComponentCanonicalOption>[
-                    WasmComponentCanonicalOption(
-                      kind: WasmComponentCanonicalOptionKind.async,
+                ? const <ComponentCanonicalOption>[
+                    ComponentCanonicalOption(
+                      kind: ComponentCanonicalOptionKind.async,
                     ),
                   ]
-                : const <WasmComponentCanonicalOption>[],
+                : const <ComponentCanonicalOption>[],
           ),
-          functionType: WasmComponentFunctionType(
+          functionType: ComponentFunctionType(
             params: [
               for (var index = 0; index < params.length; index++)
-                WasmComponentLabeledValueType(
-                  label: 'p$index',
-                  type: valueType,
-                ),
+                ComponentLabeledValueType(label: 'p$index', type: valueType),
             ],
             isAsync: testCase.asyncMode,
           ),
           params: params,
           result: null,
-          resourceUses: const <WASIComponentResourceUse>[],
-          stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+          resourceUses: const <ComponentResourceUse>[],
+          stringEncoding: ComponentCanonicalStringEncoding.utf8,
           memoryIndex: 0,
           reallocIndex: 1,
           postReturnIndex: null,
@@ -2254,34 +2220,29 @@ void main() {
         );
         final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
-        final program = const WASIComponentCanonicalAdapterHost()
-            .bindAdapterPlans(
-              [plan],
-              coreFunctions: {
-                0: (args) {
-                  if (testCase.indirect) {
-                    expect(args, const <Object?>[64]);
-                    expect(
-                      List<int>.generate(
-                        testCase.count,
-                        (index) =>
-                            data.getUint32(64 + index * 4, Endian.little),
-                      ),
-                      List<int>.generate(testCase.count, (index) => index + 1),
-                    );
-                  } else {
-                    expect(
-                      args,
-                      List<Object?>.generate(
-                        testCase.count,
-                        (index) => index + 1,
-                      ),
-                    );
-                  }
-                  return null;
-                },
-              },
-            );
+        final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+          [plan],
+          coreFunctions: {
+            0: (args) {
+              if (testCase.indirect) {
+                expect(args, const <Object?>[64]);
+                expect(
+                  List<int>.generate(
+                    testCase.count,
+                    (index) => data.getUint32(64 + index * 4, Endian.little),
+                  ),
+                  List<int>.generate(testCase.count, (index) => index + 1),
+                );
+              } else {
+                expect(
+                  args,
+                  List<Object?>.generate(testCase.count, (index) => index + 1),
+                );
+              }
+              return null;
+            },
+          },
+        );
         final args = List<Object?>.generate(
           testCase.count,
           (index) => index + 1,
@@ -2315,12 +2276,12 @@ void main() {
     });
 
     test('passes a lifted indirect result pointer to post-return', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalRecordLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
       final basePlan = plans.first;
-      final liftPlan = WASIComponentCanonicalAdapterPlan(
+      final liftPlan = ComponentCanonicalAdapterPlan(
         canonicalIndex: basePlan.canonicalIndex,
         definition: basePlan.definition,
         functionType: basePlan.functionType,
@@ -2339,31 +2300,30 @@ void main() {
         ..setUint32(64, 41, Endian.little)
         ..setUint32(68, 42, Endian.little);
       List<Object?>? postReturnArgs;
-      final program = const WASIComponentCanonicalAdapterHost()
-          .bindAdapterPlans(
-            [liftPlan],
-            coreFunctions: {
-              0: (args) {
-                expect(args, const <Object?>[31, 32]);
-                return 64;
-              },
-              1: (args) {
-                postReturnArgs = args;
-                return null;
-              },
-            },
-          );
+      final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+        [liftPlan],
+        coreFunctions: {
+          0: (args) {
+            expect(args, const <Object?>[31, 32]);
+            return 64;
+          },
+          1: (args) {
+            postReturnArgs = args;
+            return null;
+          },
+        },
+      );
 
       final result =
           program.invokeLiftedCore(0, <Object?>[
-                _u32CompositeValue(WasmComponentValueDataKind.record, const [
+                _u32CompositeValue(ComponentValueDataKind.record, const [
                   31,
                   32,
                 ]),
               ], memory: memory)!
-              as WasmComponentValueData;
+              as ComponentValueData;
 
-      expect(result.kind, WasmComponentValueDataKind.record);
+      expect(result.kind, ComponentValueDataKind.record);
       expect(result.items.map((item) => item.integer), [41, 42]);
       expect(postReturnArgs, const <Object?>[64]);
     });
@@ -2372,53 +2332,53 @@ void main() {
       'invokes handle-aware record adapter programs through canonical value memory',
       () {
         final memoryCodec =
-            WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+            ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
               canonicalResourceRecordValueType,
               canonicalResourceRecordDefinitions,
             )!;
         final resourceUses = [
-          const WASIComponentResourceUse(
+          const ComponentResourceUse(
             canonicalIndex: 0,
-            canonicalKind: WasmComponentCanonicalKind.lift,
+            canonicalKind: ComponentCanonicalKind.lift,
             path: 'canonical[0].param[0].input.owned',
-            handleKind: WASIComponentResourceHandleKind.own,
+            handleKind: ComponentResourceHandleKind.own,
             resourceTypeIndex: 0,
             binding: null,
           ),
-          const WASIComponentResourceUse(
+          const ComponentResourceUse(
             canonicalIndex: 0,
-            canonicalKind: WasmComponentCanonicalKind.lift,
+            canonicalKind: ComponentCanonicalKind.lift,
             path: 'canonical[0].param[0].input.borrowed',
-            handleKind: WASIComponentResourceHandleKind.borrow,
+            handleKind: ComponentResourceHandleKind.borrow,
             resourceTypeIndex: 0,
             binding: null,
           ),
-          const WASIComponentResourceUse(
+          const ComponentResourceUse(
             canonicalIndex: 0,
-            canonicalKind: WasmComponentCanonicalKind.lift,
+            canonicalKind: ComponentCanonicalKind.lift,
             path: 'canonical[0].result.owned',
-            handleKind: WASIComponentResourceHandleKind.own,
+            handleKind: ComponentResourceHandleKind.own,
             resourceTypeIndex: 0,
             binding: null,
           ),
-          const WASIComponentResourceUse(
+          const ComponentResourceUse(
             canonicalIndex: 0,
-            canonicalKind: WasmComponentCanonicalKind.lift,
+            canonicalKind: ComponentCanonicalKind.lift,
             path: 'canonical[0].result.borrowed',
-            handleKind: WASIComponentResourceHandleKind.borrow,
+            handleKind: ComponentResourceHandleKind.borrow,
             resourceTypeIndex: 0,
             binding: null,
           ),
         ];
-        final plan = WASIComponentCanonicalAdapterPlan(
+        final plan = ComponentCanonicalAdapterPlan(
           canonicalIndex: 0,
-          definition: const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.lift,
+          definition: const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.lift,
             coreFunctionIndex: 0,
           ),
-          functionType: const WasmComponentFunctionType(
+          functionType: const ComponentFunctionType(
             params: [
-              WasmComponentLabeledValueType(
+              ComponentLabeledValueType(
                 label: 'input',
                 type: canonicalResourceRecordValueType,
               ),
@@ -2426,7 +2386,7 @@ void main() {
             result: canonicalResourceRecordValueType,
           ),
           params: [
-            WASIComponentCanonicalAdapterValuePlan(
+            ComponentCanonicalAdapterValuePlan(
               path: 'canonical[0].param[0].input',
               label: 'input',
               type: canonicalResourceRecordValueType,
@@ -2440,7 +2400,7 @@ void main() {
                   .toList(growable: false),
             ),
           ],
-          result: WASIComponentCanonicalAdapterValuePlan(
+          result: ComponentCanonicalAdapterValuePlan(
             path: 'canonical[0].result',
             label: null,
             type: canonicalResourceRecordValueType,
@@ -2451,7 +2411,7 @@ void main() {
                 .toList(growable: false),
           ),
           resourceUses: resourceUses,
-          stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+          stringEncoding: ComponentCanonicalStringEncoding.utf8,
           memoryIndex: 0,
           reallocIndex: null,
           postReturnIndex: null,
@@ -2464,31 +2424,27 @@ void main() {
         data.setUint32(36, 202, Endian.little);
         data.setUint16(40, 7, Endian.little);
 
-        final program = const WASIComponentCanonicalAdapterHost()
-            .bindAdapterPlans(
-              [plan],
-              coreFunctions: {
-                0: (args) {
-                  final record = args.single! as WasmComponentValueData;
-                  expect(record.kind, WasmComponentValueDataKind.record);
-                  expect(record.items.map((item) => item.integer), [
-                    101,
-                    202,
-                    7,
-                  ]);
-                  return _u32CompositeValue(
-                    WasmComponentValueDataKind.record,
-                    const [303, 404, 9],
-                  );
-                },
-              },
-            );
+        final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+          [plan],
+          coreFunctions: {
+            0: (args) {
+              final record = args.single! as ComponentValueData;
+              expect(record.kind, ComponentValueDataKind.record);
+              expect(record.items.map((item) => item.integer), [101, 202, 7]);
+              return _u32CompositeValue(ComponentValueDataKind.record, const [
+                303,
+                404,
+                9,
+              ]);
+            },
+          },
+        );
 
         final result = program.invokeWithMemory(0, memory, const <int>[
           32,
         ], resultPointer: 64);
 
-        expect(result, isA<WasmComponentValueData>());
+        expect(result, isA<ComponentValueData>());
         expect(data.getUint32(64, Endian.little), 303);
         expect(data.getUint32(68, Endian.little), 404);
         expect(data.getUint16(72, Endian.little), 9);
@@ -2502,40 +2458,40 @@ void main() {
     test(
       'invokes tuple and fixed-list adapter programs through flat scalars',
       () {
-        final tupleComponent = WasmComponent.decode(
+        final tupleComponent = Component.decode(
           canonicalTupleLiftLowerComponentBytes(),
         );
-        final fixedListComponent = WasmComponent.decode(
+        final fixedListComponent = Component.decode(
           canonicalFixedListLiftLowerComponentBytes(),
         );
         final tuplePlans = componentCanonicalAdapterPlans(tupleComponent);
         final fixedListPlans = componentCanonicalAdapterPlans(
           fixedListComponent,
         );
-        final host = const WASIComponentCanonicalAdapterHost();
+        final host = const ComponentCanonicalAdapterHost();
 
         final tupleProgram = host.bindAdapterPlans(
           tuplePlans,
           coreFunctions: {
             0: (args) {
-              final tuple = args.single! as WasmComponentValueData;
-              expect(tuple.kind, WasmComponentValueDataKind.tuple);
+              final tuple = args.single! as ComponentValueData;
+              expect(tuple.kind, ComponentValueDataKind.tuple);
               expect(tuple.items.map((item) => item.integer), [11, 12]);
-              return _u32CompositeValue(
-                WasmComponentValueDataKind.tuple,
-                const [21, 22],
-              );
+              return _u32CompositeValue(ComponentValueDataKind.tuple, const [
+                21,
+                22,
+              ]);
             },
           },
           componentFunctions: {
             0: (args) {
-              final tuple = args.single! as WasmComponentValueData;
-              expect(tuple.kind, WasmComponentValueDataKind.tuple);
+              final tuple = args.single! as ComponentValueData;
+              expect(tuple.kind, ComponentValueDataKind.tuple);
               expect(tuple.items.map((item) => item.integer), [31, 32]);
-              return _u32CompositeValue(
-                WasmComponentValueDataKind.tuple,
-                const [41, 42],
-              );
+              return _u32CompositeValue(ComponentValueDataKind.tuple, const [
+                41,
+                42,
+              ]);
             },
           },
         );
@@ -2543,22 +2499,22 @@ void main() {
           fixedListPlans,
           coreFunctions: {
             0: (args) {
-              final fixedList = args.single! as WasmComponentValueData;
-              expect(fixedList.kind, WasmComponentValueDataKind.fixedList);
+              final fixedList = args.single! as ComponentValueData;
+              expect(fixedList.kind, ComponentValueDataKind.fixedList);
               expect(fixedList.items.map((item) => item.integer), [1, 2, 3]);
               return _u32CompositeValue(
-                WasmComponentValueDataKind.fixedList,
+                ComponentValueDataKind.fixedList,
                 const [4, 5, 6],
               );
             },
           },
           componentFunctions: {
             0: (args) {
-              final fixedList = args.single! as WasmComponentValueData;
-              expect(fixedList.kind, WasmComponentValueDataKind.fixedList);
+              final fixedList = args.single! as ComponentValueData;
+              expect(fixedList.kind, ComponentValueDataKind.fixedList);
               expect(fixedList.items.map((item) => item.integer), [7, 8, 9]);
               return _u32CompositeValue(
-                WasmComponentValueDataKind.fixedList,
+                ComponentValueDataKind.fixedList,
                 const [10, 11, 12],
               );
             },
@@ -2602,11 +2558,11 @@ void main() {
           final labels = [for (var i = 1; i <= width; i++) 'f$i'];
           var coreResult = 0;
           List<String>? loweredLabels;
-          final program = const WASIComponentCanonicalAdapterHost()
+          final program = const ComponentCanonicalAdapterHost()
               .bindAdapterPlans(
                 [
-                  _flagsAdapterPlan(labels, WasmComponentCanonicalKind.lift),
-                  _flagsAdapterPlan(labels, WasmComponentCanonicalKind.lower),
+                  _flagsAdapterPlan(labels, ComponentCanonicalKind.lift),
+                  _flagsAdapterPlan(labels, ComponentCanonicalKind.lower),
                 ],
                 coreFunctions: {
                   0: (args) {
@@ -2618,11 +2574,11 @@ void main() {
                 },
                 componentFunctions: {
                   0: (args) {
-                    final flags = args.single! as WasmComponentValueData;
-                    expect(flags.kind, WasmComponentValueDataKind.flags);
+                    final flags = args.single! as ComponentValueData;
+                    expect(flags.kind, ComponentValueDataKind.flags);
                     loweredLabels = flags.labels;
                     return asyncCallbacks
-                        ? Future<WasmComponentValueData>.value(flags)
+                        ? Future<ComponentValueData>.value(flags)
                         : flags;
                   },
                 },
@@ -2646,8 +2602,8 @@ void main() {
                             _flagsValue([]),
                           ])
                         : program.invokeLiftedCore(0, [_flagsValue([])]))
-                    as WasmComponentValueData;
-            expect(lifted.kind, WasmComponentValueDataKind.flags);
+                    as ComponentValueData;
+            expect(lifted.kind, ComponentValueDataKind.flags);
             expect(lifted.labels, case_.expectedLabels);
             final lowered = asyncCallbacks
                 ? await program.invokeLoweredCoreAsync(1, [case_.bits])
@@ -2665,32 +2621,27 @@ void main() {
       var componentResult = _flagsValue([]);
       var coreCalls = 0;
       var componentCalls = 0;
-      final program = const WASIComponentCanonicalAdapterHost()
-          .bindAdapterPlans(
-            [
-              _flagsAdapterPlan(labels, WasmComponentCanonicalKind.lift),
-              _flagsAdapterPlan(labels, WasmComponentCanonicalKind.lower),
-            ],
-            coreFunctions: {
-              0: (_) {
-                coreCalls++;
-                return coreResult;
-              },
-            },
-            componentFunctions: {
-              0: (args) {
-                componentCalls++;
-                expect(
-                  (args.single! as WasmComponentValueData).labels,
-                  isEmpty,
-                );
-                return componentResult;
-              },
-            },
-          );
+      final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+        [
+          _flagsAdapterPlan(labels, ComponentCanonicalKind.lift),
+          _flagsAdapterPlan(labels, ComponentCanonicalKind.lower),
+        ],
+        coreFunctions: {
+          0: (_) {
+            coreCalls++;
+            return coreResult;
+          },
+        },
+        componentFunctions: {
+          0: (args) {
+            componentCalls++;
+            expect((args.single! as ComponentValueData).labels, isEmpty);
+            return componentResult;
+          },
+        },
+      );
       final lifted =
-          program.invokeLiftedCore(0, [_flagsValue([])])!
-              as WasmComponentValueData;
+          program.invokeLiftedCore(0, [_flagsValue([])])! as ComponentValueData;
       expect(lifted.labels, isEmpty);
       expect(program.invokeLoweredCore(1, [0x8]), [0]);
 
@@ -2716,32 +2667,32 @@ void main() {
     });
 
     test('invokes flags and enum adapter programs through flat scalars', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalFlagsEnumLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
 
       final program = host.bindAdapterPlans(
         plans,
         coreFunctions: {
           0: (args) {
-            final flags = args.single! as WasmComponentValueData;
-            expect(flags.kind, WasmComponentValueDataKind.flags);
+            final flags = args.single! as ComponentValueData;
+            expect(flags.kind, ComponentValueDataKind.flags);
             expect(flags.labels, ['read', 'exec']);
-            return WasmComponentValueData(
-              kind: WasmComponentValueDataKind.flags,
+            return ComponentValueData(
+              kind: ComponentValueDataKind.flags,
               rawBytes: Uint8List(0),
               labels: ['read', 'write'],
             );
           },
           1: (args) {
-            final color = args.single! as WasmComponentValueData;
-            expect(color.kind, WasmComponentValueDataKind.enumeration);
+            final color = args.single! as ComponentValueData;
+            expect(color.kind, ComponentValueDataKind.enumeration);
             expect(color.index, 1);
             expect(color.label, 'green');
-            return WasmComponentValueData(
-              kind: WasmComponentValueDataKind.enumeration,
+            return ComponentValueData(
+              kind: ComponentValueDataKind.enumeration,
               rawBytes: Uint8List(0),
               label: 'blue',
             );
@@ -2749,22 +2700,22 @@ void main() {
         },
         componentFunctions: {
           0: (args) {
-            final flags = args.single! as WasmComponentValueData;
-            expect(flags.kind, WasmComponentValueDataKind.flags);
+            final flags = args.single! as ComponentValueData;
+            expect(flags.kind, ComponentValueDataKind.flags);
             expect(flags.labels, ['write']);
-            return WasmComponentValueData(
-              kind: WasmComponentValueDataKind.flags,
+            return ComponentValueData(
+              kind: ComponentValueDataKind.flags,
               rawBytes: Uint8List(0),
               labels: ['exec'],
             );
           },
           1: (args) {
-            final color = args.single! as WasmComponentValueData;
-            expect(color.kind, WasmComponentValueDataKind.enumeration);
+            final color = args.single! as ComponentValueData;
+            expect(color.kind, ComponentValueDataKind.enumeration);
             expect(color.index, 0);
             expect(color.label, 'red');
-            return WasmComponentValueData(
-              kind: WasmComponentValueDataKind.enumeration,
+            return ComponentValueData(
+              kind: ComponentValueDataKind.enumeration,
               rawBytes: Uint8List(0),
               index: 1,
             );
@@ -2780,11 +2731,11 @@ void main() {
     });
 
     test('invokes list adapter programs through flat pointer length pairs', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalU32ListLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
       final realloc = _bumpRealloc(memory, start: 512);
       _writeU32List(memory, 64, const [3, 5]);
@@ -2794,16 +2745,16 @@ void main() {
         plans,
         coreFunctions: {
           1: (args) {
-            final list = args.single! as WasmComponentValueData;
-            expect(list.kind, WasmComponentValueDataKind.list);
+            final list = args.single! as ComponentValueData;
+            expect(list.kind, ComponentValueDataKind.list);
             expect(list.items.map((item) => item.integer), [3, 5]);
             return _u32ListValue(const [7, 13, 17]);
           },
         },
         componentFunctions: {
           0: (args) {
-            final list = args.single! as WasmComponentValueData;
-            expect(list.kind, WasmComponentValueDataKind.list);
+            final list = args.single! as ComponentValueData;
+            expect(list.kind, ComponentValueDataKind.list);
             expect(list.items.map((item) => item.integer), [11]);
             return _u32ListValue(const [19, 23]);
           },
@@ -2845,18 +2796,18 @@ void main() {
     });
 
     test('invokes variant adapter programs through flat tag payload pairs', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalU32VariantLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
 
       final program = host.bindAdapterPlans(
         plans,
         coreFunctions: {
           1: (args) {
-            final variant = args.single! as WasmComponentValueData;
-            expect(variant.kind, WasmComponentValueDataKind.variant);
+            final variant = args.single! as ComponentValueData;
+            expect(variant.kind, ComponentValueDataKind.variant);
             expect(variant.index, 1);
             expect(variant.label, 'left');
             expect(variant.associatedValue!.integer, 31);
@@ -2865,8 +2816,8 @@ void main() {
         },
         componentFunctions: {
           0: (args) {
-            final variant = args.single! as WasmComponentValueData;
-            expect(variant.kind, WasmComponentValueDataKind.variant);
+            final variant = args.single! as ComponentValueData;
+            expect(variant.kind, ComponentValueDataKind.variant);
             expect(variant.index, 0);
             expect(variant.label, 'empty');
             expect(variant.associatedValue, isNull);
@@ -2885,18 +2836,18 @@ void main() {
     });
 
     test('invokes option adapter programs through flat tag payload pairs', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalU32OptionLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
 
       final program = host.bindAdapterPlans(
         plans,
         coreFunctions: {
           1: (args) {
-            final option = args.single! as WasmComponentValueData;
-            expect(option.kind, WasmComponentValueDataKind.option);
+            final option = args.single! as ComponentValueData;
+            expect(option.kind, ComponentValueDataKind.option);
             expect(option.index, 1);
             expect(option.label, 'some');
             expect(option.isSome, isTrue);
@@ -2906,8 +2857,8 @@ void main() {
         },
         componentFunctions: {
           0: (args) {
-            final option = args.single! as WasmComponentValueData;
-            expect(option.kind, WasmComponentValueDataKind.option);
+            final option = args.single! as ComponentValueData;
+            expect(option.kind, ComponentValueDataKind.option);
             expect(option.index, 0);
             expect(option.label, 'none');
             expect(option.isSome, isFalse);
@@ -2927,18 +2878,18 @@ void main() {
     });
 
     test('invokes result adapter programs through flat tag payload pairs', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalU32ResultLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
 
       final program = host.bindAdapterPlans(
         plans,
         coreFunctions: {
           1: (args) {
-            final result = args.single! as WasmComponentValueData;
-            expect(result.kind, WasmComponentValueDataKind.result);
+            final result = args.single! as ComponentValueData;
+            expect(result.kind, ComponentValueDataKind.result);
             expect(result.index, 0);
             expect(result.label, 'ok');
             expect(result.isOk, isTrue);
@@ -2948,8 +2899,8 @@ void main() {
         },
         componentFunctions: {
           0: (args) {
-            final result = args.single! as WasmComponentValueData;
-            expect(result.kind, WasmComponentValueDataKind.result);
+            final result = args.single! as ComponentValueData;
+            expect(result.kind, ComponentValueDataKind.result);
             expect(result.index, 1);
             expect(result.label, 'error');
             expect(result.isOk, isFalse);
@@ -2969,11 +2920,11 @@ void main() {
     });
 
     test('invokes adapter programs through flat primitive values', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalPrimitiveLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
 
       final program = host.bindAdapterPlans(
         plans,
@@ -2990,48 +2941,48 @@ void main() {
       final cases =
           <
             ({
-              WasmComponentPrimitiveValueType primitive,
+              ComponentPrimitiveValueType primitive,
               Object coreValue,
               Object componentValue,
             })
           >[
             (
-              primitive: WasmComponentPrimitiveValueType.s8,
+              primitive: ComponentPrimitiveValueType.s8,
               coreValue: 0xff,
               componentValue: -1,
             ),
             (
-              primitive: WasmComponentPrimitiveValueType.u8,
+              primitive: ComponentPrimitiveValueType.u8,
               coreValue: -1,
               componentValue: 0xff,
             ),
             (
-              primitive: WasmComponentPrimitiveValueType.s16,
+              primitive: ComponentPrimitiveValueType.s16,
               coreValue: 0xffff,
               componentValue: -1,
             ),
             (
-              primitive: WasmComponentPrimitiveValueType.u16,
+              primitive: ComponentPrimitiveValueType.u16,
               coreValue: -1,
               componentValue: 0xffff,
             ),
             (
-              primitive: WasmComponentPrimitiveValueType.s32,
+              primitive: ComponentPrimitiveValueType.s32,
               coreValue: 0xffffffff,
               componentValue: -1,
             ),
             (
-              primitive: WasmComponentPrimitiveValueType.u32,
+              primitive: ComponentPrimitiveValueType.u32,
               coreValue: -1,
               componentValue: 0xffffffff,
             ),
             (
-              primitive: WasmComponentPrimitiveValueType.s64,
+              primitive: ComponentPrimitiveValueType.s64,
               coreValue: BigInt.parse('-9223372036854775808'),
               componentValue: BigInt.parse('-9223372036854775808'),
             ),
             (
-              primitive: WasmComponentPrimitiveValueType.u64,
+              primitive: ComponentPrimitiveValueType.u64,
               coreValue: -1,
               componentValue: BigInt.parse('ffffffffffffffff', radix: 16),
             ),
@@ -3039,16 +2990,15 @@ void main() {
 
       for (final case_ in cases) {
         Object? actual;
-        final program = const WASIComponentCanonicalAdapterHost()
-            .bindAdapterPlans(
-              [_primitiveLowerPlan(case_.primitive)],
-              componentFunctions: {
-                0: (args) {
-                  actual = args.single;
-                  return null;
-                },
-              },
-            );
+        final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+          [_primitiveLowerPlan(case_.primitive)],
+          componentFunctions: {
+            0: (args) {
+              actual = args.single;
+              return null;
+            },
+          },
+        );
 
         expect(
           program.invokeLoweredCore(0, <Object?>[case_.coreValue]),
@@ -3062,36 +3012,35 @@ void main() {
     test('coerces joined variant payload types in both directions', () {
       final lowerPlan = _mixedVariantAdapterPlan(
         canonicalIndex: 0,
-        kind: WasmComponentCanonicalKind.lower,
+        kind: ComponentCanonicalKind.lower,
       );
       final liftPlan = _mixedVariantAdapterPlan(
         canonicalIndex: 1,
-        kind: WasmComponentCanonicalKind.lift,
+        kind: ComponentCanonicalKind.lift,
       );
       Object? loweredValue;
       List<Object?>? liftedCoreArgs;
-      final program = const WASIComponentCanonicalAdapterHost()
-          .bindAdapterPlans(
-            [lowerPlan, liftPlan],
-            coreFunctions: {
-              0: (args) {
-                liftedCoreArgs = args;
-                return null;
-              },
-            },
-            componentFunctions: {
-              0: (args) {
-                loweredValue = args.single;
-                return null;
-              },
-            },
-          );
+      final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+        [lowerPlan, liftPlan],
+        coreFunctions: {
+          0: (args) {
+            liftedCoreArgs = args;
+            return null;
+          },
+        },
+        componentFunctions: {
+          0: (args) {
+            loweredValue = args.single;
+            return null;
+          },
+        },
+      );
 
       expect(
         program.invokeLoweredCore(0, const <Object?>[0, 0x3fc00000]),
         isEmpty,
       );
-      final lowered = loweredValue! as WasmComponentValueData;
+      final lowered = loweredValue! as ComponentValueData;
       expect(lowered.label, 'float');
       expect(lowered.associatedValue!.floatingPoint, 1.5);
 
@@ -3105,34 +3054,33 @@ void main() {
     test('coerces wide joined variant payload types in both directions', () {
       final lowerPlan = _wideVariantAdapterPlan(
         canonicalIndex: 0,
-        kind: WasmComponentCanonicalKind.lower,
+        kind: ComponentCanonicalKind.lower,
       );
       final liftPlan = _wideVariantAdapterPlan(
         canonicalIndex: 1,
-        kind: WasmComponentCanonicalKind.lift,
+        kind: ComponentCanonicalKind.lift,
       );
       final bits = BigInt.parse('3ff8000000000000', radix: 16);
       Object? loweredValue;
       List<Object?>? liftedCoreArgs;
-      final program = const WASIComponentCanonicalAdapterHost()
-          .bindAdapterPlans(
-            [lowerPlan, liftPlan],
-            coreFunctions: {
-              0: (args) {
-                liftedCoreArgs = args;
-                return null;
-              },
-            },
-            componentFunctions: {
-              0: (args) {
-                loweredValue = args.single;
-                return null;
-              },
-            },
-          );
+      final program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
+        [lowerPlan, liftPlan],
+        coreFunctions: {
+          0: (args) {
+            liftedCoreArgs = args;
+            return null;
+          },
+        },
+        componentFunctions: {
+          0: (args) {
+            loweredValue = args.single;
+            return null;
+          },
+        },
+      );
 
       expect(program.invokeLoweredCore(0, <Object?>[0, bits]), isEmpty);
-      final lowered = loweredValue! as WasmComponentValueData;
+      final lowered = loweredValue! as ComponentValueData;
       expect(lowered.label, 'float');
       expect(lowered.associatedValue!.floatingPoint, 1.5);
 
@@ -3144,18 +3092,18 @@ void main() {
     });
 
     test('blocks lowered imports during post-return and restores state', () {
-      late WASIComponentCanonicalAdapterProgram program;
+      late ComponentCanonicalAdapterProgram program;
       var lowerCalls = 0;
-      program = const WASIComponentCanonicalAdapterHost().bindAdapterPlans(
+      program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
         [
           _unitAdapterPlan(
             canonicalIndex: 0,
-            kind: WasmComponentCanonicalKind.lift,
+            kind: ComponentCanonicalKind.lift,
             postReturnIndex: 1,
           ),
           _unitAdapterPlan(
             canonicalIndex: 1,
-            kind: WasmComponentCanonicalKind.lower,
+            kind: ComponentCanonicalKind.lower,
           ),
         ],
         coreFunctions: {
@@ -3186,14 +3134,14 @@ void main() {
     });
 
     test('blocks lowered imports during realloc and restores state', () {
-      late WASIComponentCanonicalAdapterProgram program;
+      late ComponentCanonicalAdapterProgram program;
       var lowerCalls = 0;
-      program = const WASIComponentCanonicalAdapterHost().bindAdapterPlans(
+      program = const ComponentCanonicalAdapterHost().bindAdapterPlans(
         [
           _stringLiftPlan(canonicalIndex: 0),
           _unitAdapterPlan(
             canonicalIndex: 1,
-            kind: WasmComponentCanonicalKind.lower,
+            kind: ComponentCanonicalKind.lower,
           ),
         ],
         coreFunctions: {0: (_) => null},
@@ -3230,11 +3178,11 @@ void main() {
     });
 
     test('invokes error-context adapter programs through flat handles', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalErrorContextLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
 
       final program = host.bindAdapterPlans(
         plans,
@@ -3289,18 +3237,18 @@ void main() {
     });
 
     test('invokes string adapter programs through flat scalar values', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalStringLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
       final realloc = _bumpRealloc(memory);
-      final input = writeWASIComponentCanonicalString(
+      final input = writeComponentCanonicalString(
         memory,
         realloc,
         'guest',
-        WASIComponentCanonicalStringEncoding.utf8,
+        ComponentCanonicalStringEncoding.utf8,
       );
 
       final program = host.bindAdapterPlans(
@@ -3327,11 +3275,11 @@ void main() {
       );
       expect(lifted, hasLength(2));
       expect(
-        readWASIComponentCanonicalString(
+        readComponentCanonicalString(
           memory,
           lifted[0]! as int,
           lifted[1]! as int,
-          WASIComponentCanonicalStringEncoding.utf8,
+          ComponentCanonicalStringEncoding.utf8,
         ),
         'lifted:guest',
       );
@@ -3344,11 +3292,11 @@ void main() {
       );
       expect(lowered, hasLength(2));
       expect(
-        readWASIComponentCanonicalString(
+        readComponentCanonicalString(
           memory,
           lowered[0]! as int,
           lowered[1]! as int,
-          WASIComponentCanonicalStringEncoding.utf8,
+          ComponentCanonicalStringEncoding.utf8,
         ),
         'lowered:guest',
       );
@@ -3369,20 +3317,20 @@ void main() {
     });
 
     test('invokes string adapter programs through canonical value memory', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalStringLiftLowerComponentBytes(),
       );
       final plans = componentCanonicalAdapterPlans(component);
-      final host = const WASIComponentCanonicalAdapterHost();
+      final host = const ComponentCanonicalAdapterHost();
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
       final realloc = _bumpRealloc(memory);
-      final input = writeWASIComponentCanonicalString(
+      final input = writeComponentCanonicalString(
         memory,
         realloc,
         'guest',
-        WASIComponentCanonicalStringEncoding.utf8,
+        ComponentCanonicalStringEncoding.utf8,
       );
-      writeWASIComponentMemoryStringRecord(memory, 32, input);
+      writeComponentMemoryStringRecord(memory, 32, input);
 
       final program = host.bindAdapterPlans(
         plans,
@@ -3411,10 +3359,10 @@ void main() {
         'lifted:guest',
       );
       expect(
-        readWASIComponentCanonicalStringRecord(
+        readComponentCanonicalStringRecord(
           memory,
           64,
-          WASIComponentCanonicalStringEncoding.utf8,
+          ComponentCanonicalStringEncoding.utf8,
         ),
         'lifted:guest',
       );
@@ -3430,10 +3378,10 @@ void main() {
         'lowered:guest',
       );
       expect(
-        readWASIComponentCanonicalStringRecord(
+        readComponentCanonicalStringRecord(
           memory,
           96,
-          WASIComponentCanonicalStringEncoding.utf8,
+          ComponentCanonicalStringEncoding.utf8,
         ),
         'lowered:guest',
       );
@@ -3452,10 +3400,10 @@ void main() {
     });
 
     test('binds primitive adapter programs from component host plans', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalPrimitiveLiftLowerComponentBytes(),
       );
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -3485,19 +3433,19 @@ void main() {
     });
 
     test('binds string adapters into unified component host programs', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalStringLiftLowerComponentBytes(),
       );
-      final host = WASIComponentHost();
+      final host = ComponentHost();
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
       final realloc = _bumpRealloc(memory);
-      final input = writeWASIComponentCanonicalString(
+      final input = writeComponentCanonicalString(
         memory,
         realloc,
         'guest',
-        WASIComponentCanonicalStringEncoding.utf8,
+        ComponentCanonicalStringEncoding.utf8,
       );
-      writeWASIComponentMemoryStringRecord(memory, 32, input);
+      writeComponentMemoryStringRecord(memory, 32, input);
 
       final plan = host.prepareComponent(component);
       final binding = plan.bind(
@@ -3523,11 +3471,11 @@ void main() {
       );
       expect(lifted, hasLength(2));
       expect(
-        readWASIComponentCanonicalString(
+        readComponentCanonicalString(
           memory,
           lifted[0]! as int,
           lifted[1]! as int,
-          WASIComponentCanonicalStringEncoding.utf8,
+          ComponentCanonicalStringEncoding.utf8,
         ),
         'lifted:guest',
       );
@@ -3540,11 +3488,11 @@ void main() {
       );
       expect(lowered, hasLength(2));
       expect(
-        readWASIComponentCanonicalString(
+        readComponentCanonicalString(
           memory,
           lowered[0]! as int,
           lowered[1]! as int,
-          WASIComponentCanonicalStringEncoding.utf8,
+          ComponentCanonicalStringEncoding.utf8,
         ),
         'lowered:guest',
       );
@@ -3560,10 +3508,10 @@ void main() {
         'lifted:guest',
       );
       expect(
-        readWASIComponentCanonicalStringRecord(
+        readComponentCanonicalStringRecord(
           memory,
           64,
-          WASIComponentCanonicalStringEncoding.utf8,
+          ComponentCanonicalStringEncoding.utf8,
         ),
         'lifted:guest',
       );
@@ -3578,17 +3526,17 @@ void main() {
         'lowered:guest',
       );
       expect(
-        readWASIComponentCanonicalStringRecord(
+        readComponentCanonicalStringRecord(
           memory,
           96,
-          WASIComponentCanonicalStringEncoding.utf8,
+          ComponentCanonicalStringEncoding.utf8,
         ),
         'lowered:guest',
       );
     });
 
     test('binds primitive adapter programs through Preview3 only', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         canonicalPrimitiveLiftLowerComponentBytes(),
       );
 
@@ -3631,9 +3579,7 @@ void main() {
     });
 
     test('exposes resource adapter plans through Preview3 preparation', () {
-      final component = WasmComponent.decode(
-        canonicalResourceLiftComponentBytes(),
-      );
+      final component = Component.decode(canonicalResourceLiftComponentBytes());
       final host = WASIPreview3ComponentHost();
 
       final plan = host.prepareComponent(component);
@@ -3644,7 +3590,7 @@ void main() {
       expect(plan.adapterPlans, hasLength(1));
 
       final adapter = plan.adapterPlans.single;
-      expect(adapter.kind, WasmComponentCanonicalKind.lift);
+      expect(adapter.kind, ComponentCanonicalKind.lift);
       expect(adapter.hasResourceHandles, isTrue);
       expect(adapter.hasDynamicPayload, isFalse);
       expect(adapter.resourceUses, hasLength(3));
@@ -3657,16 +3603,16 @@ void main() {
       expect(adapter.params[0].alignment, 4);
       expect(
         adapter.params[0].resourceUses.single.handleKind,
-        WASIComponentResourceHandleKind.own,
+        ComponentResourceHandleKind.own,
       );
       expect(adapter.params[0].flatLength, 1);
       expect(
         adapter.params[0].flatLayout!.kind,
-        WASIComponentCanonicalAdapterFlatValueKind.resource,
+        ComponentCanonicalAdapterFlatValueKind.resource,
       );
       expect(
         adapter.params[0].flatLayout!.handleKind,
-        WASIComponentResourceHandleKind.own,
+        ComponentResourceHandleKind.own,
       );
       expect(
         adapter.params[0].flatLayout!.resourceTypeIndex,
@@ -3680,16 +3626,16 @@ void main() {
       expect(adapter.params[1].alignment, 4);
       expect(
         adapter.params[1].resourceUses.single.handleKind,
-        WASIComponentResourceHandleKind.borrow,
+        ComponentResourceHandleKind.borrow,
       );
       expect(adapter.params[1].flatLength, 1);
       expect(
         adapter.params[1].flatLayout!.kind,
-        WASIComponentCanonicalAdapterFlatValueKind.resource,
+        ComponentCanonicalAdapterFlatValueKind.resource,
       );
       expect(
         adapter.params[1].flatLayout!.handleKind,
-        WASIComponentResourceHandleKind.borrow,
+        ComponentResourceHandleKind.borrow,
       );
       expect(
         adapter.params[1].flatLayout!.resourceTypeIndex,
@@ -3703,23 +3649,23 @@ void main() {
       expect(adapter.result!.alignment, 4);
       expect(
         adapter.result!.resourceUses.single.handleKind,
-        WASIComponentResourceHandleKind.own,
+        ComponentResourceHandleKind.own,
       );
       expect(adapter.result!.flatLength, 1);
       expect(
         adapter.result!.flatLayout!.kind,
-        WASIComponentCanonicalAdapterFlatValueKind.resource,
+        ComponentCanonicalAdapterFlatValueKind.resource,
       );
       expect(
         adapter.result!.flatLayout!.handleKind,
-        WASIComponentResourceHandleKind.own,
+        ComponentResourceHandleKind.own,
       );
       expect(
         adapter.result!.flatLayout!.resourceTypeIndex,
         adapter.result!.resourceUses.single.resourceTypeIndex,
       );
 
-      const adapterHost = WASIComponentCanonicalAdapterHost();
+      const adapterHost = ComponentCanonicalAdapterHost();
       final operation = adapterHost.bindLiftCoreFunction(adapter, (args) {
         expect(args, [101, 202]);
         return 303;
@@ -3788,7 +3734,7 @@ void main() {
     test(
       'lowers async borrowed handles into the current callee task',
       () async {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           canonicalResourceLiftComponentBytes(),
         );
         final host = WASIPreview3ComponentHost();
@@ -3800,7 +3746,7 @@ void main() {
         final source = table.insert<int>(resourceType, 20);
         late int loweredBorrow;
         final adapter = plan.adapterPlans.single;
-        final asyncAdapter = WASIComponentCanonicalAdapterPlan(
+        final asyncAdapter = ComponentCanonicalAdapterPlan(
           canonicalIndex: adapter.canonicalIndex,
           definition: adapter.definition,
           functionType: adapter.functionType,
@@ -3856,11 +3802,11 @@ void main() {
     );
 
     test('rejects stackless async borrow preparation without a task', () {
-      const borrowed = WASIComponentCanonicalAdapterFlatValuePlan.resource(
-        handleKind: WASIComponentResourceHandleKind.borrow,
+      const borrowed = ComponentCanonicalAdapterFlatValuePlan.resource(
+        handleKind: ComponentResourceHandleKind.borrow,
         resourceTypeIndex: 0,
       );
-      final canonicalHost = WASIComponentCanonicalHost();
+      final canonicalHost = ComponentCanonicalHost();
       final table = canonicalHost.table;
       final resourceType = table.defineType<int>('async-borrow-source');
       final source = table.insert<int>(resourceType, 21);
@@ -3889,11 +3835,11 @@ void main() {
     test(
       'keeps sync borrow aliases through post-return then releases them',
       () {
-        const borrowed = WASIComponentCanonicalAdapterFlatValuePlan.resource(
-          handleKind: WASIComponentResourceHandleKind.borrow,
+        const borrowed = ComponentCanonicalAdapterFlatValuePlan.resource(
+          handleKind: ComponentResourceHandleKind.borrow,
           resourceTypeIndex: 0,
         );
-        final canonicalHost = WASIComponentCanonicalHost();
+        final canonicalHost = ComponentCanonicalHost();
         final table = canonicalHost.table;
         final dropped = <int>[];
         final resourceType = table.defineType<int>(
@@ -3944,11 +3890,11 @@ void main() {
     );
 
     test('does not double-release a sync borrow dropped by core Wasm', () {
-      const borrowed = WASIComponentCanonicalAdapterFlatValuePlan.resource(
-        handleKind: WASIComponentResourceHandleKind.borrow,
+      const borrowed = ComponentCanonicalAdapterFlatValuePlan.resource(
+        handleKind: ComponentResourceHandleKind.borrow,
         resourceTypeIndex: 0,
       );
-      final canonicalHost = WASIComponentCanonicalHost();
+      final canonicalHost = ComponentCanonicalHost();
       final table = canonicalHost.table;
       final dropped = <int>[];
       final resourceType = table.defineType<int>(
@@ -3979,11 +3925,11 @@ void main() {
     });
 
     test('releases sync borrow aliases when the core callback throws', () {
-      const borrowed = WASIComponentCanonicalAdapterFlatValuePlan.resource(
-        handleKind: WASIComponentResourceHandleKind.borrow,
+      const borrowed = ComponentCanonicalAdapterFlatValuePlan.resource(
+        handleKind: ComponentResourceHandleKind.borrow,
         resourceTypeIndex: 0,
       );
-      final canonicalHost = WASIComponentCanonicalHost();
+      final canonicalHost = ComponentCanonicalHost();
       final table = canonicalHost.table;
       final dropped = <int>[];
       final resourceType = table.defineType<int>(
@@ -4017,89 +3963,85 @@ void main() {
     });
 
     test('lowers borrowed leaves across supported nested flat layouts', () {
-      const borrowed = WASIComponentCanonicalAdapterFlatValuePlan.resource(
-        handleKind: WASIComponentResourceHandleKind.borrow,
+      const borrowed = ComponentCanonicalAdapterFlatValuePlan.resource(
+        handleKind: ComponentResourceHandleKind.borrow,
         resourceTypeIndex: 0,
       );
-      const u32 = WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-        WasmComponentPrimitiveValueType.u32,
+      const u32 = ComponentCanonicalAdapterFlatValuePlan.primitive(
+        ComponentPrimitiveValueType.u32,
       );
       final cases =
           <
             ({
-              WASIComponentCanonicalAdapterFlatValuePlan layout,
+              ComponentCanonicalAdapterFlatValuePlan layout,
               Object value,
               List<Object?> expected,
             })
           >[
             (
-              layout:
-                  const WASIComponentCanonicalAdapterFlatValuePlan.composite(
-                    kind: WASIComponentCanonicalAdapterFlatValueKind.record,
-                    fields: [
-                      WASIComponentCanonicalAdapterFlatFieldPlan(
-                        label: 'borrowed',
-                        value: borrowed,
-                      ),
-                      WASIComponentCanonicalAdapterFlatFieldPlan(
-                        label: 'code',
-                        value: u32,
-                      ),
-                    ],
+              layout: const ComponentCanonicalAdapterFlatValuePlan.composite(
+                kind: ComponentCanonicalAdapterFlatValueKind.record,
+                fields: [
+                  ComponentCanonicalAdapterFlatFieldPlan(
+                    label: 'borrowed',
+                    value: borrowed,
                   ),
-              value: _u32CompositeValue(
-                WasmComponentValueDataKind.record,
-                const [1, 7],
+                  ComponentCanonicalAdapterFlatFieldPlan(
+                    label: 'code',
+                    value: u32,
+                  ),
+                ],
               ),
+              value: _u32CompositeValue(ComponentValueDataKind.record, const [
+                1,
+                7,
+              ]),
               expected: const <Object?>[1001, 7],
             ),
             (
-              layout:
-                  const WASIComponentCanonicalAdapterFlatValuePlan.composite(
-                    kind: WASIComponentCanonicalAdapterFlatValueKind.tuple,
-                    fields: [
-                      WASIComponentCanonicalAdapterFlatFieldPlan(
-                        label: '0',
-                        value: borrowed,
-                      ),
-                    ],
+              layout: const ComponentCanonicalAdapterFlatValuePlan.composite(
+                kind: ComponentCanonicalAdapterFlatValueKind.tuple,
+                fields: [
+                  ComponentCanonicalAdapterFlatFieldPlan(
+                    label: '0',
+                    value: borrowed,
                   ),
-              value: _u32CompositeValue(
-                WasmComponentValueDataKind.tuple,
-                const [2],
+                ],
               ),
+              value: _u32CompositeValue(ComponentValueDataKind.tuple, const [
+                2,
+              ]),
               expected: const <Object?>[1002],
             ),
             (
-              layout:
-                  const WASIComponentCanonicalAdapterFlatValuePlan.composite(
-                    kind: WASIComponentCanonicalAdapterFlatValueKind.fixedList,
-                    fields: [
-                      WASIComponentCanonicalAdapterFlatFieldPlan(
-                        label: '0',
-                        value: borrowed,
-                      ),
-                      WASIComponentCanonicalAdapterFlatFieldPlan(
-                        label: '1',
-                        value: borrowed,
-                      ),
-                    ],
+              layout: const ComponentCanonicalAdapterFlatValuePlan.composite(
+                kind: ComponentCanonicalAdapterFlatValueKind.fixedList,
+                fields: [
+                  ComponentCanonicalAdapterFlatFieldPlan(
+                    label: '0',
+                    value: borrowed,
                   ),
+                  ComponentCanonicalAdapterFlatFieldPlan(
+                    label: '1',
+                    value: borrowed,
+                  ),
+                ],
+              ),
               value: _u32CompositeValue(
-                WasmComponentValueDataKind.fixedList,
+                ComponentValueDataKind.fixedList,
                 const [3, 4],
               ),
               expected: const <Object?>[1003, 1004],
             ),
             (
-              layout: const WASIComponentCanonicalAdapterFlatValuePlan.option(
+              layout: const ComponentCanonicalAdapterFlatValuePlan.option(
                 element: borrowed,
               ),
               value: _u32SomeValue(5),
               expected: const <Object?>[1, 1005],
             ),
             (
-              layout: const WASIComponentCanonicalAdapterFlatValuePlan.result(
+              layout: const ComponentCanonicalAdapterFlatValuePlan.result(
                 ok: borrowed,
                 error: null,
               ),
@@ -4107,9 +4049,9 @@ void main() {
               expected: const <Object?>[0, 1006],
             ),
             (
-              layout: const WASIComponentCanonicalAdapterFlatValuePlan.variant(
+              layout: const ComponentCanonicalAdapterFlatValuePlan.variant(
                 cases: [
-                  WASIComponentCanonicalAdapterFlatCasePlan(
+                  ComponentCanonicalAdapterFlatCasePlan(
                     label: 'borrowed',
                     value: borrowed,
                   ),
@@ -4123,8 +4065,8 @@ void main() {
       for (final testCase in cases) {
         List<Object?>? seen;
         final program =
-            WASIComponentCanonicalAdapterHost(
-              borrowLowering: (_) => WASIComponentCanonicalBorrowLowering(
+            ComponentCanonicalAdapterHost(
+              borrowLowering: (_) => ComponentCanonicalBorrowLowering(
                 lower: (handle) => handle + 1000,
                 close: () {},
                 isCallScoped: false,
@@ -4144,35 +4086,34 @@ void main() {
       }
 
       final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
-      const listType = WasmComponentValueType.typeIndex(2);
-      final listCodec =
-          WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
-            listType,
-            const <WasmComponentTypeDefinition>[
-              WasmComponentTypeDefinition(
-                kind: WasmComponentTypeKind.resource,
-                resource: WasmComponentResourceType.abstract(),
-              ),
-              WasmComponentTypeDefinition(
-                kind: WasmComponentTypeKind.definedValue,
-                definedValue: WasmComponentDefinedValueType(
-                  kind: WasmComponentDefinedValueTypeKind.borrow,
-                  typeIndex: 0,
-                ),
-              ),
-              WasmComponentTypeDefinition(
-                kind: WasmComponentTypeKind.definedValue,
-                definedValue: WasmComponentDefinedValueType(
-                  kind: WasmComponentDefinedValueTypeKind.list,
-                  elementType: WasmComponentValueType.typeIndex(1),
-                ),
-              ),
-            ],
-          )!;
+      const listType = ComponentValueType.typeIndex(2);
+      final listCodec = ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+        listType,
+        const <ComponentTypeDefinition>[
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.resource,
+            resource: ComponentResourceDefinition.abstract(),
+          ),
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.borrow,
+              typeIndex: 0,
+            ),
+          ),
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.list,
+              elementType: ComponentValueType.typeIndex(1),
+            ),
+          ),
+        ],
+      )!;
       List<Object?>? listArgs;
       final listProgram =
-          WASIComponentCanonicalAdapterHost(
-            borrowLowering: (_) => WASIComponentCanonicalBorrowLowering(
+          ComponentCanonicalAdapterHost(
+            borrowLowering: (_) => ComponentCanonicalBorrowLowering(
               lower: (handle) => handle + 1000,
               close: () {},
               isCallScoped: false,
@@ -4180,7 +4121,7 @@ void main() {
           ).bindAdapterPlans(
             [
               _borrowLiftPlan(
-                WASIComponentCanonicalAdapterFlatValuePlan.list(
+                ComponentCanonicalAdapterFlatValuePlan.list(
                   element: borrowed,
                   memoryCodec: listCodec,
                 ),
@@ -4208,8 +4149,8 @@ void main() {
       expect(_readU32List(memory, 64, 2), const [1008, 1009]);
 
       final unsupported = _borrowLiftPlan(null);
-      final unsupportedProgram = WASIComponentCanonicalAdapterHost(
-        borrowLowering: (_) => WASIComponentCanonicalBorrowLowering(
+      final unsupportedProgram = ComponentCanonicalAdapterHost(
+        borrowLowering: (_) => ComponentCanonicalBorrowLowering(
           lower: (handle) => handle,
           close: () {},
           isCallScoped: false,
@@ -4223,31 +4164,31 @@ void main() {
   });
 }
 
-WASIComponentCanonicalAdapterPlan _borrowLiftPlan(
-  WASIComponentCanonicalAdapterFlatValuePlan? layout, {
+ComponentCanonicalAdapterPlan _borrowLiftPlan(
+  ComponentCanonicalAdapterFlatValuePlan? layout, {
   int? postReturnIndex,
   bool isAsync = false,
 }) {
-  const use = WASIComponentResourceUse(
+  const use = ComponentResourceUse(
     canonicalIndex: 0,
-    canonicalKind: WasmComponentCanonicalKind.lift,
+    canonicalKind: ComponentCanonicalKind.lift,
     path: 'canonical[0].param[0].borrowed',
-    handleKind: WASIComponentResourceHandleKind.borrow,
+    handleKind: ComponentResourceHandleKind.borrow,
     resourceTypeIndex: 0,
     binding: null,
   );
-  const type = WasmComponentValueType.typeIndex(0);
-  return WASIComponentCanonicalAdapterPlan(
+  const type = ComponentValueType.typeIndex(0);
+  return ComponentCanonicalAdapterPlan(
     canonicalIndex: 0,
-    definition: const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.lift,
+    definition: const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.lift,
       coreFunctionIndex: 0,
     ),
-    functionType: const WasmComponentFunctionType(
-      params: [WasmComponentLabeledValueType(label: 'value', type: type)],
+    functionType: const ComponentFunctionType(
+      params: [ComponentLabeledValueType(label: 'value', type: type)],
     ),
     params: [
-      WASIComponentCanonicalAdapterValuePlan(
+      ComponentCanonicalAdapterValuePlan(
         path: 'canonical[0].param[0].value',
         label: 'value',
         type: type,
@@ -4258,7 +4199,7 @@ WASIComponentCanonicalAdapterPlan _borrowLiftPlan(
     ],
     result: null,
     resourceUses: const [use],
-    stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+    stringEncoding: ComponentCanonicalStringEncoding.utf8,
     memoryIndex: null,
     reallocIndex: null,
     postReturnIndex: postReturnIndex,
@@ -4267,53 +4208,49 @@ WASIComponentCanonicalAdapterPlan _borrowLiftPlan(
   );
 }
 
-WasmComponentValueData _flagsValue(List<String> labels) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.flags,
-      rawBytes: Uint8List(0),
-      labels: labels,
-    );
+ComponentValueData _flagsValue(List<String> labels) => ComponentValueData(
+  kind: ComponentValueDataKind.flags,
+  rawBytes: Uint8List(0),
+  labels: labels,
+);
 
-WASIComponentCanonicalAdapterPlan _flagsAdapterPlan(
+ComponentCanonicalAdapterPlan _flagsAdapterPlan(
   List<String> labels,
-  WasmComponentCanonicalKind kind,
+  ComponentCanonicalKind kind,
 ) {
-  const type = WasmComponentValueType.typeIndex(0);
-  final index = kind == WasmComponentCanonicalKind.lift ? 0 : 1;
-  final valuePlan = WASIComponentCanonicalAdapterValuePlan(
+  const type = ComponentValueType.typeIndex(0);
+  final index = kind == ComponentCanonicalKind.lift ? 0 : 1;
+  final valuePlan = ComponentCanonicalAdapterValuePlan(
     path: 'canonical[$index].flags',
     label: 'flags',
     type: type,
-    memoryCodec:
-        WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(type, [
-          WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.flags,
-              labels: labels,
-            ),
-          ),
-        ]),
-    flatLayout: WASIComponentCanonicalAdapterFlatValuePlan.flags(
-      labels: labels,
-    ),
+    memoryCodec: ComponentCanonicalValueMemoryCodec.fromAdapterValueType(type, [
+      ComponentTypeDefinition(
+        kind: ComponentTypeKind.definedValue,
+        definedValue: ComponentDefinedValueType(
+          kind: ComponentDefinedValueTypeKind.flags,
+          labels: labels,
+        ),
+      ),
+    ]),
+    flatLayout: ComponentCanonicalAdapterFlatValuePlan.flags(labels: labels),
     resourceUses: const [],
   );
-  return WASIComponentCanonicalAdapterPlan(
+  return ComponentCanonicalAdapterPlan(
     canonicalIndex: index,
-    definition: WasmComponentCanonicalDefinition(
+    definition: ComponentCanonicalDefinition(
       kind: kind,
-      coreFunctionIndex: kind == WasmComponentCanonicalKind.lift ? 0 : null,
-      functionIndex: kind == WasmComponentCanonicalKind.lower ? 0 : null,
+      coreFunctionIndex: kind == ComponentCanonicalKind.lift ? 0 : null,
+      functionIndex: kind == ComponentCanonicalKind.lower ? 0 : null,
     ),
-    functionType: const WasmComponentFunctionType(
-      params: [WasmComponentLabeledValueType(label: 'flags', type: type)],
+    functionType: const ComponentFunctionType(
+      params: [ComponentLabeledValueType(label: 'flags', type: type)],
       result: type,
     ),
     params: [valuePlan],
     result: valuePlan,
     resourceUses: const [],
-    stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+    stringEncoding: ComponentCanonicalStringEncoding.utf8,
     memoryIndex: null,
     reallocIndex: null,
     postReturnIndex: null,
@@ -4322,38 +4259,35 @@ WASIComponentCanonicalAdapterPlan _flagsAdapterPlan(
   );
 }
 
-WASIComponentCanonicalAdapterPlan _primitiveLowerPlan(
-  WasmComponentPrimitiveValueType primitive,
+ComponentCanonicalAdapterPlan _primitiveLowerPlan(
+  ComponentPrimitiveValueType primitive,
 ) {
-  final type = WasmComponentValueType.primitive(primitive);
-  return WASIComponentCanonicalAdapterPlan(
+  final type = ComponentValueType.primitive(primitive);
+  return ComponentCanonicalAdapterPlan(
     canonicalIndex: 0,
-    definition: const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.lower,
+    definition: const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.lower,
       functionIndex: 0,
     ),
-    functionType: WasmComponentFunctionType(
-      params: [WasmComponentLabeledValueType(label: 'value', type: type)],
+    functionType: ComponentFunctionType(
+      params: [ComponentLabeledValueType(label: 'value', type: type)],
     ),
     params: [
-      WASIComponentCanonicalAdapterValuePlan(
+      ComponentCanonicalAdapterValuePlan(
         path: 'canonical[0].param[0].value',
         label: 'value',
         type: type,
-        memoryCodec:
-            WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
-              type,
-              const <WasmComponentTypeDefinition>[],
-            ),
-        flatLayout: WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-          primitive,
+        memoryCodec: ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+          type,
+          const <ComponentTypeDefinition>[],
         ),
-        resourceUses: const <WASIComponentResourceUse>[],
+        flatLayout: ComponentCanonicalAdapterFlatValuePlan.primitive(primitive),
+        resourceUses: const <ComponentResourceUse>[],
       ),
     ],
     result: null,
-    resourceUses: const <WASIComponentResourceUse>[],
-    stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+    resourceUses: const <ComponentResourceUse>[],
+    stringEncoding: ComponentCanonicalStringEncoding.utf8,
     memoryIndex: null,
     reallocIndex: null,
     postReturnIndex: null,
@@ -4362,74 +4296,70 @@ WASIComponentCanonicalAdapterPlan _primitiveLowerPlan(
   );
 }
 
-WASIComponentCanonicalAdapterPlan _mixedVariantAdapterPlan({
+ComponentCanonicalAdapterPlan _mixedVariantAdapterPlan({
   required int canonicalIndex,
-  required WasmComponentCanonicalKind kind,
+  required ComponentCanonicalKind kind,
 }) {
-  const type = WasmComponentValueType.typeIndex(0);
-  const definitions = <WasmComponentTypeDefinition>[
-    WasmComponentTypeDefinition(
-      kind: WasmComponentTypeKind.definedValue,
-      definedValue: WasmComponentDefinedValueType(
-        kind: WasmComponentDefinedValueTypeKind.variant,
+  const type = ComponentValueType.typeIndex(0);
+  const definitions = <ComponentTypeDefinition>[
+    ComponentTypeDefinition(
+      kind: ComponentTypeKind.definedValue,
+      definedValue: ComponentDefinedValueType(
+        kind: ComponentDefinedValueTypeKind.variant,
         cases: [
-          WasmComponentVariantCase(
+          ComponentVariantCase(
             label: 'float',
-            type: WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.f32,
-            ),
+            type: ComponentValueType.primitive(ComponentPrimitiveValueType.f32),
           ),
-          WasmComponentVariantCase(
+          ComponentVariantCase(
             label: 'integer',
-            type: WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.u32,
-            ),
+            type: ComponentValueType.primitive(ComponentPrimitiveValueType.u32),
           ),
         ],
       ),
     ),
   ];
-  const layout = WASIComponentCanonicalAdapterFlatValuePlan.variant(
+  const layout = ComponentCanonicalAdapterFlatValuePlan.variant(
     cases: [
-      WASIComponentCanonicalAdapterFlatCasePlan(
+      ComponentCanonicalAdapterFlatCasePlan(
         label: 'float',
-        value: WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-          WasmComponentPrimitiveValueType.f32,
+        value: ComponentCanonicalAdapterFlatValuePlan.primitive(
+          ComponentPrimitiveValueType.f32,
         ),
       ),
-      WASIComponentCanonicalAdapterFlatCasePlan(
+      ComponentCanonicalAdapterFlatCasePlan(
         label: 'integer',
-        value: WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-          WasmComponentPrimitiveValueType.u32,
+        value: ComponentCanonicalAdapterFlatValuePlan.primitive(
+          ComponentPrimitiveValueType.u32,
         ),
       ),
     ],
   );
-  final valuePlan = WASIComponentCanonicalAdapterValuePlan(
+  final valuePlan = ComponentCanonicalAdapterValuePlan(
     path: 'canonical[$canonicalIndex].param[0].value',
     label: 'value',
     type: type,
-    memoryCodec: WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+    memoryCodec: ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
       type,
       definitions,
     ),
     flatLayout: layout,
-    resourceUses: const <WASIComponentResourceUse>[],
+    resourceUses: const <ComponentResourceUse>[],
   );
-  return WASIComponentCanonicalAdapterPlan(
+  return ComponentCanonicalAdapterPlan(
     canonicalIndex: canonicalIndex,
-    definition: WasmComponentCanonicalDefinition(
+    definition: ComponentCanonicalDefinition(
       kind: kind,
-      coreFunctionIndex: kind == WasmComponentCanonicalKind.lift ? 0 : null,
-      functionIndex: kind == WasmComponentCanonicalKind.lower ? 0 : null,
+      coreFunctionIndex: kind == ComponentCanonicalKind.lift ? 0 : null,
+      functionIndex: kind == ComponentCanonicalKind.lower ? 0 : null,
     ),
-    functionType: const WasmComponentFunctionType(
-      params: [WasmComponentLabeledValueType(label: 'value', type: type)],
+    functionType: const ComponentFunctionType(
+      params: [ComponentLabeledValueType(label: 'value', type: type)],
     ),
     params: [valuePlan],
     result: null,
-    resourceUses: const <WASIComponentResourceUse>[],
-    stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+    resourceUses: const <ComponentResourceUse>[],
+    stringEncoding: ComponentCanonicalStringEncoding.utf8,
     memoryIndex: null,
     reallocIndex: null,
     postReturnIndex: null,
@@ -4438,74 +4368,70 @@ WASIComponentCanonicalAdapterPlan _mixedVariantAdapterPlan({
   );
 }
 
-WASIComponentCanonicalAdapterPlan _wideVariantAdapterPlan({
+ComponentCanonicalAdapterPlan _wideVariantAdapterPlan({
   required int canonicalIndex,
-  required WasmComponentCanonicalKind kind,
+  required ComponentCanonicalKind kind,
 }) {
-  const type = WasmComponentValueType.typeIndex(0);
-  const definitions = <WasmComponentTypeDefinition>[
-    WasmComponentTypeDefinition(
-      kind: WasmComponentTypeKind.definedValue,
-      definedValue: WasmComponentDefinedValueType(
-        kind: WasmComponentDefinedValueTypeKind.variant,
+  const type = ComponentValueType.typeIndex(0);
+  const definitions = <ComponentTypeDefinition>[
+    ComponentTypeDefinition(
+      kind: ComponentTypeKind.definedValue,
+      definedValue: ComponentDefinedValueType(
+        kind: ComponentDefinedValueTypeKind.variant,
         cases: [
-          WasmComponentVariantCase(
+          ComponentVariantCase(
             label: 'float',
-            type: WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.f64,
-            ),
+            type: ComponentValueType.primitive(ComponentPrimitiveValueType.f64),
           ),
-          WasmComponentVariantCase(
+          ComponentVariantCase(
             label: 'integer',
-            type: WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.u32,
-            ),
+            type: ComponentValueType.primitive(ComponentPrimitiveValueType.u32),
           ),
         ],
       ),
     ),
   ];
-  const layout = WASIComponentCanonicalAdapterFlatValuePlan.variant(
+  const layout = ComponentCanonicalAdapterFlatValuePlan.variant(
     cases: [
-      WASIComponentCanonicalAdapterFlatCasePlan(
+      ComponentCanonicalAdapterFlatCasePlan(
         label: 'float',
-        value: WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-          WasmComponentPrimitiveValueType.f64,
+        value: ComponentCanonicalAdapterFlatValuePlan.primitive(
+          ComponentPrimitiveValueType.f64,
         ),
       ),
-      WASIComponentCanonicalAdapterFlatCasePlan(
+      ComponentCanonicalAdapterFlatCasePlan(
         label: 'integer',
-        value: WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-          WasmComponentPrimitiveValueType.u32,
+        value: ComponentCanonicalAdapterFlatValuePlan.primitive(
+          ComponentPrimitiveValueType.u32,
         ),
       ),
     ],
   );
-  final valuePlan = WASIComponentCanonicalAdapterValuePlan(
+  final valuePlan = ComponentCanonicalAdapterValuePlan(
     path: 'canonical[$canonicalIndex].param[0].value',
     label: 'value',
     type: type,
-    memoryCodec: WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+    memoryCodec: ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
       type,
       definitions,
     ),
     flatLayout: layout,
-    resourceUses: const <WASIComponentResourceUse>[],
+    resourceUses: const <ComponentResourceUse>[],
   );
-  return WASIComponentCanonicalAdapterPlan(
+  return ComponentCanonicalAdapterPlan(
     canonicalIndex: canonicalIndex,
-    definition: WasmComponentCanonicalDefinition(
+    definition: ComponentCanonicalDefinition(
       kind: kind,
-      coreFunctionIndex: kind == WasmComponentCanonicalKind.lift ? 0 : null,
-      functionIndex: kind == WasmComponentCanonicalKind.lower ? 0 : null,
+      coreFunctionIndex: kind == ComponentCanonicalKind.lift ? 0 : null,
+      functionIndex: kind == ComponentCanonicalKind.lower ? 0 : null,
     ),
-    functionType: const WasmComponentFunctionType(
-      params: [WasmComponentLabeledValueType(label: 'value', type: type)],
+    functionType: const ComponentFunctionType(
+      params: [ComponentLabeledValueType(label: 'value', type: type)],
     ),
     params: [valuePlan],
     result: null,
-    resourceUses: const <WASIComponentResourceUse>[],
-    stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+    resourceUses: const <ComponentResourceUse>[],
+    stringEncoding: ComponentCanonicalStringEncoding.utf8,
     memoryIndex: null,
     reallocIndex: null,
     postReturnIndex: null,
@@ -4514,36 +4440,36 @@ WASIComponentCanonicalAdapterPlan _wideVariantAdapterPlan({
   );
 }
 
-WasmComponentValueData _floatVariantValue(double value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+ComponentValueData _floatVariantValue(double value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     label: 'float',
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.floatingPoint,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.floatingPoint,
       rawBytes: Uint8List(0),
       floatingPoint: value,
     ),
   );
 }
 
-WASIComponentCanonicalAdapterPlan _unitAdapterPlan({
+ComponentCanonicalAdapterPlan _unitAdapterPlan({
   required int canonicalIndex,
-  required WasmComponentCanonicalKind kind,
+  required ComponentCanonicalKind kind,
   int? postReturnIndex,
 }) {
-  return WASIComponentCanonicalAdapterPlan(
+  return ComponentCanonicalAdapterPlan(
     canonicalIndex: canonicalIndex,
-    definition: WasmComponentCanonicalDefinition(
+    definition: ComponentCanonicalDefinition(
       kind: kind,
-      coreFunctionIndex: kind == WasmComponentCanonicalKind.lift ? 0 : null,
-      functionIndex: kind == WasmComponentCanonicalKind.lower ? 0 : null,
+      coreFunctionIndex: kind == ComponentCanonicalKind.lift ? 0 : null,
+      functionIndex: kind == ComponentCanonicalKind.lower ? 0 : null,
     ),
-    functionType: const WasmComponentFunctionType(params: []),
-    params: const <WASIComponentCanonicalAdapterValuePlan>[],
+    functionType: const ComponentFunctionType(params: []),
+    params: const <ComponentCanonicalAdapterValuePlan>[],
     result: null,
-    resourceUses: const <WASIComponentResourceUse>[],
-    stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+    resourceUses: const <ComponentResourceUse>[],
+    stringEncoding: ComponentCanonicalStringEncoding.utf8,
     memoryIndex: null,
     reallocIndex: null,
     postReturnIndex: postReturnIndex,
@@ -4552,40 +4478,35 @@ WASIComponentCanonicalAdapterPlan _unitAdapterPlan({
   );
 }
 
-WASIComponentCanonicalAdapterPlan _stringLiftPlan({
-  required int canonicalIndex,
-}) {
-  const type = WasmComponentValueType.primitive(
-    WasmComponentPrimitiveValueType.string,
-  );
-  return WASIComponentCanonicalAdapterPlan(
+ComponentCanonicalAdapterPlan _stringLiftPlan({required int canonicalIndex}) {
+  const type = ComponentValueType.primitive(ComponentPrimitiveValueType.string);
+  return ComponentCanonicalAdapterPlan(
     canonicalIndex: canonicalIndex,
-    definition: const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.lift,
+    definition: const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.lift,
       coreFunctionIndex: 0,
     ),
-    functionType: const WasmComponentFunctionType(
-      params: [WasmComponentLabeledValueType(label: 'value', type: type)],
+    functionType: const ComponentFunctionType(
+      params: [ComponentLabeledValueType(label: 'value', type: type)],
     ),
     params: [
-      WASIComponentCanonicalAdapterValuePlan(
+      ComponentCanonicalAdapterValuePlan(
         path: 'canonical[$canonicalIndex].param[0].value',
         label: 'value',
         type: type,
-        memoryCodec:
-            WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
-              type,
-              const <WasmComponentTypeDefinition>[],
-            ),
-        flatLayout: const WASIComponentCanonicalAdapterFlatValuePlan.primitive(
-          WasmComponentPrimitiveValueType.string,
+        memoryCodec: ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+          type,
+          const <ComponentTypeDefinition>[],
         ),
-        resourceUses: const <WASIComponentResourceUse>[],
+        flatLayout: const ComponentCanonicalAdapterFlatValuePlan.primitive(
+          ComponentPrimitiveValueType.string,
+        ),
+        resourceUses: const <ComponentResourceUse>[],
       ),
     ],
     result: null,
-    resourceUses: const <WASIComponentResourceUse>[],
-    stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+    resourceUses: const <ComponentResourceUse>[],
+    stringEncoding: ComponentCanonicalStringEncoding.utf8,
     memoryIndex: 0,
     reallocIndex: 0,
     postReturnIndex: null,
@@ -4594,10 +4515,7 @@ WASIComponentCanonicalAdapterPlan _stringLiftPlan({
   );
 }
 
-WASIComponentCanonicalRealloc _bumpRealloc(
-  wasm.Memory memory, {
-  int start = 256,
-}) {
+ComponentCanonicalRealloc _bumpRealloc(wasm.Memory memory, {int start = 256}) {
   var heap = start;
   return (_, _, alignment, newSize) {
     final remainder = heap % alignment;
@@ -4613,14 +4531,14 @@ WASIComponentCanonicalRealloc _bumpRealloc(
   };
 }
 
-WasmComponentValueData _u32ListValue(List<int> values) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _u32ListValue(List<int> values) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: [
       for (final value in values)
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: value,
         ),
@@ -4628,17 +4546,17 @@ WasmComponentValueData _u32ListValue(List<int> values) {
   );
 }
 
-WasmComponentValueData _u32CompositeValue(
-  WasmComponentValueDataKind kind,
+ComponentValueData _u32CompositeValue(
+  ComponentValueDataKind kind,
   List<int> values,
 ) {
-  return WasmComponentValueData(
+  return ComponentValueData(
     kind: kind,
     rawBytes: Uint8List(0),
     items: [
       for (final value in values)
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: value,
         ),
@@ -4646,76 +4564,72 @@ WasmComponentValueData _u32CompositeValue(
   );
 }
 
-WasmComponentValueData _u32VariantValue({
-  int? index,
-  String? label,
-  int? value,
-}) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+ComponentValueData _u32VariantValue({int? index, String? label, int? value}) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
     associatedValue: value == null
         ? null
-        : WasmComponentValueData(
-            kind: WasmComponentValueDataKind.integer,
+        : ComponentValueData(
+            kind: ComponentValueDataKind.integer,
             rawBytes: Uint8List(0),
             integer: value,
           ),
   );
 }
 
-WasmComponentValueData _u32SomeValue(int value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _u32SomeValue(int value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     isSome: true,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.integer,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.integer,
       rawBytes: Uint8List(0),
       integer: value,
     ),
   );
 }
 
-WasmComponentValueData _u32NoneValue() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _u32NoneValue() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     isSome: false,
   );
 }
 
-WasmComponentValueData _u32OkValue(int value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _u32OkValue(int value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     isOk: true,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.integer,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.integer,
       rawBytes: Uint8List(0),
       integer: value,
     ),
   );
 }
 
-WasmComponentValueData _u32ErrorValue(int value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _u32ErrorValue(int value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     isOk: false,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.integer,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.integer,
       rawBytes: Uint8List(0),
       integer: value,
     ),
   );
 }
 
-WasmComponentValueData _asyncOptionValue(Object endpoint) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _asyncOptionValue(Object endpoint) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'some',
@@ -4724,9 +4638,9 @@ WasmComponentValueData _asyncOptionValue(Object endpoint) {
   );
 }
 
-WasmComponentValueData _asyncResultValue(Object endpoint) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _asyncResultValue(Object endpoint) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'ok',
@@ -4735,9 +4649,9 @@ WasmComponentValueData _asyncResultValue(Object endpoint) {
   );
 }
 
-WasmComponentValueData _asyncVariantValue(Object endpoint) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+ComponentValueData _asyncVariantValue(Object endpoint) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'error',

@@ -1,8 +1,8 @@
 // Fixture provenance is verified by SHA-256 before execution.
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 import 'support/fixture.dart';
 
@@ -73,7 +73,7 @@ void main() {
       final consume = host
           .httpHost
           .imports['wasi:http/types@0.2.0.incoming-request.consume']!;
-      final result = consume([request]) as WasmComponentValueData;
+      final result = consume([request]) as ComponentValueData;
       final body = result.associatedValue!.integer! as int;
 
       host.componentHost.table.dropNamed(
@@ -97,13 +97,13 @@ void main() {
       expect(bytes, isNotEmpty);
       expect(sha256.convert(bytes).toString(), _fixtureSha256);
 
-      final component = WasmComponent.decode(bytes);
+      final component = Component.decode(bytes);
       expect(component.validate(), isEmpty);
     });
 
     test('returns a successful static response', () async {
       final bytes = await readFixture(_fixturePath);
-      final component = WasmComponent.decode(bytes);
+      final component = Component.decode(bytes);
       final host = WASIPreview2ComponentHost();
       final incomingRequest = WASIPreview2HttpIncomingRequest(
         method: const WASIPreview2HttpMethod.standard('get'),
@@ -141,7 +141,7 @@ void main() {
           reason: artifact.key,
         );
       }
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         await readFixture('$_fullProxyPrefix.wasm'),
       );
       expect(component.validate(), isEmpty);
@@ -151,7 +151,7 @@ void main() {
       );
       expect(
         component.imports.map((item) => item.descriptor.kind),
-        everyElement(WasmComponentExternKind.instance),
+        everyElement(ComponentExternKind.instance),
       );
       expect(component.exports.map((item) => item.name), [
         'wasi:http/incoming-handler@0.2.12',
@@ -159,28 +159,26 @@ void main() {
 
       // Follow the actual exported instance to its type/function shim.
       final handler = component.exports.single;
-      expect(handler.sort.kind, WasmComponentSortKind.instance);
+      expect(handler.sort.kind, ComponentSortKind.instance);
       final importedInstances = component.imports
-          .where(
-            (item) => item.descriptor.kind == WasmComponentExternKind.instance,
-          )
+          .where((item) => item.descriptor.kind == ComponentExternKind.instance)
           .length;
       final instance =
           component.instances[handler.sort.index - importedInstances];
-      expect(instance.kind, WasmComponentInstanceKind.instantiate);
+      expect(instance.kind, ComponentInstanceKind.instantiate);
       final shim = component.components[instance.componentIndex!];
       expect(
         shim.exports.map((item) => (item.name, item.sort.kind)),
         unorderedEquals([
-          ('incoming-request', WasmComponentSortKind.componentType),
-          ('response-outparam', WasmComponentSortKind.componentType),
-          ('handle', WasmComponentSortKind.function),
+          ('incoming-request', ComponentSortKind.componentType),
+          ('response-outparam', ComponentSortKind.componentType),
+          ('handle', ComponentSortKind.function),
         ]),
       );
     });
 
     test('sets a response and releases owned request resources', () async {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         await readFixture('$_fullProxyPrefix.wasm'),
       );
       final host = WASIPreview2ComponentHost();

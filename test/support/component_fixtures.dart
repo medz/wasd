@@ -495,46 +495,44 @@ Uint8List _componentWithSectionsBytes({
 ]);
 
 /// Value type for a record containing owned and borrowed resource handles.
-const canonicalResourceRecordValueType = WasmComponentValueType.typeIndex(3);
+const canonicalResourceRecordValueType = ComponentValueType.typeIndex(3);
 
 /// Type definitions for a record with `own`, `borrow`, and primitive fields.
-const canonicalResourceRecordDefinitions = <WasmComponentTypeDefinition>[
-  WasmComponentTypeDefinition(
-    kind: WasmComponentTypeKind.resource,
-    resource: WasmComponentResourceType.abstract(),
+const canonicalResourceRecordDefinitions = <ComponentTypeDefinition>[
+  ComponentTypeDefinition(
+    kind: ComponentTypeKind.resource,
+    resource: ComponentResourceDefinition.abstract(),
   ),
-  WasmComponentTypeDefinition(
-    kind: WasmComponentTypeKind.definedValue,
-    definedValue: WasmComponentDefinedValueType(
-      kind: WasmComponentDefinedValueTypeKind.own,
+  ComponentTypeDefinition(
+    kind: ComponentTypeKind.definedValue,
+    definedValue: ComponentDefinedValueType(
+      kind: ComponentDefinedValueTypeKind.own,
       typeIndex: 0,
     ),
   ),
-  WasmComponentTypeDefinition(
-    kind: WasmComponentTypeKind.definedValue,
-    definedValue: WasmComponentDefinedValueType(
-      kind: WasmComponentDefinedValueTypeKind.borrow,
+  ComponentTypeDefinition(
+    kind: ComponentTypeKind.definedValue,
+    definedValue: ComponentDefinedValueType(
+      kind: ComponentDefinedValueTypeKind.borrow,
       typeIndex: 0,
     ),
   ),
-  WasmComponentTypeDefinition(
-    kind: WasmComponentTypeKind.definedValue,
-    definedValue: WasmComponentDefinedValueType(
-      kind: WasmComponentDefinedValueTypeKind.record,
+  ComponentTypeDefinition(
+    kind: ComponentTypeKind.definedValue,
+    definedValue: ComponentDefinedValueType(
+      kind: ComponentDefinedValueTypeKind.record,
       fields: [
-        WasmComponentLabeledValueType(
+        ComponentLabeledValueType(
           label: 'owned',
-          type: WasmComponentValueType.typeIndex(1),
+          type: ComponentValueType.typeIndex(1),
         ),
-        WasmComponentLabeledValueType(
+        ComponentLabeledValueType(
           label: 'borrowed',
-          type: WasmComponentValueType.typeIndex(2),
+          type: ComponentValueType.typeIndex(2),
         ),
-        WasmComponentLabeledValueType(
+        ComponentLabeledValueType(
           label: 'code',
-          type: WasmComponentValueType.primitive(
-            WasmComponentPrimitiveValueType.u16,
-          ),
+          type: ComponentValueType.primitive(ComponentPrimitiveValueType.u16),
         ),
       ],
     ),

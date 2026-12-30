@@ -29,12 +29,12 @@ void main() {
           final component = _types([future ? 0x65 : 0x66, 1, 0x79], 1);
           final instance = _Instance(store, component, store.type());
           final Object endpoint = future
-              ? WASIComponentFuture<Object?>('rollback')
-              : WASIComponentStream<Object?>('rollback');
-          final Object readable = endpoint is WASIComponentFuture
+              ? ComponentFuture<Object?>('rollback')
+              : ComponentStream<Object?>('rollback');
+          final Object readable = endpoint is ComponentFuture
               ? endpoint.readable
-              : (endpoint as WASIComponentStream).readable;
-          final set = WASIComponentWaitableSet('rollback set');
+              : (endpoint as ComponentStream).readable;
+          final set = ComponentWaitableSet('rollback set');
           final original = StateError('conversion failure');
           int? guest;
           int? backing;
@@ -63,10 +63,10 @@ void main() {
             expect(store.table.activeCount, 0);
           } finally {
             switch (endpoint) {
-              case WASIComponentStream():
+              case ComponentStream():
                 endpoint.readable.dispose();
                 endpoint.writable.dispose();
-              case WASIComponentFuture():
+              case ComponentFuture():
                 endpoint.readable.dispose();
                 endpoint.writable.dispose();
             }
@@ -114,19 +114,17 @@ void main() {
             final plan = _conversionPlan(
               component,
               kind: args
-                  ? WasmComponentCanonicalKind.lift
-                  : WasmComponentCanonicalKind.lower,
-              params: args
-                  ? const [WasmComponentValueType.typeIndex(2)]
-                  : const [],
-              result: args ? null : const WasmComponentValueType.typeIndex(2),
+                  ? ComponentCanonicalKind.lift
+                  : ComponentCanonicalKind.lower,
+              params: args ? const [ComponentValueType.typeIndex(2)] : const [],
+              result: args ? null : const ComponentValueType.typeIndex(2),
               asynchronous: mode == 'async result',
               resources: width,
             );
             final memory = _memory();
             final data = ByteData.view(memory.buffer);
             var calls = 0;
-            final program = const WASIComponentCanonicalAdapterHost()
+            final program = const ComponentCanonicalAdapterHost()
                 .bindCanonicalAdapterPlans(
                   [plan],
                   endpointBindings: instance.handles,
@@ -160,13 +158,13 @@ void main() {
               if (args) {
                 operation.invokeLiftedCore(
                   [
-                    WasmComponentValueData(
-                      kind: WasmComponentValueDataKind.tuple,
+                    ComponentValueData(
+                      kind: ComponentValueDataKind.tuple,
                       rawBytes: Uint8List(0),
                       items: [
                         for (final handle in value)
-                          WasmComponentValueData(
-                            kind: WasmComponentValueDataKind.integer,
+                          ComponentValueData(
+                            kind: ComponentValueDataKind.integer,
                             rawBytes: Uint8List(0),
                             integer: handle,
                           ),
@@ -252,7 +250,7 @@ void main() {
             ], 4);
             final type = store.type();
             final instance = _Instance(store, component, type);
-            final stream = WASIComponentStream<Object?>('host stream');
+            final stream = ComponentStream<Object?>('host stream');
             Object first;
             if (prefix == 'resource') {
               first = store.table.insert(type, 7);
@@ -265,12 +263,12 @@ void main() {
               component,
               params: [
                 prefix == 'error-context'
-                    ? const WasmComponentValueType.primitive(
-                        WasmComponentPrimitiveValueType.errorContext,
+                    ? const ComponentValueType.primitive(
+                        ComponentPrimitiveValueType.errorContext,
                       )
-                    : WasmComponentValueType.typeIndex(code),
-                const WasmComponentValueType.primitive(
-                  WasmComponentPrimitiveValueType.string,
+                    : ComponentValueType.typeIndex(code),
+                const ComponentValueType.primitive(
+                  ComponentPrimitiveValueType.string,
                 ),
               ],
               resources: prefix == 'resource' ? 1 : 0,
@@ -280,7 +278,7 @@ void main() {
             final originalStack = StackTrace.fromString(
               'realloc original stack',
             );
-            final program = const WASIComponentCanonicalAdapterHost()
+            final program = const ComponentCanonicalAdapterHost()
                 .bindCanonicalAdapterPlans(
                   [plan],
                   endpointBindings: instance.handles,
@@ -365,23 +363,23 @@ void main() {
               var drops = 0;
               final discarded = <Object?>[];
               final Object endpoint = future
-                  ? WASIComponentFuture<Object?>(
+                  ? ComponentFuture<Object?>(
                       'result',
                       onReadableDrop: () => drops++,
                       onDiscard: discarded.add,
                     )
-                  : WASIComponentStream<Object?>(
+                  : ComponentStream<Object?>(
                       'result',
                       onReadableDrop: () => drops++,
                       onDiscard: discarded.add,
                     );
               final Object readable;
-              if (endpoint is WASIComponentFuture<Object?>) {
+              if (endpoint is ComponentFuture<Object?>) {
                 endpoint.writable.complete(71);
                 endpoint.writable.dispose();
                 readable = endpoint.readable;
               } else {
-                final stream = endpoint as WASIComponentStream<Object?>;
+                final stream = endpoint as ComponentStream<Object?>;
                 stream.writable.writeAll([71, 72]);
                 stream.writable.dispose();
                 readable = stream.readable;
@@ -392,11 +390,11 @@ void main() {
                   : null;
               final plan = _conversionPlan(
                 component,
-                kind: WasmComponentCanonicalKind.lower,
-                result: const WasmComponentValueType.typeIndex(0),
+                kind: ComponentCanonicalKind.lower,
+                result: const ComponentValueType.typeIndex(0),
                 asynchronous: true,
               );
-              final program = const WASIComponentCanonicalAdapterHost()
+              final program = const ComponentCanonicalAdapterHost()
                   .bindCanonicalAdapterPlans(
                     [plan],
                     endpointBindings: callee.handles,
@@ -421,28 +419,22 @@ void main() {
                   if (future) {
                     expect(
                       owner
-                          .operation(WasmComponentCanonicalKind.futureRead, 0)
+                          .operation(ComponentCanonicalKind.futureRead, 0)
                           .futureReadHandle(backing),
                       71,
                     );
                     owner
-                        .operation(
-                          WasmComponentCanonicalKind.futureDropReadable,
-                          0,
-                        )
+                        .operation(ComponentCanonicalKind.futureDropReadable, 0)
                         .futureDropReadableHandle(backing);
                   } else {
                     expect(
                       owner
-                          .operation(WasmComponentCanonicalKind.streamRead, 0)
+                          .operation(ComponentCanonicalKind.streamRead, 0)
                           .streamReadHandle(backing, 2),
                       [71, 72],
                     );
                     owner
-                        .operation(
-                          WasmComponentCanonicalKind.streamDropReadable,
-                          0,
-                        )
+                        .operation(ComponentCanonicalKind.streamDropReadable, 0)
                         .streamDropReadableHandle(backing);
                   }
                 } else {
@@ -454,9 +446,9 @@ void main() {
               } finally {
                 call.releaseCanonicalBorrows();
                 switch (readable) {
-                  case WASIComponentReadableStream():
+                  case ComponentReadableStream():
                     readable.dispose();
-                  case WASIComponentReadableFuture():
+                  case ComponentReadableFuture():
                     readable.dispose();
                 }
               }
@@ -489,30 +481,30 @@ void main() {
           final guest = instance.handles.lowerErrorContextHandle(original);
           store.errors.drop(original);
           expect(store.table.activeCount, 1);
-          final uses = <WASIComponentResourceUse>[
+          final uses = <ComponentResourceUse>[
             if (!contextOnly)
-              const WASIComponentResourceUse(
+              const ComponentResourceUse(
                 canonicalIndex: 0,
-                canonicalKind: WasmComponentCanonicalKind.lift,
+                canonicalKind: ComponentCanonicalKind.lift,
                 path: 'canonical[0].result.item[1]',
-                handleKind: WASIComponentResourceHandleKind.own,
+                handleKind: ComponentResourceHandleKind.own,
                 resourceTypeIndex: 0,
                 binding: null,
               ),
           ];
-          const resultType = WasmComponentValueType.typeIndex(2);
-          final plan = WASIComponentCanonicalAdapterPlan(
+          const resultType = ComponentValueType.typeIndex(2);
+          final plan = ComponentCanonicalAdapterPlan(
             canonicalIndex: 0,
-            definition: const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.lift,
+            definition: const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.lift,
               coreFunctionIndex: 0,
             ),
-            functionType: const WasmComponentFunctionType(
+            functionType: const ComponentFunctionType(
               params: [],
               result: resultType,
             ),
             params: const [],
-            result: WASIComponentCanonicalAdapterValuePlan(
+            result: ComponentCanonicalAdapterValuePlan(
               path: 'canonical[0].result',
               label: null,
               type: resultType,
@@ -525,7 +517,7 @@ void main() {
               resourceUses: uses,
             ),
             resourceUses: uses,
-            stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+            stringEncoding: ComponentCanonicalStringEncoding.utf8,
             memoryIndex: 0,
             reallocIndex: null,
             postReturnIndex: null,
@@ -537,7 +529,7 @@ void main() {
           data.setUint32(64, guest, Endian.little);
           data.setUint32(68, 0, Endian.little);
           var calls = 0;
-          final program = const WASIComponentCanonicalAdapterHost()
+          final program = const ComponentCanonicalAdapterHost()
               .bindCanonicalAdapterPlans(
                 [plan],
                 endpointBindings: instance.handles,
@@ -587,32 +579,32 @@ void main() {
                 throwOnDrop: kind == 'resource' && post == 'throw' ? 7 : null,
               );
               final instance = _Instance(store, component, type);
-              const scalar = WasmComponentValueType.typeIndex(1);
-              const endpoint = WasmComponentValueType.typeIndex(2);
+              const scalar = ComponentValueType.typeIndex(1);
+              const endpoint = ComponentValueType.typeIndex(2);
               final resultType = kind == 'resource' ? scalar : endpoint;
-              final uses = <WASIComponentResourceUse>[
+              final uses = <ComponentResourceUse>[
                 if (kind == 'resource')
-                  const WASIComponentResourceUse(
+                  const ComponentResourceUse(
                     canonicalIndex: 0,
-                    canonicalKind: WasmComponentCanonicalKind.lift,
+                    canonicalKind: ComponentCanonicalKind.lift,
                     path: 'canonical[0].result',
-                    handleKind: WASIComponentResourceHandleKind.own,
+                    handleKind: ComponentResourceHandleKind.own,
                     resourceTypeIndex: 0,
                     binding: null,
                   ),
               ];
-              final plan = WASIComponentCanonicalAdapterPlan(
+              final plan = ComponentCanonicalAdapterPlan(
                 canonicalIndex: 0,
-                definition: const WasmComponentCanonicalDefinition(
-                  kind: WasmComponentCanonicalKind.lift,
+                definition: const ComponentCanonicalDefinition(
+                  kind: ComponentCanonicalKind.lift,
                   coreFunctionIndex: 0,
                 ),
-                functionType: WasmComponentFunctionType(
+                functionType: ComponentFunctionType(
                   params: const [],
                   result: resultType,
                 ),
                 params: const [],
-                result: WASIComponentCanonicalAdapterValuePlan(
+                result: ComponentCanonicalAdapterValuePlan(
                   path: 'canonical[0].result',
                   label: null,
                   type: resultType,
@@ -625,7 +617,7 @@ void main() {
                   resourceUses: uses,
                 ),
                 resourceUses: uses,
-                stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+                stringEncoding: ComponentCanonicalStringEncoding.utf8,
                 memoryIndex: null,
                 reallocIndex: null,
                 postReturnIndex: 1,
@@ -653,7 +645,7 @@ void main() {
               );
               var calls = 0;
               var posts = 0;
-              final program = const WASIComponentCanonicalAdapterHost()
+              final program = const ComponentCanonicalAdapterHost()
                   .bindCanonicalAdapterPlans(
                     [plan],
                     endpointBindings: instance.handles,
@@ -693,7 +685,7 @@ void main() {
               if (post == 'ok') {
                 expect(error, isNull);
                 if (kind == 'resource') {
-                  final value = result is WasmComponentValueData
+                  final value = result is ComponentValueData
                       ? result.integer! as int
                       : result! as int;
                   store.table.drop(type, value);
@@ -718,8 +710,8 @@ void main() {
                   expect(store.table.activeCount, 0);
                 } else {
                   final dropped = switch (readable) {
-                    WASIComponentReadableStream() => readable.isDropped,
-                    WASIComponentReadableFuture() => readable.isDropped,
+                    ComponentReadableStream() => readable.isDropped,
+                    ComponentReadableFuture() => readable.isDropped,
                     _ => throw StateError('missing readable'),
                   };
                   try {
@@ -731,9 +723,9 @@ void main() {
                     );
                   } finally {
                     switch (readable) {
-                      case WASIComponentReadableStream():
+                      case ComponentReadableStream():
                         readable.dispose();
-                      case WASIComponentReadableFuture():
+                      case ComponentReadableFuture():
                         readable.dispose();
                     }
                   }
@@ -741,9 +733,9 @@ void main() {
               }
               if (post == 'ok') {
                 switch (readable) {
-                  case WASIComponentReadableStream():
+                  case ComponentReadableStream():
                     readable.dispose();
-                  case WASIComponentReadableFuture():
+                  case ComponentReadableFuture():
                     readable.dispose();
                 }
               }
@@ -783,30 +775,30 @@ void main() {
               store.table.canonicalTypeOf(backing),
               backing,
             );
-            final uses = <WASIComponentResourceUse>[
+            final uses = <ComponentResourceUse>[
               if (!duplicate)
-                const WASIComponentResourceUse(
+                const ComponentResourceUse(
                   canonicalIndex: 0,
-                  canonicalKind: WasmComponentCanonicalKind.lift,
+                  canonicalKind: ComponentCanonicalKind.lift,
                   path: 'canonical[0].result.item[1]',
-                  handleKind: WASIComponentResourceHandleKind.own,
+                  handleKind: ComponentResourceHandleKind.own,
                   resourceTypeIndex: 0,
                   binding: null,
                 ),
             ];
-            const resultType = WasmComponentValueType.typeIndex(3);
-            final plan = WASIComponentCanonicalAdapterPlan(
+            const resultType = ComponentValueType.typeIndex(3);
+            final plan = ComponentCanonicalAdapterPlan(
               canonicalIndex: 0,
-              definition: const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.lift,
+              definition: const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.lift,
                 coreFunctionIndex: 0,
               ),
-              functionType: const WasmComponentFunctionType(
+              functionType: const ComponentFunctionType(
                 params: [],
                 result: resultType,
               ),
               params: const [],
-              result: WASIComponentCanonicalAdapterValuePlan(
+              result: ComponentCanonicalAdapterValuePlan(
                 path: 'canonical[0].result',
                 label: null,
                 type: resultType,
@@ -819,7 +811,7 @@ void main() {
                 resourceUses: uses,
               ),
               resourceUses: uses,
-              stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+              stringEncoding: ComponentCanonicalStringEncoding.utf8,
               memoryIndex: 0,
               reallocIndex: null,
               postReturnIndex: null,
@@ -831,7 +823,7 @@ void main() {
             data.setUint32(64, pair.readable, Endian.little);
             data.setUint32(68, duplicate ? pair.readable : 0, Endian.little);
             var calls = 0;
-            final program = const WASIComponentCanonicalAdapterHost()
+            final program = const ComponentCanonicalAdapterHost()
                 .bindCanonicalAdapterPlans(
                   [plan],
                   endpointBindings: instance.handles,
@@ -861,9 +853,9 @@ void main() {
               );
             } finally {
               switch (original) {
-                case WASIComponentReadableStream():
+                case ComponentReadableStream():
                   original.dispose();
-                case WASIComponentReadableFuture():
+                case ComponentReadableFuture():
                   original.dispose();
               }
             }
@@ -895,28 +887,28 @@ void main() {
             final instance = _Instance(store, component, type);
             final uses = [
               for (var i = 0; i < width; i++)
-                WASIComponentResourceUse(
+                ComponentResourceUse(
                   canonicalIndex: 0,
-                  canonicalKind: WasmComponentCanonicalKind.lift,
+                  canonicalKind: ComponentCanonicalKind.lift,
                   path: 'canonical[0].result.item[$i]',
-                  handleKind: WASIComponentResourceHandleKind.own,
+                  handleKind: ComponentResourceHandleKind.own,
                   resourceTypeIndex: 0,
                   binding: null,
                 ),
             ];
-            const resultType = WasmComponentValueType.typeIndex(2);
-            final plan = WASIComponentCanonicalAdapterPlan(
+            const resultType = ComponentValueType.typeIndex(2);
+            final plan = ComponentCanonicalAdapterPlan(
               canonicalIndex: 0,
-              definition: const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.lift,
+              definition: const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.lift,
                 coreFunctionIndex: 0,
               ),
-              functionType: const WasmComponentFunctionType(
+              functionType: const ComponentFunctionType(
                 params: [],
                 result: resultType,
               ),
               params: const [],
-              result: WASIComponentCanonicalAdapterValuePlan(
+              result: ComponentCanonicalAdapterValuePlan(
                 path: 'canonical[0].result',
                 label: null,
                 type: resultType,
@@ -929,7 +921,7 @@ void main() {
                 resourceUses: uses,
               ),
               resourceUses: uses,
-              stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+              stringEncoding: ComponentCanonicalStringEncoding.utf8,
               memoryIndex: 0,
               reallocIndex: null,
               postReturnIndex: null,
@@ -950,7 +942,7 @@ void main() {
               data.setUint32(64 + i * 4, failing[i], Endian.little);
             }
             var calls = 0;
-            final program = const WASIComponentCanonicalAdapterHost()
+            final program = const ComponentCanonicalAdapterHost()
                 .bindCanonicalAdapterPlans(
                   [plan],
                   endpointBindings: instance.handles,
@@ -976,7 +968,7 @@ void main() {
             for (var i = 0; i < width; i++) {
               data.setUint32(64 + i * 4, guests[i], Endian.little);
             }
-            final result = load(guests)! as WasmComponentValueData;
+            final result = load(guests)! as ComponentValueData;
             expect(calls, mode == 'sync' ? 2 : 0);
             for (final guest in guests) {
               expect(
@@ -984,8 +976,7 @@ void main() {
                 throwsStateError,
               );
             }
-            for (final item
-                in result.itemValues.cast<WasmComponentValueData>()) {
+            for (final item in result.itemValues.cast<ComponentValueData>()) {
               store.table.drop(type, item.integer! as int);
             }
             expect(store.dropped, [for (var i = 0; i < width; i++) i + 1]);
@@ -1004,7 +995,7 @@ void main() {
           () async {
             final store = _Store();
             await _scoped(store, () {
-              WasmComponent component(List<String> labels) => _types([
+              Component component(List<String> labels) => _types([
                 0x3f,
                 0x7f,
                 0,
@@ -1064,22 +1055,22 @@ void main() {
                   owned: true,
                 );
                 source
-                    .operation(WasmComponentCanonicalKind.futureWrite, 4)
+                    .operation(ComponentCanonicalKind.futureWrite, 4)
                     .futureWriteHandle(
                       source.backing(pair.writable),
-                      WasmComponentValueData(
-                        kind: WasmComponentValueDataKind.tuple,
+                      ComponentValueData(
+                        kind: ComponentValueDataKind.tuple,
                         rawBytes: Uint8List(0),
                         items: [
-                          WasmComponentValueData(
-                            kind: WasmComponentValueDataKind.integer,
+                          ComponentValueData(
+                            kind: ComponentValueDataKind.integer,
                             rawBytes: Uint8List(0),
                             integer: owner,
                           ),
-                          WasmComponentValueData(
+                          ComponentValueData(
                             kind: enumeration
-                                ? WasmComponentValueDataKind.enumeration
-                                : WasmComponentValueDataKind.flags,
+                                ? ComponentValueDataKind.enumeration
+                                : ComponentValueDataKind.flags,
                             rawBytes: Uint8List(0),
                             index: enumeration ? 0 : null,
                             label: enumeration ? 'first' : null,
@@ -1089,17 +1080,17 @@ void main() {
                       ),
                     );
                 receiver
-                    .operation(WasmComponentCanonicalKind.futureDropReadable, 4)
+                    .operation(ComponentCanonicalKind.futureDropReadable, 4)
                     .futureDropReadableHandle(receiver.backing(readable));
                 source
-                    .operation(WasmComponentCanonicalKind.futureDropWritable, 4)
+                    .operation(ComponentCanonicalKind.futureDropWritable, 4)
                     .futureDropWritableHandle(source.backing(pair.writable));
               } else {
                 receiver
-                    .operation(WasmComponentCanonicalKind.streamDropReadable, 4)
+                    .operation(ComponentCanonicalKind.streamDropReadable, 4)
                     .streamDropReadableHandle(receiver.backing(readable));
                 source
-                    .operation(WasmComponentCanonicalKind.streamDropWritable, 4)
+                    .operation(ComponentCanonicalKind.streamDropWritable, 4)
                     .streamDropWritableHandle(source.backing(pair.writable));
               }
               expect(store.table.activeCount, 0);
@@ -1117,9 +1108,7 @@ void main() {
       await _scoped(store, () async {
         final instance = _Instance(
           store,
-          WasmComponent.decode(
-            fixtures.scopedPrimitiveStreamTypeComponentBytes(),
-          ),
+          Component.decode(fixtures.scopedPrimitiveStreamTypeComponentBytes()),
           store.type(),
         );
         final pair = instance.stream(0);
@@ -1128,14 +1117,14 @@ void main() {
           ..setUint32(0, 42, Endian.little);
         Object? readFailure;
         final reading = instance
-            .operation(WasmComponentCanonicalKind.streamRead, 0)
+            .operation(ComponentCanonicalKind.streamRead, 0)
             .streamReadHandleToMemoryWhenAvailable(
               instance.backing(pair.readable),
               memory,
               16,
               1,
             )
-            .then<WASIComponentAsyncCopyResult?>(
+            .then<ComponentAsyncCopyResult?>(
               (result) => result,
               onError: (Object error) {
                 readFailure = error;
@@ -1143,10 +1132,10 @@ void main() {
               },
             );
         Object? writeFailure;
-        WASIComponentAsyncCopyResult? written;
+        ComponentAsyncCopyResult? written;
         try {
           written = instance
-              .operation(WasmComponentCanonicalKind.streamWrite, 0)
+              .operation(ComponentCanonicalKind.streamWrite, 0)
               .streamWriteHandleFromMemory(
                 instance.backing(pair.writable),
                 memory,
@@ -1246,7 +1235,7 @@ void main() {
       () async {
         final store = _Store();
         await _scoped(store, () {
-          final component = WasmComponent.decode(
+          final component = Component.decode(
             fixtures.scopedResultFutureTypeComponentBytes(),
           );
           final instance = _Instance(store, component, store.type());
@@ -1257,25 +1246,25 @@ void main() {
             pair.readable,
           );
           final reader = target.handles.lowerReadableEndpoint(0, endpoint);
-          final value = WasmComponentValueData(
-            kind: WasmComponentValueDataKind.result,
+          final value = ComponentValueData(
+            kind: ComponentValueDataKind.result,
             rawBytes: Uint8List(0),
             isOk: arm == 'ok',
             associatedValue: arm == 'ok'
                 ? null
-                : WasmComponentValueData(
-                    kind: WasmComponentValueDataKind.variant,
+                : ComponentValueData(
+                    kind: ComponentValueDataKind.variant,
                     rawBytes: Uint8List(0),
                     index: arm == 'empty' ? 0 : 1,
                     label: arm,
                     associatedValue: arm == 'empty'
                         ? null
-                        : WasmComponentValueData(
-                            kind: WasmComponentValueDataKind.tuple,
+                        : ComponentValueData(
+                            kind: ComponentValueDataKind.tuple,
                             rawBytes: Uint8List(0),
                             items: [
-                              WasmComponentValueData(
-                                kind: WasmComponentValueDataKind.integer,
+                              ComponentValueData(
+                                kind: ComponentValueDataKind.integer,
                                 rawBytes: Uint8List.fromList([42]),
                                 integer: 42,
                               ),
@@ -1284,12 +1273,12 @@ void main() {
                   ),
           );
           instance
-              .operation(WasmComponentCanonicalKind.futureWrite, 0)
+              .operation(ComponentCanonicalKind.futureWrite, 0)
               .futureWriteHandle(instance.backing(pair.writable), value);
           final memory = _memory();
           expect(
             target
-                .operation(WasmComponentCanonicalKind.futureRead, 0)
+                .operation(ComponentCanonicalKind.futureRead, 0)
                 .futureReadHandleToMemory(target.backing(reader), memory, 32)
                 .packedResult,
             0,
@@ -1299,10 +1288,10 @@ void main() {
           if (arm != 'ok') expect(bytes[33], arm == 'empty' ? 0 : 1);
           if (arm == 'detail') expect(bytes[34], 42);
           target
-              .operation(WasmComponentCanonicalKind.futureDropReadable, 0)
+              .operation(ComponentCanonicalKind.futureDropReadable, 0)
               .futureDropReadableHandle(target.backing(reader));
           instance
-              .operation(WasmComponentCanonicalKind.futureDropWritable, 0)
+              .operation(ComponentCanonicalKind.futureDropWritable, 0)
               .futureDropWritableHandle(instance.backing(pair.writable));
           expect(store.table.activeCount, 0);
         });
@@ -1341,10 +1330,10 @@ void main() {
             pair.readable,
           );
           instance
-              .operation(WasmComponentCanonicalKind.streamDropReadable, index)
+              .operation(ComponentCanonicalKind.streamDropReadable, index)
               .streamDropReadableHandle(instance.backing(pair.readable));
           instance
-              .operation(WasmComponentCanonicalKind.streamDropWritable, index)
+              .operation(ComponentCanonicalKind.streamDropWritable, index)
               .streamDropWritableHandle(instance.backing(pair.writable));
           expect(store.table.activeCount, 0);
         });
@@ -1530,7 +1519,7 @@ void main() {
           final instance = _Instance(store, _ownStream(), store.type());
           final guest = instance.handles.add(
             store.errors.create('kept'),
-            WASIComponentCanonicalHandleKind.errorContext,
+            ComponentCanonicalHandleKind.errorContext,
           );
           var temporary = 0;
           if (asynchronous) {
@@ -1569,7 +1558,7 @@ void main() {
         final instance = _Instance(store, _ownStream(), store.type());
         final guest = instance.handles.add(
           store.errors.create('kept'),
-          WASIComponentCanonicalHandleKind.errorContext,
+          ComponentCanonicalHandleKind.errorContext,
         );
         late void Function() close;
         final temporary = await instance.handles.withHandleCall<Future<int>>(
@@ -1600,7 +1589,7 @@ void main() {
         final instance = _Instance(store, _ownStream(), store.type());
         final guest = instance.handles.add(
           store.errors.create('kept'),
-          WASIComponentCanonicalHandleKind.errorContext,
+          ComponentCanonicalHandleKind.errorContext,
         );
         var internal = 0;
         var hostReference = 0;
@@ -1637,19 +1626,16 @@ void main() {
           ..setUint32(32, first, Endian.little)
           ..setUint32(36, second, Endian.little);
         final writer = source.backing(pair.writable);
-        final write = source.operation(
-          WasmComponentCanonicalKind.streamWrite,
-          2,
-        );
+        final write = source.operation(ComponentCanonicalKind.streamWrite, 2);
         expect(
           write.streamWriteHandleFromMemoryEvent(writer, memory, 32, 2),
-          wasiComponentAsyncBlocked,
+          componentAsyncBlocked,
         );
         final reader = target.handles.lowerReadableEndpoint(
           2,
           source.handles.liftReadableEndpoint(2, pair.readable),
         );
-        final read = target.operation(WasmComponentCanonicalKind.streamRead, 2);
+        final read = target.operation(ComponentCanonicalKind.streamRead, 2);
         final firstResult = read.streamReadHandleToMemory(
           target.backing(reader),
           memory,
@@ -1667,7 +1653,7 @@ void main() {
           1,
         );
         final cancelled = await source
-            .operation(WasmComponentCanonicalKind.streamCancelWrite, 2)
+            .operation(ComponentCanonicalKind.streamCancelWrite, 2)
             .streamCancelWriteHandleWhenReady(writer);
         expect(
           secondResult.copiedElements,
@@ -1710,7 +1696,7 @@ void main() {
           2,
           source.handles.liftReadableEndpoint(2, pair.readable),
         );
-        final read = target.operation(WasmComponentCanonicalKind.streamRead, 2);
+        final read = target.operation(ComponentCanonicalKind.streamRead, 2);
         expect(
           read.streamReadHandleToMemoryEvent(
             target.backing(reader),
@@ -1718,12 +1704,9 @@ void main() {
             96,
             2,
           ),
-          wasiComponentAsyncBlocked,
+          componentAsyncBlocked,
         );
-        final write = source.operation(
-          WasmComponentCanonicalKind.streamWrite,
-          2,
-        );
+        final write = source.operation(ComponentCanonicalKind.streamWrite, 2);
         final firstResult = write.streamWriteHandleFromMemory(
           source.backing(pair.writable),
           memory,
@@ -1737,7 +1720,7 @@ void main() {
           1,
         );
         final cancelled = await target
-            .operation(WasmComponentCanonicalKind.streamCancelRead, 2)
+            .operation(ComponentCanonicalKind.streamCancelRead, 2)
             .streamCancelReadHandleWhenReady(target.backing(reader));
         expect(firstResult.copiedElements, 1);
         expect(
@@ -1821,7 +1804,7 @@ void main() {
           ..setUint32(32, first, Endian.little)
           ..setUint32(36, second, Endian.little);
         source
-            .operation(WasmComponentCanonicalKind.streamWrite, 3)
+            .operation(ComponentCanonicalKind.streamWrite, 3)
             .streamWriteHandleFromMemory(
               source.backing(pair.writable),
               memory,
@@ -1831,7 +1814,7 @@ void main() {
         expect(store.dropped, isEmpty);
         expect(
           () => source
-              .operation(WasmComponentCanonicalKind.streamDropReadable, 3)
+              .operation(ComponentCanonicalKind.streamDropReadable, 3)
               .streamDropReadableHandle(source.backing(pair.readable)),
           throwsA(
             isA<StateError>().having(
@@ -1845,7 +1828,7 @@ void main() {
         expect(() => source.handles.resourceRep(0, first), throwsStateError);
         expect(() => source.handles.resourceRep(0, second), throwsStateError);
         source
-            .operation(WasmComponentCanonicalKind.streamDropWritable, 3)
+            .operation(ComponentCanonicalKind.streamDropWritable, 3)
             .streamDropWritableHandle(source.backing(pair.writable));
         expect(store.dropped, [42, 51]);
       });
@@ -1869,7 +1852,7 @@ void main() {
           ..setUint32(36, 0, Endian.little);
         expect(
           source
-              .operation(WasmComponentCanonicalKind.streamWrite, 2)
+              .operation(ComponentCanonicalKind.streamWrite, 2)
               .streamWriteHandleFromMemory(
                 source.backing(pair.writable),
                 memory,
@@ -1887,7 +1870,7 @@ void main() {
         expect(reader, 1);
         expect(
           target
-              .operation(WasmComponentCanonicalKind.streamRead, 2)
+              .operation(ComponentCanonicalKind.streamRead, 2)
               .streamReadHandleToMemory(target.backing(reader), memory, 96, 1)
               .copiedElements,
           1,
@@ -1914,7 +1897,7 @@ void main() {
         ..setUint32(36, owner, Endian.little);
       expect(
         () => source
-            .operation(WasmComponentCanonicalKind.streamWrite, 2)
+            .operation(ComponentCanonicalKind.streamWrite, 2)
             .streamWriteHandleFromMemory(
               source.backing(pair.writable),
               memory,
@@ -1943,7 +1926,7 @@ void main() {
         final wrongBacking = store.table.insert(other, 77);
         final wrong = source.handles.add(
           wrongBacking,
-          WASIComponentCanonicalHandleKind.resource,
+          ComponentCanonicalHandleKind.resource,
         );
         final memory = _memory();
         ByteData.view(memory.buffer)
@@ -1951,7 +1934,7 @@ void main() {
           ..setUint32(36, wrong, Endian.little);
         expect(
           () => source
-              .operation(WasmComponentCanonicalKind.streamWrite, 2)
+              .operation(ComponentCanonicalKind.streamWrite, 2)
               .streamWriteHandleFromMemory(
                 source.backing(pair.writable),
                 memory,
@@ -2024,10 +2007,10 @@ void main() {
           pair.readable,
         );
         source
-            .operation(WasmComponentCanonicalKind.streamDropReadable, 3)
+            .operation(ComponentCanonicalKind.streamDropReadable, 3)
             .streamDropReadableHandle(source.backing(pair.readable));
         source
-            .operation(WasmComponentCanonicalKind.streamDropWritable, 3)
+            .operation(ComponentCanonicalKind.streamDropWritable, 3)
             .streamDropWritableHandle(source.backing(pair.writable));
         expect(store.table.activeCount, 0);
       });
@@ -2050,7 +2033,7 @@ void main() {
         final memory = _memory();
         ByteData.view(memory.buffer).setUint32(32, owner, Endian.little);
         source
-            .operation(WasmComponentCanonicalKind.streamWrite, 2)
+            .operation(ComponentCanonicalKind.streamWrite, 2)
             .streamWriteHandleFromMemory(
               source.backing(pair.writable),
               memory,
@@ -2060,11 +2043,11 @@ void main() {
         expect(() => source.handles.resourceRep(0, owner), throwsStateError);
         expect(store.dropped, isEmpty);
         source
-            .operation(WasmComponentCanonicalKind.streamDropReadable, 2)
+            .operation(ComponentCanonicalKind.streamDropReadable, 2)
             .streamDropReadableHandle(source.backing(pair.readable));
         expect(store.dropped, [42]);
         source
-            .operation(WasmComponentCanonicalKind.streamDropWritable, 2)
+            .operation(ComponentCanonicalKind.streamDropWritable, 2)
             .streamDropWritableHandle(source.backing(pair.writable));
         expect(store.dropped, [42]);
       });
@@ -2083,18 +2066,18 @@ void main() {
         ByteData.view(memory.buffer).setUint32(32, 0, Endian.little);
         expect(
           source
-              .operation(WasmComponentCanonicalKind.futureWrite, 2)
+              .operation(ComponentCanonicalKind.futureWrite, 2)
               .futureWriteHandleFromMemoryEvent(
                 source.backing(pair.writable),
                 memory,
                 32,
               ),
-          wasiComponentAsyncBlocked,
+          componentAsyncBlocked,
         );
         expect(source.handles.resourceRep(0, owner), 42);
         expect(
           await source
-              .operation(WasmComponentCanonicalKind.futureCancelWrite, 2)
+              .operation(ComponentCanonicalKind.futureCancelWrite, 2)
               .futureCancelWriteHandleWhenReady(source.backing(pair.writable)),
           2,
         );
@@ -2116,15 +2099,15 @@ void main() {
         final guest = source.handles.newResource(0, 42);
         final owner = source.handles.liftResourceHandle(0, guest, owned: true);
         source
-            .operation(WasmComponentCanonicalKind.futureWrite, 2)
+            .operation(ComponentCanonicalKind.futureWrite, 2)
             .futureWriteHandle(source.backing(pair.writable), owner);
         expect(store.dropped, isEmpty);
         source
-            .operation(WasmComponentCanonicalKind.futureDropReadable, 2)
+            .operation(ComponentCanonicalKind.futureDropReadable, 2)
             .futureDropReadableHandle(source.backing(pair.readable));
         expect(store.dropped, [42]);
         source
-            .operation(WasmComponentCanonicalKind.futureDropWritable, 2)
+            .operation(ComponentCanonicalKind.futureDropWritable, 2)
             .futureDropWritableHandle(source.backing(pair.writable));
         expect(store.dropped, [42]);
       });
@@ -2165,18 +2148,18 @@ void main() {
           if (future) {
             expect(
               source
-                  .operation(WasmComponentCanonicalKind.futureWrite, 3)
+                  .operation(ComponentCanonicalKind.futureWrite, 3)
                   .futureWriteHandleFromMemoryEvent(
                     source.backing(pair.writable),
                     memory,
                     32,
                   ),
-              wasiComponentAsyncBlocked,
+              componentAsyncBlocked,
             );
             expect(source.handles.resourceRep(0, guest), 42);
           } else {
             source
-                .operation(WasmComponentCanonicalKind.streamWrite, 3)
+                .operation(ComponentCanonicalKind.streamWrite, 3)
                 .streamWriteHandleFromMemory(
                   source.backing(pair.writable),
                   memory,
@@ -2198,7 +2181,7 @@ void main() {
           expect(() {
             if (future) {
               target
-                  .operation(WasmComponentCanonicalKind.futureRead, 3)
+                  .operation(ComponentCanonicalKind.futureRead, 3)
                   .futureReadHandleToMemory(
                     target.backing(reader),
                     memory,
@@ -2207,7 +2190,7 @@ void main() {
                   );
             } else {
               target
-                  .operation(WasmComponentCanonicalKind.streamRead, 3)
+                  .operation(ComponentCanonicalKind.streamRead, 3)
                   .streamReadHandleToMemory(
                     target.backing(reader),
                     memory,
@@ -2237,7 +2220,7 @@ void main() {
         final owner = source.handles.newResource(0, 42);
         final memory = _memory();
         final operation = source.operation(
-          WasmComponentCanonicalKind.streamWrite,
+          ComponentCanonicalKind.streamWrite,
           2,
         );
         expect(
@@ -2267,11 +2250,11 @@ void main() {
 }
 
 final class _Store {
-  final table = WASIComponentResourceTable();
-  late final asyncHost = WASIComponentAsyncHost(table: table);
-  late final errors = WASIComponentErrorContextHost(table: table);
+  final table = ComponentResourceTable();
+  late final asyncHost = ComponentAsyncHost(table: table);
+  late final errors = ComponentErrorContextHost(table: table);
   final dropped = <int>[];
-  WASIComponentResourceType<Object> type({int? throwOnDrop}) =>
+  ComponentResourceType<Object> type({int? throwOnDrop}) =>
       table.defineType<Object>(
         'same debug name',
         onDrop: (value) {
@@ -2284,16 +2267,16 @@ final class _Store {
 final class _Instance {
   _Instance(
     this.store,
-    WasmComponent component,
-    WASIComponentResourceType<Object> type, {
+    Component component,
+    ComponentResourceType<Object> type, {
     int capacity = 0,
   }) {
     expect(component.validate(), isEmpty);
-    final identity = WASIComponentCanonicalResourceIdentity(type, null);
-    handles = WASIComponentCanonicalHandles(
+    final identity = ComponentCanonicalResourceIdentity(type, null);
+    handles = ComponentCanonicalHandles(
       table: store.table,
       errorContexts: store.errors,
-      contextHost: WASIComponentContextHost(),
+      contextHost: ComponentContextHost(),
       resourceIdentity: (_) => identity,
       adapterResourceIdentity: (_, _) => identity,
     );
@@ -2305,52 +2288,52 @@ final class _Instance {
     handles.asyncBindings = bindings;
     for (final binding in descriptors) {
       handles.endpointKinds[binding.componentTypeIndex] =
-          binding.kind == WASIComponentAsyncValueBindingKind.stream
-          ? WASIComponentCanonicalHandleKind.streamReadable
-          : WASIComponentCanonicalHandleKind.futureReadable;
+          binding.kind == ComponentAsyncValueBindingKind.stream
+          ? ComponentCanonicalHandleKind.streamReadable
+          : ComponentCanonicalHandleKind.futureReadable;
     }
     handles.bindAsyncValues(bindings, descriptors, (_, _) => identity);
   }
   final _Store store;
-  late final WASIComponentCanonicalHandles handles;
-  late final WASIComponentAsyncValueBindingSet bindings;
-  WASIComponentCanonicalAsyncOperation operation(
-    WasmComponentCanonicalKind kind,
+  late final ComponentCanonicalHandles handles;
+  late final ComponentAsyncValueBindingSet bindings;
+  ComponentCanonicalAsyncOperation operation(
+    ComponentCanonicalKind kind,
     int index,
   ) => bindings.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(kind: kind, typeIndex: index),
+    ComponentCanonicalDefinition(kind: kind, typeIndex: index),
   );
   int backing(int guest) => handles.host(guest);
-  WASIComponentAsyncEndpointHandles stream(int index) {
+  ComponentAsyncEndpointHandles stream(int index) {
     final pair = operation(
-      WasmComponentCanonicalKind.streamNew,
+      ComponentCanonicalKind.streamNew,
       index,
     ).streamNewHandles();
-    return WASIComponentAsyncEndpointHandles(
+    return ComponentAsyncEndpointHandles(
       readable: handles.add(
         pair.readable,
-        WASIComponentCanonicalHandleKind.streamReadable,
+        ComponentCanonicalHandleKind.streamReadable,
       ),
       writable: handles.add(
         pair.writable,
-        WASIComponentCanonicalHandleKind.streamWritable,
+        ComponentCanonicalHandleKind.streamWritable,
       ),
     );
   }
 
-  WASIComponentAsyncEndpointHandles future(int index) {
+  ComponentAsyncEndpointHandles future(int index) {
     final pair = operation(
-      WasmComponentCanonicalKind.futureNew,
+      ComponentCanonicalKind.futureNew,
       index,
     ).futureNewHandles();
-    return WASIComponentAsyncEndpointHandles(
+    return ComponentAsyncEndpointHandles(
       readable: handles.add(
         pair.readable,
-        WASIComponentCanonicalHandleKind.futureReadable,
+        ComponentCanonicalHandleKind.futureReadable,
       ),
       writable: handles.add(
         pair.writable,
-        WASIComponentCanonicalHandleKind.futureWritable,
+        ComponentCanonicalHandleKind.futureWritable,
       ),
     );
   }
@@ -2365,11 +2348,11 @@ Future<void> _scoped(_Store store, FutureOr<void> Function() action) async {
 }
 
 Memory _memory() => Memory(const MemoryDescriptor(initial: 1));
-WasmComponent _ownStream() =>
-    WasmComponent.decode(fixtures.streamOwnResourceTypeComponentBytes());
-WasmComponent _ownFuture() =>
-    WasmComponent.decode(fixtures.futureOwnResourceTypeComponentBytes());
-WasmComponent _types(List<int> definitions, int count) => WasmComponent.decode(
+Component _ownStream() =>
+    Component.decode(fixtures.streamOwnResourceTypeComponentBytes());
+Component _ownFuture() =>
+    Component.decode(fixtures.futureOwnResourceTypeComponentBytes());
+Component _types(List<int> definitions, int count) => Component.decode(
   Uint8List.fromList([
     0,
     97,
@@ -2396,33 +2379,33 @@ List<int> _u32(int value) {
   return bytes;
 }
 
-WASIComponentCanonicalAdapterPlan _conversionPlan(
-  WasmComponent component, {
-  WasmComponentCanonicalKind kind = WasmComponentCanonicalKind.lift,
-  List<WasmComponentValueType> params = const [],
-  WasmComponentValueType? result,
+ComponentCanonicalAdapterPlan _conversionPlan(
+  Component component, {
+  ComponentCanonicalKind kind = ComponentCanonicalKind.lift,
+  List<ComponentValueType> params = const [],
+  ComponentValueType? result,
   bool asynchronous = false,
   int resources = 0,
 }) {
   final uses = [
     for (var i = 0; i < resources; i++)
-      WASIComponentResourceUse(
+      ComponentResourceUse(
         canonicalIndex: 0,
         canonicalKind: kind,
         path: 'canonical[0].item[$i]',
-        handleKind: WASIComponentResourceHandleKind.own,
+        handleKind: ComponentResourceHandleKind.own,
         resourceTypeIndex: 0,
         binding: null,
       ),
   ];
-  WASIComponentCanonicalAdapterValuePlan value(
-    WasmComponentValueType type,
+  ComponentCanonicalAdapterValuePlan value(
+    ComponentValueType type,
     String path,
-  ) => WASIComponentCanonicalAdapterValuePlan(
+  ) => ComponentCanonicalAdapterValuePlan(
     path: path,
     label: null,
     type: type,
-    memoryCodec: WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+    memoryCodec: ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
       type,
       component.componentTypeIndexDefinitions,
       typeScope: component.componentTypeIndexScope,
@@ -2434,17 +2417,17 @@ WASIComponentCanonicalAdapterPlan _conversionPlan(
     ),
     resourceUses: uses,
   );
-  return WASIComponentCanonicalAdapterPlan(
+  return ComponentCanonicalAdapterPlan(
     canonicalIndex: 0,
-    definition: WasmComponentCanonicalDefinition(
+    definition: ComponentCanonicalDefinition(
       kind: kind,
-      coreFunctionIndex: kind == WasmComponentCanonicalKind.lift ? 0 : null,
-      functionIndex: kind == WasmComponentCanonicalKind.lower ? 0 : null,
+      coreFunctionIndex: kind == ComponentCanonicalKind.lift ? 0 : null,
+      functionIndex: kind == ComponentCanonicalKind.lower ? 0 : null,
     ),
-    functionType: WasmComponentFunctionType(
+    functionType: ComponentFunctionType(
       params: [
         for (var i = 0; i < params.length; i++)
-          WasmComponentLabeledValueType(label: 'arg$i', type: params[i]),
+          ComponentLabeledValueType(label: 'arg$i', type: params[i]),
       ],
       result: result,
     ),
@@ -2454,7 +2437,7 @@ WASIComponentCanonicalAdapterPlan _conversionPlan(
     ],
     result: result == null ? null : value(result, 'canonical[0].result'),
     resourceUses: uses,
-    stringEncoding: WASIComponentCanonicalStringEncoding.utf8,
+    stringEncoding: ComponentCanonicalStringEncoding.utf8,
     memoryIndex: 0,
     reallocIndex: 0,
     postReturnIndex: null,

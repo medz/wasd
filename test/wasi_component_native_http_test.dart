@@ -6,9 +6,9 @@ import 'dart:io' as io;
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/src/wasi/preview2/native/http.dart' as native_http;
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 void main() {
   test(
@@ -142,7 +142,7 @@ void main() {
                 'wasi:http/types@0.2.0.future-incoming-response.get',
                 [future],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(
         _resultErrorLabel(_resultOk(_optionPayload(ready))),
@@ -199,7 +199,7 @@ void main() {
               input,
               BigInt.one,
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
     final error = _streamErrorHandle(read);
 
     expect(
@@ -417,7 +417,7 @@ world http-trailers-test {
     );
     final host = WASIPreview2ComponentHost(httpHost: nativeHost);
     final program = host.bindWitWorld(
-      WASIComponentWitDocument.parse(source),
+      WitDocument.parse(source),
       worldName: 'http-trailers-test',
     );
 
@@ -438,21 +438,21 @@ world http-trailers-test {
             'wasi:http/types@0.2.0.outgoing-request.set-scheme',
             [request, _someValue(_variantValue('HTTP'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     _expectUnitOk(
       program.invokeImport(
             'wasi:http/types@0.2.0.outgoing-request.set-authority',
             [request, _someValue(_stringValue('example.test'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     final body = _handle(
       _resultOk(
         program.invokeImport('wasi:http/types@0.2.0.outgoing-request.body', [
               request,
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
     final future = _handle(
@@ -461,7 +461,7 @@ world http-trailers-test {
               request,
               _noneValue(),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
     final trailers = _handle(
@@ -471,7 +471,7 @@ world http-trailers-test {
                 ('x-checksum', [111, 107]),
               ]),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
 
@@ -481,7 +481,7 @@ world http-trailers-test {
               body,
               _someValue(_integerValue(trailers)),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'HTTP-protocol-error',
     );
@@ -546,7 +546,7 @@ world http-trailers-test {
       httpHost: native_http.WASIPreview2NativeHttpHost(),
     );
     final program = host.bindWitWorld(
-      WASIComponentWitDocument.parse(source),
+      WitDocument.parse(source),
       worldName: 'http-trailers-test',
     );
     final headers =
@@ -566,7 +566,7 @@ world http-trailers-test {
         program.invokeImport('wasi:http/types@0.2.0.outgoing-response.body', [
               response,
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
     final trailers = _handle(
@@ -576,7 +576,7 @@ world http-trailers-test {
                 ('x-checksum', [111, 107]),
               ]),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
 
@@ -585,7 +585,7 @@ world http-trailers-test {
             body,
             _someValue(_integerValue(trailers)),
           ])
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     final outparam = WASIPreview2HttpResponseOutparam();
     final outparamHandle = host.httpHost.insertResponseOutparam(outparam);
@@ -632,7 +632,7 @@ world http-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost(
         httpHost: WASIPreview2NativeHttpHost(),
       );
@@ -644,7 +644,7 @@ world http-test {
                   ('x-client', [111, 107]),
                 ]),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
       );
       final request =
@@ -659,35 +659,35 @@ world http-test {
               'wasi:http/types@0.2.0.outgoing-request.set-method',
               [request, _variantCaseValue('post', 2)],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       _expectUnitOk(
         program.invokeImport(
               'wasi:http/types@0.2.0.outgoing-request.set-scheme',
               [request, _someValue(_variantValue('HTTP'))],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       _expectUnitOk(
         program.invokeImport(
               'wasi:http/types@0.2.0.outgoing-request.set-authority',
               [request, _someValue(_stringValue('127.0.0.1:${server.port}'))],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       _expectUnitOk(
         program.invokeImport(
               'wasi:http/types@0.2.0.outgoing-request.set-path-with-query',
               [request, _someValue(_stringValue('/native'))],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final outgoingBody = _handle(
         _resultOk(
           program.invokeImport('wasi:http/types@0.2.0.outgoing-request.body', [
                 request,
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
       );
       final output = _handle(
@@ -695,7 +695,7 @@ world http-test {
           program.invokeImport('wasi:http/types@0.2.0.outgoing-body.write', [
                 outgoingBody,
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
       );
       final future = _handle(
@@ -704,7 +704,7 @@ world http-test {
                 request,
                 _noneValue(),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
       );
       program.invokeImport('wasi:io/streams@0.2.0.output-stream.check-write', [
@@ -715,7 +715,7 @@ world http-test {
               output,
               _u8ListValue([9, 8, 7]),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       host.componentHost.table.dropNamed(
         'wasi:io/streams@0.2.0.output-stream',
@@ -726,7 +726,7 @@ world http-test {
               outgoingBody,
               _noneValue(),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       await _block(
@@ -739,7 +739,7 @@ world http-test {
                 'wasi:http/types@0.2.0.future-incoming-response.get',
                 [future],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final response = _handle(_resultOk(_resultOk(_optionPayload(ready))));
       final status =
           program.invokeImport(
@@ -753,7 +753,7 @@ world http-test {
                 'wasi:http/types@0.2.0.incoming-response.consume',
                 [response],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
       );
       final input = _handle(
@@ -761,7 +761,7 @@ world http-test {
           program.invokeImport('wasi:http/types@0.2.0.incoming-body.%stream', [
                 incomingBody,
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
       );
       await _block(
@@ -774,7 +774,7 @@ world http-test {
                 input,
                 BigInt.from(16),
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(status, 202);
       expect(_u8List(_resultOk(responseBytes)), [112, 111, 110, 103]);
@@ -866,7 +866,7 @@ world http-request-target-test {
 }
 ''';
     final program = WASIPreview2ComponentHost().bindWitWorld(
-      WASIComponentWitDocument.parse(source),
+      WitDocument.parse(source),
       worldName: 'http-request-target-test',
     );
     final fields =
@@ -888,7 +888,7 @@ world http-request-target-test {
                 'wasi:http/types@0.2.0.outgoing-request.set-path-with-query',
                 [request, _someValue(_stringValue(path))],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(result.isOk, isFalse, reason: path);
     }
     for (final authority in <String>[
@@ -901,7 +901,7 @@ world http-request-target-test {
                 'wasi:http/types@0.2.0.outgoing-request.set-authority',
                 [request, _someValue(_stringValue(authority))],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(result.isOk, isFalse, reason: authority);
     }
     expect(
@@ -909,7 +909,7 @@ world http-request-target-test {
                 'wasi:http/types@0.2.0.outgoing-request.set-method',
                 [request, _variantValue('other', _stringValue('bad method'))],
               )
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isFalse,
     );
@@ -921,7 +921,7 @@ world http-request-target-test {
                   _someValue(_variantValue('other', _stringValue('1http'))),
                 ],
               )
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isFalse,
     );
@@ -930,14 +930,14 @@ world http-request-target-test {
             'wasi:http/types@0.2.0.outgoing-request.set-path-with-query',
             [request, _someValue(_stringValue('/a%20b?x=y/z?ok'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     _expectUnitOk(
       program.invokeImport(
             'wasi:http/types@0.2.0.outgoing-request.set-authority',
             [request, _someValue(_stringValue('[::1]:8080'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
   });
 
@@ -967,7 +967,7 @@ world http-trailers-test {
       ),
     );
     final program = host.bindWitWorld(
-      WASIComponentWitDocument.parse(source),
+      WitDocument.parse(source),
       worldName: 'http-trailers-test',
     );
     final headers =
@@ -987,14 +987,14 @@ world http-trailers-test {
             'wasi:http/types@0.2.0.outgoing-request.set-scheme',
             [request, _someValue(_variantValue('HTTP'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     _expectUnitOk(
       program.invokeImport(
             'wasi:http/types@0.2.0.outgoing-request.set-authority',
             [request, _someValue(_stringValue('example.test'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     final future = _handle(
       _resultOk(
@@ -1002,7 +1002,7 @@ world http-trailers-test {
               request,
               _noneValue(),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
 
@@ -1016,7 +1016,7 @@ world http-trailers-test {
               'wasi:http/types@0.2.0.future-incoming-response.get',
               [future],
             )
-            as WasmComponentValueData;
+            as ComponentValueData;
     final incomingResponse = _handle(
       _resultOk(_resultOk(_optionPayload(ready))),
     );
@@ -1026,7 +1026,7 @@ world http-trailers-test {
               'wasi:http/types@0.2.0.incoming-response.consume',
               [incomingResponse],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
     final futureTrailers =
@@ -1044,7 +1044,7 @@ world http-trailers-test {
         program.invokeImport('wasi:http/types@0.2.0.future-trailers.get', [
               futureTrailers,
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
     final bodyResult = _resultOk(_optionPayload(trailers));
 
     expect(_resultErrorLabel(bodyResult), 'HTTP-protocol-error');
@@ -1093,7 +1093,7 @@ world http-timeout-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-    final document = WASIComponentWitDocument.parse(source);
+    final document = WitDocument.parse(source);
     final host = WASIPreview2ComponentHost(
       httpHost: WASIPreview2NativeHttpHost(),
     );
@@ -1116,21 +1116,21 @@ world http-timeout-test {
             'wasi:http/types@0.2.0.outgoing-request.set-scheme',
             [request, _someValue(_variantValue('HTTP'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     _expectUnitOk(
       program.invokeImport(
             'wasi:http/types@0.2.0.outgoing-request.set-authority',
             [request, _someValue(_stringValue('127.0.0.1:${server.port}'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     _expectUnitOk(
       program.invokeImport(
             'wasi:http/types@0.2.0.outgoing-request.set-path-with-query',
             [request, _someValue(_stringValue('/timeout'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     final options =
         program.invokeImport(
@@ -1143,7 +1143,7 @@ world http-timeout-test {
             'wasi:http/types@0.2.0.request-options.set-first-byte-timeout',
             [options, _someValue(_integerValue(BigInt.from(50000000)))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     final future = _handle(
       _resultOk(
@@ -1151,7 +1151,7 @@ world http-timeout-test {
               request,
               _someValue(_integerValue(options)),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
 
@@ -1165,7 +1165,7 @@ world http-timeout-test {
               'wasi:http/types@0.2.0.future-incoming-response.get',
               [future],
             )
-            as WasmComponentValueData;
+            as ComponentValueData;
     final response = _handle(_resultOk(_resultOk(_optionPayload(ready))));
     final incomingBody = _handle(
       _resultOk(
@@ -1173,7 +1173,7 @@ world http-timeout-test {
               'wasi:http/types@0.2.0.incoming-response.consume',
               [response],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
     final input = _handle(
@@ -1181,7 +1181,7 @@ world http-timeout-test {
         program.invokeImport('wasi:http/types@0.2.0.incoming-body.%stream', [
               incomingBody,
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
     );
     await _block(
@@ -1194,7 +1194,7 @@ world http-timeout-test {
               input,
               BigInt.one,
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
     final error = _streamErrorHandle(read);
 
     expect(
@@ -1218,7 +1218,7 @@ world http-timeout-range-test {
         WASIPreview2ComponentHost(
           httpHost: WASIPreview2NativeHttpHost(),
         ).bindWitWorld(
-          WASIComponentWitDocument.parse(source),
+          WitDocument.parse(source),
           worldName: 'http-timeout-range-test',
         );
     final headers =
@@ -1238,14 +1238,14 @@ world http-timeout-range-test {
             'wasi:http/types@0.2.0.outgoing-request.set-scheme',
             [request, _someValue(_variantValue('HTTP'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     _expectUnitOk(
       program.invokeImport(
             'wasi:http/types@0.2.0.outgoing-request.set-authority',
             [request, _someValue(_stringValue('example.test'))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     final options =
         program.invokeImport(
@@ -1258,20 +1258,20 @@ world http-timeout-range-test {
             'wasi:http/types@0.2.0.request-options.set-connect-timeout',
             [options, _someValue(_integerValue(BigInt.from(86400000000000)))],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
     final rejected =
         program.invokeImport(
               'wasi:http/types@0.2.0.request-options.set-connect-timeout',
               [options, _someValue(_integerValue(BigInt.from(86400000000001)))],
             )
-            as WasmComponentValueData;
+            as ComponentValueData;
     final configured =
         program.invokeImport(
               'wasi:http/types@0.2.0.request-options.connect-timeout',
               [options],
             )
-            as WasmComponentValueData;
+            as ComponentValueData;
 
     expect(rejected.isOk, isFalse);
     expect(_optionPayload(configured).integer, BigInt.from(86400000000000));
@@ -1306,7 +1306,7 @@ world http-get-test {
     httpHost: native_http.WASIPreview2NativeHttpHost(client: client),
   );
   final program = host.bindWitWorld(
-    WASIComponentWitDocument.parse(source),
+    WitDocument.parse(source),
     worldName: 'http-get-test',
   );
   final fields =
@@ -1323,14 +1323,14 @@ world http-get-test {
           request,
           _someValue(_variantValue('HTTP')),
         ])
-        as WasmComponentValueData,
+        as ComponentValueData,
   );
   _expectUnitOk(
     program.invokeImport(
           'wasi:http/types@0.2.0.outgoing-request.set-authority',
           [request, _someValue(_stringValue(uri.authority))],
         )
-        as WasmComponentValueData,
+        as ComponentValueData,
   );
   _expectUnitOk(
     program.invokeImport(
@@ -1344,7 +1344,7 @@ world http-get-test {
             ),
           ],
         )
-        as WasmComponentValueData,
+        as ComponentValueData,
   );
   final future = _handle(
     _resultOk(
@@ -1352,7 +1352,7 @@ world http-get-test {
             request,
             _noneValue(),
           ])
-          as WasmComponentValueData,
+          as ComponentValueData,
     ),
   );
   await _block(
@@ -1365,7 +1365,7 @@ world http-get-test {
             'wasi:http/types@0.2.0.future-incoming-response.get',
             [future],
           )
-          as WasmComponentValueData;
+          as ComponentValueData;
   final response = _handle(_resultOk(_resultOk(_optionPayload(ready))));
   final status =
       program.invokeImport('wasi:http/types@0.2.0.incoming-response.status', [
@@ -1384,7 +1384,7 @@ world http-get-test {
               responseFields,
               name,
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
     return values.items.isEmpty
         ? null
         : String.fromCharCodes(_u8List(values.items.first));
@@ -1395,7 +1395,7 @@ world http-get-test {
       program.invokeImport('wasi:http/types@0.2.0.incoming-response.consume', [
             response,
           ])
-          as WasmComponentValueData,
+          as ComponentValueData,
     ),
   );
   final input = _handle(
@@ -1403,7 +1403,7 @@ world http-get-test {
       program.invokeImport('wasi:http/types@0.2.0.incoming-body.%stream', [
             incomingBody,
           ])
-          as WasmComponentValueData,
+          as ComponentValueData,
     ),
   );
   final body = <int>[];
@@ -1419,7 +1419,7 @@ world http-get-test {
               input,
               BigInt.from(65536),
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
     if (!(read.isOk ?? read.index == 0 || read.label == 'ok')) {
       final label = _resultErrorLabel(read);
       if (label == 'last-operation-failed') {
@@ -1468,9 +1468,7 @@ WASIPreview2HttpOutgoingRequest _outgoingRequest({
   return request;
 }
 
-WASIComponentWitAdapterProgram _httpAbandonProgram(
-  WASIPreview2ComponentHost host,
-) {
+WitAdapterProgram _httpAbandonProgram(WASIPreview2ComponentHost host) {
   const source = '''
 package wasi-testsuite:test;
 
@@ -1482,13 +1480,14 @@ world http-abandon-test {
 }
 ''';
   return host.bindWitWorld(
-    WASIComponentWitDocument.parse(source),
+    WitDocument.parse(source),
     worldName: 'http-abandon-test',
   );
 }
 
-({WASIPreview2ComponentHost host, WASIComponentWitAdapterProgram program})
-_httpFixture(FutureOr<io.HttpClientRequest> request) {
+({WASIPreview2ComponentHost host, WitAdapterProgram program}) _httpFixture(
+  FutureOr<io.HttpClientRequest> request,
+) {
   final host = WASIPreview2ComponentHost(
     httpHost: native_http.WASIPreview2NativeHttpHost(
       client: _RecordingHttpClient(request),
@@ -1497,10 +1496,7 @@ _httpFixture(FutureOr<io.HttpClientRequest> request) {
   return (host: host, program: _httpAbandonProgram(host));
 }
 
-int _startHttpRequest(
-  WASIComponentWitAdapterProgram program, {
-  Duration? firstByteTimeout,
-}) {
+int _startHttpRequest(WitAdapterProgram program, {Duration? firstByteTimeout}) {
   final headers =
       program.invokeImport('wasi:http/types@0.2.0.fields.constructor', const [])
           as int;
@@ -1515,14 +1511,14 @@ int _startHttpRequest(
           request,
           _someValue(_variantValue('HTTP')),
         ])
-        as WasmComponentValueData,
+        as ComponentValueData,
   );
   _expectUnitOk(
     program.invokeImport(
           'wasi:http/types@0.2.0.outgoing-request.set-authority',
           [request, _someValue(_stringValue('example.test'))],
         )
-        as WasmComponentValueData,
+        as ComponentValueData,
   );
   int? options;
   if (firstByteTimeout != null) {
@@ -1545,7 +1541,7 @@ int _startHttpRequest(
               ),
             ],
           )
-          as WasmComponentValueData,
+          as ComponentValueData,
     );
   }
   return _handle(
@@ -1554,14 +1550,12 @@ int _startHttpRequest(
             request,
             options == null ? _noneValue() : _someValue(_integerValue(options)),
           ])
-          as WasmComponentValueData,
+          as ComponentValueData,
     ),
   );
 }
 
-Future<int> _startReadyHttpRequest(
-  WASIComponentWitAdapterProgram program,
-) async {
+Future<int> _startReadyHttpRequest(WitAdapterProgram program) async {
   final future = _startHttpRequest(program);
   await _block(
     program,
@@ -1571,54 +1565,51 @@ Future<int> _startReadyHttpRequest(
   return future;
 }
 
-int _takeHttpResponse(WASIComponentWitAdapterProgram program, int future) {
+int _takeHttpResponse(WitAdapterProgram program, int future) {
   final ready =
       program.invokeImport(
             'wasi:http/types@0.2.0.future-incoming-response.get',
             [future],
           )
-          as WasmComponentValueData;
+          as ComponentValueData;
   return _handle(_resultOk(_resultOk(_optionPayload(ready))));
 }
 
-int _consumeHttpResponse(WASIComponentWitAdapterProgram program, int response) {
+int _consumeHttpResponse(WitAdapterProgram program, int response) {
   return _handle(
     _resultOk(
       program.invokeImport('wasi:http/types@0.2.0.incoming-response.consume', [
             response,
           ])
-          as WasmComponentValueData,
+          as ComponentValueData,
     ),
   );
 }
 
-int _takeHttpInput(WASIComponentWitAdapterProgram program, int body) {
+int _takeHttpInput(WitAdapterProgram program, int body) {
   return _handle(
     _resultOk(
       program.invokeImport('wasi:http/types@0.2.0.incoming-body.%stream', [
             body,
           ])
-          as WasmComponentValueData,
+          as ComponentValueData,
     ),
   );
 }
 
-int _finishHttpBody(WASIComponentWitAdapterProgram program, int body) {
+int _finishHttpBody(WitAdapterProgram program, int body) {
   return program.invokeImport('wasi:http/types@0.2.0.incoming-body.finish', [
         body,
       ])
       as int;
 }
 
-WasmComponentValueData _takeHttpTrailers(
-  WASIComponentWitAdapterProgram program,
-  int trailers,
-) {
+ComponentValueData _takeHttpTrailers(WitAdapterProgram program, int trailers) {
   final value =
       program.invokeImport('wasi:http/types@0.2.0.future-trailers.get', [
             trailers,
           ])
-          as WasmComponentValueData;
+          as ComponentValueData;
   return _resultOk(_optionPayload(value));
 }
 
@@ -1634,7 +1625,7 @@ void _dropHttpResource(
 
 Future<List<int>?> _readHttpInput(
   WASIPreview2ComponentHost host,
-  WASIComponentWitAdapterProgram program,
+  WitAdapterProgram program,
   int input,
 ) async {
   final pollable =
@@ -1651,7 +1642,7 @@ Future<List<int>?> _readHttpInput(
             input,
             BigInt.from(16),
           ])
-          as WasmComponentValueData;
+          as ComponentValueData;
   if (read.isOk ?? read.index == 0 || read.label == 'ok') {
     return _u8List(_resultOk(read));
   }
@@ -1833,7 +1824,7 @@ final class _RecordingStreamSubscription<T> implements StreamSubscription<T> {
 }
 
 Future<void> _block(
-  WASIComponentWitAdapterProgram program,
+  WitAdapterProgram program,
   String subscribe,
   int handle,
 ) async {
@@ -1843,9 +1834,9 @@ Future<void> _block(
   ]);
 }
 
-WasmComponentValueData _resultOk(WasmComponentValueData value) {
+ComponentValueData _resultOk(ComponentValueData value) {
   final associated = value.associatedValue;
-  if (value.kind != WasmComponentValueDataKind.result ||
+  if (value.kind != ComponentValueDataKind.result ||
       !(value.isOk ?? value.index == 0 || value.label == 'ok') ||
       associated == null) {
     throw StateError('expected ok result');
@@ -1853,8 +1844,8 @@ WasmComponentValueData _resultOk(WasmComponentValueData value) {
   return associated;
 }
 
-WasmComponentValueData _optionPayload(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.option ||
+ComponentValueData _optionPayload(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.option ||
       !(value.isSome ?? value.index == 1 || value.label == 'some') ||
       value.associatedValue == null) {
     throw StateError('expected some option payload');
@@ -1862,7 +1853,7 @@ WasmComponentValueData _optionPayload(WasmComponentValueData value) {
   return value.associatedValue!;
 }
 
-int _handle(WasmComponentValueData value) {
+int _handle(ComponentValueData value) {
   final integer = value.integer;
   if (integer is int) {
     return integer;
@@ -1873,55 +1864,55 @@ int _handle(WasmComponentValueData value) {
   throw StateError('expected resource handle');
 }
 
-void _expectUnitOk(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.result ||
+void _expectUnitOk(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.result ||
       !(value.isOk ?? value.index == 0 || value.label == 'ok')) {
     throw StateError('expected ok result');
   }
 }
 
-String _resultErrorLabel(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.result ||
+String _resultErrorLabel(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.result ||
       (value.isOk ?? value.index == 0 || value.label == 'ok')) {
     throw StateError('expected error result');
   }
   final error = value.associatedValue;
-  if (error == null || error.kind != WasmComponentValueDataKind.variant) {
+  if (error == null || error.kind != ComponentValueDataKind.variant) {
     throw StateError('expected variant error payload');
   }
   return error.label ?? 'unknown';
 }
 
-List<int> _u8List(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.list) {
+List<int> _u8List(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.list) {
     throw StateError('expected list<u8>');
   }
   return [
     for (final item in value.items)
-      if (item.kind == WasmComponentValueDataKind.integer)
+      if (item.kind == ComponentValueDataKind.integer)
         item.integer as int
       else
         throw StateError('expected u8 item'),
   ];
 }
 
-int _streamErrorHandle(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.result ||
+int _streamErrorHandle(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.result ||
       (value.isOk ?? value.index == 0 || value.label == 'ok')) {
     throw StateError('expected stream error');
   }
   final associated = value.associatedValue;
   if (associated == null ||
-      associated.kind != WasmComponentValueDataKind.variant ||
+      associated.kind != ComponentValueDataKind.variant ||
       associated.associatedValue == null) {
     throw StateError('expected stream error payload');
   }
   return _handle(associated.associatedValue!);
 }
 
-WasmComponentValueData _httpFieldListValue(List<(String, List<int>)> entries) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _httpFieldListValue(List<(String, List<int>)> entries) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: [
       for (final entry in entries)
@@ -1930,14 +1921,14 @@ WasmComponentValueData _httpFieldListValue(List<(String, List<int>)> entries) {
   );
 }
 
-WasmComponentValueData _u8ListValue(List<int> bytes) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _u8ListValue(List<int> bytes) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: [
       for (final byte in bytes)
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: byte,
         ),
@@ -1945,25 +1936,25 @@ WasmComponentValueData _u8ListValue(List<int> bytes) {
   );
 }
 
-WasmComponentValueData _stringValue(String value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.string,
+ComponentValueData _stringValue(String value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.string,
     rawBytes: Uint8List(0),
     string: value,
   );
 }
 
-WasmComponentValueData _integerValue(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integerValue(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );
 }
 
-WasmComponentValueData _someValue(WasmComponentValueData value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _someValue(ComponentValueData value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
@@ -1971,18 +1962,18 @@ WasmComponentValueData _someValue(WasmComponentValueData value) {
   );
 }
 
-WasmComponentValueData _noneValue() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _noneValue() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
   );
 }
 
-WasmComponentValueData _resultOkValue(WasmComponentValueData value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _resultOkValue(ComponentValueData value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
@@ -1991,25 +1982,25 @@ WasmComponentValueData _resultOkValue(WasmComponentValueData value) {
   );
 }
 
-WasmComponentValueData _variantValue(
+ComponentValueData _variantValue(
   String label, [
-  WasmComponentValueData? associatedValue,
+  ComponentValueData? associatedValue,
 ]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     label: label,
     associatedValue: associatedValue,
   );
 }
 
-WasmComponentValueData _variantCaseValue(
+ComponentValueData _variantCaseValue(
   String label,
   int index, [
-  WasmComponentValueData? associatedValue,
+  ComponentValueData? associatedValue,
 ]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
@@ -2017,9 +2008,9 @@ WasmComponentValueData _variantCaseValue(
   );
 }
 
-WasmComponentValueData _tupleValue(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.tuple,
+ComponentValueData _tupleValue(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.tuple,
     rawBytes: Uint8List(0),
     items: items,
   );

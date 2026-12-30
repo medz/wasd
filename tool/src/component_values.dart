@@ -5,17 +5,17 @@ part of '../component_spec_runner.dart';
 final class _ScriptValues {
   _ScriptValues(this.context);
 
-  final WasmComponentFunctionTypeContext context;
+  final ComponentFunctionTypeContext context;
   static final _decimal = RegExp(r'^(0|-?[1-9][0-9]*)$');
   static final _empty = Uint8List(0);
 
-  Object decode(Object? raw, WasmComponentValueType type) =>
+  Object decode(Object? raw, ComponentValueType type) =>
       _decode(raw, type, context.typeScope);
 
   Object _decode(
     Object? raw,
-    WasmComponentValueType type,
-    WasmComponentTypeScope? scope,
+    ComponentValueType type,
+    ComponentTypeScope? scope,
   ) {
     if (raw is! Map || !raw.containsKey('value')) {
       throw const FormatException('Expected a Component value.');
@@ -34,14 +34,14 @@ final class _ScriptValues {
     final defined = definition?.definedValue;
     final primitive = type.primitive ?? defined?.primitive;
     final name = switch (primitive) {
-      WasmComponentPrimitiveValueType.boolean => 'bool',
-      WasmComponentPrimitiveValueType.errorContext => throw UnsupportedError(
+      ComponentPrimitiveValueType.boolean => 'bool',
+      ComponentPrimitiveValueType.errorContext => throw UnsupportedError(
         'Unsupported Component scalar type.',
       ),
       null => switch (defined?.kind) {
-        WasmComponentDefinedValueTypeKind.map ||
-        WasmComponentDefinedValueTypeKind.fixedList => 'list',
-        WasmComponentDefinedValueTypeKind.enumeration => 'enum',
+        ComponentDefinedValueTypeKind.map ||
+        ComponentDefinedValueTypeKind.fixedList => 'list',
+        ComponentDefinedValueTypeKind.enumeration => 'enum',
         null => throw UnsupportedError('Unsupported Component value type.'),
         final kind => kind.name,
       },
@@ -56,40 +56,37 @@ final class _ScriptValues {
     if (primitive != null) return _scalar(name, value);
     final t = defined!;
     Never invalid() => throw FormatException('Invalid $name value.');
-    WasmComponentValueData item(Object? input, WasmComponentValueType field) {
+    ComponentValueData item(Object? input, ComponentValueType field) {
       final result = _decode(input, field, ref?.typeScope ?? scope);
       return switch (result) {
-        WasmComponentValueData() => result,
-        bool() => WasmComponentValueData(
-          kind: WasmComponentValueDataKind.boolean,
+        ComponentValueData() => result,
+        bool() => ComponentValueData(
+          kind: ComponentValueDataKind.boolean,
           rawBytes: _empty,
           boolean: result,
         ),
-        String() => WasmComponentValueData(
-          kind: WasmComponentValueDataKind.string,
+        String() => ComponentValueData(
+          kind: ComponentValueDataKind.string,
           rawBytes: _empty,
           string: result,
         ),
-        double() => WasmComponentValueData(
-          kind: WasmComponentValueDataKind.floatingPoint,
+        double() => ComponentValueData(
+          kind: ComponentValueDataKind.floatingPoint,
           rawBytes: _empty,
           floatingPoint: result,
         ),
-        _ => WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        _ => ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: _empty,
           integer: result,
         ),
       };
     }
 
-    WasmComponentValueData tuple(
-      Object? fields,
-      List<WasmComponentValueType> types,
-    ) {
+    ComponentValueData tuple(Object? fields, List<ComponentValueType> types) {
       if (fields is! List || fields.length != types.length) invalid();
-      return WasmComponentValueData(
-        kind: WasmComponentValueDataKind.tuple,
+      return ComponentValueData(
+        kind: ComponentValueDataKind.tuple,
         rawBytes: _empty,
         items: [
           for (var i = 0; i < types.length; i++) item(fields[i], types[i]),
@@ -97,59 +94,56 @@ final class _ScriptValues {
       );
     }
 
-    WasmComponentValueData? payload(
-      Object? input,
-      WasmComponentValueType? type,
-    ) {
+    ComponentValueData? payload(Object? input, ComponentValueType? type) {
       if (type != null) return item(input, type);
       if (input != null) invalid();
       return null;
     }
 
     switch (t.kind) {
-      case WasmComponentDefinedValueTypeKind.flags:
+      case ComponentDefinedValueTypeKind.flags:
         if (value is! List ||
             value.any((e) => !t.labels.contains(e)) ||
             value.toSet().length != value.length) {
           invalid();
         }
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.flags,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.flags,
           rawBytes: _empty,
           labels: value.cast<String>(),
         );
-      case WasmComponentDefinedValueTypeKind.list:
-      case WasmComponentDefinedValueTypeKind.fixedList:
+      case ComponentDefinedValueTypeKind.list:
+      case ComponentDefinedValueTypeKind.fixedList:
         if (value is! List ||
             t.fixedLength != null && value.length != t.fixedLength) {
           invalid();
         }
-        return WasmComponentValueData(
+        return ComponentValueData(
           kind: t.fixedLength == null
-              ? WasmComponentValueDataKind.list
-              : WasmComponentValueDataKind.fixedList,
+              ? ComponentValueDataKind.list
+              : ComponentValueDataKind.fixedList,
           rawBytes: _empty,
           items: [for (final e in value) item(e, t.elementType!)],
         );
-      case WasmComponentDefinedValueTypeKind.map:
+      case ComponentDefinedValueTypeKind.map:
         if (value is! List) invalid();
         final types = [t.keyType!, t.valueType!];
-        final entries = <WasmComponentValueData>[];
+        final entries = <ComponentValueData>[];
         for (final e in value) {
           if (e is! Map || e['type'] != 'tuple') invalid();
           _checkFields(e, const {'type', 'value'});
           entries.add(tuple(e['value'], types));
         }
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.map,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.map,
           rawBytes: _empty,
           items: entries,
         );
-      case WasmComponentDefinedValueTypeKind.tuple:
+      case ComponentDefinedValueTypeKind.tuple:
         return tuple(value, t.types);
-      case WasmComponentDefinedValueTypeKind.record:
+      case ComponentDefinedValueTypeKind.record:
         if (value is! List || value.length != t.fields.length) invalid();
-        final fields = <WasmComponentValueData>[];
+        final fields = <ComponentValueData>[];
         for (final field in t.fields) {
           final entry = value[fields.length];
           if (entry is! List ||
@@ -159,25 +153,25 @@ final class _ScriptValues {
           }
           fields.add(item(entry.last, field.type));
         }
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.record,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.record,
           rawBytes: _empty,
           items: fields,
         );
-      case WasmComponentDefinedValueTypeKind.option:
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.option,
+      case ComponentDefinedValueTypeKind.option:
+        return ComponentValueData(
+          kind: ComponentValueDataKind.option,
           rawBytes: _empty,
           isSome: value != null,
           index: value == null ? 0 : 1,
           associatedValue: value == null ? null : item(value, t.elementType!),
         );
-      case WasmComponentDefinedValueTypeKind.result:
+      case ComponentDefinedValueTypeKind.result:
         if (value is! Map || value.length != 1) invalid();
         _checkFields(value, const {'Ok', 'Err'});
         final ok = value.containsKey('Ok');
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.result,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.result,
           rawBytes: _empty,
           isOk: ok,
           index: ok ? 0 : 1,
@@ -186,22 +180,22 @@ final class _ScriptValues {
             ok ? t.okType : t.errorType,
           ),
         );
-      case WasmComponentDefinedValueTypeKind.enumeration:
+      case ComponentDefinedValueTypeKind.enumeration:
         if (value is! String || !t.labels.contains(value)) invalid();
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.enumeration,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.enumeration,
           rawBytes: _empty,
           index: t.labels.indexOf(value),
           label: value,
         );
-      case WasmComponentDefinedValueTypeKind.variant:
+      case ComponentDefinedValueTypeKind.variant:
         if (value is! Map) invalid();
         _checkFields(value, const {'case', 'payload'});
         final tag = t.cases.indexWhere((e) => e.label == value['case']);
         if (tag < 0) invalid();
         final selected = t.cases[tag];
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.variant,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.variant,
           rawBytes: _empty,
           index: tag,
           label: selected.label,
@@ -215,7 +209,7 @@ final class _ScriptValues {
   Object _scalar(String name, Object? value) {
     Never invalid() => throw FormatException('Invalid $name value.');
     if (name == 'char') {
-      return singleWASIComponentUnicodeScalar(value) != null
+      return singleComponentUnicodeScalar(value) != null
           ? value as String
           : invalid();
     }
@@ -243,14 +237,14 @@ final class _ScriptValues {
 }
 
 bool _sameValue(Object? expected, Object? actual) {
-  if (expected is WasmComponentValueData) {
-    if (actual is! WasmComponentValueData ||
+  if (expected is ComponentValueData) {
+    if (actual is! ComponentValueData ||
         actual.kind != expected.kind ||
         actual.runtimeItems != null ||
         actual.associatedPayload != null) {
       return false;
     }
-    if (expected.kind == WasmComponentValueDataKind.flags) {
+    if (expected.kind == ComponentValueDataKind.flags) {
       final labels = actual.labels.toSet();
       return labels.length == actual.labels.length &&
           labels.length == expected.labels.length &&
@@ -285,9 +279,8 @@ bool _sameValue(Object? expected, Object? actual) {
 Object? _reportValue(Object? value) => switch (value) {
   BigInt() => value.toString(),
   double() when !value.isFinite => value.toString(),
-  WasmComponentValueData(kind: WasmComponentValueDataKind.flags) =>
-    value.labels,
-  WasmComponentValueData() => {
+  ComponentValueData(kind: ComponentValueDataKind.flags) => value.labels,
+  ComponentValueData() => {
     'type': value.kind.name,
     if (value.index != null) 'index': value.index,
     if (value.items.isNotEmpty) 'items': value.items.map(_reportValue).toList(),

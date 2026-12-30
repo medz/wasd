@@ -14,7 +14,7 @@ import 'waitable_set.dart';
 const int _canonicalMaxFlatTaskReturnValues = 16;
 
 /// Callee-side Component Model task state.
-enum WASIComponentTaskState {
+enum ComponentTaskState {
   /// The task exists but has not observed its start boundary yet.
   created,
 
@@ -29,12 +29,12 @@ enum WASIComponentTaskState {
 
   /// Whether the task has reached a final state.
   bool get isResolved =>
-      this == WASIComponentTaskState.returned ||
-      this == WASIComponentTaskState.cancelled;
+      this == ComponentTaskState.returned ||
+      this == ComponentTaskState.cancelled;
 }
 
 /// Delivery state for cooperative Component Model task cancellation.
-enum WASIComponentTaskCancellationState {
+enum ComponentTaskCancellationState {
   /// Cancellation has not been requested.
   none,
 
@@ -46,15 +46,13 @@ enum WASIComponentTaskCancellationState {
 }
 
 /// Callee-side state for Component Model `task.*` canonical operations.
-final class WASIComponentTask
-    implements
-        WASIComponentCancellationDelivery,
-        WASIComponentCanonicalBorrowScope {
+final class ComponentTask
+    implements ComponentCancellationDelivery, ComponentCanonicalBorrowScope {
   /// Creates a task optionally linked to its caller-side [subtask].
-  WASIComponentTask({
+  ComponentTask({
     String name = 'task',
-    WASIComponentSubtask? subtask,
-    void Function(WASIComponentTask task)? onCancellationRequested,
+    ComponentSubtask? subtask,
+    void Function(ComponentTask task)? onCancellationRequested,
   }) : _name = name,
        _subtask = subtask,
        _onCancellationRequested = onCancellationRequested {
@@ -62,11 +60,11 @@ final class WASIComponentTask
   }
 
   final String _name;
-  final WASIComponentSubtask? _subtask;
-  final void Function(WASIComponentTask task)? _onCancellationRequested;
-  WASIComponentTaskState _state = WASIComponentTaskState.created;
-  WASIComponentTaskCancellationState _cancellationState =
-      WASIComponentTaskCancellationState.none;
+  final ComponentSubtask? _subtask;
+  final void Function(ComponentTask task)? _onCancellationRequested;
+  ComponentTaskState _state = ComponentTaskState.created;
+  ComponentTaskCancellationState _cancellationState =
+      ComponentTaskCancellationState.none;
   Completer<void>? _cancellationRequestedCompleter;
   int _borrowCount = 0;
   bool _hasResult = false;
@@ -78,15 +76,14 @@ final class WASIComponentTask
   String get name => _name;
 
   /// Current task state.
-  WASIComponentTaskState get state => _state;
+  ComponentTaskState get state => _state;
 
   /// Current cooperative cancellation delivery state.
-  WASIComponentTaskCancellationState get cancellationState =>
-      _cancellationState;
+  ComponentTaskCancellationState get cancellationState => _cancellationState;
 
   /// Whether the caller requested cancellation.
   bool get cancellationRequested =>
-      _cancellationState != WASIComponentTaskCancellationState.none;
+      _cancellationState != ComponentTaskCancellationState.none;
 
   /// Completes when cooperative cancellation is requested for this task.
   Future<void> get whenCancellationRequested {
@@ -105,7 +102,7 @@ final class WASIComponentTask
   /// Result value stored by `task.return`.
   Object? get result {
     if (!_hasResult) {
-      throw StateError('WASI component task $name has no returned result.');
+      throw StateError('Component task $name has no returned result.');
     }
     return _result;
   }
@@ -113,23 +110,21 @@ final class WASIComponentTask
   /// Marks the task as started and publishes caller-side subtask progress.
   void markStarted() {
     _requireNotResolved();
-    if (_state != WASIComponentTaskState.created) {
-      throw StateError('WASI component task $name already started.');
+    if (_state != ComponentTaskState.created) {
+      throw StateError('Component task $name already started.');
     }
     if (cancellationRequested) {
-      throw StateError(
-        'WASI component task $name was cancelled before it started.',
-      );
+      throw StateError('Component task $name was cancelled before it started.');
     }
-    _state = WASIComponentTaskState.started;
+    _state = ComponentTaskState.started;
     _subtask?.markStarted();
   }
 
   /// Waits for backpressure and enters guest code unless cancellation wins.
-  Future<bool> enter(WASIComponentBackpressure backpressure) async {
+  Future<bool> enter(ComponentBackpressure backpressure) async {
     _requireNotResolved();
-    if (_state != WASIComponentTaskState.created) {
-      throw StateError('WASI component task $name already started.');
+    if (_state != ComponentTaskState.created) {
+      throw StateError('Component task $name already started.');
     }
     if (cancellationRequested) {
       _cancelBeforeStart();
@@ -158,7 +153,7 @@ final class WASIComponentTask
   @override
   void releaseBorrow() {
     if (_borrowCount == 0) {
-      throw StateError('WASI component task $name has no active borrows.');
+      throw StateError('Component task $name has no active borrows.');
     }
     _borrowCount--;
   }
@@ -169,7 +164,7 @@ final class WASIComponentTask
     if (cancellationRequested) {
       return;
     }
-    _cancellationState = WASIComponentTaskCancellationState.pending;
+    _cancellationState = ComponentTaskCancellationState.pending;
     _cancellationRequestedCompleter?.complete();
     _onCancellationRequested?.call(this);
   }
@@ -178,12 +173,12 @@ final class WASIComponentTask
   @override
   void deliverCancellation() {
     _requireNotResolved();
-    if (_cancellationState != WASIComponentTaskCancellationState.pending) {
+    if (_cancellationState != ComponentTaskCancellationState.pending) {
       throw StateError(
-        'WASI component task $name has no pending cancellation to deliver.',
+        'Component task $name has no pending cancellation to deliver.',
       );
     }
-    _cancellationState = WASIComponentTaskCancellationState.delivered;
+    _cancellationState = ComponentTaskCancellationState.delivered;
   }
 
   /// Executes `task.return`.
@@ -191,7 +186,7 @@ final class WASIComponentTask
     _requireNotResolved();
     _requireNoBorrows('return');
     final lifted = _liftResult == null ? result : _liftResult!(result);
-    _state = WASIComponentTaskState.returned;
+    _state = ComponentTaskState.returned;
     _hasResult = hasResult;
     _result = lifted;
     _subtask?.markReturned(result: lifted, hasResult: hasResult);
@@ -201,20 +196,20 @@ final class WASIComponentTask
   /// Executes `task.cancel`.
   void cancel() {
     _requireNotResolved();
-    if (_cancellationState != WASIComponentTaskCancellationState.delivered) {
+    if (_cancellationState != ComponentTaskCancellationState.delivered) {
       throw ComponentTrap(
         '`task.cancel` called by task which has not been cancelled',
-        'WASI component task $name cannot cancel before cancellation was delivered.',
+        'Component task $name cannot cancel before cancellation was delivered.',
       );
     }
     _requireNoBorrows('cancel');
-    _state = WASIComponentTaskState.cancelled;
+    _state = ComponentTaskState.cancelled;
     _onResolved?.call(null);
     final subtask = _subtask;
     if (subtask == null) {
       return;
     }
-    if (subtask.state == WASIComponentSubtaskState.starting) {
+    if (subtask.state == ComponentSubtaskState.starting) {
       subtask.cancelBeforeStarted();
     } else {
       subtask.cancelBeforeReturned();
@@ -224,13 +219,13 @@ final class WASIComponentTask
   void _requireNoBorrows(String operation) {
     if (_borrowCount != 0) {
       throw StateError(
-        'WASI component task $name cannot $operation with $_borrowCount active borrows.',
+        'Component task $name cannot $operation with $_borrowCount active borrows.',
       );
     }
   }
 
   void _cancelBeforeStart() {
-    if (_cancellationState == WASIComponentTaskCancellationState.pending) {
+    if (_cancellationState == ComponentTaskCancellationState.pending) {
       deliverCancellation();
     }
     cancel();
@@ -238,30 +233,27 @@ final class WASIComponentTask
 
   void _requireNotResolved() {
     if (_state.isResolved) {
-      throw StateError('WASI component task $name already resolved.');
+      throw StateError('Component task $name already resolved.');
     }
   }
 }
 
 /// Host for canonical `task.*` operations for the current component task.
-final class WASIComponentTaskHost {
+final class ComponentTaskHost {
   /// Creates a task host.
-  WASIComponentTaskHost({WASIComponentWaitableHost? waitableHost})
+  ComponentTaskHost({ComponentWaitableHost? waitableHost})
     : _waitableHost = waitableHost;
 
-  final WASIComponentWaitableHost? _waitableHost;
-  final WASIComponentCurrent<WASIComponentTask> _currentTask =
-      WASIComponentCurrent<WASIComponentTask>();
+  final ComponentWaitableHost? _waitableHost;
+  final ComponentCurrent<ComponentTask> _currentTask =
+      ComponentCurrent<ComponentTask>();
 
   /// The task currently executing canonical `task.*` operations.
-  WASIComponentTask? get currentTask => _currentTask.current;
+  ComponentTask? get currentTask => _currentTask.current;
 
   /// Creates a task linked to [subtask] and this host's cancellation delivery.
-  WASIComponentTask createTask({
-    String name = 'task',
-    WASIComponentSubtask? subtask,
-  }) {
-    return WASIComponentTask(
+  ComponentTask createTask({String name = 'task', ComponentSubtask? subtask}) {
+    return ComponentTask(
       name: name,
       subtask: subtask,
       onCancellationRequested: (task) =>
@@ -270,7 +262,7 @@ final class WASIComponentTaskHost {
   }
 
   /// Runs [callback] with [task] as the current task.
-  T runWithTask<T>(WASIComponentTask task, T Function() callback) {
+  T runWithTask<T>(ComponentTask task, T Function() callback) {
     final waitableHost = _waitableHost;
     if (waitableHost == null) {
       return _currentTask.run(task, callback);
@@ -289,7 +281,7 @@ final class WASIComponentTaskHost {
 
   /// Runs [callback] with [task] as the current task until it completes.
   Future<T> runWithTaskAsync<T>(
-    WASIComponentTask task,
+    ComponentTask task,
     Future<T> Function() callback,
   ) async {
     final waitableHost = _waitableHost;
@@ -313,17 +305,17 @@ final class WASIComponentTaskHost {
   }
 
   /// Binds a decoded canonical task definition.
-  WASIComponentCanonicalTaskOperation bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition, {
-    List<WasmComponentTypeDefinition> typeDefinitions = const [],
-    WasmComponentTypeScope? typeScope,
+  ComponentCanonicalTaskOperation bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition, {
+    List<ComponentTypeDefinition> typeDefinitions = const [],
+    ComponentTypeScope? typeScope,
   }) {
     if (!_isTaskCanonicalKind(definition.kind)) {
       throw UnsupportedError(
         'Wasm component canonical ${definition.kind.name} is not a task operation.',
       );
     }
-    return WASIComponentCanonicalTaskOperation._(
+    return ComponentCanonicalTaskOperation._(
       host: this,
       kind: definition.kind,
       result: definition.result,
@@ -332,18 +324,16 @@ final class WASIComponentTaskHost {
         typeDefinitions,
         typeScope,
       ),
-      stringEncoding: WASIComponentCanonicalStringEncoding.fromCanonicalOptions(
+      stringEncoding: ComponentCanonicalStringEncoding.fromCanonicalOptions(
         definition.options,
       ),
     );
   }
 
   /// Binds all decoded canonical task definitions in [component].
-  WASIComponentCanonicalTaskProgram bindCanonicalDefinitions(
-    WasmComponent component,
-  ) {
-    return WASIComponentCanonicalTaskProgram(
-      operations: List<WASIComponentCanonicalTaskOperation>.unmodifiable([
+  ComponentCanonicalTaskProgram bindCanonicalDefinitions(Component component) {
+    return ComponentCanonicalTaskProgram(
+      operations: List<ComponentCanonicalTaskOperation>.unmodifiable([
         for (final definition in component.canonicalDefinitions)
           bindCanonicalDefinition(
             definition,
@@ -354,32 +344,32 @@ final class WASIComponentTaskHost {
     );
   }
 
-  WASIComponentTask _requireCurrentTask() {
+  ComponentTask _requireCurrentTask() {
     final task = currentTask;
     if (task == null) {
-      throw StateError('No current WASI component task.');
+      throw StateError('No current component task.');
     }
     return task;
   }
 }
 
 /// Executable task-only canonical program for a decoded component.
-final class WASIComponentCanonicalTaskProgram {
+final class ComponentCanonicalTaskProgram {
   /// Creates a canonical task program from ordered [operations].
-  const WASIComponentCanonicalTaskProgram({required this.operations});
+  const ComponentCanonicalTaskProgram({required this.operations});
 
   /// Task operations in component canonical definition order.
-  final List<WASIComponentCanonicalTaskOperation> operations;
+  final List<ComponentCanonicalTaskOperation> operations;
 
   /// Invokes the canonical task operation at [canonicalIndex].
   Object? invoke(int canonicalIndex, List<Object?> args) {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.taskReturn:
+      case ComponentCanonicalKind.taskReturn:
         final hasResult = operation.hasResult;
         if (operation.isResultIndirect) {
           throw StateError(
-            'WASI component canonical task index $canonicalIndex requires '
+            'Component canonical task index $canonicalIndex requires '
             'memory-backed invocation for its indirect result.',
           );
         }
@@ -393,7 +383,7 @@ final class WASIComponentCanonicalTaskProgram {
               : null,
         );
         return null;
-      case WasmComponentCanonicalKind.taskCancel:
+      case ComponentCanonicalKind.taskCancel:
         _expectArity(canonicalIndex, args, 0);
         operation.taskCancel();
         return null;
@@ -412,7 +402,7 @@ final class WASIComponentCanonicalTaskProgram {
   ) {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.taskReturn:
+      case ComponentCanonicalKind.taskReturn:
         if (!operation.hasResult) {
           _expectArity(canonicalIndex, args, 0);
           operation.taskReturn();
@@ -420,7 +410,7 @@ final class WASIComponentCanonicalTaskProgram {
         }
         if (!operation.isResultIndirect) {
           throw StateError(
-            'WASI component canonical task index $canonicalIndex has a direct '
+            'Component canonical task index $canonicalIndex has a direct '
             'result; invoke it with canonical flat arguments.',
           );
         }
@@ -429,7 +419,7 @@ final class WASIComponentCanonicalTaskProgram {
           result: _expectPointer(canonicalIndex, args.single),
         );
         return null;
-      case WasmComponentCanonicalKind.taskCancel:
+      case ComponentCanonicalKind.taskCancel:
         _expectArity(canonicalIndex, args, 0);
         operation.taskCancel();
         return null;
@@ -440,10 +430,10 @@ final class WASIComponentCanonicalTaskProgram {
     }
   }
 
-  WASIComponentCanonicalTaskOperation _operationAt(int canonicalIndex) {
+  ComponentCanonicalTaskOperation _operationAt(int canonicalIndex) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical task index: $canonicalIndex.',
+        'Unknown component canonical task index: $canonicalIndex.',
       );
     }
     return operations[canonicalIndex];
@@ -451,28 +441,28 @@ final class WASIComponentCanonicalTaskProgram {
 }
 
 /// Executable form of a canonical `task.*` operation.
-final class WASIComponentCanonicalTaskOperation {
-  const WASIComponentCanonicalTaskOperation._({
-    required WASIComponentTaskHost host,
+final class ComponentCanonicalTaskOperation {
+  const ComponentCanonicalTaskOperation._({
+    required ComponentTaskHost host,
     required this.kind,
     required this.result,
     required this.resultFlatLength,
     required this.stringEncoding,
   }) : _host = host;
 
-  final WASIComponentTaskHost _host;
+  final ComponentTaskHost _host;
 
   /// Canonical task operation kind.
-  final WasmComponentCanonicalKind kind;
+  final ComponentCanonicalKind kind;
 
   /// Decoded `task.return` result metadata, if any.
-  final WasmComponentCanonicalResult? result;
+  final ComponentCanonicalResult? result;
 
   /// Number of direct core scalar parameters consumed by `task.return`.
   final int? resultFlatLength;
 
   /// Canonical string encoding used by memory-backed return values.
-  final WASIComponentCanonicalStringEncoding stringEncoding;
+  final ComponentCanonicalStringEncoding stringEncoding;
 
   /// Whether `task.return` expects a result value.
   bool get hasResult => result?.valueType != null;
@@ -483,35 +473,35 @@ final class WASIComponentCanonicalTaskOperation {
 
   /// Executes `task.return`.
   void taskReturn({Object? result}) {
-    _requireKind(WasmComponentCanonicalKind.taskReturn);
+    _requireKind(ComponentCanonicalKind.taskReturn);
     _host.taskReturn(result: result, hasResult: hasResult);
   }
 
   /// Executes `task.cancel`.
   void taskCancel() {
-    _requireKind(WasmComponentCanonicalKind.taskCancel);
+    _requireKind(ComponentCanonicalKind.taskCancel);
     _host.taskCancel();
   }
 
-  void _requireKind(WasmComponentCanonicalKind expected) {
+  void _requireKind(ComponentCanonicalKind expected) {
     if (kind != expected) {
       throw StateError(
-        'WASI component canonical ${kind.name} cannot execute ${expected.name}.',
+        'Component canonical ${kind.name} cannot execute ${expected.name}.',
       );
     }
   }
 }
 
-bool _isTaskCanonicalKind(WasmComponentCanonicalKind kind) =>
-    kind == WasmComponentCanonicalKind.taskReturn ||
-    kind == WasmComponentCanonicalKind.taskCancel;
+bool _isTaskCanonicalKind(ComponentCanonicalKind kind) =>
+    kind == ComponentCanonicalKind.taskReturn ||
+    kind == ComponentCanonicalKind.taskCancel;
 
 int? _taskReturnResultFlatLength(
-  WasmComponentCanonicalDefinition definition,
-  List<WasmComponentTypeDefinition> typeDefinitions,
-  WasmComponentTypeScope? typeScope,
+  ComponentCanonicalDefinition definition,
+  List<ComponentTypeDefinition> typeDefinitions,
+  ComponentTypeScope? typeScope,
 ) {
-  if (definition.kind != WasmComponentCanonicalKind.taskReturn) {
+  if (definition.kind != ComponentCanonicalKind.taskReturn) {
     return null;
   }
   final resultType = definition.result?.valueType;
@@ -525,7 +515,7 @@ int? _taskReturnResultFlatLength(
   );
   if (flatLayout == null) {
     throw UnsupportedError(
-      'WASI component canonical task.return result has no supported flat layout.',
+      'Component canonical task.return result has no supported flat layout.',
     );
   }
   return flatLayout.flatLength;
@@ -534,7 +524,7 @@ int? _taskReturnResultFlatLength(
 void _expectArity(int canonicalIndex, List<Object?> args, int expected) {
   if (args.length != expected) {
     throw StateError(
-      'WASI component canonical task index $canonicalIndex expected '
+      'Component canonical task index $canonicalIndex expected '
       '$expected arguments, got ${args.length}.',
     );
   }
@@ -545,12 +535,12 @@ int _expectPointer(int canonicalIndex, Object? value) {
     return value.toUnsigned(32);
   }
   throw StateError(
-    'WASI component canonical task index $canonicalIndex expected a memory pointer.',
+    'Component canonical task index $canonicalIndex expected a memory pointer.',
   );
 }
 
 /// Internal execution hooks for task.return snapshots and caller resolution.
-extension WASIComponentCanonicalTaskExecution on WASIComponentTask {
+extension ComponentCanonicalTaskExecution on ComponentTask {
   /// Installs the lift while preserving the standalone host task behavior.
   void bindCanonicalExecution({
     required Object? Function(Object? result) liftResult,

@@ -26,7 +26,7 @@ void main() {
           0x03,
           if (freshResource) 0x01 else ...[0x00, 0x00],
         ];
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _componentBytes([
             _componentSection(0x07, [
               0x03,
@@ -147,7 +147,7 @@ void main() {
             ]),
           ]);
           expect(
-            WasmComponent.decode(bytes).validate(),
+            Component.decode(bytes).validate(),
             matching ? isEmpty : isNotEmpty,
           );
         },
@@ -158,7 +158,7 @@ void main() {
   group('resource destructor validation', () {
     test('uses core function indexes without component functions', () {
       expect(
-        WasmComponent.decode(_resourceDestructorCoreFunctionBytes()).validate(),
+        Component.decode(_resourceDestructorCoreFunctionBytes()).validate(),
         isEmpty,
       );
     });
@@ -169,7 +169,7 @@ void main() {
       [0x7f, 0x7f],
     ]) {
       test('rejects core destructor parameter codes $params', () {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _resourceDestructorCoreFunctionBytes(params: params, padding: true),
         );
         expect(
@@ -179,7 +179,7 @@ void main() {
       });
     }
     test('rejects a destructor returning a value', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _resourceDestructorCoreFunctionBytes(results: [0x7f], padding: true),
       );
       expect(
@@ -189,12 +189,12 @@ void main() {
     });
     test('resolves exported function indexes after Core imports', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _resourceDestructorCoreFunctionBytes(importedFunctionPrefix: true),
         ).validate(),
         isEmpty,
       );
-      final wrong = WasmComponent.decode(
+      final wrong = Component.decode(
         _resourceDestructorCoreFunctionBytes(
           importedFunctionPrefix: true,
           params: [0x7e],
@@ -212,7 +212,7 @@ void main() {
         'propagates inline instance destructor signatures (imported: $imported)',
         () {
           expect(
-            WasmComponent.decode(
+            Component.decode(
               _resourceDestructorCoreFunctionBytes(
                 imported: imported,
                 inlineAlias: true,
@@ -220,7 +220,7 @@ void main() {
             ).validate(),
             isEmpty,
           );
-          final wrong = WasmComponent.decode(
+          final wrong = Component.decode(
             _resourceDestructorCoreFunctionBytes(
               params: [0x7e],
               padding: true,
@@ -239,7 +239,7 @@ void main() {
     for (final depth in [0, 1]) {
       test('resolves imported module destructor type alias depth $depth', () {
         expect(
-          WasmComponent.decode(
+          Component.decode(
             _resourceDestructorCoreFunctionBytes(
               imported: true,
               typeAliasDepth: depth,
@@ -247,7 +247,7 @@ void main() {
           ).validate(),
           isEmpty,
         );
-        final wrong = WasmComponent.decode(
+        final wrong = Component.decode(
           _resourceDestructorCoreFunctionBytes(
             params: [0x7e],
             imported: true,
@@ -262,7 +262,7 @@ void main() {
       });
     }
     test('rejects a module type outer alias to a future core type', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _resourceDestructorCoreFunctionBytes(
           imported: true,
           typeAliasDepth: 1,
@@ -278,13 +278,13 @@ void main() {
     for (final (kind, name) in [(0x41, 'component'), (0x42, 'instance')]) {
       test('resolves module outer core aliases inside a $name type', () {
         expect(
-          WasmComponent.decode(_moduleOuterAliasInTypeBytes(kind)).validate(),
+          Component.decode(_moduleOuterAliasInTypeBytes(kind)).validate(),
           isEmpty,
         );
       });
       test('rejects module forward core aliases inside a $name type', () {
         expect(
-          WasmComponent.decode(
+          Component.decode(
             _moduleOuterAliasInTypeBytes(kind, forward: true),
           ).validate().map((error) => error.message),
           contains(contains('Unknown Wasm component core type index')),
@@ -292,7 +292,7 @@ void main() {
       });
       test('resolves recursive core type indexes inside a $name type', () {
         expect(
-          WasmComponent.decode(
+          Component.decode(
             _moduleOuterAliasInTypeBytes(kind, recursive: true),
           ).validate(),
           isEmpty,
@@ -300,7 +300,7 @@ void main() {
       });
       test('checks recursive core type kinds inside a $name type', () {
         expect(
-          WasmComponent.decode(
+          Component.decode(
             _moduleOuterAliasInTypeBytes(
               kind,
               recursive: true,
@@ -318,7 +318,7 @@ void main() {
       (0x79, 0x79, false),
     ]) {
       test('validates a canonical lower destructor ($parameter, $result)', () {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _resourceDestructorLowerBytes(parameter, result),
         );
         if (valid) {
@@ -339,7 +339,7 @@ void main() {
         (4, false),
         (0x24, false),
       ]) {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _resourceDestructorBuiltinBytes(opcode),
         );
         if (valid) {
@@ -365,7 +365,7 @@ void main() {
     ];
 
     test('decodes consecutive modern 0x01 names without suffixes', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _minimalFunctionComponentWithImports([
           [1, ..._componentNameBytes('a'), 1, 0],
           [1, ..._componentNameBytes('b'), 1, 0],
@@ -382,7 +382,7 @@ void main() {
 
     for (final boundary in boundaries) {
       test('decodes combined attributes on $boundary', () {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _nameAttributeComponent(boundary, 'primary', [
             (0, 'wasi:keyvalue/store@1.2.3'),
             (2, '用户数据库://region-a'),
@@ -398,7 +398,7 @@ void main() {
 
       test('decodes both plain prefixes and empty attributes on $boundary', () {
         for (final tag in [0, 1, 2]) {
-          final component = WasmComponent.decode(
+          final component = Component.decode(
             _nameAttributeComponent(boundary, 'primary', [], plainTag: tag),
           );
           expect(component.validate(), isEmpty);
@@ -421,7 +421,7 @@ void main() {
           (name: 'a.b', interface: 'a:b/c', instance: true),
           (name: 'a-', interface: 'a:b/c', instance: true),
         ]) {
-          final component = WasmComponent.decode(
+          final component = Component.decode(
             _nameAttributeComponent(boundary, invalid.name, [
               (0, invalid.interface),
             ], instance: invalid.instance),
@@ -442,7 +442,7 @@ void main() {
           'https://example.test/a?b=1',
           '\u0000',
         ]) {
-          final component = WasmComponent.decode(
+          final component = Component.decode(
             _nameAttributeComponent(boundary, 'a:b/c', [
               (2, id),
             ], instance: false),
@@ -457,7 +457,7 @@ void main() {
           'ns:sub:pkg/iface/child@1.2.3',
           'ns:sub:pkg/iface/child@0.2',
         ]) {
-          final component = WasmComponent.decode(
+          final component = Component.decode(
             _nameAttributeComponent(boundary, 'primary', [(0, interface)]),
           );
           expect(component.validate(), isEmpty);
@@ -469,7 +469,7 @@ void main() {
           'ns:pkg/iface/',
         ]) {
           expect(
-            WasmComponent.decode(
+            Component.decode(
               _nameAttributeComponent(boundary, 'primary', [(0, interface)]),
             ).validate(),
             isNotEmpty,
@@ -485,7 +485,7 @@ void main() {
           ('a:b/c@0.0.0', ''),
         ]) {
           expect(
-            WasmComponent.decode(
+            Component.decode(
               _nameAttributeComponent(boundary, name, [(1, suffix)]),
             ).validate(),
             isEmpty,
@@ -503,7 +503,7 @@ void main() {
           ('a:b/c@1.2', '.3'),
         ]) {
           expect(
-            WasmComponent.decode(
+            Component.decode(
               _nameAttributeComponent(boundary, name, [(1, suffix)]),
             ).validate().map((error) => error.message),
             contains(contains('version suffix')),
@@ -516,7 +516,7 @@ void main() {
     test('rejects duplicate attributes and unknown attribute tags', () {
       for (final kind in [0, 1, 2]) {
         expect(
-          () => WasmComponent.decode(
+          () => Component.decode(
             _nameAttributeComponent('import', 'primary', [
               (kind, 'a:b/c'),
               (kind, 'a:b/c'),
@@ -532,7 +532,7 @@ void main() {
         );
       }
       expect(
-        () => WasmComponent.decode(
+        () => Component.decode(
           _nameAttributeComponent('import', 'primary', [(3, 'x')]),
         ),
         throwsA(
@@ -548,7 +548,7 @@ void main() {
     test(
       'decodes attributes in either order and preserves version suffixes',
       () {
-        final combined = WasmComponent.decode(
+        final combined = Component.decode(
           _nameAttributeComponent('import', 'ABC-1', [
             (2, 'id'),
             (0, 'foo-bar:baz-qux/ABC-123@1.2.3-rc.1+build.01'),
@@ -560,7 +560,7 @@ void main() {
           combined.imports.single.implementsInterface,
           'foo-bar:baz-qux/ABC-123@1.2.3-rc.1+build.01',
         );
-        final versioned = WasmComponent.decode(
+        final versioned = Component.decode(
           _nameAttributeComponent('import', 'a:b/c@1', [
             (2, 'id'),
             (1, '.2.3'),
@@ -579,7 +579,7 @@ void main() {
         [2, 1, 0x61, 1, 2, 2, 0x61],
       ]) {
         expect(
-          () => WasmComponent.decode(
+          () => Component.decode(
             _componentBytes([
               _componentSection(0x0a, [1, ...bytes]),
             ]),
@@ -590,7 +590,7 @@ void main() {
     });
 
     test('attributes do not relax externname uniqueness', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _componentBytes([
           _mapTypeSection([
             [0x42, 0],
@@ -613,7 +613,7 @@ void main() {
     });
 
     test('different externnames may share implements and external IDs', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _componentBytes([
           _mapTypeSection([
             [0x42, 0],
@@ -643,12 +643,12 @@ void main() {
         ('a:b/c@1', [(1, '.2.3')]),
       ]) {
         expect(
-          WasmComponent.decode(
+          Component.decode(
             _attributeInstantiationComponent(name, name, attributes),
           ).validate(),
           isEmpty,
         );
-        final errors = WasmComponent.decode(
+        final errors = Component.decode(
           _attributeInstantiationComponent(
             name,
             attributes.single.$2,
@@ -674,7 +674,7 @@ void main() {
           0,
         ]),
       ]);
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _componentBytes([
           _mapTypeSection([supplied]),
           _componentSection(0x0a, [
@@ -703,7 +703,7 @@ void main() {
 
     test('shared attributes do not merge independent resource instances', () {
       for (final valueInstance in [0, 1]) {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _componentBytes([
             _mapTypeSection([
               _mapFunctionAndValueInstanceType(withResource: true),
@@ -750,7 +750,7 @@ void main() {
     // Component Model 0220da84209397d9067c19cac83dae969aa85a7b,
     // design/mvp/Binary.md: map = 0x63 key:<valtype> value:<valtype>.
     test('decodes map types from the official binary opcode', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _componentWithSingleTypeDefinitionBytes([0x63, 0x79, 0x73]),
       );
 
@@ -775,7 +775,7 @@ void main() {
         // The signature and empty encoding are valid independently. Static
         // value definitions reject runtime-only constructors in their type.
         expect(
-          WasmComponent.decode(_mapTypesComponentBytes(types)).validate(),
+          Component.decode(_mapTypesComponentBytes(types)).validate(),
           isEmpty,
         );
         final component = _componentBytes([
@@ -785,9 +785,7 @@ void main() {
           _componentSection(0x09, [0, 1, 0, 0]),
         ]);
         expect(
-          WasmComponent.decode(
-            component,
-          ).validate().map((error) => error.message),
+          Component.decode(component).validate().map((error) => error.message),
           contains(contains('static value type')),
           reason: 'map payload type $valueType',
         );
@@ -795,7 +793,7 @@ void main() {
     });
 
     test('resolves an aliased function parameter in its defining scope', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         Uint8List.fromList([
           for (var i = 0; i < _wrongScopeMapStartHex.length; i += 2)
             int.parse(_wrongScopeMapStartHex.substring(i, i + 2), radix: 16),
@@ -819,9 +817,7 @@ void main() {
         _componentSection(0x09, [0, 1, 0, 0]),
       ]);
       expect(
-        WasmComponent.decode(
-          component,
-        ).validate().map((error) => error.message),
+        Component.decode(component).validate().map((error) => error.message),
         contains(contains('static value type')),
       );
     });
@@ -831,7 +827,7 @@ void main() {
         [0x63, 0x79, 0x79],
         _mapFunctionAndValueInstanceType(),
       ], rootValueType: 0);
-      expect(WasmComponent.decode(component).validate(), isEmpty);
+      expect(Component.decode(component).validate(), isEmpty);
     });
 
     test('retains the defining scope of an aliased composite value', () {
@@ -839,18 +835,18 @@ void main() {
         [0x79],
         _mapFunctionAndValueInstanceType(),
       ]);
-      expect(WasmComponent.decode(component).validate(), isEmpty);
+      expect(Component.decode(component).validate(), isEmpty);
     });
 
     test('keeps resources distinct across imported instance scopes', () {
       final instance = _mapFunctionAndValueInstanceType(withResource: true);
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _mapInstanceStartComponentBytes([instance]),
         ).validate(),
         isEmpty,
       );
-      final different = WasmComponent.decode(
+      final different = Component.decode(
         _mapInstanceStartComponentBytes([instance], valueInstance: 1),
       ).validate();
       expect(different, hasLength(1));
@@ -872,14 +868,14 @@ void main() {
         0x73,
       ]) {
         expect(
-          WasmComponent.decode(
+          Component.decode(
             _componentWithSingleTypeDefinitionBytes([0x63, key, 0x79]),
           ).validate(),
           isEmpty,
           reason: 'key 0x${key.toRadixString(16)}',
         );
         expect(
-          WasmComponent.decode(
+          Component.decode(
             _componentWithTypeDefinitionsBytes([
               key,
               0x63,
@@ -894,7 +890,7 @@ void main() {
 
     test('rejects floating point and composite map keys', () {
       for (final key in [0x76, 0x75, 0x64]) {
-        final errors = WasmComponent.decode(
+        final errors = Component.decode(
           _componentWithSingleTypeDefinitionBytes([0x63, key, 0x79]),
         ).validate();
         expect(
@@ -902,7 +898,7 @@ void main() {
           contains(contains('map key')),
         );
       }
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _componentWithTypeDefinitionsBytes([
           0x70,
           0x79,
@@ -923,7 +919,7 @@ void main() {
         [0x63, 0x79, 0x01],
         [0x63, 0x79, 0x00],
       ]) {
-        final errors = WasmComponent.decode(
+        final errors = Component.decode(
           _componentWithSingleTypeDefinitionBytes(types),
         ).validate();
         expect(
@@ -931,7 +927,7 @@ void main() {
           contains(contains('value type index')),
         );
       }
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _componentWithTypeDefinitionsBytes([
           0x40,
           0x00,
@@ -949,14 +945,14 @@ void main() {
     });
 
     test('decodes ordered map pairs without dropping duplicate keys', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _mapValueComponentBytes([0x63, 0x7d, 0x7d], [3, 7, 1, 7, 2, 8, 3]),
       );
       final map = component.valueDefinitions.single.value;
       expect(map.kind.name, 'map');
       expect(
         map.items.map((pair) => pair.kind),
-        everyElement(WasmComponentValueDataKind.tuple),
+        everyElement(ComponentValueDataKind.tuple),
       );
       expect(
         map.items.map(
@@ -973,13 +969,13 @@ void main() {
     });
 
     test('decodes empty maps and rejects truncated entries', () {
-      final empty = WasmComponent.decode(
+      final empty = Component.decode(
         _mapValueComponentBytes([0x63, 0x7d, 0x73], [0]),
       ).valueDefinitions.single.value;
       expect(empty.kind.name, 'map');
       expect(empty.items, isEmpty);
       expect(
-        () => WasmComponent.decode(
+        () => Component.decode(
           _mapValueComponentBytes([0x63, 0x7d, 0x73], [1, 7]),
         ),
         throwsFormatException,
@@ -997,7 +993,7 @@ void main() {
           0,
           1,
         );
-        expect(WasmComponent.decode(same).validate(), isEmpty);
+        expect(Component.decode(same).validate(), isEmpty);
 
         for (final other in [
           [0x63, 0x7b, 0x73],
@@ -1012,13 +1008,13 @@ void main() {
             1,
           );
           expect(
-            WasmComponent.decode(
+            Component.decode(
               different,
             ).validate().map((error) => error.message),
             contains(contains('start argument type')),
           );
         }
-        final listTuple = WasmComponent.decode(
+        final listTuple = Component.decode(
           _mapStartComponentBytes(
             [
               [0x63, 0x79, 0x73],
@@ -1036,7 +1032,7 @@ void main() {
 
     test('compares nested maps through primitive and composite aliases', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _mapStartComponentBytes(
             [
               [0x79],
@@ -1059,7 +1055,7 @@ void main() {
         [0x66, 0x01, 0x02],
         [0x65, 0x01, 0x02],
       ]) {
-        final errors = WasmComponent.decode(
+        final errors = Component.decode(
           _mapTypesComponentBytes([
             [0x3f, 0x7f, 0x00],
             [0x68, 0x00],
@@ -1081,11 +1077,11 @@ void main() {
           [0x63, 0x79, 0x00],
         ];
         expect(
-          WasmComponent.decode(_mapTypesComponentBytes(declared)).validate(),
+          Component.decode(_mapTypesComponentBytes(declared)).validate(),
           isEmpty,
         );
         for (final outer in [0x66, 0x65]) {
-          final errors = WasmComponent.decode(
+          final errors = Component.decode(
             _mapTypesComponentBytes([
               ...declared,
               [outer, 0x01, 0x01],
@@ -1109,9 +1105,7 @@ void main() {
         _componentSection(0x08, [1, 1, 0, 0, 0]),
       ]);
       expect(
-        WasmComponent.decode(
-          component,
-        ).validate().map((error) => error.message),
+        Component.decode(component).validate().map((error) => error.message),
         contains(contains('requires a memory option')),
       );
     });
@@ -1129,16 +1123,14 @@ void main() {
         _componentSection(0x04, nested),
       ]);
       expect(
-        WasmComponent.decode(
-          component,
-        ).validate().map((error) => error.message),
+        Component.decode(component).validate().map((error) => error.message),
         contains(contains('resource')),
       );
     });
 
     test('preserves resource identity during map type matching', () {
       for (final resource in [0, 1]) {
-        final errors = WasmComponent.decode(
+        final errors = Component.decode(
           _mapStartComponentBytes(
             [
               [0x69, 0],
@@ -1161,12 +1153,12 @@ void main() {
     });
 
     test('preserves invalid map value references for validation', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _mapValueComponentBytes([0x63, 0x7d, 0x01], [1, 7]),
       );
       expect(
         component.valueDefinitions.single.value.kind,
-        WasmComponentValueDataKind.raw,
+        ComponentValueDataKind.raw,
       );
       expect(
         component.validate().map((error) => error.message),
@@ -1175,15 +1167,15 @@ void main() {
     });
   });
 
-  group('WasmComponent.decode', () {
+  group('Component.decode', () {
     test('decodes an empty component', () {
-      final component = WasmComponent.decode(_emptyComponentBytes());
+      final component = Component.decode(_emptyComponentBytes());
 
       expect(component.sections, isEmpty);
     });
 
     test('decodes component section framing and custom section names', () {
-      final component = WasmComponent.decode(_customSectionComponentBytes());
+      final component = Component.decode(_customSectionComponentBytes());
 
       expect(component.sections, hasLength(1));
       expect(component.imports, isEmpty);
@@ -1197,24 +1189,24 @@ void main() {
     });
 
     test('decodes component imports', () {
-      final component = WasmComponent.decode(_importComponentBytes());
+      final component = Component.decode(_importComponentBytes());
 
       expect(component.imports, hasLength(1));
       expect(component.exports, isEmpty);
       final import = component.imports.single;
       expect(import.name, 'wasi:cli/run@0.3.0');
       expect(import.versionSuffix, isNull);
-      expect(import.descriptor.kind, WasmComponentExternKind.function);
+      expect(import.descriptor.kind, ComponentExternKind.function);
       expect(import.descriptor.typeIndex, 0);
     });
 
     test('decodes component names with version suffixes', () {
-      final component = WasmComponent.decode(_versionedImportComponentBytes());
+      final component = Component.decode(_versionedImportComponentBytes());
 
       final import = component.imports.single;
       expect(import.name, 'wasi:cli/run@0.3');
       expect(import.versionSuffix, '.0');
-      expect(import.descriptor.kind, WasmComponentExternKind.function);
+      expect(import.descriptor.kind, ComponentExternKind.function);
       expect(import.descriptor.typeIndex, 0);
     });
 
@@ -1226,7 +1218,7 @@ void main() {
         _componentFunctionImport('a:b/c@2.0.0'),
       ]);
       expect(
-        WasmComponent.decode(bytes).validate().single.message,
+        Component.decode(bytes).validate().single.message,
         contains(
           'import name FOOB-ar conflicts with previous import name foo-BAR',
         ),
@@ -1234,7 +1226,7 @@ void main() {
     });
 
     test('reports duplicate component import names', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _duplicateImportNamesComponentBytes(),
       ).validate();
 
@@ -1244,7 +1236,7 @@ void main() {
         contains('import name a conflicts with previous import name a'),
       );
 
-      final folded = WasmComponent.decode(
+      final folded = Component.decode(
         _caseFoldedDuplicateImportNamesComponentBytes(),
       ).validate();
       expect(folded, hasLength(1));
@@ -1255,7 +1247,7 @@ void main() {
         ),
       );
 
-      final versionedDuplicate = WasmComponent.decode(
+      final versionedDuplicate = Component.decode(
         _versionedDuplicateImportNamesComponentBytes(),
       ).validate();
       expect(versionedDuplicate, hasLength(1));
@@ -1266,7 +1258,7 @@ void main() {
         ),
       );
 
-      final structuredDuplicate = WasmComponent.decode(
+      final structuredDuplicate = Component.decode(
         _structuredDuplicateImportNamesComponentBytes(),
       ).validate();
       expect(structuredDuplicate, hasLength(1));
@@ -1279,62 +1271,55 @@ void main() {
     });
 
     test('decodes value imports with direct value types', () {
-      final component = WasmComponent.decode(_valueImportComponentBytes());
+      final component = Component.decode(_valueImportComponentBytes());
 
       final import = component.imports.single;
       expect(import.name, 'name');
-      expect(import.descriptor.kind, WasmComponentExternKind.value);
-      expect(
-        import.descriptor.boundKind,
-        WasmComponentExternBoundKind.valueType,
-      );
+      expect(import.descriptor.kind, ComponentExternKind.value);
+      expect(import.descriptor.boundKind, ComponentExternBoundKind.valueType);
       expect(
         import.descriptor.valueType!.primitive,
-        WasmComponentPrimitiveValueType.string,
+        ComponentPrimitiveValueType.string,
       );
     });
 
     test('decodes modern 0x01 component import names', () {
-      final component = WasmComponent.decode(
-        _legacyPrefixedImportComponentBytes(),
-      );
+      final component = Component.decode(_legacyPrefixedImportComponentBytes());
 
       final import = component.imports.single;
       expect(import.name, 'a');
       expect(import.versionSuffix, isNull);
-      expect(import.descriptor.kind, WasmComponentExternKind.function);
+      expect(import.descriptor.kind, ComponentExternKind.function);
       expect(import.descriptor.typeIndex, 0);
     });
 
     test('decodes component exports without explicit descriptors', () {
-      final component = WasmComponent.decode(_exportComponentBytes());
+      final component = Component.decode(_exportComponentBytes());
 
       expect(component.imports, hasLength(1));
       expect(component.exports, hasLength(1));
       final export = component.exports.single;
       expect(export.name, 'host-func');
       expect(export.versionSuffix, isNull);
-      expect(export.sort.kind, WasmComponentSortKind.function);
+      expect(export.sort.kind, ComponentSortKind.function);
       expect(export.sort.index, 0);
       expect(export.descriptor, isNull);
     });
 
     test('decodes component exports with explicit descriptors', () {
-      final component = WasmComponent.decode(
-        _exportWithDescriptorComponentBytes(),
-      );
+      final component = Component.decode(_exportWithDescriptorComponentBytes());
 
       final export = component.exports.single;
       expect(export.name, 'host-func');
-      expect(export.sort.kind, WasmComponentSortKind.function);
+      expect(export.sort.kind, ComponentSortKind.function);
       expect(export.sort.index, 0);
       expect(export.descriptor, isNotNull);
-      expect(export.descriptor!.kind, WasmComponentExternKind.function);
+      expect(export.descriptor!.kind, ComponentExternKind.function);
       expect(export.descriptor!.typeIndex, 0);
     });
 
     test('decodes nested components', () {
-      final component = WasmComponent.decode(_nestedComponentBytes());
+      final component = Component.decode(_nestedComponentBytes());
 
       expect(component.imports, isEmpty);
       expect(component.exports, isEmpty);
@@ -1344,7 +1329,7 @@ void main() {
       expect(child.imports.single.name, 'child-func');
       expect(
         child.imports.single.descriptor.kind,
-        WasmComponentExternKind.function,
+        ComponentExternKind.function,
       );
       expect(child.imports.single.descriptor.typeIndex, 0);
     });
@@ -1353,7 +1338,7 @@ void main() {
       // Change the exported function's index to one past the only function.
       final bytes = _coreModuleComponentBytes();
       bytes[bytes.length - 7] = 1;
-      final component = WasmComponent.decode(bytes);
+      final component = Component.decode(bytes);
       expect(component.coreModuleCount, 1);
       final errors = component.validate();
       expect(errors, hasLength(1));
@@ -1367,7 +1352,7 @@ void main() {
       final bytes = _componentBytes([
         _componentSection(1, [...core, 0, 3, 1, 0x78, 42]),
       ]);
-      final component = WasmComponent.decode(bytes);
+      final component = Component.decode(bytes);
       bytes.fillRange(0, bytes.length, 0);
       final Module module = component.coreModuleAt(0);
       expect(component.coreModuleAt(0), same(module));
@@ -1378,7 +1363,7 @@ void main() {
     });
 
     test('decodes embedded core modules', () {
-      final component = WasmComponent.decode(_coreModuleComponentBytes());
+      final component = Component.decode(_coreModuleComponentBytes());
 
       final module = component.compiledCoreModule(0).module;
       expect(module.types, hasLength(1));
@@ -1393,30 +1378,27 @@ void main() {
     });
 
     test('decodes component core type sections', () {
-      final component = WasmComponent.decode(_coreTypeComponentBytes());
+      final component = Component.decode(_coreTypeComponentBytes());
 
       expect(component.coreTypes, hasLength(2));
-      expect(
-        component.coreTypes.first.kind,
-        WasmComponentCoreTypeKind.function,
-      );
+      expect(component.coreTypes.first.kind, ComponentCoreTypeKind.function);
 
       final moduleType = component.coreTypes.last;
-      expect(moduleType.kind, WasmComponentCoreTypeKind.module);
+      expect(moduleType.kind, ComponentCoreTypeKind.module);
       expect(moduleType.declarations, hasLength(2));
       expect(
         moduleType.declarations.first.kind,
-        WasmComponentCoreTypeDeclarationKind.type,
+        ComponentCoreTypeDeclarationKind.type,
       );
       final export = moduleType.declarations.last;
-      expect(export.kind, WasmComponentCoreTypeDeclarationKind.export);
+      expect(export.kind, ComponentCoreTypeDeclarationKind.export);
       expect(export.name, 'run');
-      expect(export.descriptor!.kind, WasmComponentCoreSortKind.function);
+      expect(export.descriptor!.kind, ComponentCoreSortKind.function);
       expect(export.descriptor!.typeIndex, 0);
     });
 
     test('reports invalid core module type declaration indexes', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _coreModuleTypeExportBeforeTypeComponentBytes(),
       ).validate();
 
@@ -1428,7 +1410,7 @@ void main() {
     });
 
     test('reports duplicate core module type import and export names', () {
-      final duplicateImport = WasmComponent.decode(
+      final duplicateImport = Component.decode(
         _coreModuleTypeDuplicateImportComponentBytes(),
       ).validate();
       expect(duplicateImport, hasLength(1));
@@ -1437,7 +1419,7 @@ void main() {
         contains('duplicate core module import name :a'),
       );
 
-      final duplicateExport = WasmComponent.decode(
+      final duplicateExport = Component.decode(
         _coreModuleTypeDuplicateExportComponentBytes(),
       ).validate();
       expect(duplicateExport, hasLength(1));
@@ -1449,11 +1431,11 @@ void main() {
 
     test('validates core module type declaration aliases', () {
       expect(
-        WasmComponent.decode(_coreModuleTypeAliasComponentBytes()).validate(),
+        Component.decode(_coreModuleTypeAliasComponentBytes()).validate(),
         isEmpty,
       );
 
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _coreModuleTypeAliasBeforeTypeComponentBytes(),
       ).validate();
 
@@ -1466,49 +1448,40 @@ void main() {
 
     test('module type declarations require a complete Core recursive type', () {
       expect(
-        () => WasmComponent.decode(
-          _coreModuleTypeNestedModuleTypeComponentBytes(),
-        ),
+        () => Component.decode(_coreModuleTypeNestedModuleTypeComponentBytes()),
         throwsFormatException,
       );
     });
 
     test('decodes instantiated core instances', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _coreInstanceInstantiateComponentBytes(),
       );
 
       expect(component.coreInstances, hasLength(1));
       final instance = component.coreInstances.single;
-      expect(instance.kind, WasmComponentCoreInstanceKind.instantiate);
+      expect(instance.kind, ComponentCoreInstanceKind.instantiate);
       expect(instance.moduleIndex, 0);
       expect(instance.arguments, isEmpty);
     });
 
     test('decodes core instances with inline exports', () {
-      final component = WasmComponent.decode(
-        _coreInstanceInlineComponentBytes(),
-      );
+      final component = Component.decode(_coreInstanceInlineComponentBytes());
 
       expect(component.coreInstances, hasLength(2));
       final instance = component.coreInstances.last;
-      expect(instance.kind, WasmComponentCoreInstanceKind.inlineExports);
+      expect(instance.kind, ComponentCoreInstanceKind.inlineExports);
       expect(instance.exports, hasLength(1));
       expect(instance.exports.single.name, 'mem');
-      expect(
-        instance.exports.single.sort.kind,
-        WasmComponentCoreSortKind.memory,
-      );
+      expect(instance.exports.single.sort.kind, ComponentCoreSortKind.memory);
       expect(instance.exports.single.sort.index, 0);
     });
 
     test('decodes core instantiation arguments', () {
-      final component = WasmComponent.decode(
-        _coreInstanceArgumentComponentBytes(),
-      );
+      final component = Component.decode(_coreInstanceArgumentComponentBytes());
 
       final instance = component.coreInstances.single;
-      expect(instance.kind, WasmComponentCoreInstanceKind.instantiate);
+      expect(instance.kind, ComponentCoreInstanceKind.instantiate);
       expect(instance.moduleIndex, 0);
       expect(instance.arguments, hasLength(1));
       expect(instance.arguments.single.name, 'dep');
@@ -1516,88 +1489,81 @@ void main() {
     });
 
     test('decodes inline component instances', () {
-      final component = WasmComponent.decode(_inlineInstanceComponentBytes());
+      final component = Component.decode(_inlineInstanceComponentBytes());
 
       expect(component.instances, hasLength(1));
       final instance = component.instances.single;
-      expect(instance.kind, WasmComponentInstanceKind.inlineExports);
+      expect(instance.kind, ComponentInstanceKind.inlineExports);
       expect(instance.exports, hasLength(1));
       expect(instance.exports.single.name, 'f');
-      expect(instance.exports.single.sort.kind, WasmComponentSortKind.function);
+      expect(instance.exports.single.sort.kind, ComponentSortKind.function);
       expect(instance.exports.single.sort.index, 0);
     });
 
     test('decodes component instantiation arguments', () {
-      final component = WasmComponent.decode(
-        _instantiateInstanceComponentBytes(),
-      );
+      final component = Component.decode(_instantiateInstanceComponentBytes());
 
       expect(component.components, hasLength(1));
       expect(component.instances, hasLength(2));
       final instance = component.instances.last;
-      expect(instance.kind, WasmComponentInstanceKind.instantiate);
+      expect(instance.kind, ComponentInstanceKind.instantiate);
       expect(instance.componentIndex, 0);
       expect(instance.arguments, hasLength(1));
       expect(instance.arguments.single.name, 'dep');
-      expect(
-        instance.arguments.single.sort.kind,
-        WasmComponentSortKind.instance,
-      );
+      expect(instance.arguments.single.sort.kind, ComponentSortKind.instance);
       expect(instance.arguments.single.sort.index, 0);
     });
 
     test('decodes component export aliases', () {
-      final component = WasmComponent.decode(_exportAliasComponentBytes());
+      final component = Component.decode(_exportAliasComponentBytes());
 
       expect(component.aliases, hasLength(1));
       final alias = component.aliases.single;
-      expect(alias.sort.kind, WasmComponentSortKind.function);
-      expect(alias.target.kind, WasmComponentAliasTargetKind.export);
+      expect(alias.sort.kind, ComponentSortKind.function);
+      expect(alias.target.kind, ComponentAliasTargetKind.export);
       expect(alias.target.instanceIndex, 0);
       expect(alias.target.name, 'f');
     });
 
     test('decodes core export aliases', () {
-      final component = WasmComponent.decode(_coreExportAliasComponentBytes());
+      final component = Component.decode(_coreExportAliasComponentBytes());
 
       expect(component.aliases, hasLength(1));
       final alias = component.aliases.single;
-      expect(alias.sort.kind, WasmComponentSortKind.core);
-      expect(alias.sort.coreKind, WasmComponentCoreSortKind.memory);
-      expect(alias.target.kind, WasmComponentAliasTargetKind.coreExport);
+      expect(alias.sort.kind, ComponentSortKind.core);
+      expect(alias.sort.coreKind, ComponentCoreSortKind.memory);
+      expect(alias.target.kind, ComponentAliasTargetKind.coreExport);
       expect(alias.target.coreInstanceIndex, 0);
       expect(alias.target.name, 'mem');
     });
 
     test('decodes core tag export aliases', () {
-      final component = WasmComponent.decode(
-        _coreTagExportAliasComponentBytes(),
-      );
+      final component = Component.decode(_coreTagExportAliasComponentBytes());
 
       final alias = component.aliases.single;
-      expect(alias.sort.kind, WasmComponentSortKind.core);
-      expect(alias.sort.coreKind, WasmComponentCoreSortKind.tag);
-      expect(alias.target.kind, WasmComponentAliasTargetKind.coreExport);
+      expect(alias.sort.kind, ComponentSortKind.core);
+      expect(alias.sort.coreKind, ComponentCoreSortKind.tag);
+      expect(alias.target.kind, ComponentAliasTargetKind.coreExport);
       expect(alias.target.coreInstanceIndex, 0);
       expect(alias.target.name, 'e');
     });
 
     test('decodes outer aliases in nested components', () {
-      final component = WasmComponent.decode(_outerAliasComponentBytes());
+      final component = Component.decode(_outerAliasComponentBytes());
 
       expect(component.components, hasLength(2));
       expect(component.validate(), isEmpty);
       final child = component.components.last;
       expect(child.aliases, hasLength(1));
       final alias = child.aliases.single;
-      expect(alias.sort.kind, WasmComponentSortKind.component);
-      expect(alias.target.kind, WasmComponentAliasTargetKind.outer);
+      expect(alias.sort.kind, ComponentSortKind.component);
+      expect(alias.target.kind, ComponentAliasTargetKind.outer);
       expect(alias.target.componentDepth, 1);
       expect(alias.target.index, 0);
     });
 
     test('reports invalid outer alias component indexes', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _outerAliasComponentIndexOutOfRangeComponentBytes(),
       ).validate();
 
@@ -1611,43 +1577,41 @@ void main() {
 
     test('validates outer type aliases before nested component imports', () {
       expect(
-        WasmComponent.decode(_outerTypeAliasImportComponentBytes()).validate(),
+        Component.decode(_outerTypeAliasImportComponentBytes()).validate(),
         isEmpty,
       );
     });
 
     test('decodes canonical lift and lower definitions', () {
-      final component = WasmComponent.decode(
-        _canonicalLiftLowerComponentBytes(),
-      );
+      final component = Component.decode(_canonicalLiftLowerComponentBytes());
 
       expect(component.canonicalDefinitions, hasLength(2));
       final lift = component.canonicalDefinitions.first;
-      expect(lift.kind, WasmComponentCanonicalKind.lift);
+      expect(lift.kind, ComponentCanonicalKind.lift);
       expect(lift.coreFunctionIndex, 0);
       expect(lift.typeIndex, 0);
       expect(lift.options, hasLength(1));
-      expect(lift.options.single.kind, WasmComponentCanonicalOptionKind.memory);
+      expect(lift.options.single.kind, ComponentCanonicalOptionKind.memory);
       expect(lift.options.single.index, 0);
 
       final lower = component.canonicalDefinitions.last;
-      expect(lower.kind, WasmComponentCanonicalKind.lower);
+      expect(lower.kind, ComponentCanonicalKind.lower);
       expect(lower.functionIndex, 0);
       expect(lower.options, isEmpty);
     });
 
     test('decodes current canonical thread scheduling opcodes', () {
-      final definitions = WasmComponent.decode(
+      final definitions = Component.decode(
         _canonicalThreadSchedulingComponentBytes(),
       ).canonicalDefinitions;
 
       expect(definitions.map((definition) => definition.kind), [
-        WasmComponentCanonicalKind.threadResumeLater,
-        WasmComponentCanonicalKind.threadSuspend,
-        WasmComponentCanonicalKind.threadSuspendThenResume,
-        WasmComponentCanonicalKind.threadYieldThenResume,
-        WasmComponentCanonicalKind.threadSuspendThenPromote,
-        WasmComponentCanonicalKind.threadYieldThenPromote,
+        ComponentCanonicalKind.threadResumeLater,
+        ComponentCanonicalKind.threadSuspend,
+        ComponentCanonicalKind.threadSuspendThenResume,
+        ComponentCanonicalKind.threadYieldThenResume,
+        ComponentCanonicalKind.threadSuspendThenPromote,
+        ComponentCanonicalKind.threadYieldThenPromote,
       ]);
       expect(definitions.map((definition) => definition.isCancellable), [
         false,
@@ -1660,30 +1624,30 @@ void main() {
     });
 
     test('decodes component type definitions', () {
-      final component = WasmComponent.decode(_typeDefinitionsComponentBytes());
+      final component = Component.decode(_typeDefinitionsComponentBytes());
 
       expect(component.typeDefinitions, hasLength(5));
       final tuple = component.typeDefinitions[0].definedValue!;
-      expect(tuple.kind, WasmComponentDefinedValueTypeKind.tuple);
+      expect(tuple.kind, ComponentDefinedValueTypeKind.tuple);
       expect(tuple.types.map((type) => type.primitive), [
-        WasmComponentPrimitiveValueType.u8,
-        WasmComponentPrimitiveValueType.u32,
+        ComponentPrimitiveValueType.u8,
+        ComponentPrimitiveValueType.u32,
       ]);
 
       final function = component.typeDefinitions[1].function!;
       expect(function.params.single.label, 'x');
       expect(
         function.params.single.type.primitive,
-        WasmComponentPrimitiveValueType.string,
+        ComponentPrimitiveValueType.string,
       );
       expect(function.result!.typeIndex, 0);
 
       final record = component.typeDefinitions[2].definedValue!;
-      expect(record.kind, WasmComponentDefinedValueTypeKind.record);
+      expect(record.kind, ComponentDefinedValueTypeKind.record);
       expect(record.fields.map((field) => field.label), ['a', 'b']);
 
       final variant = component.typeDefinitions[3].definedValue!;
-      expect(variant.kind, WasmComponentDefinedValueTypeKind.variant);
+      expect(variant.kind, ComponentDefinedValueTypeKind.variant);
       expect(variant.cases.map((case_) => case_.label), ['a', 'b']);
 
       final resource = component.typeDefinitions[4].resource!;
@@ -1692,7 +1656,7 @@ void main() {
     });
 
     test('decodes component and instance type declarations', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _componentInstanceTypesComponentBytes(),
       );
 
@@ -1701,28 +1665,28 @@ void main() {
       expect(instance.declarations, hasLength(2));
       expect(
         instance.declarations.first.kind,
-        WasmComponentTypeDeclarationKind.type,
+        ComponentTypeDeclarationKind.type,
       );
       final instanceExport = instance.declarations.last.export!;
       expect(instanceExport.name, 'a');
-      expect(instanceExport.descriptor.kind, WasmComponentExternKind.function);
+      expect(instanceExport.descriptor.kind, ComponentExternKind.function);
 
       final componentType = component.typeDefinitions.last.component!;
       expect(componentType.declarations, hasLength(4));
       expect(
         componentType.declarations.first.kind,
-        WasmComponentTypeDeclarationKind.type,
+        ComponentTypeDeclarationKind.type,
       );
       final componentImport = componentType.declarations[1].import!;
       expect(componentImport.name, 'a');
-      expect(componentImport.descriptor.kind, WasmComponentExternKind.function);
+      expect(componentImport.descriptor.kind, ComponentExternKind.function);
       final componentExport = componentType.declarations.last.export!;
       expect(componentExport.name, 'b');
-      expect(componentExport.descriptor.kind, WasmComponentExternKind.function);
+      expect(componentExport.descriptor.kind, ComponentExternKind.function);
     });
 
     test('reports duplicate component type import names', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _duplicateTypeDeclarationImportNamesComponentBytes(),
       ).validate();
 
@@ -1732,7 +1696,7 @@ void main() {
         contains('import name a conflicts with previous import name a'),
       );
 
-      final folded = WasmComponent.decode(
+      final folded = Component.decode(
         _caseFoldedDuplicateTypeDeclarationImportNamesComponentBytes(),
       ).validate();
       expect(folded, hasLength(1));
@@ -1743,7 +1707,7 @@ void main() {
         ),
       );
 
-      final versionedDuplicate = WasmComponent.decode(
+      final versionedDuplicate = Component.decode(
         _versionedDuplicateTypeDeclarationImportNamesComponentBytes(),
       ).validate();
       expect(versionedDuplicate, hasLength(1));
@@ -1754,7 +1718,7 @@ void main() {
         ),
       );
 
-      final structuredDuplicate = WasmComponent.decode(
+      final structuredDuplicate = Component.decode(
         _structuredDuplicateTypeDeclarationImportNamesComponentBytes(),
       ).validate();
       expect(structuredDuplicate, hasLength(1));
@@ -1767,7 +1731,7 @@ void main() {
     });
 
     test('reports invalid component type declaration indexes', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _typeDeclarationExportBeforeTypeComponentBytes(),
       ).validate();
 
@@ -1780,7 +1744,7 @@ void main() {
 
     test('validates local component type declaration value indexes', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _typeDeclarationLocalValueTypeComponentBytes(),
         ).validate(),
         isEmpty,
@@ -1789,7 +1753,7 @@ void main() {
 
     test('validates resource imports introduced by type declarations', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _typeDeclarationResourceImportComponentBytes(),
         ).validate(),
         isEmpty,
@@ -1798,13 +1762,13 @@ void main() {
 
     test('validates local core module type declaration indexes', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _typeDeclarationLocalCoreModuleImportComponentBytes(),
         ).validate(),
         isEmpty,
       );
 
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _typeDeclarationCoreModuleImportBeforeCoreTypeComponentBytes(),
       ).validate();
 
@@ -1817,13 +1781,13 @@ void main() {
 
     test('validates local type declaration aliases', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _typeDeclarationLocalTypeAliasComponentBytes(),
         ).validate(),
         isEmpty,
       );
 
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _typeDeclarationAliasBeforeTypeComponentBytes(),
       ).validate();
 
@@ -1836,13 +1800,13 @@ void main() {
 
     test('validates nested type declaration outer aliases', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _typeDeclarationNestedOuterAliasComponentBytes(),
         ).validate(),
         isEmpty,
       );
 
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _typeDeclarationOuterAliasDepthOutOfRangeComponentBytes(),
       ).validate();
 
@@ -1857,7 +1821,7 @@ void main() {
       'validates type declaration aliases to containing component types',
       () {
         expect(
-          WasmComponent.decode(
+          Component.decode(
             _typeDeclarationContainingComponentOuterAliasComponentBytes(),
           ).validate(),
           isEmpty,
@@ -1867,7 +1831,7 @@ void main() {
 
     test('allows resource aliases across type declaration boundaries', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _typeDeclarationOuterResourceAliasComponentBytes(),
         ).validate(),
         isEmpty,
@@ -1881,7 +1845,7 @@ void main() {
         _grandchildComponentOuterResourceAliasComponentBytes(),
         _nestedComponentTypeOuterResourceAliasComponentBytes(),
       ]) {
-        final errors = WasmComponent.decode(bytes).validate();
+        final errors = Component.decode(bytes).validate();
 
         expect(errors, hasLength(1));
         expect(
@@ -1893,7 +1857,7 @@ void main() {
 
     test('resolves actual component scopes through nested type aliases', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _nestedComponentTypeOuterPureAliasComponentBytes(),
         ).validate(),
         isEmpty,
@@ -1901,7 +1865,7 @@ void main() {
     });
 
     test('reports out-of-range nested component type aliases', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _nestedComponentOuterTypeAliasOutOfRangeComponentBytes(),
       ).validate();
 
@@ -1914,7 +1878,7 @@ void main() {
 
     test('resolves outer alias resources in the defining type scope', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _typeDeclarationOuterAliasScopedReferencesComponentBytes(),
         ).validate(),
         isEmpty,
@@ -1923,7 +1887,7 @@ void main() {
 
     test('preserves defining scopes through nested component aliases', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _nestedComponentOuterAliasScopedReferencesComponentBytes(),
         ).validate(),
         isEmpty,
@@ -1932,14 +1896,13 @@ void main() {
 
     test('rejects function outer aliases while decoding', () {
       expect(
-        () =>
-            WasmComponent.decode(_typeDeclarationFunctionAliasComponentBytes()),
+        () => Component.decode(_typeDeclarationFunctionAliasComponentBytes()),
         throwsFormatException,
       );
     });
 
     test('does not introduce function type indexes from exports', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _typeDeclarationFunctionExportDoesNotIntroduceTypeComponentBytes(),
       ).validate();
       expect(errors, hasLength(1));
@@ -1948,7 +1911,7 @@ void main() {
         contains('Unknown Wasm component function type index'),
       );
 
-      final foldedDuplicate = WasmComponent.decode(
+      final foldedDuplicate = Component.decode(
         _caseFoldedDuplicateTypeDeclarationExportNamesComponentBytes(),
       ).validate();
       expect(foldedDuplicate, hasLength(1));
@@ -1959,7 +1922,7 @@ void main() {
         ),
       );
 
-      final versionedDuplicate = WasmComponent.decode(
+      final versionedDuplicate = Component.decode(
         _versionedDuplicateTypeDeclarationExportNamesComponentBytes(),
       ).validate();
       expect(versionedDuplicate, hasLength(1));
@@ -1970,7 +1933,7 @@ void main() {
         ),
       );
 
-      final structuredDuplicate = WasmComponent.decode(
+      final structuredDuplicate = Component.decode(
         _structuredDuplicateTypeDeclarationExportNamesComponentBytes(),
       ).validate();
       expect(structuredDuplicate, hasLength(1));
@@ -1983,7 +1946,7 @@ void main() {
     });
 
     test('does not introduce component type indexes from exports', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _typeDeclarationComponentExportDoesNotIntroduceTypeComponentBytes(),
       ).validate();
       expect(component, hasLength(1));
@@ -1992,7 +1955,7 @@ void main() {
         contains('Unknown Wasm component component type index'),
       );
 
-      final instance = WasmComponent.decode(
+      final instance = Component.decode(
         _typeDeclarationInstanceExportDoesNotIntroduceTypeComponentBytes(),
       ).validate();
       expect(instance, hasLength(1));
@@ -2004,13 +1967,13 @@ void main() {
 
     test('validates equality type indexes introduced by exports', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _typeDeclarationExportIntroducesEqualityTypeComponentBytes(),
         ).validate(),
         isEmpty,
       );
 
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _typeDeclarationEqualityTypeExportBeforeTypeComponentBytes(),
       ).validate();
 
@@ -2023,7 +1986,7 @@ void main() {
 
     test('validates fresh resource types introduced by exports', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _typeDeclarationExportIntroducesResourceTypeComponentBytes(),
         ).validate(),
         isEmpty,
@@ -2031,7 +1994,7 @@ void main() {
     });
 
     test('rejects direct resource type declarations in component types', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _typeDeclarationDirectResourceTypeComponentBytes(),
       ).validate();
 
@@ -2040,7 +2003,7 @@ void main() {
     });
 
     test('decodes component starts', () {
-      final component = WasmComponent.decode(_startComponentBytes());
+      final component = Component.decode(_startComponentBytes());
 
       expect(component.starts, hasLength(1));
       final start = component.starts.single;
@@ -2050,7 +2013,7 @@ void main() {
     });
 
     test('decodes component start value arguments', () {
-      final component = WasmComponent.decode(_startArgumentsComponentBytes());
+      final component = Component.decode(_startArgumentsComponentBytes());
 
       final start = component.starts.single;
       expect(start.functionIndex, 3);
@@ -2059,100 +2022,100 @@ void main() {
     });
 
     test('decodes component value definitions', () {
-      final component = WasmComponent.decode(_valueDefinitionsComponentBytes());
+      final component = Component.decode(_valueDefinitionsComponentBytes());
 
       expect(component.valueDefinitions, hasLength(3));
       final boolean = component.valueDefinitions[0];
-      expect(boolean.type.primitive, WasmComponentPrimitiveValueType.boolean);
-      expect(boolean.value.kind, WasmComponentValueDataKind.boolean);
+      expect(boolean.type.primitive, ComponentPrimitiveValueType.boolean);
+      expect(boolean.value.kind, ComponentValueDataKind.boolean);
       expect(boolean.value.boolean, isTrue);
 
       final integer = component.valueDefinitions[1];
-      expect(integer.type.primitive, WasmComponentPrimitiveValueType.u32);
-      expect(integer.value.kind, WasmComponentValueDataKind.integer);
+      expect(integer.type.primitive, ComponentPrimitiveValueType.u32);
+      expect(integer.value.kind, ComponentValueDataKind.integer);
       expect(integer.value.integer, 3);
 
       final string = component.valueDefinitions[2];
-      expect(string.type.primitive, WasmComponentPrimitiveValueType.string);
-      expect(string.value.kind, WasmComponentValueDataKind.string);
+      expect(string.type.primitive, ComponentPrimitiveValueType.string);
+      expect(string.value.kind, ComponentValueDataKind.string);
       expect(string.value.string, 'hi');
     });
 
     test('resolves type-indexed component value definitions', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _typedValueDefinitionsComponentBytes(),
       );
 
       final value = component.valueDefinitions.single;
       expect(value.type.typeIndex, 0);
-      expect(value.value.kind, WasmComponentValueDataKind.tuple);
+      expect(value.value.kind, ComponentValueDataKind.tuple);
       expect(value.value.items.map((item) => item.integer), [5, 0x1234]);
     });
 
     test('decodes variable-size typed component values', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _variableSizeValueDefinitionsComponentBytes(),
       );
 
       final value = component.valueDefinitions.single;
-      expect(value.value.kind, WasmComponentValueDataKind.tuple);
+      expect(value.value.kind, ComponentValueDataKind.tuple);
       expect(value.value.items[0].integer, 5);
       expect(value.value.items[1].string, 'hi');
     });
 
     test('decodes fixed-list component value definitions', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _fixedListValueDefinitionsComponentBytes(),
       );
 
       final value = component.valueDefinitions.single;
-      expect(value.value.kind, WasmComponentValueDataKind.fixedList);
+      expect(value.value.kind, ComponentValueDataKind.fixedList);
       expect(value.value.items.map((item) => item.integer), [1, 2, 3]);
     });
 
     test('decodes enum and flags component value definitions', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _enumFlagsValueDefinitionsComponentBytes(),
       );
 
       final enumValue = component.valueDefinitions[0].value;
-      expect(enumValue.kind, WasmComponentValueDataKind.enumeration);
+      expect(enumValue.kind, ComponentValueDataKind.enumeration);
       expect(enumValue.index, 2);
       expect(enumValue.label, 'c');
 
       final flagsValue = component.valueDefinitions[1].value;
-      expect(flagsValue.kind, WasmComponentValueDataKind.flags);
+      expect(flagsValue.kind, ComponentValueDataKind.flags);
       expect(flagsValue.labels, ['a', 'c']);
     });
 
     test('decodes option and result component value definitions', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _optionResultValueDefinitionsComponentBytes(),
       );
 
       final optionValue = component.valueDefinitions[0].value;
-      expect(optionValue.kind, WasmComponentValueDataKind.option);
+      expect(optionValue.kind, ComponentValueDataKind.option);
       expect(optionValue.isSome, isTrue);
       expect(optionValue.associatedValue!.string, 'hi');
 
       final okValue = component.valueDefinitions[1].value;
-      expect(okValue.kind, WasmComponentValueDataKind.result);
+      expect(okValue.kind, ComponentValueDataKind.result);
       expect(okValue.isOk, isTrue);
       expect(okValue.associatedValue!.integer, 7);
 
       final errorValue = component.valueDefinitions[2].value;
-      expect(errorValue.kind, WasmComponentValueDataKind.result);
+      expect(errorValue.kind, ComponentValueDataKind.result);
       expect(errorValue.isOk, isFalse);
       expect(errorValue.associatedValue!.string, 'no');
     });
 
     test('decodes variant component value definitions', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _variantValueDefinitionsComponentBytes(),
       );
 
       final value = component.valueDefinitions.single.value;
-      expect(value.kind, WasmComponentValueDataKind.variant);
+      expect(value.kind, ComponentValueDataKind.variant);
       expect(value.index, 1);
       expect(value.label, 'num');
       expect(value.associatedValue!.integer, 9);
@@ -2167,7 +2130,7 @@ void main() {
       ];
 
       for (final bytes in invalidTypes) {
-        final errors = WasmComponent.decode(bytes).validate();
+        final errors = Component.decode(bytes).validate();
         expect(errors, hasLength(1));
         expect(errors.single.message, contains('Duplicate Wasm component'));
       }
@@ -2198,14 +2161,14 @@ void main() {
       ];
 
       for (final (bytes, message) in invalidTypes) {
-        final errors = WasmComponent.decode(bytes).validate();
+        final errors = Component.decode(bytes).validate();
         expect(errors, hasLength(1));
         expect(errors.single.message, contains(message));
       }
     });
 
     test('reports too many component flags entries', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _tooManyFlagsTypeComponentBytes(),
       ).validate();
 
@@ -2214,7 +2177,7 @@ void main() {
     });
 
     test('reports empty component function parameter names', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _emptyFunctionParameterNameTypeComponentBytes(),
       ).validate();
 
@@ -2226,7 +2189,7 @@ void main() {
     });
 
     test('reports conflicting component function parameter names', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _conflictingFunctionParameterNamesTypeComponentBytes(),
       ).validate();
 
@@ -2240,7 +2203,7 @@ void main() {
     });
 
     test('reports invalid component value type indexes', () {
-      final wrongSort = WasmComponent.decode(
+      final wrongSort = Component.decode(
         _functionResultWrongSortTypeIndexComponentBytes(),
       ).validate();
       expect(wrongSort, hasLength(1));
@@ -2249,7 +2212,7 @@ void main() {
         contains('does not refer to a value type'),
       );
 
-      final outOfRange = WasmComponent.decode(
+      final outOfRange = Component.decode(
         _listElementOutOfRangeTypeIndexComponentBytes(),
       ).validate();
       expect(outOfRange, hasLength(1));
@@ -2260,7 +2223,7 @@ void main() {
     });
 
     test('reports invalid component value definition type indexes', () {
-      final wrongSort = WasmComponent.decode(
+      final wrongSort = Component.decode(
         _valueDefinitionWrongSortTypeIndexComponentBytes(),
       ).validate();
       expect(wrongSort, hasLength(1));
@@ -2269,7 +2232,7 @@ void main() {
         contains('does not refer to a value type'),
       );
 
-      final outOfRange = WasmComponent.decode(
+      final outOfRange = Component.decode(
         _valueDefinitionOutOfRangeTypeIndexComponentBytes(),
       ).validate();
       expect(outOfRange, hasLength(1));
@@ -2281,16 +2244,16 @@ void main() {
 
     test('reports invalid component resource type indexes', () {
       expect(
-        WasmComponent.decode(_ownedResourceTypeComponentBytes()).validate(),
+        Component.decode(_ownedResourceTypeComponentBytes()).validate(),
         isEmpty,
       );
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _resourceDestructorFunctionComponentBytes(),
         ).validate().map((error) => error.message),
         contains(contains('Unknown Wasm component core function index')),
       );
-      final externrefRepresentation = WasmComponent.decode(
+      final externrefRepresentation = Component.decode(
         _resourceExternrefRepresentationTypeComponentBytes(),
       ).validate();
       expect(externrefRepresentation, hasLength(1));
@@ -2299,7 +2262,7 @@ void main() {
         contains('resource representation type'),
       );
 
-      final refEqRepresentation = WasmComponent.decode(
+      final refEqRepresentation = Component.decode(
         _resourceRefEqRepresentationTypeComponentBytes(),
       );
       final refEqErrors = refEqRepresentation.validate();
@@ -2317,7 +2280,7 @@ void main() {
         0x64,
       );
 
-      final invalidRepresentation = WasmComponent.decode(
+      final invalidRepresentation = Component.decode(
         _resourceInvalidRepresentationTypeComponentBytes(),
       ).validate();
       expect(invalidRepresentation, hasLength(1));
@@ -2326,7 +2289,7 @@ void main() {
         contains('resource representation type'),
       );
 
-      final wrongSort = WasmComponent.decode(
+      final wrongSort = Component.decode(
         _ownedWrongSortTypeIndexComponentBytes(),
       ).validate();
       expect(wrongSort, hasLength(1));
@@ -2335,7 +2298,7 @@ void main() {
         contains('does not refer to a resource type'),
       );
 
-      final outOfRange = WasmComponent.decode(
+      final outOfRange = Component.decode(
         _borrowedOutOfRangeTypeIndexComponentBytes(),
       ).validate();
       expect(outOfRange, hasLength(1));
@@ -2344,7 +2307,7 @@ void main() {
         contains('Unknown Wasm component resource type index'),
       );
 
-      final invalidDestructor = WasmComponent.decode(
+      final invalidDestructor = Component.decode(
         _resourceDestructorOutOfRangeFunctionComponentBytes(),
       ).validate();
       expect(invalidDestructor, hasLength(1));
@@ -2353,7 +2316,7 @@ void main() {
         contains('Unknown Wasm component core function index'),
       );
 
-      final invalidCallback = WasmComponent.decode(
+      final invalidCallback = Component.decode(
         _asyncResourceCallbackOutOfRangeFunctionComponentBytes(),
       ).validate();
       expect(invalidCallback, hasLength(2));
@@ -2364,9 +2327,9 @@ void main() {
     });
 
     test('reports invalid component import descriptor type indexes', () {
-      expect(WasmComponent.decode(_importComponentBytes()).validate(), isEmpty);
+      expect(Component.decode(_importComponentBytes()).validate(), isEmpty);
 
-      final wrongSort = WasmComponent.decode(
+      final wrongSort = Component.decode(
         _functionImportWrongSortTypeIndexComponentBytes(),
       ).validate();
       expect(wrongSort, hasLength(1));
@@ -2375,7 +2338,7 @@ void main() {
         contains('does not refer to a function type'),
       );
 
-      final invalidValueType = WasmComponent.decode(
+      final invalidValueType = Component.decode(
         _valueImportOutOfRangeTypeIndexComponentBytes(),
       ).validate();
       expect(invalidValueType, hasLength(1));
@@ -2386,17 +2349,17 @@ void main() {
     });
 
     test('validates component export sort indexes in definition order', () {
-      expect(WasmComponent.decode(_exportComponentBytes()).validate(), isEmpty);
+      expect(Component.decode(_exportComponentBytes()).validate(), isEmpty);
       expect(
-        WasmComponent.decode(_exportFunctionAliasComponentBytes()).validate(),
+        Component.decode(_exportFunctionAliasComponentBytes()).validate(),
         isEmpty,
       );
       expect(
-        WasmComponent.decode(_exportTypeAliasImportComponentBytes()).validate(),
+        Component.decode(_exportTypeAliasImportComponentBytes()).validate(),
         isEmpty,
       );
 
-      final beforeDefinition = WasmComponent.decode(
+      final beforeDefinition = Component.decode(
         _exportFunctionBeforeDefinitionComponentBytes(),
       ).validate();
       expect(beforeDefinition, hasLength(1));
@@ -2405,7 +2368,7 @@ void main() {
         contains('Unknown Wasm component function index'),
       );
 
-      final valueBeforeDefinition = WasmComponent.decode(
+      final valueBeforeDefinition = Component.decode(
         _exportValueBeforeDefinitionComponentBytes(),
       ).validate();
       expect(valueBeforeDefinition, hasLength(1));
@@ -2414,7 +2377,7 @@ void main() {
         contains('Unknown Wasm component value index'),
       );
 
-      final duplicateName = WasmComponent.decode(
+      final duplicateName = Component.decode(
         _duplicateExportNamesComponentBytes(),
       ).validate();
       expect(duplicateName, hasLength(1));
@@ -2423,7 +2386,7 @@ void main() {
         contains('export name host-func conflicts with previous export name'),
       );
 
-      final foldedDuplicateName = WasmComponent.decode(
+      final foldedDuplicateName = Component.decode(
         _caseFoldedDuplicateExportNamesComponentBytes(),
       ).validate();
       expect(foldedDuplicateName, hasLength(1));
@@ -2434,7 +2397,7 @@ void main() {
         ),
       );
 
-      final versionedDuplicateName = WasmComponent.decode(
+      final versionedDuplicateName = Component.decode(
         _versionedDuplicateExportNamesComponentBytes(),
       ).validate();
       expect(versionedDuplicateName, hasLength(1));
@@ -2445,7 +2408,7 @@ void main() {
         ),
       );
 
-      final structuredDuplicateName = WasmComponent.decode(
+      final structuredDuplicateName = Component.decode(
         _structuredDuplicateExportNamesComponentBytes(),
       ).validate();
       expect(structuredDuplicateName, hasLength(1));
@@ -2458,7 +2421,7 @@ void main() {
     });
 
     test('reports value import equality indexes before definition', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _valueImportEqualityBeforeDefinitionComponentBytes(),
       ).validate();
 
@@ -2471,17 +2434,17 @@ void main() {
 
     test('reports component value consumption errors', () {
       expect(
-        WasmComponent.decode(_valueImportExportComponentBytes()).validate(),
+        Component.decode(_valueImportExportComponentBytes()).validate(),
         isEmpty,
       );
 
-      final unconsumed = WasmComponent.decode(
+      final unconsumed = Component.decode(
         _valueImportComponentBytes(),
       ).validate();
       expect(unconsumed, hasLength(1));
       expect(unconsumed.single.message, contains('was not consumed'));
 
-      final duplicate = WasmComponent.decode(
+      final duplicate = Component.decode(
         _valueImportDuplicateExportComponentBytes(),
       ).validate();
       expect(duplicate, hasLength(1));
@@ -2490,13 +2453,11 @@ void main() {
 
     test('validates component instantiation indexes and value arguments', () {
       expect(
-        WasmComponent.decode(
-          _instantiateValueArgumentComponentBytes(),
-        ).validate(),
+        Component.decode(_instantiateValueArgumentComponentBytes()).validate(),
         isEmpty,
       );
 
-      final beforeDefinition = WasmComponent.decode(
+      final beforeDefinition = Component.decode(
         _instantiateComponentBeforeDefinitionComponentBytes(),
       ).validate();
       expect(beforeDefinition, hasLength(1));
@@ -2505,7 +2466,7 @@ void main() {
         contains('Unknown Wasm component component index'),
       );
 
-      final missingCoreArgument = WasmComponent.decode(
+      final missingCoreArgument = Component.decode(
         _instantiateMissingCoreArgumentComponentBytes(),
       ).validate();
       expect(
@@ -2513,7 +2474,7 @@ void main() {
         contains(contains('Unknown Wasm component core memory index')),
       );
 
-      final duplicate = WasmComponent.decode(
+      final duplicate = Component.decode(
         _instantiateDuplicateValueArgumentComponentBytes(),
       ).validate();
       expect(
@@ -2521,7 +2482,7 @@ void main() {
         contains(contains('already consumed')),
       );
 
-      final duplicateName = WasmComponent.decode(
+      final duplicateName = Component.decode(
         _instantiateDuplicateArgumentNameComponentBytes(),
       ).validate();
       expect(
@@ -2531,7 +2492,7 @@ void main() {
         ),
       );
 
-      final mismatchedImportArgument = WasmComponent.decode(
+      final mismatchedImportArgument = Component.decode(
         _instantiateMismatchedImportArgumentComponentBytes(),
       ).validate();
       expect(
@@ -2551,7 +2512,7 @@ void main() {
         ),
       );
 
-      final wrongImportSort = WasmComponent.decode(
+      final wrongImportSort = Component.decode(
         _instantiateWrongSortArgumentComponentBytes(),
       ).validate();
       expect(
@@ -2559,7 +2520,7 @@ void main() {
         contains(contains('has sort component but import expects function')),
       );
 
-      final duplicateInlineExportName = WasmComponent.decode(
+      final duplicateInlineExportName = Component.decode(
         _inlineInstanceDuplicateExportNameComponentBytes(),
       ).validate();
       expect(duplicateInlineExportName, hasLength(1));
@@ -2568,7 +2529,7 @@ void main() {
         contains('Duplicate Wasm component inline export name'),
       );
 
-      final versionedDuplicateInlineExportName = WasmComponent.decode(
+      final versionedDuplicateInlineExportName = Component.decode(
         _inlineInstanceVersionedDuplicateExportNameComponentBytes(),
       ).validate();
       expect(versionedDuplicateInlineExportName, hasLength(1));
@@ -2579,7 +2540,7 @@ void main() {
         ),
       );
 
-      final structuredDuplicateInlineExportName = WasmComponent.decode(
+      final structuredDuplicateInlineExportName = Component.decode(
         _inlineInstanceStructuredDuplicateExportNameComponentBytes(),
       ).validate();
       expect(structuredDuplicateInlineExportName, hasLength(1));
@@ -2591,23 +2552,21 @@ void main() {
 
     test('validates core instance indexes in definition order', () {
       expect(
-        WasmComponent.decode(
-          _coreInstanceInstantiateComponentBytes(),
-        ).validate(),
+        Component.decode(_coreInstanceInstantiateComponentBytes()).validate(),
         isEmpty,
       );
       expect(
-        WasmComponent.decode(_coreInstanceInlineComponentBytes()).validate(),
+        Component.decode(_coreInstanceInlineComponentBytes()).validate(),
         isEmpty,
       );
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _coreModuleExportAliasInstantiateComponentBytes(),
         ).validate(),
         isEmpty,
       );
 
-      final beforeModule = WasmComponent.decode(
+      final beforeModule = Component.decode(
         _coreInstanceBeforeModuleComponentBytes(),
       ).validate();
       expect(beforeModule, hasLength(1));
@@ -2616,7 +2575,7 @@ void main() {
         contains('Unknown Wasm component core module index'),
       );
 
-      final undefinedArgument = WasmComponent.decode(
+      final undefinedArgument = Component.decode(
         _coreInstanceUndefinedArgumentComponentBytes(),
       ).validate();
       expect(undefinedArgument, hasLength(1));
@@ -2625,7 +2584,7 @@ void main() {
         contains('Unknown Wasm component core instance index'),
       );
 
-      final undefinedInlineExport = WasmComponent.decode(
+      final undefinedInlineExport = Component.decode(
         _coreInlineInstanceUndefinedMemoryComponentBytes(),
       ).validate();
       expect(undefinedInlineExport, hasLength(1));
@@ -2634,7 +2593,7 @@ void main() {
         contains('Unknown Wasm component core memory index'),
       );
 
-      final duplicateArgumentName = WasmComponent.decode(
+      final duplicateArgumentName = Component.decode(
         _coreInstanceDuplicateArgumentNameComponentBytes(),
       ).validate();
       expect(duplicateArgumentName, hasLength(1));
@@ -2643,7 +2602,7 @@ void main() {
         contains('Duplicate Wasm component core instantiation argument name'),
       );
 
-      final duplicateInlineExportName = WasmComponent.decode(
+      final duplicateInlineExportName = Component.decode(
         _coreInstanceDuplicateInlineExportNameComponentBytes(),
       ).validate();
       expect(duplicateInlineExportName, hasLength(1));
@@ -2654,7 +2613,7 @@ void main() {
     });
 
     test('reports invalid canonical result value type indexes', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _canonicalResultOutOfRangeTypeIndexComponentBytes(),
       ).validate();
 
@@ -2667,14 +2626,14 @@ void main() {
 
     test('reports invalid canonical resource type indexes', () {
       expect(
-        WasmComponent.decode(_canonicalResourceTypeComponentBytes()).validate(),
+        Component.decode(_canonicalResourceTypeComponentBytes()).validate(),
         isEmpty,
       );
       for (final bytes in [
         _importedResourceCanonicalProgramComponentBytes(),
         _instantiatedComponentResourceAliasCanonicalProgramComponentBytes(),
       ]) {
-        final errors = WasmComponent.decode(bytes).validate();
+        final errors = Component.decode(bytes).validate();
         expect(errors, hasLength(2));
         expect(
           errors.map((error) => error.message),
@@ -2682,13 +2641,13 @@ void main() {
         );
       }
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _aliasedInstanceResourceCanonicalProgramComponentBytes(),
         ).validate(),
         isEmpty,
       );
 
-      final wrongSort = WasmComponent.decode(
+      final wrongSort = Component.decode(
         _canonicalResourceWrongSortTypeIndexComponentBytes(),
       ).validate();
       expect(wrongSort, hasLength(1));
@@ -2697,7 +2656,7 @@ void main() {
         contains('does not refer to a resource type'),
       );
 
-      final outOfRange = WasmComponent.decode(
+      final outOfRange = Component.decode(
         _canonicalResourceOutOfRangeTypeIndexComponentBytes(),
       ).validate();
       expect(outOfRange, hasLength(1));
@@ -2709,7 +2668,7 @@ void main() {
 
     test('counts canonical builtins in the core function index space', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _canonicalResourceCoreFunctionComponentBytes(),
         ).validate(),
         isEmpty,
@@ -2718,14 +2677,14 @@ void main() {
 
     test('validates types against the materialized type index space', () {
       expect(
-        WasmComponent.decode(_materializedTypeAliasComponentBytes()).validate(),
+        Component.decode(_materializedTypeAliasComponentBytes()).validate(),
         isEmpty,
       );
     });
 
     test('materializes nested instance type index spaces', () {
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _nestedMaterializedTypeAliasComponentBytes(),
         ).validate(),
         isEmpty,
@@ -2733,7 +2692,7 @@ void main() {
     });
 
     test('reports invalid canonical lift function type indexes', () {
-      final wrongSort = WasmComponent.decode(
+      final wrongSort = Component.decode(
         _canonicalLiftWrongSortTypeIndexComponentBytes(),
       ).validate();
       expect(
@@ -2744,7 +2703,7 @@ void main() {
         isTrue,
       );
 
-      final outOfRange = WasmComponent.decode(
+      final outOfRange = Component.decode(
         _canonicalLiftOutOfRangeTypeIndexComponentBytes(),
       ).validate();
       expect(
@@ -2758,7 +2717,7 @@ void main() {
     });
 
     test('reports duplicate and conflicting canonical options', () {
-      final conflictingStringEncoding = WasmComponent.decode(
+      final conflictingStringEncoding = Component.decode(
         _canonicalConflictingStringEncodingComponentBytes(),
       ).validate();
       expect(
@@ -2770,7 +2729,7 @@ void main() {
         isTrue,
       );
 
-      final duplicateMemory = WasmComponent.decode(
+      final duplicateMemory = Component.decode(
         _canonicalDuplicateMemoryOptionComponentBytes(),
       ).validate();
       expect(
@@ -2784,7 +2743,7 @@ void main() {
     });
 
     test('validates canonical option placements', () {
-      final lower = WasmComponent.decode(
+      final lower = Component.decode(
         _canonicalLowerWithPostReturnComponentBytes(),
       ).validate();
 
@@ -2797,14 +2756,14 @@ void main() {
         isTrue,
       );
 
-      final streamRead = WasmComponent.decode(
+      final streamRead = Component.decode(
         _canonicalStreamReadWithAsyncComponentBytes(),
       );
 
       expect(streamRead.validate(), isEmpty);
       expect(streamRead.canonicalDefinitions.single.isAsync, isTrue);
 
-      final asyncPostReturn = WasmComponent.decode(
+      final asyncPostReturn = Component.decode(
         _canonicalAsyncLiftWithPostReturnComponentBytes(),
       ).validate();
       expect(
@@ -2814,15 +2773,15 @@ void main() {
     });
 
     test('decodes async stream and future copy options', () {
-      final cases = <(String, int, int, WasmComponentCanonicalKind)>[
-        ('stream.read', 0x66, 0x0f, WasmComponentCanonicalKind.streamRead),
-        ('stream.write', 0x66, 0x10, WasmComponentCanonicalKind.streamWrite),
-        ('future.read', 0x65, 0x16, WasmComponentCanonicalKind.futureRead),
-        ('future.write', 0x65, 0x17, WasmComponentCanonicalKind.futureWrite),
+      final cases = <(String, int, int, ComponentCanonicalKind)>[
+        ('stream.read', 0x66, 0x0f, ComponentCanonicalKind.streamRead),
+        ('stream.write', 0x66, 0x10, ComponentCanonicalKind.streamWrite),
+        ('future.read', 0x65, 0x16, ComponentCanonicalKind.futureRead),
+        ('future.write', 0x65, 0x17, ComponentCanonicalKind.futureWrite),
       ];
 
       for (final (name, typeLead, opcode, kind) in cases) {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _canonicalAsyncCopyComponentBytes(typeLead, opcode),
         );
 
@@ -2837,12 +2796,12 @@ void main() {
     });
 
     test('validates stream and future dynamic copy options by direction', () {
-      final streamReadWithRealloc = WasmComponent.decode(
+      final streamReadWithRealloc = Component.decode(
         _canonicalStreamReadWithReallocComponentBytes(),
       ).validate();
       expect(streamReadWithRealloc, isEmpty);
 
-      final streamReadReallocWithoutMemory = WasmComponent.decode(
+      final streamReadReallocWithoutMemory = Component.decode(
         _canonicalStreamReadWithReallocWithoutMemoryComponentBytes(),
       ).validate();
       expect(
@@ -2853,17 +2812,17 @@ void main() {
         isTrue,
       );
 
-      final streamWriteWithoutRealloc = WasmComponent.decode(
+      final streamWriteWithoutRealloc = Component.decode(
         _canonicalStringStreamWriteWithoutReallocComponentBytes(),
       ).validate();
       expect(streamWriteWithoutRealloc, isEmpty);
 
-      final futureWriteWithoutRealloc = WasmComponent.decode(
+      final futureWriteWithoutRealloc = Component.decode(
         _canonicalStringFutureWriteWithoutReallocComponentBytes(),
       ).validate();
       expect(futureWriteWithoutRealloc, isEmpty);
 
-      final streamReadWithoutRealloc = WasmComponent.decode(
+      final streamReadWithoutRealloc = Component.decode(
         _canonicalStringStreamReadWithoutReallocComponentBytes(),
       ).validate();
       expect(streamReadWithoutRealloc, hasLength(1));
@@ -2872,7 +2831,7 @@ void main() {
         contains('requires a realloc option'),
       );
 
-      final futureReadWithoutRealloc = WasmComponent.decode(
+      final futureReadWithoutRealloc = Component.decode(
         _canonicalStringFutureReadWithoutReallocComponentBytes(),
       ).validate();
       expect(futureReadWithoutRealloc, hasLength(1));
@@ -2883,7 +2842,7 @@ void main() {
     });
 
     test('reports invalid canonical context indexes', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _canonicalContextGetOutOfRangeComponentBytes(),
       ).validate();
 
@@ -2893,7 +2852,7 @@ void main() {
     });
 
     test('reports missing canonical option requirements', () {
-      final asyncLower = WasmComponent.decode(
+      final asyncLower = Component.decode(
         _canonicalLowerAsyncWithoutMemoryComponentBytes(),
       ).validate();
 
@@ -2902,13 +2861,13 @@ void main() {
         contains('requires an async function type'),
       );
       expect(
-        WasmComponent.decode(
+        Component.decode(
           _canonicalLowerAsyncWithoutMemoryComponentBytes(isAsync: true),
         ).validate(),
         isEmpty,
       );
 
-      final stream = WasmComponent.decode(
+      final stream = Component.decode(
         _canonicalStreamReadWithoutMemoryComponentBytes(),
       ).validate();
 
@@ -2919,14 +2878,14 @@ void main() {
         isTrue,
       );
 
-      final errorContext = WasmComponent.decode(
+      final errorContext = Component.decode(
         _canonicalErrorContextNewWithoutMemoryComponentBytes(),
       ).validate();
 
       expect(errorContext, hasLength(1));
       expect(errorContext.single.message, contains('requires a memory option'));
 
-      final debugMessage = WasmComponent.decode(
+      final debugMessage = Component.decode(
         _canonicalErrorContextDebugMessageWithoutReallocComponentBytes(),
       ).validate();
 
@@ -2936,21 +2895,21 @@ void main() {
         contains('requires a realloc option'),
       );
 
-      final asyncErrorContext = WasmComponent.decode(
+      final asyncErrorContext = Component.decode(
         _canonicalErrorContextNewWithAsyncComponentBytes(),
       ).validate();
 
       expect(asyncErrorContext, hasLength(1));
       expect(asyncErrorContext.single.message, contains('cannot use async'));
 
-      final taskReturn = WasmComponent.decode(
+      final taskReturn = Component.decode(
         _canonicalTaskReturnWithAsyncComponentBytes(),
       ).validate();
 
       expect(taskReturn, hasLength(1));
       expect(taskReturn.single.message, contains('cannot use async option'));
 
-      final stringTaskReturn = WasmComponent.decode(
+      final stringTaskReturn = Component.decode(
         _canonicalTaskReturnStringWithoutMemoryComponentBytes(),
       ).validate();
 
@@ -2960,14 +2919,14 @@ void main() {
         contains('requires a memory option'),
       );
 
-      final lowerParam = WasmComponent.decode(
+      final lowerParam = Component.decode(
         _canonicalLowerStringParamWithoutMemoryComponentBytes(),
       ).validate();
 
       expect(lowerParam, hasLength(1));
       expect(lowerParam.single.message, contains('requires a memory option'));
 
-      final lowerResult = WasmComponent.decode(
+      final lowerResult = Component.decode(
         _canonicalLowerStringResultWithoutReallocComponentBytes(),
       ).validate();
 
@@ -2978,7 +2937,7 @@ void main() {
         isTrue,
       );
 
-      final liftParam = WasmComponent.decode(
+      final liftParam = Component.decode(
         _canonicalLiftStringParamWithoutReallocComponentBytes(),
       ).validate();
 
@@ -2989,7 +2948,7 @@ void main() {
         isTrue,
       );
 
-      final liftResult = WasmComponent.decode(
+      final liftResult = Component.decode(
         _canonicalLiftStringResultWithoutMemoryComponentBytes(),
       ).validate();
 
@@ -3002,7 +2961,7 @@ void main() {
     });
 
     test('reports task.return result types containing borrow', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _canonicalTaskReturnBorrowResultComponentBytes(),
       ).validate();
 
@@ -3012,7 +2971,7 @@ void main() {
     });
 
     test('reports invalid canonical option core indexes', () {
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _canonicalMemoryOptionOutOfRangeComponentBytes(),
       ).validate();
 
@@ -3027,7 +2986,7 @@ void main() {
     });
 
     test('reports invalid canonical direct core indexes', () {
-      final memory = WasmComponent.decode(
+      final memory = Component.decode(
         _canonicalWaitableSetWaitMemoryOutOfRangeComponentBytes(),
       ).validate();
       expect(memory, hasLength(1));
@@ -3036,7 +2995,7 @@ void main() {
         contains('Unknown Wasm component core memory index'),
       );
 
-      final table = WasmComponent.decode(
+      final table = Component.decode(
         _canonicalThreadNewIndirectTableOutOfRangeComponentBytes(),
       ).validate();
       expect(
@@ -3050,11 +3009,11 @@ void main() {
 
     test('reports invalid canonical direct type indexes', () {
       expect(
-        WasmComponent.decode(_canonicalStreamNewComponentBytes()).validate(),
+        Component.decode(_canonicalStreamNewComponentBytes()).validate(),
         isEmpty,
       );
 
-      final stream = WasmComponent.decode(
+      final stream = Component.decode(
         _canonicalStreamNewTypeOutOfRangeComponentBytes(),
       ).validate();
       expect(stream, hasLength(1));
@@ -3063,7 +3022,7 @@ void main() {
         contains('Unknown Wasm component stream type index'),
       );
 
-      final future = WasmComponent.decode(
+      final future = Component.decode(
         _canonicalFutureNewWrongSortTypeComponentBytes(),
       ).validate();
       expect(future, hasLength(1));
@@ -3075,11 +3034,11 @@ void main() {
 
     test('reports invalid component start indexes', () {
       expect(
-        WasmComponent.decode(_startNoResultComponentBytes()).validate(),
+        Component.decode(_startNoResultComponentBytes()).validate(),
         isEmpty,
       );
 
-      final invalidFunction = WasmComponent.decode(
+      final invalidFunction = Component.decode(
         _startOutOfRangeFunctionIndexComponentBytes(),
       ).validate();
       expect(invalidFunction, hasLength(1));
@@ -3088,7 +3047,7 @@ void main() {
         contains('Unknown Wasm component function index'),
       );
 
-      final invalidArgument = WasmComponent.decode(
+      final invalidArgument = Component.decode(
         _startOutOfRangeValueArgumentComponentBytes(),
       ).validate();
       expect(invalidArgument, hasLength(1));
@@ -3099,7 +3058,7 @@ void main() {
     });
 
     test('reports component index references before definition', () {
-      final startBeforeValue = WasmComponent.decode(
+      final startBeforeValue = Component.decode(
         _startArgumentDefinedAfterStartComponentBytes(),
       ).validate();
       expect(startBeforeValue, hasLength(1));
@@ -3108,7 +3067,7 @@ void main() {
         contains('Unknown Wasm component value index'),
       );
 
-      final lowerBeforeFunction = WasmComponent.decode(
+      final lowerBeforeFunction = Component.decode(
         _canonicalLowerFunctionDefinedAfterComponentBytes(),
       ).validate();
       expect(lowerBeforeFunction, hasLength(1));
@@ -3117,7 +3076,7 @@ void main() {
         contains('Unknown Wasm component function index'),
       );
 
-      final aliasBeforeInstance = WasmComponent.decode(
+      final aliasBeforeInstance = Component.decode(
         _aliasTargetInstanceDefinedAfterComponentBytes(),
       ).validate();
       expect(aliasBeforeInstance, hasLength(1));
@@ -3128,7 +3087,7 @@ void main() {
     });
 
     test('validates inline instance export aliases', () {
-      final missingName = WasmComponent.decode(
+      final missingName = Component.decode(
         _exportAliasMissingNameComponentBytes(),
       ).validate();
       expect(missingName, hasLength(1));
@@ -3137,7 +3096,7 @@ void main() {
         contains('Unknown Wasm component instance export'),
       );
 
-      final wrongSort = WasmComponent.decode(
+      final wrongSort = Component.decode(
         _exportAliasWrongSortComponentBytes(),
       ).validate();
       expect(wrongSort, hasLength(1));
@@ -3148,25 +3107,25 @@ void main() {
     });
 
     test('reports component start signature mismatches', () {
-      final argumentCount = WasmComponent.decode(
+      final argumentCount = Component.decode(
         _startArgumentCountMismatchComponentBytes(),
       ).validate();
       expect(argumentCount, hasLength(1));
       expect(argumentCount.single.message, contains('start argument count'));
 
-      final argumentType = WasmComponent.decode(
+      final argumentType = Component.decode(
         _startArgumentTypeMismatchComponentBytes(),
       ).validate();
       expect(argumentType, hasLength(1));
       expect(argumentType.single.message, contains('start argument type'));
 
-      final resultCount = WasmComponent.decode(
+      final resultCount = Component.decode(
         _startResultCountMismatchComponentBytes(),
       ).validate();
       expect(resultCount, hasLength(1));
       expect(resultCount.single.message, contains('start result count'));
 
-      final aliasedFunctionArgumentCount = WasmComponent.decode(
+      final aliasedFunctionArgumentCount = Component.decode(
         _startAliasedFunctionArgumentCountMismatchComponentBytes(),
       ).validate();
       expect(aliasedFunctionArgumentCount, hasLength(1));
@@ -3175,7 +3134,7 @@ void main() {
         contains('start argument count'),
       );
 
-      final instantiatedFunctionArgumentCount = WasmComponent.decode(
+      final instantiatedFunctionArgumentCount = Component.decode(
         _startInstantiatedFunctionArgumentCountMismatchComponentBytes(),
       ).validate();
       expect(
@@ -3183,7 +3142,7 @@ void main() {
         contains(contains('start argument count')),
       );
 
-      final aliasedValueArgumentType = WasmComponent.decode(
+      final aliasedValueArgumentType = Component.decode(
         _startAliasedValueArgumentTypeMismatchComponentBytes(),
       ).validate();
       expect(aliasedValueArgumentType, hasLength(1));
@@ -3192,7 +3151,7 @@ void main() {
         contains('start argument type'),
       );
 
-      final instantiatedValueArgumentType = WasmComponent.decode(
+      final instantiatedValueArgumentType = Component.decode(
         _startInstantiatedValueArgumentTypeMismatchComponentBytes(),
       ).validate();
       expect(
@@ -3203,11 +3162,11 @@ void main() {
 
     test('reports invalid component stream char element types', () {
       expect(
-        WasmComponent.decode(_streamStringTypeComponentBytes()).validate(),
+        Component.decode(_streamStringTypeComponentBytes()).validate(),
         isEmpty,
       );
 
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _streamCharTypeComponentBytes(),
       ).validate();
 
@@ -3218,18 +3177,18 @@ void main() {
 
     test('reports stream and future element types containing borrow', () {
       expect(
-        WasmComponent.decode(_streamOwnTypeComponentBytes()).validate(),
+        Component.decode(_streamOwnTypeComponentBytes()).validate(),
         isEmpty,
       );
 
-      final stream = WasmComponent.decode(
+      final stream = Component.decode(
         _streamBorrowTypeComponentBytes(),
       ).validate();
       expect(stream, hasLength(1));
       expect(stream.single.message, contains('stream element type'));
       expect(stream.single.message, contains('borrow'));
 
-      final future = WasmComponent.decode(
+      final future = Component.decode(
         _futureBorrowTypeComponentBytes(),
       ).validate();
       expect(future, hasLength(1));
@@ -3238,14 +3197,14 @@ void main() {
     });
 
     test('reports nested stream and future element types', () {
-      final stream = WasmComponent.decode(
+      final stream = Component.decode(
         _nestedStreamTypeComponentBytes(),
       ).validate();
       expect(stream, hasLength(1));
       expect(stream.single.message, contains('nested async'));
       expect(stream.single.message, contains('stream element type'));
 
-      final future = WasmComponent.decode(
+      final future = Component.decode(
         _futureStreamTypeComponentBytes(),
       ).validate();
       expect(future, hasLength(1));
@@ -3255,11 +3214,11 @@ void main() {
 
     test('reports function result types containing borrow', () {
       expect(
-        WasmComponent.decode(_functionOwnResultTypeComponentBytes()).validate(),
+        Component.decode(_functionOwnResultTypeComponentBytes()).validate(),
         isEmpty,
       );
 
-      final errors = WasmComponent.decode(
+      final errors = Component.decode(
         _functionBorrowResultTypeComponentBytes(),
       ).validate();
 
@@ -3270,7 +3229,7 @@ void main() {
 
     test('rejects component decoding when the feature is disabled', () {
       expect(
-        () => WasmComponent.decode(
+        () => Component.decode(
           _emptyComponentBytes(),
           features: const WasmFeatureSet(),
         ),
@@ -3280,14 +3239,14 @@ void main() {
 
     test('rejects core module binaries as components', () {
       expect(
-        () => WasmComponent.decode(_emptyCoreModuleBytes()),
+        () => Component.decode(_emptyCoreModuleBytes()),
         throwsA(isA<FormatException>()),
       );
     });
 
     test('rejects truncated component sections', () {
       expect(
-        () => WasmComponent.decode(_truncatedSectionComponentBytes()),
+        () => Component.decode(_truncatedSectionComponentBytes()),
         throwsA(isA<FormatException>()),
       );
     });
@@ -3295,7 +3254,7 @@ void main() {
 }
 
 ({String? implementsInterface, String? externalId, String? versionSuffix})
-_decodedNameAttributes(WasmComponent component, String boundary) {
+_decodedNameAttributes(Component component, String boundary) {
   final item = switch (boundary) {
     'import' => component.imports.single,
     'export' => component.exports.single,
@@ -3309,22 +3268,22 @@ _decodedNameAttributes(WasmComponent component, String boundary) {
     _ => throw ArgumentError(boundary),
   };
   return switch (item) {
-    WasmComponentImport() => (
+    ComponentImport() => (
       implementsInterface: item.implementsInterface,
       externalId: item.externalId,
       versionSuffix: item.versionSuffix,
     ),
-    WasmComponentExport() => (
+    ComponentExport() => (
       implementsInterface: item.implementsInterface,
       externalId: item.externalId,
       versionSuffix: item.versionSuffix,
     ),
-    WasmComponentInlineExport() => (
+    ComponentInlineExport() => (
       implementsInterface: item.implementsInterface,
       externalId: item.externalId,
       versionSuffix: item.versionSuffix,
     ),
-    WasmComponentTypeExport() => (
+    ComponentTypeExport() => (
       implementsInterface: item.implementsInterface,
       externalId: item.externalId,
       versionSuffix: item.versionSuffix,

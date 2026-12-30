@@ -7,8 +7,8 @@ import 'component_host.dart';
 import 'http.dart';
 
 /// Binds the standard Preview2 imports and resource identities.
-ComponentRuntime preview2Runtime({
-  required WasmComponent component,
+LinkedComponent preview2Runtime({
+  required Component component,
   WasmStore? store,
   required WASIPreview2ComponentHost host,
 }) => versionedRuntime(
@@ -41,7 +41,7 @@ final class WASIPreview2CommandRunner {
   final WasmStore? store;
 
   /// Instantiates [component] and invokes its exported `wasi:cli/run`.
-  Future<WASIPreview2CommandResult> run(WasmComponent component) async {
+  Future<WASIPreview2CommandResult> run(Component component) async {
     final runtime = preview2Runtime(
       component: component,
       host: host,
@@ -50,7 +50,7 @@ final class WASIPreview2CommandRunner {
     try {
       final exitCode = await runComponentCommand(runtime, preview2Versions);
       return WASIPreview2CommandResult(exitCode: exitCode);
-    } on WasmComponentExecutionException catch (error, stack) {
+    } on ComponentExecutionException catch (error, stack) {
       Error.throwWithStackTrace(
         WASIPreview2ComponentExecutionException(error.message),
         stack,
@@ -72,7 +72,7 @@ final class WASIPreview2ProxyRunner {
 
   /// Instantiates [component] and invokes its synchronous incoming handler.
   Future<WASIPreview2HttpResponseOutparam> handle(
-    WasmComponent component,
+    Component component,
     WASIPreview2HttpIncomingRequest request,
   ) async {
     final runtime = preview2Runtime(
@@ -96,18 +96,18 @@ final class WASIPreview2ProxyRunner {
           [requestHandle, responseOutparamHandle],
         );
         if (result != null) {
-          throw WasmComponentExecutionException(
+          throw ComponentExecutionException(
             'wasi:http/incoming-handler.handle returned an unexpected value.',
           );
         }
         if (responseOutparam.response == null) {
-          throw const WasmComponentExecutionException(
+          throw const ComponentExecutionException(
             'wasi:http/incoming-handler.handle did not set the response outparam.',
           );
         }
         return responseOutparam;
       });
-    } on WasmComponentExecutionException catch (error, stack) {
+    } on ComponentExecutionException catch (error, stack) {
       Error.throwWithStackTrace(
         WASIPreview2ComponentExecutionException(error.message),
         stack,
@@ -120,7 +120,7 @@ final class WASIPreview2ProxyRunner {
 
 /// Thrown when a Preview2 component cannot be linked or executed.
 final class WASIPreview2ComponentExecutionException
-    extends WasmComponentExecutionException {
+    extends ComponentExecutionException {
   /// Creates an execution exception with [message].
   const WASIPreview2ComponentExecutionException(super.message);
 }

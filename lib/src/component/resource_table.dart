@@ -4,10 +4,10 @@ import '../wasm/store.dart';
 import 'resource_trap.dart';
 
 /// Keeps one component resource allocation scope alive after its owner returns.
-final class WASIComponentResourceScopeLease {
-  WASIComponentResourceScopeLease._(this._scope);
+final class ComponentResourceScopeLease {
+  ComponentResourceScopeLease._(this._scope);
 
-  final _WASIComponentResourceScope _scope;
+  final _ComponentResourceScope _scope;
   bool _released = false;
 
   /// Releases this lease exactly once.
@@ -21,7 +21,7 @@ final class WASIComponentResourceScopeLease {
 }
 
 /// A task-like scope that owns canonical borrowed resource handles.
-abstract interface class WASIComponentCanonicalBorrowScope {
+abstract interface class ComponentCanonicalBorrowScope {
   /// Records one canonical borrow lowered into this scope.
   void addBorrow();
 
@@ -30,11 +30,11 @@ abstract interface class WASIComponentCanonicalBorrowScope {
 }
 
 /// One synchronous canonical call's borrowed resource handles.
-final class WASIComponentCanonicalBorrowCallScope
-    implements WASIComponentCanonicalBorrowScope {
-  WASIComponentCanonicalBorrowCallScope._(this._table);
+final class ComponentCanonicalBorrowCallScope
+    implements ComponentCanonicalBorrowScope {
+  ComponentCanonicalBorrowCallScope._(this._table);
 
-  final WASIComponentResourceTable _table;
+  final ComponentResourceTable _table;
   final List<int> _handles = <int>[];
   int _activeBorrows = 0;
   bool _closed = false;
@@ -45,7 +45,7 @@ final class WASIComponentCanonicalBorrowCallScope
   /// Lowers [sourceHandle] into this call and returns its borrowed alias.
   int lowerHandle(int sourceHandle) {
     if (_closed) {
-      throw StateError('WASI component canonical borrow call scope is closed.');
+      throw StateError('Component canonical borrow call scope is closed.');
     }
     final handle = _table.insertBorrowHandle(sourceHandle, this);
     _handles.add(handle);
@@ -74,7 +74,7 @@ final class WASIComponentCanonicalBorrowCallScope
     }
     if (firstError == null && _activeBorrows != 0) {
       firstError = StateError(
-        'WASI component canonical borrow call scope closed with '
+        'Component canonical borrow call scope closed with '
         '$_activeBorrows active borrows.',
       );
       firstStackTrace = StackTrace.current;
@@ -87,7 +87,7 @@ final class WASIComponentCanonicalBorrowCallScope
   @override
   void addBorrow() {
     if (_closed) {
-      throw StateError('WASI component canonical borrow call scope is closed.');
+      throw StateError('Component canonical borrow call scope is closed.');
     }
     _activeBorrows++;
   }
@@ -96,19 +96,19 @@ final class WASIComponentCanonicalBorrowCallScope
   void releaseBorrow() {
     if (_activeBorrows == 0) {
       throw StateError(
-        'WASI component canonical borrow call scope has no active borrows.',
+        'Component canonical borrow call scope has no active borrows.',
       );
     }
     _activeBorrows--;
   }
 }
 
-/// A nominal resource type for WASI component hosts.
+/// A nominal resource type for component hosts.
 ///
 /// Component Model resources are nominal, so two resource definitions with the
 /// same Dart representation type must still have different handle spaces.
-final class WASIComponentResourceType<T extends Object> {
-  const WASIComponentResourceType._(
+final class ComponentResourceType<T extends Object> {
+  const ComponentResourceType._(
     this._tableId,
     this.id,
     this.name,
@@ -132,14 +132,14 @@ final class WASIComponentResourceType<T extends Object> {
   }
 }
 
-/// A typed resource table for WASI component hosts.
+/// A typed resource table for component hosts.
 ///
 /// Component resources are represented as opaque integer handles. The table
 /// keeps the host objects typed, rejects stale handles, and prevents dropping a
 /// resource while it is borrowed by host code.
-final class WASIComponentResourceTable {
+final class ComponentResourceTable {
   /// Limits concurrent resource handles, including borrowed aliases.
-  WASIComponentResourceTable({this.maxHandles}) {
+  ComponentResourceTable({this.maxHandles}) {
     if (maxHandles != null) {
       RangeError.checkNotNegative(maxHandles!, 'maxHandles');
     }
@@ -151,12 +151,11 @@ final class WASIComponentResourceTable {
   static int _nextTableId = 0;
 
   final int _tableId = _nextTableId++;
-  final List<_WASIComponentResourceSlot> _slots =
-      <_WASIComponentResourceSlot>[];
+  final List<_ComponentResourceSlot> _slots = <_ComponentResourceSlot>[];
   final List<int> _freeSlots = <int>[];
   final Map<int, int> _handleToSlot = <int, int>{};
-  final _WASIComponentResourceTypeCounts _unscopedResourceTypeCounts =
-      <String, Map<WASIComponentResourceType<Object>, int>>{};
+  final _ComponentResourceTypeCounts _unscopedResourceTypeCounts =
+      <String, Map<ComponentResourceType<Object>, int>>{};
   final Object _scopeZoneKey = Object();
   int _nextResourceTypeId = 0;
   int _nextHandle = 1;
@@ -166,30 +165,30 @@ final class WASIComponentResourceTable {
   int get activeCount => _activeCount;
 
   /// Retains the current allocation scope until the returned lease is released.
-  WASIComponentResourceScopeLease retainCurrentScope() {
+  ComponentResourceScopeLease retainCurrentScope() {
     final scope = _currentScope;
     if (scope == null) {
-      throw StateError('No current WASI component resource scope to retain.');
+      throw StateError('No current component resource scope to retain.');
     }
     return scope.retain();
   }
 
   /// Retains an ambient allocation scope when the embedder supplied one.
-  WASIComponentResourceScopeLease? retainCanonicalScope() =>
+  ComponentResourceScopeLease? retainCanonicalScope() =>
       _currentScope?.retain();
 
   /// Creates an auto-cleaned canonical borrow scope for one sync call.
-  WASIComponentCanonicalBorrowCallScope createBorrowCallScope() =>
-      WASIComponentCanonicalBorrowCallScope._(this);
+  ComponentCanonicalBorrowCallScope createBorrowCallScope() =>
+      ComponentCanonicalBorrowCallScope._(this);
 
   /// Defines a nominal component resource type backed by Dart values of [T].
   ///
   /// [onDrop] is invoked whenever a handle for this resource type is dropped.
-  WASIComponentResourceType<T> defineType<T extends Object>(
+  ComponentResourceType<T> defineType<T extends Object>(
     String name, {
     void Function(T resource)? onDrop,
   }) {
-    return WASIComponentResourceType<T>._(
+    return ComponentResourceType<T>._(
       _tableId,
       _nextResourceTypeId++,
       name,
@@ -198,20 +197,20 @@ final class WASIComponentResourceTable {
   }
 
   /// Inserts [resource] and returns an opaque component handle.
-  int insert<T extends Object>(WASIComponentResourceType<T> type, T resource) {
+  int insert<T extends Object>(ComponentResourceType<T> type, T resource) {
     return _insert<T>(type, resource, scoped: true);
   }
 
   /// Inserts a host-owned resource that outlives the current runtime scope.
   int insertPersistent<T extends Object>(
-    WASIComponentResourceType<T> type,
+    ComponentResourceType<T> type,
     T resource,
   ) {
     return _insert<T>(type, resource, scoped: false);
   }
 
   int _insert<T extends Object>(
-    WASIComponentResourceType<T> type,
+    ComponentResourceType<T> type,
     T resource, {
     required bool scoped,
   }) {
@@ -219,14 +218,14 @@ final class WASIComponentResourceTable {
     final ambientScope = _currentScope;
     if (ambientScope?.isClosed ?? false) {
       throw StateError(
-        'Cannot allocate a WASI component resource after its scope closed.',
+        'Cannot allocate a component resource after its scope closed.',
       );
     }
     final slotIndex = _allocateSlot();
     final handle = _nextHandle++;
     final slot = _slots[slotIndex];
     final scope = scoped ? ambientScope : null;
-    slot.entry = _WASIComponentResourceEntry<T>(type, resource, scope);
+    slot.entry = _ComponentResourceEntry<T>(type, resource, scope);
     _handleToSlot[handle] = slotIndex;
     _activeCount++;
     scope?._handles.add(handle);
@@ -239,7 +238,7 @@ final class WASIComponentResourceTable {
   /// Scopes use Dart's asynchronous zone context, so concurrent component
   /// executions over one shared host keep their allocations isolated.
   Future<T> runScoped<T>(FutureOr<T> Function() callback) {
-    final scope = _WASIComponentResourceScope(this);
+    final scope = _ComponentResourceScope(this);
     return runZoned<Future<T>>(() async {
       var callbackCompleted = false;
       try {
@@ -263,7 +262,7 @@ final class WASIComponentResourceTable {
 
   /// Implements the canonical ABI `resource.new` operation.
   int resourceNew<T extends Object>(
-    WASIComponentResourceType<T> type,
+    ComponentResourceType<T> type,
     T representation,
   ) {
     return insert<T>(type, representation);
@@ -277,7 +276,7 @@ final class WASIComponentResourceTable {
 
   /// Returns `true` when [handle] currently refers to a live [type] resource.
   bool containsType<T extends Object>(
-    WASIComponentResourceType<T> type,
+    ComponentResourceType<T> type,
     int handle,
   ) {
     _validateResourceType(type);
@@ -288,14 +287,14 @@ final class WASIComponentResourceTable {
   }
 
   /// Returns the resource for [handle] when it has type [T].
-  T get<T extends Object>(WASIComponentResourceType<T> type, int handle) =>
+  T get<T extends Object>(ComponentResourceType<T> type, int handle) =>
       _typedEntry<T>(type, handle).resource;
 
   /// Removes an owned [handle] and returns its host representation.
   ///
   /// Ownership transfer invalidates the handle without invoking the resource
   /// destructor registered through [defineType].
-  T take<T extends Object>(WASIComponentResourceType<T> type, int handle) {
+  T take<T extends Object>(ComponentResourceType<T> type, int handle) {
     final entry = _typedEntry<T>(type, handle);
     _requireOwnedHandle(handle, entry);
     _removeEntry(handle, entry);
@@ -310,23 +309,19 @@ final class WASIComponentResourceTable {
   /// Direct children become roots in the same resource scope; their own child
   /// relationships are unchanged.
   T takeDetachingChildren<T extends Object>(
-    WASIComponentResourceType<T> type,
+    ComponentResourceType<T> type,
     int handle,
   ) {
     final entry = _typedEntry<T>(type, handle);
     _requireOwnedHandle(handle, entry);
     if (entry.borrowCount != 0) {
-      throw StateError(
-        'Cannot release borrowed WASI component resource: $handle.',
-      );
+      throw StateError('Cannot release borrowed component resource: $handle.');
     }
-    final children = <(int, _WASIComponentResourceEntry)>[];
+    final children = <(int, _ComponentResourceEntry)>[];
     for (final childHandle in entry.childHandles) {
       final child = _entryForHandle(childHandle);
       if (child == null || child.parentHandle != handle) {
-        throw StateError(
-          'Invalid WASI component child resource: $childHandle.',
-        );
+        throw StateError('Invalid component child resource: $childHandle.');
       }
       _validateScopeAccess(childHandle, child);
       children.add((childHandle, child));
@@ -347,19 +342,17 @@ final class WASIComponentResourceTable {
   /// when another task performs the drop.
   int insertBorrowHandle(
     int sourceHandle,
-    WASIComponentCanonicalBorrowScope scope,
+    ComponentCanonicalBorrowScope scope,
   ) {
     final source = _entryForHandle(sourceHandle);
     if (source == null) {
-      throw StateError(
-        'Unknown WASI component resource handle: $sourceHandle.',
-      );
+      throw StateError('Unknown component resource handle: $sourceHandle.');
     }
     _validateScopeAccess(sourceHandle, source);
     final ambientScope = _currentScope;
     if (ambientScope?.isClosed ?? false) {
       throw StateError(
-        'Cannot allocate a WASI component resource after its scope closed.',
+        'Cannot allocate a component resource after its scope closed.',
       );
     }
     final aliasScope = ambientScope ?? source.scope;
@@ -371,7 +364,7 @@ final class WASIComponentResourceTable {
       final handle = _nextHandle++;
       final slot = _slots[slotIndex];
       slot.entry = source.borrowedAlias(
-        _WASIComponentCanonicalBorrow(sourceHandle, source, scope),
+        _ComponentCanonicalBorrow(sourceHandle, source, scope),
         aliasScope,
       );
       _handleToSlot[handle] = slotIndex;
@@ -390,17 +383,15 @@ final class WASIComponentResourceTable {
   /// Canonical borrow aliases resolve to the actual owning parent.
   void attachChild(int parentHandle, int childHandle) {
     if (parentHandle == childHandle) {
-      throw StateError('A WASI component resource cannot be its own child.');
+      throw StateError('A component resource cannot be its own child.');
     }
     var parent = _entryForHandle(parentHandle);
     final child = _entryForHandle(childHandle);
     if (parent == null) {
-      throw StateError(
-        'Unknown WASI component resource handle: $parentHandle.',
-      );
+      throw StateError('Unknown component resource handle: $parentHandle.');
     }
     if (child == null) {
-      throw StateError('Unknown WASI component resource handle: $childHandle.');
+      throw StateError('Unknown component resource handle: $childHandle.');
     }
     _validateScopeAccess(parentHandle, parent);
     _validateScopeAccess(childHandle, child);
@@ -409,30 +400,26 @@ final class WASIComponentResourceTable {
       parentHandle = borrow.sourceHandle;
       parent = _entryForHandle(parentHandle);
       if (parent == null || !identical(parent, borrow.source)) {
-        throw StateError(
-          'Unknown WASI component borrow source: $parentHandle.',
-        );
+        throw StateError('Unknown component borrow source: $parentHandle.');
       }
       _validateScopeAccess(parentHandle, parent);
     }
     if (parentHandle == childHandle) {
-      throw StateError('A WASI component resource cannot be its own child.');
+      throw StateError('A component resource cannot be its own child.');
     }
     if (!identical(parent.scope, child.scope)) {
       throw StateError(
-        'WASI component parent and child resources must belong to the same '
+        'component parent and child resources must belong to the same '
         'runtime scope.',
       );
     }
     if (child.parentHandle != null) {
-      throw StateError(
-        'WASI component resource $childHandle already has a parent.',
-      );
+      throw StateError('Component resource $childHandle already has a parent.');
     }
     var ancestorHandle = parentHandle;
     while (true) {
       if (ancestorHandle == childHandle) {
-        throw StateError('WASI component resource child cycle detected.');
+        throw StateError('Component resource child cycle detected.');
       }
       final ancestor = _entryForHandle(ancestorHandle);
       final next = ancestor?.parentHandle;
@@ -446,16 +433,13 @@ final class WASIComponentResourceTable {
   }
 
   /// Implements the canonical ABI `resource.rep` operation.
-  T resourceRep<T extends Object>(
-    WASIComponentResourceType<T> type,
-    int handle,
-  ) {
+  T resourceRep<T extends Object>(ComponentResourceType<T> type, int handle) {
     return get<T>(type, handle);
   }
 
   /// Runs [callback] with the resource for [handle] while marking it borrowed.
   R borrow<T extends Object, R>(
-    WASIComponentResourceType<T> type,
+    ComponentResourceType<T> type,
     int handle,
     R Function(T resource) callback,
   ) {
@@ -474,7 +458,7 @@ final class WASIComponentResourceTable {
   /// from invalidating resources that are still used by pending canonical async
   /// operations.
   Future<R> borrowAsync<T extends Object, R>(
-    WASIComponentResourceType<T> type,
+    ComponentResourceType<T> type,
     int handle,
     Future<R> Function(T resource) callback,
   ) {
@@ -494,7 +478,7 @@ final class WASIComponentResourceTable {
   ///
   /// The optional `onDrop` callback passed to [defineType] is invoked at most
   /// once per handle.
-  void drop<T extends Object>(WASIComponentResourceType<T> type, int handle) {
+  void drop<T extends Object>(ComponentResourceType<T> type, int handle) {
     final entry = _typedEntry<T>(type, handle);
     _dropEntry(handle, entry);
   }
@@ -506,44 +490,42 @@ final class WASIComponentResourceTable {
   void dropNamed(String expectedTypeName, int handle) {
     final entry = _entryForHandle(handle);
     if (entry == null) {
-      throw StateError('Unknown WASI component resource handle: $handle.');
+      throw StateError('Unknown component resource handle: $handle.');
     }
     _validateScopeAccess(handle, entry);
     if (entry.type.name != expectedTypeName) {
       throw StateError(
-        'WASI component resource handle $handle does not contain '
+        'Component resource handle $handle does not contain '
         '$expectedTypeName.',
       );
     }
     final namedTypes = _resourceTypeCounts(entry.scope)[expectedTypeName];
     if (namedTypes == null || namedTypes.length != 1) {
       throw StateError(
-        'WASI component resource type name $expectedTypeName is ambiguous.',
+        'Component resource type name $expectedTypeName is ambiguous.',
       );
     }
     if (!identical(entry.type, namedTypes.keys.single)) {
       throw StateError(
-        'WASI component resource handle $handle has a different nominal '
+        'Component resource handle $handle has a different nominal '
         '$expectedTypeName type.',
       );
     }
     _dropEntry(handle, entry);
   }
 
-  void _dropEntry(int handle, _WASIComponentResourceEntry entry) {
+  void _dropEntry(int handle, _ComponentResourceEntry entry) {
     _removeEntry(handle, entry);
     entry.drop();
   }
 
-  void _removeEntry(int handle, _WASIComponentResourceEntry entry) {
+  void _removeEntry(int handle, _ComponentResourceEntry entry) {
     if (entry.borrowCount != 0) {
-      throw StateError(
-        'Cannot release borrowed WASI component resource: $handle.',
-      );
+      throw StateError('Cannot release borrowed component resource: $handle.');
     }
     if (entry.childHandles.isNotEmpty) {
       throw StateError(
-        'Cannot release WASI component resource $handle while child handles '
+        'Cannot release component resource $handle while child handles '
         '${entry.childHandles.join(', ')} are live.',
       );
     }
@@ -564,17 +546,15 @@ final class WASIComponentResourceTable {
     owner?.canonicalHandleRemoved(handle);
   }
 
-  void _requireOwnedHandle(int handle, _WASIComponentResourceEntry entry) {
+  void _requireOwnedHandle(int handle, _ComponentResourceEntry entry) {
     if (entry.isCanonicalBorrow) {
-      throw StateError(
-        'Cannot transfer borrowed WASI component resource: $handle.',
-      );
+      throw StateError('Cannot transfer borrowed component resource: $handle.');
     }
   }
 
   /// Implements the canonical ABI `resource.drop` operation.
   void resourceDrop<T extends Object>(
-    WASIComponentResourceType<T> type,
+    ComponentResourceType<T> type,
     int handle,
   ) {
     drop<T>(type, handle);
@@ -585,16 +565,16 @@ final class WASIComponentResourceTable {
       throw WasmLimitError('Component handle budget exhausted.');
     }
     if (_nextHandle > _maxComponentResourceHandle) {
-      throw StateError('WASI component resource table exhausted u32 handles.');
+      throw StateError('Component resource table exhausted u32 handles.');
     }
     if (_freeSlots.isNotEmpty) {
       return _freeSlots.removeLast();
     }
-    _slots.add(_WASIComponentResourceSlot());
+    _slots.add(_ComponentResourceSlot());
     return _slots.length - 1;
   }
 
-  _WASIComponentResourceEntry? _entryForHandle(int handle) {
+  _ComponentResourceEntry? _entryForHandle(int handle) {
     final slotIndex = _handleToSlot[handle];
     if (slotIndex == null) {
       return null;
@@ -604,55 +584,55 @@ final class WASIComponentResourceTable {
     return slot.entry;
   }
 
-  _WASIComponentResourceEntry<T> _typedEntry<T extends Object>(
-    WASIComponentResourceType<T> type,
+  _ComponentResourceEntry<T> _typedEntry<T extends Object>(
+    ComponentResourceType<T> type,
     int handle,
   ) {
     _validateResourceType(type);
     final entry = _entryForHandle(handle);
     if (entry == null) {
-      throw StateError('Unknown WASI component resource handle: $handle.');
+      throw StateError('Unknown component resource handle: $handle.');
     }
     _validateScopeAccess(handle, entry);
     if (!identical(entry.type, type)) {
       throw StateError(
-        'WASI component resource handle $handle does not contain $type.',
+        'Component resource handle $handle does not contain $type.',
       );
     }
-    return entry as _WASIComponentResourceEntry<T>;
+    return entry as _ComponentResourceEntry<T>;
   }
 
-  bool _canAccessEntry(_WASIComponentResourceEntry entry) {
+  bool _canAccessEntry(_ComponentResourceEntry entry) {
     final scope = _currentScope;
     return scope == null || (!scope.isClosed && identical(entry.scope, scope));
   }
 
-  void _validateScopeAccess(int handle, _WASIComponentResourceEntry entry) {
+  void _validateScopeAccess(int handle, _ComponentResourceEntry entry) {
     if (!_canAccessEntry(entry)) {
       throw StateError(
-        'WASI component resource handle $handle belongs to another runtime '
+        'Component resource handle $handle belongs to another runtime '
         'scope.',
       );
     }
   }
 
-  _WASIComponentResourceTypeCounts _resourceTypeCounts(
-    _WASIComponentResourceScope? scope,
+  _ComponentResourceTypeCounts _resourceTypeCounts(
+    _ComponentResourceScope? scope,
   ) => scope?._resourceTypeCounts ?? _unscopedResourceTypeCounts;
 
   void _recordResourceType(
-    WASIComponentResourceType<Object> type,
-    _WASIComponentResourceScope? scope,
+    ComponentResourceType<Object> type,
+    _ComponentResourceScope? scope,
   ) {
     final counts = _resourceTypeCounts(scope);
     final namedTypes = counts[type.name] ??=
-        <WASIComponentResourceType<Object>, int>{};
+        <ComponentResourceType<Object>, int>{};
     namedTypes[type] = (namedTypes[type] ?? 0) + 1;
   }
 
   void _forgetResourceType(
-    WASIComponentResourceType<Object> type,
-    _WASIComponentResourceScope? scope,
+    ComponentResourceType<Object> type,
+    _ComponentResourceScope? scope,
   ) {
     final counts = _resourceTypeCounts(scope);
     final namedTypes = counts[type.name]!;
@@ -667,17 +647,17 @@ final class WASIComponentResourceTable {
     namedTypes[type] = count - 1;
   }
 
-  void _validateResourceType(WASIComponentResourceType<Object> type) {
+  void _validateResourceType(ComponentResourceType<Object> type) {
     if (type._tableId != _tableId) {
       throw StateError(
-        'WASI component resource type ${type.name} belongs to another table.',
+        'Component resource type ${type.name} belongs to another table.',
       );
     }
   }
 
-  _WASIComponentResourceScope? get _currentScope {
+  _ComponentResourceScope? get _currentScope {
     final value = Zone.current[_scopeZoneKey];
-    return value is _WASIComponentResourceScope && identical(value.table, this)
+    return value is _ComponentResourceScope && identical(value.table, this)
         ? value
         : null;
   }
@@ -685,36 +665,36 @@ final class WASIComponentResourceTable {
 
 const int _maxComponentResourceHandle = 0xffffffff;
 
-typedef _WASIComponentResourceTypeCounts =
-    Map<String, Map<WASIComponentResourceType<Object>, int>>;
+typedef _ComponentResourceTypeCounts =
+    Map<String, Map<ComponentResourceType<Object>, int>>;
 
-final class _WASIComponentResourceSlot {
-  _WASIComponentResourceEntry? entry;
+final class _ComponentResourceSlot {
+  _ComponentResourceEntry? entry;
 }
 
-final class _WASIComponentResourceEntry<T extends Object> {
-  _WASIComponentResourceEntry(
+final class _ComponentResourceEntry<T extends Object> {
+  _ComponentResourceEntry(
     this.type,
     this.resource,
     this.scope, {
-    _WASIComponentCanonicalBorrow? canonicalBorrow,
+    _ComponentCanonicalBorrow? canonicalBorrow,
   }) : _canonicalBorrow = canonicalBorrow;
 
-  final WASIComponentResourceType<T> type;
+  final ComponentResourceType<T> type;
   final T resource;
-  final _WASIComponentResourceScope? scope;
-  final _WASIComponentCanonicalBorrow? _canonicalBorrow;
+  final _ComponentResourceScope? scope;
+  final _ComponentCanonicalBorrow? _canonicalBorrow;
   final Set<int> childHandles = <int>{};
   int? parentHandle;
-  WASIComponentCanonicalHandleOwner? canonicalOwner;
+  ComponentCanonicalHandleOwner? canonicalOwner;
   int borrowCount = 0;
 
   bool get isCanonicalBorrow => _canonicalBorrow != null;
 
-  _WASIComponentResourceEntry<T> borrowedAlias(
-    _WASIComponentCanonicalBorrow borrow,
-    _WASIComponentResourceScope? aliasScope,
-  ) => _WASIComponentResourceEntry<T>(
+  _ComponentResourceEntry<T> borrowedAlias(
+    _ComponentCanonicalBorrow borrow,
+    _ComponentResourceScope? aliasScope,
+  ) => _ComponentResourceEntry<T>(
     type,
     resource,
     aliasScope,
@@ -731,17 +711,17 @@ final class _WASIComponentResourceEntry<T extends Object> {
   }
 }
 
-final class _WASIComponentCanonicalBorrow {
-  _WASIComponentCanonicalBorrow(this.sourceHandle, this.source, this.scope);
+final class _ComponentCanonicalBorrow {
+  _ComponentCanonicalBorrow(this.sourceHandle, this.source, this.scope);
 
   final int sourceHandle;
-  final _WASIComponentResourceEntry source;
-  final WASIComponentCanonicalBorrowScope scope;
+  final _ComponentResourceEntry source;
+  final ComponentCanonicalBorrowScope scope;
   bool _released = false;
 
   void release() {
     if (_released) {
-      throw StateError('WASI component canonical borrow was already released.');
+      throw StateError('Component canonical borrow was already released.');
     }
     _released = true;
     source.borrowCount--;
@@ -749,13 +729,13 @@ final class _WASIComponentCanonicalBorrow {
   }
 }
 
-final class _WASIComponentResourceScope {
-  _WASIComponentResourceScope(this.table);
+final class _ComponentResourceScope {
+  _ComponentResourceScope(this.table);
 
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
   final Set<int> _handles = <int>{};
-  final _WASIComponentResourceTypeCounts _resourceTypeCounts =
-      <String, Map<WASIComponentResourceType<Object>, int>>{};
+  final _ComponentResourceTypeCounts _resourceTypeCounts =
+      <String, Map<ComponentResourceType<Object>, int>>{};
   var _leaseCount = 0;
   bool _closeRequested = false;
   bool _closing = false;
@@ -763,17 +743,17 @@ final class _WASIComponentResourceScope {
 
   bool get isClosed => _closed;
 
-  WASIComponentResourceScopeLease retain() {
+  ComponentResourceScopeLease retain() {
     if (_closed || _closing) {
-      throw StateError('Cannot retain a closed WASI component resource scope.');
+      throw StateError('Cannot retain a closed component resource scope.');
     }
     _leaseCount++;
-    return WASIComponentResourceScopeLease._(this);
+    return ComponentResourceScopeLease._(this);
   }
 
   void releaseLease() {
     if (_leaseCount == 0) {
-      throw StateError('WASI component resource scope has no active lease.');
+      throw StateError('Component resource scope has no active lease.');
     }
     _leaseCount--;
     if (_leaseCount == 0 && _closeRequested) {
@@ -823,7 +803,7 @@ final class _WASIComponentResourceScope {
         }
         if (!released) {
           firstError ??= StateError(
-            'Cannot close WASI component resource scope with live borrows or '
+            'Cannot close component resource scope with live borrows or '
             'child handles: ${_handles.join(', ')}.',
           );
           firstStackTrace ??= StackTrace.current;
@@ -841,22 +821,22 @@ final class _WASIComponentResourceScope {
 }
 
 /// Internal access for the guest handle view; host handles remain monotonic.
-extension WASIComponentCanonicalResourceAccess on WASIComponentResourceTable {
+extension ComponentCanonicalResourceAccess on ComponentResourceTable {
   /// Reads an endpoint identity without depending on its debug type name.
   Object canonicalValueOf(int handle) {
     final entry = _entryForHandle(handle);
     if (entry == null) {
-      throw StateError('Unknown WASI component resource handle: $handle.');
+      throw StateError('Unknown component resource handle: $handle.');
     }
     _validateScopeAccess(handle, entry);
     return entry.resource;
   }
 
   /// Returns a live handle's actual nominal token after scope validation.
-  WASIComponentResourceType<Object> canonicalTypeOf(int handle) {
+  ComponentResourceType<Object> canonicalTypeOf(int handle) {
     final entry = _entryForHandle(handle);
     if (entry == null) {
-      throw StateError('Unknown WASI component resource handle: $handle.');
+      throw StateError('Unknown component resource handle: $handle.');
     }
     _validateScopeAccess(handle, entry);
     return entry.type;
@@ -866,12 +846,12 @@ extension WASIComponentCanonicalResourceAccess on WASIComponentResourceTable {
   void canonicalRequireOwned(int handle) {
     final entry = _entryForHandle(handle);
     if (entry == null) {
-      throw StateError('Unknown WASI component resource handle: $handle.');
+      throw StateError('Unknown component resource handle: $handle.');
     }
     _validateScopeAccess(handle, entry);
     _requireOwnedHandle(handle, entry);
     if (entry.borrowCount != 0) {
-      throw WASIComponentResourceTrap.borrowed(handle);
+      throw ComponentResourceTrap.borrowed(handle);
     }
     // Moving G keeps the same H entry and child dependencies alive. Only
     // deleting that entry must wait for its children to be released.
@@ -881,15 +861,15 @@ extension WASIComponentCanonicalResourceAccess on WASIComponentResourceTable {
   void canonicalRequireReleasable(int handle) {
     final entry = _entryForHandle(handle);
     if (entry == null) {
-      throw StateError('Unknown WASI component resource handle: $handle.');
+      throw StateError('Unknown component resource handle: $handle.');
     }
     _validateScopeAccess(handle, entry);
     if (entry.borrowCount != 0) {
-      throw WASIComponentResourceTrap.borrowed(handle);
+      throw ComponentResourceTrap.borrowed(handle);
     }
     if (entry.childHandles.isNotEmpty) {
       throw StateError(
-        'Cannot release WASI component resource with live children: $handle.',
+        'Cannot release component resource with live children: $handle.',
       );
     }
   }
@@ -907,26 +887,26 @@ extension WASIComponentCanonicalResourceAccess on WASIComponentResourceTable {
   }
 
   /// Associates a host entry with its sole guest owner.
-  void canonicalClaim(int handle, WASIComponentCanonicalHandleOwner owner) {
+  void canonicalClaim(int handle, ComponentCanonicalHandleOwner owner) {
     final entry = _entryForHandle(handle);
     if (entry == null) {
-      throw StateError('Unknown WASI component resource handle: $handle.');
+      throw StateError('Unknown component resource handle: $handle.');
     }
     _validateScopeAccess(handle, entry);
     if (entry.canonicalOwner != null) {
       throw StateError(
-        'WASI component resource is already owned by a guest: $handle.',
+        'Component resource is already owned by a guest: $handle.',
       );
     }
     entry.canonicalOwner = owner;
   }
 
   /// Removes a guest claim while preserving the host entry.
-  void canonicalRelease(int handle, WASIComponentCanonicalHandleOwner owner) {
+  void canonicalRelease(int handle, ComponentCanonicalHandleOwner owner) {
     final entry = _entryForHandle(handle);
     if (entry == null || !identical(entry.canonicalOwner, owner)) {
       throw StateError(
-        'WASI component resource has a different guest owner: $handle.',
+        'Component resource has a different guest owner: $handle.',
       );
     }
     entry.canonicalOwner = null;
@@ -934,7 +914,7 @@ extension WASIComponentCanonicalResourceAccess on WASIComponentResourceTable {
 }
 
 /// Receives removal notifications for the guest view of a host handle.
-abstract interface class WASIComponentCanonicalHandleOwner {
+abstract interface class ComponentCanonicalHandleOwner {
   /// Removes the guest index before any host destructor can reenter.
   void canonicalHandleRemoved(int handle);
 }

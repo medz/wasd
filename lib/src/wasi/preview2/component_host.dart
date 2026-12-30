@@ -33,7 +33,7 @@ final class WASIPreview2ComponentHost {
   /// This factory requires `dart:io`. The [network] grants control the
   /// system sockets and HTTP client just as in the default constructor.
   factory WASIPreview2ComponentHost.native({
-    WASIComponentHost? componentHost,
+    ComponentHost? componentHost,
     Set<WASINetworkAccess> network = const {},
     List<String> args = const <String>[],
     Map<String, String> env = const <String, String>{},
@@ -76,7 +76,7 @@ final class WASIPreview2ComponentHost {
   /// Grant [network] access explicitly. Injected hosts and [resolveAddresses]
   /// are independent capabilities supplied by the embedder.
   WASIPreview2ComponentHost({
-    WASIComponentHost? componentHost,
+    ComponentHost? componentHost,
     Set<WASINetworkAccess> network = const {},
     WASIPreview2CliHost? cliHost,
     WASIPreview2ClocksHost? clocksHost,
@@ -236,7 +236,7 @@ final class WASIPreview2ComponentHost {
   WASIComponentVersionProfile get profile => versionedHost.profile;
 
   /// Shared component host.
-  WASIComponentHost get componentHost => versionedHost.componentHost;
+  ComponentHost get componentHost => versionedHost.componentHost;
 
   /// Random host state for standard `wasi:random` imports.
   WASIPreview2RandomHost get randomHost => _randomHost;
@@ -266,7 +266,7 @@ final class WASIPreview2ComponentHost {
   WASIPreview2HttpHost get httpHost => _httpHost;
 
   /// Standard Preview2 WIT import callbacks implemented by this host.
-  late final Map<String, WASIComponentWitAdapterCallback> standardImports =
+  late final Map<String, WitAdapterCallback> standardImports =
       versionedImports(preview2Versions, {
         ..._randomHost.imports,
         ..._errorHost.imports,
@@ -283,7 +283,7 @@ final class WASIPreview2ComponentHost {
 
   /// Prepares [component] for Preview2 component-host binding.
   WASIComponentVersionedBindingPlan prepareComponent(
-    WasmComponent component, {
+    Component component, {
     bool validate = true,
   }) {
     return versionedHost.prepareComponent(component, validate: validate);
@@ -291,7 +291,7 @@ final class WASIPreview2ComponentHost {
 
   /// Prepares a WIT world for Preview2 adapter binding.
   WASIComponentVersionedWitWorldPlan prepareWitWorld(
-    WASIComponentWitDocument document, {
+    WitDocument document, {
     String? worldName,
     Set<String> features = const {},
   }) {
@@ -308,35 +308,35 @@ final class WASIPreview2ComponentHost {
   /// overridden by passing the same semantic or historical escaped key in
   /// [imports]. [features] selects optional fixed 0.2.12 contracts, such as
   /// `informational-outbound-responses`.
-  WASIComponentWitAdapterProgram bindWitWorld(
-    WASIComponentWitDocument document, {
+  WitAdapterProgram bindWitWorld(
+    WitDocument document, {
     String? worldName,
     Set<String> features = const {},
-    Map<String, WASIComponentWitAdapterCallback> imports =
-        const <String, WASIComponentWitAdapterCallback>{},
-    Map<String, WASIComponentWitAdapterCallback> exports =
-        const <String, WASIComponentWitAdapterCallback>{},
+    Map<String, WitAdapterCallback> imports =
+        const <String, WitAdapterCallback>{},
+    Map<String, WitAdapterCallback> exports =
+        const <String, WitAdapterCallback>{},
   }) {
     return versionedHost.bindWitWorld(
       document,
       worldName: worldName,
       features: features,
-      imports: <String, WASIComponentWitAdapterCallback>{
-        ...normalizeWASIComponentWitCallbacks(standardImports),
-        ...normalizeWASIComponentWitCallbacks(imports),
+      imports: <String, WitAdapterCallback>{
+        ...normalizeWitCallbacks(standardImports),
+        ...normalizeWitCallbacks(imports),
       },
       exports: exports,
     );
   }
 
   /// Prepares and binds Preview2 canonical `lift`/`lower` adapter operations.
-  WASIComponentCanonicalAdapterProgram bindAdapters(
-    WasmComponent component, {
+  ComponentCanonicalAdapterProgram bindAdapters(
+    Component component, {
     bool validate = true,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
   }) {
     return versionedHost.bindAdapters(
       component,
@@ -347,20 +347,20 @@ final class WASIPreview2ComponentHost {
   }
 
   /// Prepares and binds [component] through the Preview2 profile.
-  WASIComponentHostBinding bindComponent(
-    WasmComponent component, {
+  ComponentHostBinding bindComponent(
+    Component component, {
     bool validate = true,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    String Function(WASIComponentResourceBinding binding)? resourceName,
-    void Function(WASIComponentResourceBinding binding, Object resource)?
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    String Function(ComponentResourceBinding binding)? resourceName,
+    void Function(ComponentResourceBinding binding, Object resource)?
     onResourceDrop,
-    String Function(WASIComponentAsyncValueBinding binding)? asyncValueName,
-    int? Function(WASIComponentAsyncValueBinding binding)?
+    String Function(ComponentAsyncValueBinding binding)? asyncValueName,
+    int? Function(ComponentAsyncValueBinding binding)?
     maxBufferedElementsForStream,
-    void Function(WASIComponentAsyncValueBinding binding)? onAsyncValueDrop,
+    void Function(ComponentAsyncValueBinding binding)? onAsyncValueDrop,
   }) {
     return versionedHost.bindComponent(
       component,
@@ -376,8 +376,8 @@ final class WASIPreview2ComponentHost {
   }
 }
 
-WASIComponentHost _resolvePreview2ComponentHost({
-  required WASIComponentHost? componentHost,
+ComponentHost _resolvePreview2ComponentHost({
+  required ComponentHost? componentHost,
   required WASIPreview2CliHost? cliHost,
   required WASIPreview2ClocksHost? clocksHost,
   required WASIPreview2IoErrorHost? errorHost,
@@ -415,7 +415,7 @@ WASIComponentHost _resolvePreview2ComponentHost({
   ];
   _requireIdenticalHosts(errorHosts, 'Preview2 error host');
 
-  final tableHosts = <_NamedHost<WASIComponentResourceTable>>[
+  final tableHosts = <_NamedHost<ComponentResourceTable>>[
     if (componentHost != null)
       (name: 'componentHost', value: componentHost.table),
     for (final streamHost in streamHosts)
@@ -435,10 +435,8 @@ WASIComponentHost _resolvePreview2ComponentHost({
     return componentHost;
   }
   return table == null
-      ? WASIComponentHost()
-      : WASIComponentHost(
-          canonicalHost: WASIComponentCanonicalHost(table: table),
-        );
+      ? ComponentHost()
+      : ComponentHost(canonicalHost: ComponentCanonicalHost(table: table));
 }
 
 typedef _NamedHost<T extends Object> = ({String name, T value});
@@ -467,7 +465,7 @@ int _preview2ExitCode(Object? value) {
     int() when value >= 0 && value <= 0xff => value,
     BigInt() when value >= BigInt.zero && value <= BigInt.from(0xff) =>
       value.toInt(),
-    WasmComponentValueData(kind: WasmComponentValueDataKind.integer) =>
+    ComponentValueData(kind: ComponentValueDataKind.integer) =>
       _preview2ExitCode(value.integer),
     _ => throw StateError('Expected WASI CLI u8 exit code, got $value.'),
   };
@@ -476,7 +474,7 @@ int _preview2ExitCode(Object? value) {
 /// Internal standard-contract access to this host's resource identities.
 extension WASIPreview2ComponentResourceTypes on WASIPreview2ComponentHost {
   /// Resolves a standard WIT contract to its actual host-owned nominal type.
-  WASIComponentResourceType<Object>? canonicalResourceType(
+  ComponentResourceType<Object>? canonicalResourceType(
     String interfaceName,
     String resourceName,
   ) {

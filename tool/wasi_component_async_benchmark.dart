@@ -167,7 +167,7 @@ Future<void> _runWarmup(_Options options) async {
 
 _Metric _benchmarkStreamRoundTrip(_Options options) {
   final batch = List<int>.generate(options.batchSize, (index) => index);
-  final stream = WASIComponentStream<int>('benchmark-stream');
+  final stream = ComponentStream<int>('benchmark-stream');
   var checksum = 0;
 
   final watch = Stopwatch()..start();
@@ -199,7 +199,7 @@ _Metric _benchmarkStreamCancel(_Options options) {
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < options.iterations; i++) {
-    final stream = WASIComponentStream<int>('benchmark-stream-cancel');
+    final stream = ComponentStream<int>('benchmark-stream-cancel');
     stream.writable.writeAll(batch);
     stream.readable.cancel();
     checksum += stream.queuedLength;
@@ -221,7 +221,7 @@ Future<_Metric> _benchmarkStreamPendingReadCompletion(_Options options) async {
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < options.iterations; i++) {
-    final stream = WASIComponentStream<int>('benchmark-stream-pending');
+    final stream = ComponentStream<int>('benchmark-stream-pending');
     final pending = stream.readable.readWhenAvailable(batch.length);
     stream.writable.writeAll(batch);
     final values = await pending;
@@ -246,7 +246,7 @@ Future<_Metric> _benchmarkStreamPendingWriteCompletion(_Options options) async {
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < options.iterations; i++) {
-    final stream = WASIComponentStream<int>(
+    final stream = ComponentStream<int>(
       'benchmark-stream-write-pending',
       maxBufferedElements: options.batchSize,
     );
@@ -271,15 +271,15 @@ Future<_Metric> _benchmarkStreamPendingWriteCompletion(_Options options) async {
 
 Future<_Metric> _benchmarkStreamForwardSandwich(_Options options) async {
   final batch = List<int>.generate(options.batchSize, (index) => index);
-  final input = WASIComponentStream<int>(
+  final input = ComponentStream<int>(
     'benchmark-forward-input',
     maxBufferedElements: options.batchSize,
   );
-  final middle = WASIComponentStream<int>(
+  final middle = ComponentStream<int>(
     'benchmark-forward-middle',
     maxBufferedElements: options.batchSize,
   );
-  final output = WASIComponentStream<int>(
+  final output = ComponentStream<int>(
     'benchmark-forward-output',
     maxBufferedElements: options.batchSize,
   );
@@ -338,7 +338,7 @@ _Metric _benchmarkFutureCompleteReadDrop(int iterations) {
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
-    final future = WASIComponentFuture<int>('benchmark-future');
+    final future = ComponentFuture<int>('benchmark-future');
     future.writable.complete(i);
     checksum += future.readable.read();
     future.readable.drop();
@@ -358,7 +358,7 @@ Future<_Metric> _benchmarkFuturePendingReadCompletion(int iterations) async {
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
-    final future = WASIComponentFuture<int>('benchmark-future-pending');
+    final future = ComponentFuture<int>('benchmark-future-pending');
     final pending = future.readable.readWhenReady();
     future.writable.complete(i);
     checksum += await pending;
@@ -375,7 +375,7 @@ Future<_Metric> _benchmarkFuturePendingReadCompletion(int iterations) async {
 }
 
 _Metric _benchmarkBackpressureCounter(int iterations) {
-  final backpressure = WASIComponentBackpressure();
+  final backpressure = ComponentBackpressure();
   var checksum = 0;
 
   final watch = Stopwatch()..start();
@@ -393,29 +393,29 @@ _Metric _benchmarkBackpressureCounter(int iterations) {
 }
 
 _Metric _benchmarkContextGetSet(int iterations) {
-  final host = WASIComponentContextHost();
-  final context = WASIComponentContext(name: 'benchmark-context');
+  final host = ComponentContextHost();
+  final context = ComponentContext(name: 'benchmark-context');
   final get0 = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.contextGet,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.contextGet,
       contextIndex: 0,
     ),
   );
   final set0 = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.contextSet,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.contextSet,
       contextIndex: 0,
     ),
   );
   final get1 = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.contextGet,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.contextGet,
       contextIndex: 1,
     ),
   );
   final set1 = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.contextSet,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.contextSet,
       contextIndex: 1,
     ),
   );
@@ -440,36 +440,36 @@ _Metric _benchmarkContextGetSet(int iterations) {
 }
 
 _Metric _benchmarkThreadIdentityContext(int iterations) {
-  final contextHost = WASIComponentContextHost();
-  final threadHost = WASIComponentThreadHost(
+  final contextHost = ComponentContextHost();
+  final threadHost = ComponentThreadHost(
     contextHost: contextHost,
     availableParallelism: 4,
   );
   final get0 = contextHost.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.contextGet,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.contextGet,
       contextIndex: 0,
     ),
   );
   final set0 = contextHost.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.contextSet,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.contextSet,
       contextIndex: 0,
     ),
   );
   final index = threadHost.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.threadIndex,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.threadIndex,
     ),
   );
   final availableParallelism = threadHost.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.threadAvailableParallelism,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.threadAvailableParallelism,
     ),
   );
   final worker = threadHost.createThread(
     name: 'benchmark-worker',
-    context: WASIComponentContext(name: 'benchmark-worker-context'),
+    context: ComponentContext(name: 'benchmark-worker-context'),
   );
   var checksum = 0;
 
@@ -495,12 +495,12 @@ _Metric _benchmarkThreadIdentityContext(int iterations) {
 }
 
 Future<_Metric> _benchmarkWaitableSetDelivery(int iterations) async {
-  final host = WASIComponentWaitableHost();
+  final host = ComponentWaitableHost();
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final data = ByteData.view(memory.buffer);
   const outputPointer = 1024;
   final set = host.waitableSetNew();
-  final waitable = WASIComponentWaitable('benchmark-waitable');
+  final waitable = ComponentWaitable('benchmark-waitable');
   final waitableHandle = host.insertWaitable(waitable);
   host.waitableJoin(waitableHandle, set);
   var checksum = 0;
@@ -508,8 +508,8 @@ Future<_Metric> _benchmarkWaitableSetDelivery(int iterations) async {
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
     waitable.setPendingEvent(
-      () => WASIComponentWaitableEvent(
-        code: WASIComponentWaitableEventCode.streamRead,
+      () => ComponentWaitableEvent(
+        code: ComponentWaitableEventCode.streamRead,
         payload1: i,
         payload2: 1 << 4,
       ),
@@ -520,8 +520,8 @@ Future<_Metric> _benchmarkWaitableSetDelivery(int iterations) async {
 
     final pending = host.waitableSetWaitToMemory(set, memory, outputPointer);
     waitable.setPendingEvent(
-      () => WASIComponentWaitableEvent(
-        code: WASIComponentWaitableEventCode.futureRead,
+      () => ComponentWaitableEvent(
+        code: ComponentWaitableEventCode.futureRead,
         payload1: i,
         payload2: 0,
       ),
@@ -547,7 +547,7 @@ Future<_Metric> _benchmarkWaitableSetDelivery(int iterations) async {
 }
 
 Future<_Metric> _benchmarkWaitableSetTaskCancellation(int iterations) async {
-  final host = WASIComponentWaitableHost();
+  final host = ComponentWaitableHost();
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final data = ByteData.view(memory.buffer);
   const outputPointer = 2048;
@@ -593,8 +593,8 @@ Future<_Metric> _benchmarkWaitableSetTaskCancellation(int iterations) async {
 }
 
 Future<_Metric> _benchmarkSubtaskCancelDelivery(int iterations) async {
-  final host = WASIComponentSubtaskHost();
-  final waitableHost = WASIComponentWaitableHost(
+  final host = ComponentSubtaskHost();
+  final waitableHost = ComponentWaitableHost(
     table: host.table,
     waitableResolvers: [host.waitableForHandle],
   );
@@ -603,19 +603,19 @@ Future<_Metric> _benchmarkSubtaskCancelDelivery(int iterations) async {
   const outputPointer = 3072;
   final set = waitableHost.waitableSetNew();
   final asyncCancel = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.subtaskCancel,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.subtaskCancel,
       isAsync: true,
     ),
   );
   final syncCancel = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.subtaskCancel,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.subtaskCancel,
     ),
   );
   final drop = host.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.subtaskDrop,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.subtaskDrop,
     ),
   );
   var checksum = 0;
@@ -624,16 +624,16 @@ Future<_Metric> _benchmarkSubtaskCancelDelivery(int iterations) async {
   for (var i = 0; i < iterations; i++) {
     final returned = host.createSubtask(
       name: 'benchmark-returned',
-      state: WASIComponentSubtaskState.returned,
+      state: ComponentSubtaskState.returned,
     );
     checksum += asyncCancel.subtaskCancel(returned);
     drop.subtaskDrop(returned);
 
-    final asyncSubtask = WASIComponentSubtask(name: 'benchmark-async-cancel');
+    final asyncSubtask = ComponentSubtask(name: 'benchmark-async-cancel');
     final asyncHandle = host.insertSubtask(asyncSubtask);
     waitableHost.waitableJoin(asyncHandle, set);
     final blocked = asyncCancel.subtaskCancel(asyncHandle);
-    if (blocked != wasiComponentSubtaskBlocked) {
+    if (blocked != componentSubtaskBlocked) {
       throw StateError('subtask async cancel did not block: $blocked');
     }
     asyncSubtask.cancelBeforeStarted();
@@ -647,7 +647,7 @@ Future<_Metric> _benchmarkSubtaskCancelDelivery(int iterations) async {
     waitableHost.waitableJoin(asyncHandle, 0);
     drop.subtaskDrop(asyncHandle);
 
-    final syncSubtask = WASIComponentSubtask(name: 'benchmark-sync-cancel');
+    final syncSubtask = ComponentSubtask(name: 'benchmark-sync-cancel');
     final syncHandle = host.insertSubtask(syncSubtask);
     final pending = syncCancel.subtaskCancelWhenReady(syncHandle);
     syncSubtask.cancelBeforeStarted();
@@ -670,46 +670,44 @@ Future<_Metric> _benchmarkSubtaskCancelDelivery(int iterations) async {
 }
 
 Future<_Metric> _benchmarkTaskReturnCancelDelivery(int iterations) async {
-  final subtaskHost = WASIComponentSubtaskHost();
-  final waitableHost = WASIComponentWaitableHost(
+  final subtaskHost = ComponentSubtaskHost();
+  final waitableHost = ComponentWaitableHost(
     table: subtaskHost.table,
     waitableResolvers: [subtaskHost.waitableForHandle],
   );
-  final taskHost = WASIComponentTaskHost(waitableHost: waitableHost);
+  final taskHost = ComponentTaskHost(waitableHost: waitableHost);
   final memory = Memory(const MemoryDescriptor(initial: 1));
   final data = ByteData.view(memory.buffer);
   const outputPointer = 4096;
   final subtaskSet = waitableHost.waitableSetNew();
   final cancellationSet = waitableHost.waitableSetNew();
   final taskReturn = taskHost.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.taskReturn,
-      result: WasmComponentCanonicalResult.value(
-        WasmComponentValueType.primitive(WasmComponentPrimitiveValueType.u32),
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.taskReturn,
+      result: ComponentCanonicalResult.value(
+        ComponentValueType.primitive(ComponentPrimitiveValueType.u32),
       ),
     ),
   );
   final taskCancel = taskHost.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.taskCancel,
-    ),
+    const ComponentCanonicalDefinition(kind: ComponentCanonicalKind.taskCancel),
   );
   final subtaskCancel = subtaskHost.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.subtaskCancel,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.subtaskCancel,
       isAsync: true,
     ),
   );
   final subtaskDrop = subtaskHost.bindCanonicalDefinition(
-    const WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.subtaskDrop,
+    const ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.subtaskDrop,
     ),
   );
   var checksum = 0;
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
-    final returnedSubtask = WASIComponentSubtask(name: 'benchmark-task-return');
+    final returnedSubtask = ComponentSubtask(name: 'benchmark-task-return');
     final returnedHandle = subtaskHost.insertSubtask(returnedSubtask);
     waitableHost.waitableJoin(returnedHandle, subtaskSet);
     final returnedTask = taskHost.createTask(
@@ -730,9 +728,7 @@ Future<_Metric> _benchmarkTaskReturnCancelDelivery(int iterations) async {
     waitableHost.waitableJoin(returnedHandle, 0);
     subtaskDrop.subtaskDrop(returnedHandle);
 
-    final cancelledSubtask = WASIComponentSubtask(
-      name: 'benchmark-task-cancel',
-    );
+    final cancelledSubtask = ComponentSubtask(name: 'benchmark-task-cancel');
     final cancelledHandle = subtaskHost.insertSubtask(cancelledSubtask);
     waitableHost.waitableJoin(cancelledHandle, subtaskSet);
     final cancelledTask = taskHost.createTask(
@@ -754,7 +750,7 @@ Future<_Metric> _benchmarkTaskReturnCancelDelivery(int iterations) async {
       cancellable: true,
     );
     final blocked = subtaskCancel.subtaskCancel(cancelledHandle);
-    if (blocked != wasiComponentSubtaskBlocked) {
+    if (blocked != componentSubtaskBlocked) {
       throw StateError('task cancellation subtask did not block: $blocked');
     }
     checksum += await pendingCancellation;
@@ -786,7 +782,7 @@ Future<_Metric> _benchmarkTaskReturnCancelDelivery(int iterations) async {
 }
 
 Future<_Metric> _benchmarkTaskCurrentScope(int iterations) async {
-  final host = WASIComponentTaskHost();
+  final host = ComponentTaskHost();
   final outer = host.createTask(name: 'benchmark-outer-task');
   final nested = host.createTask(name: 'benchmark-nested-task');
   var checksum = 0;
@@ -826,8 +822,8 @@ Future<_Metric> _benchmarkTaskCurrentScope(int iterations) async {
 }
 
 _Metric _benchmarkProgramInvoke(_Options options) {
-  final component = WasmComponent.decode(_asyncProgramBytes());
-  final host = WASIComponentAsyncHost()
+  final component = Component.decode(_asyncProgramBytes());
+  final host = ComponentAsyncHost()
     ..defineStreamType<int>(0, 'benchmark-stream')
     ..defineFutureType<int>(1, 'benchmark-future');
   final program = host.bindCanonicalDefinitions(component);
@@ -837,7 +833,7 @@ _Metric _benchmarkProgramInvoke(_Options options) {
   final watch = Stopwatch()..start();
   for (var i = 0; i < options.iterations; i++) {
     final stream = program.invoke(0, const <Object?>[]);
-    if (stream is! WASIComponentStream<int>) {
+    if (stream is! ComponentStream<int>) {
       throw StateError('stream.new returned non-stream: $stream');
     }
     final written = program.invoke(2, <Object?>[stream.writable, batch]);
@@ -858,7 +854,7 @@ _Metric _benchmarkProgramInvoke(_Options options) {
     stream.writable.drop();
 
     final future = program.invoke(3, const <Object?>[]);
-    if (future is! WASIComponentFuture<int>) {
+    if (future is! ComponentFuture<int>) {
       throw StateError('future.new returned non-future: $future');
     }
     program.invoke(5, <Object?>[future.writable, i]);
@@ -880,8 +876,8 @@ _Metric _benchmarkProgramInvoke(_Options options) {
 }
 
 _Metric _benchmarkUnitProgramInvoke(_Options options) {
-  final component = WasmComponent.decode(_asyncProgramBytes());
-  final host = WASIComponentAsyncHost()
+  final component = Component.decode(_asyncProgramBytes());
+  final host = ComponentAsyncHost()
     ..defineStreamTypeFromComponent<Object?>(
       component,
       0,
@@ -899,7 +895,7 @@ _Metric _benchmarkUnitProgramInvoke(_Options options) {
   final watch = Stopwatch()..start();
   for (var i = 0; i < options.iterations; i++) {
     final stream = program.invoke(0, const <Object?>[]);
-    if (stream is! WASIComponentStream<Object?>) {
+    if (stream is! ComponentStream<Object?>) {
       throw StateError('stream.new returned non-stream: $stream');
     }
     final written = program.invoke(2, <Object?>[stream.writable, batch]);
@@ -920,7 +916,7 @@ _Metric _benchmarkUnitProgramInvoke(_Options options) {
     stream.writable.drop();
 
     final future = program.invoke(3, const <Object?>[]);
-    if (future is! WASIComponentFuture<Object?>) {
+    if (future is! ComponentFuture<Object?>) {
       throw StateError('future.new returned non-future: $future');
     }
     program.invoke(5, <Object?>[future.writable, null]);
@@ -942,8 +938,8 @@ _Metric _benchmarkUnitProgramInvoke(_Options options) {
 }
 
 _Metric _benchmarkHandleProgramInvoke(_Options options) {
-  final component = WasmComponent.decode(_asyncHandleProgramBytes());
-  final host = WASIComponentAsyncHost()
+  final component = Component.decode(_asyncHandleProgramBytes());
+  final host = ComponentAsyncHost()
     ..defineStreamType<int>(0, 'benchmark-stream')
     ..defineFutureType<int>(1, 'benchmark-future');
   final program = host.bindCanonicalDefinitionsToHandles(component);
@@ -958,7 +954,7 @@ _Metric _benchmarkHandleProgramInvoke(_Options options) {
         'stream.new returned non-packed handles: $packedStreamHandles',
       );
     }
-    final streamHandles = WASIComponentAsyncEndpointHandles.unpack(
+    final streamHandles = ComponentAsyncEndpointHandles.unpack(
       packedStreamHandles,
     );
     final written = program.invoke(2, <Object?>[streamHandles.writable, batch]);
@@ -987,7 +983,7 @@ _Metric _benchmarkHandleProgramInvoke(_Options options) {
         'future.new returned non-packed handles: $packedFutureHandles',
       );
     }
-    final futureHandles = WASIComponentAsyncEndpointHandles.unpack(
+    final futureHandles = ComponentAsyncEndpointHandles.unpack(
       packedFutureHandles,
     );
     program.invoke(7, <Object?>[futureHandles.writable, i]);
@@ -1039,7 +1035,7 @@ _Metric _benchmarkHandleMemoryProgramInvoke(_Options options) {
         'stream.new returned non-packed handles: $packedStreamHandles',
       );
     }
-    final streamHandles = WASIComponentAsyncEndpointHandles.unpack(
+    final streamHandles = ComponentAsyncEndpointHandles.unpack(
       packedStreamHandles,
     );
     final streamWrite = streamProgram.invokeWithMemory(1, memory, <Object?>[
@@ -1069,7 +1065,7 @@ _Metric _benchmarkHandleMemoryProgramInvoke(_Options options) {
         'future.new returned non-packed handles: $packedFutureHandles',
       );
     }
-    final futureHandles = WASIComponentAsyncEndpointHandles.unpack(
+    final futureHandles = ComponentAsyncEndpointHandles.unpack(
       packedFutureHandles,
     );
     final futureWrite = futureProgram.invokeWithMemory(1, memory, <Object?>[
@@ -1234,11 +1230,11 @@ Future<_Metric> _benchmarkHandleMemoryProgramInvokeEvent(
   final programs = _createHandleMemoryPrograms(maxBufferedElements: 1);
   final streamProgram = programs.streamProgram;
   final futureProgram = programs.futureProgram;
-  final streamWaitables = WASIComponentWaitableHost(
+  final streamWaitables = ComponentWaitableHost(
     table: programs.streamHost.table,
     waitableResolvers: [programs.streamHost.waitableForHandle],
   );
-  final futureWaitables = WASIComponentWaitableHost(
+  final futureWaitables = ComponentWaitableHost(
     table: programs.futureHost.table,
     waitableResolvers: [programs.futureHost.waitableForHandle],
   );
@@ -1270,7 +1266,7 @@ Future<_Metric> _benchmarkHandleMemoryProgramInvokeEvent(
       memory,
       <Object?>[readHandles.readable, streamOutputPointer, 1],
     );
-    if (blockedRead != wasiComponentAsyncBlocked) {
+    if (blockedRead != componentAsyncBlocked) {
       throw StateError('stream read event did not block: $blockedRead');
     }
     streamProgram.invokeWithMemory(1, memory, <Object?>[
@@ -1304,7 +1300,7 @@ Future<_Metric> _benchmarkHandleMemoryProgramInvokeEvent(
       memory,
       <Object?>[writeHandles.writable, streamSecondInputPointer, 1],
     );
-    if (blockedWrite != wasiComponentAsyncBlocked) {
+    if (blockedWrite != componentAsyncBlocked) {
       throw StateError('stream write event did not block: $blockedWrite');
     }
     streamProgram.invokeWithMemory(2, memory, <Object?>[
@@ -1338,7 +1334,7 @@ Future<_Metric> _benchmarkHandleMemoryProgramInvokeEvent(
       memory,
       <Object?>[futureHandles.readable, futureOutputPointer],
     );
-    if (blockedFuture != wasiComponentAsyncBlocked) {
+    if (blockedFuture != componentAsyncBlocked) {
       throw StateError('future read event did not block: $blockedFuture');
     }
     futureProgram.invokeWithMemory(1, memory, <Object?>[
@@ -1366,7 +1362,7 @@ Future<_Metric> _benchmarkHandleMemoryProgramInvokeEvent(
       memory,
       <Object?>[futureWriteHandles.writable, futureInputPointer],
     );
-    if (blockedFutureWrite != wasiComponentAsyncBlocked) {
+    if (blockedFutureWrite != componentAsyncBlocked) {
       throw StateError('future write event did not block: $blockedFutureWrite');
     }
     futureProgram.invokeWithMemory(2, memory, <Object?>[
@@ -1429,7 +1425,7 @@ Future<_Metric> _benchmarkHandleMemoryProgramSyncCancel(
       memory,
       <Object?>[readHandles.readable, streamOutputPointer, 1],
     );
-    if (blockedRead != wasiComponentAsyncBlocked) {
+    if (blockedRead != componentAsyncBlocked) {
       throw StateError('stream read cancel benchmark did not block.');
     }
     checksum += await _expectPackedResult(
@@ -1456,7 +1452,7 @@ Future<_Metric> _benchmarkHandleMemoryProgramSyncCancel(
       memory,
       <Object?>[writeHandles.writable, streamSecondInputPointer, 1],
     );
-    if (blockedWrite != wasiComponentAsyncBlocked) {
+    if (blockedWrite != componentAsyncBlocked) {
       throw StateError('stream write cancel benchmark did not block.');
     }
     checksum += await _expectPackedResult(
@@ -1475,7 +1471,7 @@ Future<_Metric> _benchmarkHandleMemoryProgramSyncCancel(
       memory,
       <Object?>[futureReadHandles.readable, futureOutputPointer],
     );
-    if (blockedFutureRead != wasiComponentAsyncBlocked) {
+    if (blockedFutureRead != componentAsyncBlocked) {
       throw StateError('future read cancel benchmark did not block.');
     }
     checksum += await _expectPackedResult(
@@ -1494,7 +1490,7 @@ Future<_Metric> _benchmarkHandleMemoryProgramSyncCancel(
       memory,
       <Object?>[futureWriteHandles.writable, futureInputPointer],
     );
-    if (blockedFutureWrite != wasiComponentAsyncBlocked) {
+    if (blockedFutureWrite != componentAsyncBlocked) {
       throw StateError('future write cancel benchmark did not block.');
     }
     checksum += await _expectPackedResult(
@@ -1533,41 +1529,41 @@ _HandleMemoryPrograms _createHandleMemoryPrograms({
   bool includeCancel = false,
   bool cancelIsAsync = true,
 }) {
-  final streamComponent = WasmComponent.decode(_streamU32TypeComponentBytes());
-  final streamHost = WASIComponentAsyncHost()
+  final streamComponent = Component.decode(_streamU32TypeComponentBytes());
+  final streamHost = ComponentAsyncHost()
     ..defineStreamTypeFromComponent<int>(
       streamComponent,
       0,
       'benchmark-u32-stream',
       maxBufferedElements: maxBufferedElements,
     );
-  final streamProgram = WASIComponentCanonicalAsyncHandleProgram(
+  final streamProgram = ComponentCanonicalAsyncHandleProgram(
     operations: [
       streamHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.streamNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.streamNew,
           typeIndex: 0,
         ),
       ),
       streamHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.streamWrite,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.streamWrite,
           typeIndex: 0,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
         ),
       ),
       streamHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.streamRead,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.streamRead,
           typeIndex: 0,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
@@ -1575,69 +1571,69 @@ _HandleMemoryPrograms _createHandleMemoryPrograms({
       ),
       if (includeCancel) ...[
         streamHost.bindCanonicalDefinition(
-          WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.streamCancelRead,
+          ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.streamCancelRead,
             typeIndex: 0,
             isAsync: cancelIsAsync,
           ),
         ),
         streamHost.bindCanonicalDefinition(
-          WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.streamCancelWrite,
+          ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.streamCancelWrite,
             typeIndex: 0,
             isAsync: cancelIsAsync,
           ),
         ),
       ],
       streamHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.streamDropReadable,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.streamDropReadable,
           typeIndex: 0,
         ),
       ),
       streamHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.streamDropWritable,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.streamDropWritable,
           typeIndex: 0,
         ),
       ),
     ],
   );
 
-  final futureComponent = WasmComponent.decode(_futureU32TypeComponentBytes());
-  final futureHost = WASIComponentAsyncHost()
+  final futureComponent = Component.decode(_futureU32TypeComponentBytes());
+  final futureHost = ComponentAsyncHost()
     ..defineFutureTypeFromComponent<int>(
       futureComponent,
       0,
       'benchmark-u32-future',
     );
-  final futureProgram = WASIComponentCanonicalAsyncHandleProgram(
+  final futureProgram = ComponentCanonicalAsyncHandleProgram(
     operations: [
       futureHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.futureNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.futureNew,
           typeIndex: 0,
         ),
       ),
       futureHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.futureWrite,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.futureWrite,
           typeIndex: 0,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
         ),
       ),
       futureHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.futureRead,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.futureRead,
           typeIndex: 0,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
@@ -1645,29 +1641,29 @@ _HandleMemoryPrograms _createHandleMemoryPrograms({
       ),
       if (includeCancel) ...[
         futureHost.bindCanonicalDefinition(
-          WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.futureCancelRead,
+          ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.futureCancelRead,
             typeIndex: 0,
             isAsync: cancelIsAsync,
           ),
         ),
         futureHost.bindCanonicalDefinition(
-          WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.futureCancelWrite,
+          ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.futureCancelWrite,
             typeIndex: 0,
             isAsync: cancelIsAsync,
           ),
         ),
       ],
       futureHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.futureDropReadable,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.futureDropReadable,
           typeIndex: 0,
         ),
       ),
       futureHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.futureDropWritable,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.futureDropWritable,
           typeIndex: 0,
         ),
       ),
@@ -1682,14 +1678,14 @@ _HandleMemoryPrograms _createHandleMemoryPrograms({
   );
 }
 
-WASIComponentAsyncEndpointHandles _unpackEndpointHandles(
+ComponentAsyncEndpointHandles _unpackEndpointHandles(
   Object? packed,
   String operation,
 ) {
   if (packed is! int) {
     throw StateError('$operation returned non-packed handles: $packed');
   }
-  return WASIComponentAsyncEndpointHandles.unpack(packed);
+  return ComponentAsyncEndpointHandles.unpack(packed);
 }
 
 final class _HandleMemoryPrograms {
@@ -1700,10 +1696,10 @@ final class _HandleMemoryPrograms {
     required this.futureProgram,
   });
 
-  final WASIComponentAsyncHost streamHost;
-  final WASIComponentCanonicalAsyncHandleProgram streamProgram;
-  final WASIComponentAsyncHost futureHost;
-  final WASIComponentCanonicalAsyncHandleProgram futureProgram;
+  final ComponentAsyncHost streamHost;
+  final ComponentCanonicalAsyncHandleProgram streamProgram;
+  final ComponentAsyncHost futureHost;
+  final ComponentCanonicalAsyncHandleProgram futureProgram;
 
   void expectNoLeaks() {
     if (streamHost.table.activeCount != 0) {
@@ -1740,7 +1736,7 @@ _Metric _benchmarkFutureMemoryCopy(int iterations) {
 }
 
 _Metric _benchmarkStreamErrorContextMemoryCopy(_Options options) {
-  final errorHost = WASIComponentErrorContextHost();
+  final errorHost = ComponentErrorContextHost();
   final errorHandles = List<int>.generate(
     options.batchSize,
     (index) => errorHost.create('benchmark stream error-context $index'),
@@ -1750,7 +1746,7 @@ _Metric _benchmarkStreamErrorContextMemoryCopy(_Options options) {
     componentBytes: _streamErrorContextTypeComponentBytes(),
     componentTypeIndex: 0,
     name: 'benchmark-error-context-stream',
-    host: WASIComponentAsyncHost(table: errorHost.table),
+    host: ComponentAsyncHost(table: errorHost.table),
     inputValueForIndex: (index) => errorHandles[index],
     afterDrop: () {
       for (final handle in errorHandles) {
@@ -1767,14 +1763,14 @@ _Metric _benchmarkStreamErrorContextMemoryCopy(_Options options) {
 }
 
 _Metric _benchmarkFutureErrorContextMemoryCopy(int iterations) {
-  final errorHost = WASIComponentErrorContextHost();
+  final errorHost = ComponentErrorContextHost();
   final errorHandle = errorHost.create('benchmark future error-context');
   return _benchmarkFutureMemoryCopyForType(
     iterations,
     componentBytes: _futureErrorContextTypeComponentBytes(),
     componentTypeIndex: 0,
     name: 'benchmark-error-context-future',
-    host: WASIComponentAsyncHost(table: errorHost.table),
+    host: ComponentAsyncHost(table: errorHost.table),
     inputValue: errorHandle,
     afterDrop: () {
       errorHost.drop(errorHandle);
@@ -1841,38 +1837,38 @@ _Metric _benchmarkStreamComponentValueMemoryCopy(
   required int Function(ByteData data, int pointer, int index)
   checksumOutputElement,
 }) {
-  final component = WasmComponent.decode(componentBytes);
-  final host = WASIComponentAsyncHost()
-    ..defineStreamTypeFromComponent<WasmComponentValueData>(
+  final component = Component.decode(componentBytes);
+  final host = ComponentAsyncHost()
+    ..defineStreamTypeFromComponent<ComponentValueData>(
       component,
       componentTypeIndex,
       name,
     );
   final newOperation = host.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.streamNew,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.streamNew,
       typeIndex: componentTypeIndex,
     ),
   );
   final readOperation = host.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.streamRead,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.streamRead,
       typeIndex: componentTypeIndex,
       options: const [
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.memory,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.memory,
           index: 0,
         ),
       ],
     ),
   );
   final writeOperation = host.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.streamWrite,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.streamWrite,
       typeIndex: componentTypeIndex,
       options: const [
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.memory,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.memory,
           index: 0,
         ),
       ],
@@ -1886,7 +1882,7 @@ _Metric _benchmarkStreamComponentValueMemoryCopy(
     writeInputElement(data, inputPointer + i * elementByteLength, i);
   }
   final stream =
-      newOperation.streamNew() as WASIComponentStream<WasmComponentValueData>;
+      newOperation.streamNew() as ComponentStream<ComponentValueData>;
   var checksum = 0;
 
   final watch = Stopwatch()..start();
@@ -1939,38 +1935,38 @@ _Metric _benchmarkStreamMemoryCopyForType(
   required int componentTypeIndex,
   required String name,
   required int Function(int index) inputValueForIndex,
-  WASIComponentAsyncHost? host,
+  ComponentAsyncHost? host,
   void Function()? afterDrop,
 }) {
-  final component = WasmComponent.decode(componentBytes);
-  final asyncHost = host ?? WASIComponentAsyncHost();
+  final component = Component.decode(componentBytes);
+  final asyncHost = host ?? ComponentAsyncHost();
   asyncHost
     ..defineStreamTypeFromComponent<int>(component, componentTypeIndex, name);
   final newOperation = asyncHost.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.streamNew,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.streamNew,
       typeIndex: componentTypeIndex,
     ),
   );
   final readOperation = asyncHost.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.streamRead,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.streamRead,
       typeIndex: componentTypeIndex,
       options: const [
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.memory,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.memory,
           index: 0,
         ),
       ],
     ),
   );
   final writeOperation = asyncHost.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.streamWrite,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.streamWrite,
       typeIndex: componentTypeIndex,
       options: const [
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.memory,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.memory,
           index: 0,
         ),
       ],
@@ -1983,7 +1979,7 @@ _Metric _benchmarkStreamMemoryCopyForType(
   for (var i = 0; i < options.batchSize; i++) {
     data.setUint32(inputPointer + i * 4, inputValueForIndex(i), Endian.little);
   }
-  final stream = newOperation.streamNew() as WASIComponentStream<int>;
+  final stream = newOperation.streamNew() as ComponentStream<int>;
   var checksum = 0;
 
   final watch = Stopwatch()..start();
@@ -2022,38 +2018,38 @@ _Metric _benchmarkFutureMemoryCopyForType(
   required int componentTypeIndex,
   required String name,
   required int inputValue,
-  WASIComponentAsyncHost? host,
+  ComponentAsyncHost? host,
   void Function()? afterDrop,
 }) {
-  final component = WasmComponent.decode(componentBytes);
-  final asyncHost = host ?? WASIComponentAsyncHost();
+  final component = Component.decode(componentBytes);
+  final asyncHost = host ?? ComponentAsyncHost();
   asyncHost
     ..defineFutureTypeFromComponent<int>(component, componentTypeIndex, name);
   final newOperation = asyncHost.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.futureNew,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.futureNew,
       typeIndex: componentTypeIndex,
     ),
   );
   final readOperation = asyncHost.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.futureRead,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.futureRead,
       typeIndex: componentTypeIndex,
       options: const [
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.memory,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.memory,
           index: 0,
         ),
       ],
     ),
   );
   final writeOperation = asyncHost.bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition(
-      kind: WasmComponentCanonicalKind.futureWrite,
+    ComponentCanonicalDefinition(
+      kind: ComponentCanonicalKind.futureWrite,
       typeIndex: componentTypeIndex,
       options: const [
-        WasmComponentCanonicalOption(
-          kind: WasmComponentCanonicalOptionKind.memory,
+        ComponentCanonicalOption(
+          kind: ComponentCanonicalOptionKind.memory,
           index: 0,
         ),
       ],
@@ -2068,7 +2064,7 @@ _Metric _benchmarkFutureMemoryCopyForType(
 
   final watch = Stopwatch()..start();
   for (var i = 0; i < iterations; i++) {
-    final future = newOperation.futureNew() as WASIComponentFuture<int>;
+    final future = newOperation.futureNew() as ComponentFuture<int>;
     final writeResult = writeOperation.futureWriteFromMemory(
       future.writable,
       memory,

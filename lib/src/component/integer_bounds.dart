@@ -1,5 +1,5 @@
 /// Returns whether [value] is an integer in the signed canonical `i64` range.
-bool wasiComponentIsI64Int(Object? value) {
+bool componentIsI64Int(Object? value) {
   if (value is int) {
     return _isBigIntInRange(BigInt.from(value), _i64Min, _i64Max);
   }
@@ -10,7 +10,7 @@ bool wasiComponentIsI64Int(Object? value) {
 }
 
 /// Returns whether [value] is an integer in the unsigned canonical `u64` range.
-bool wasiComponentIsU64Int(Object? value) {
+bool componentIsU64Int(Object? value) {
   if (value is int) {
     if (value < 0) {
       return false;

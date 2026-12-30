@@ -100,7 +100,7 @@ void main() {
     test(
       'constructor override resolves the actual owner among same-table hosts',
       () {
-        final shared = WASIComponentHost();
+        final shared = ComponentHost();
         final owner = WASIPreview2StreamsHost(table: shared.table);
         final other = WASIPreview2StreamsHost(table: shared.table);
         final host = WASIPreview2ComponentHost(
@@ -159,7 +159,7 @@ void main() {
     );
 
     test('Preview3 compatibility uses the supplied actual Preview2 owner', () {
-      final shared = WASIComponentHost();
+      final shared = ComponentHost();
       final compatibility = WASIPreview2ComponentHost(
         componentHost: shared,
         terminalStdin: true,
@@ -206,8 +206,8 @@ void main() {
   });
 
   test('missing adapter callbacks do not allocate local async types', () {
-    final host = WASIComponentHost();
-    final component = WasmComponent.decode(
+    final host = ComponentHost();
+    final component = Component.decode(
       component_fixtures.importedScopedOptionStreamComponentBytes(),
     );
     final plan = host.prepareComponent(component);
@@ -234,8 +234,8 @@ void main() {
   test(
     'local stream rendezvous uses the shared scheduler and cleans failures',
     () async {
-      final host = WASIComponentHost();
-      final component = WasmComponent.decode(
+      final host = ComponentHost();
+      final component = Component.decode(
         component_fixtures.canonicalU32StreamMemoryComponentBytes(),
       );
       var drops = 0;
@@ -252,11 +252,11 @@ void main() {
       final waitables = host.canonicalHost.waitableHost;
       late int readable;
       late int writable;
-      late WASIComponentWaitable endpointWaitable;
+      late ComponentWaitable endpointWaitable;
       final failure = StateError('component failed');
       await expectLater(
         host.table.runScoped<void>(() async {
-          final handles = WASIComponentAsyncEndpointHandles.unpack(
+          final handles = ComponentAsyncEndpointHandles.unpack(
             binding.program.invoke(0, [])! as int,
           );
           readable = handles.readable;
@@ -268,7 +268,7 @@ void main() {
           )!;
           expect(
             binding.program.invokeWithMemoryEvent(1, memory, [readable, 96, 1]),
-            wasiComponentAsyncBlocked,
+            componentAsyncBlocked,
           );
           final write = binding.program.invokeWithMemoryAsync(2, memory, [
             writable,
@@ -277,7 +277,7 @@ void main() {
           ]);
           expect(
             await waitables.waitableSetWaitToMemory(set, memory, 128),
-            WASIComponentWaitableEventCode.streamRead.value,
+            ComponentWaitableEventCode.streamRead.value,
           );
           expect(await write, 1 << 4);
           expect(data.getUint32(96, Endian.little), 42);
@@ -297,14 +297,14 @@ void main() {
   test(
     'instance-local future events reach the shared waitable resolver',
     () async {
-      final host = WASIComponentHost();
-      final component = WasmComponent.decode(
+      final host = ComponentHost();
+      final component = Component.decode(
         component_fixtures.canonicalU32FutureMemoryComponentBytes(),
       );
       final binding = host
           .prepareComponent(component)
           .bind(instanceLocalAsyncValues: true);
-      final handles = WASIComponentAsyncEndpointHandles.unpack(
+      final handles = ComponentAsyncEndpointHandles.unpack(
         binding.program.invoke(0, [])! as int,
       );
       final waitables = host.canonicalHost.waitableHost;
@@ -322,7 +322,7 @@ void main() {
           handles.readable,
           96,
         ]),
-        wasiComponentAsyncBlocked,
+        componentAsyncBlocked,
       );
       expect(
         binding.program.invokeWithMemory(2, memory, [handles.writable, 32]),
@@ -330,7 +330,7 @@ void main() {
       );
       expect(
         await waitables.waitableSetWaitToMemory(set, memory, 128),
-        WASIComponentWaitableEventCode.futureRead.value,
+        ComponentWaitableEventCode.futureRead.value,
       );
       expect(data.getUint32(96, Endian.little), 42);
       expect(data.getUint32(128, Endian.little), handles.readable);
@@ -346,10 +346,10 @@ void main() {
     },
   );
 
-  group('WASIComponentHost', () {
+  group('ComponentHost', () {
     test('binds component resources and canonical builtins together', () {
-      final component = WasmComponent.decode(_canonicalResourceProgramBytes());
-      final host = WASIComponentHost();
+      final component = Component.decode(_canonicalResourceProgramBytes());
+      final host = ComponentHost();
       final dropped = <int>[];
 
       final plan = host.prepareComponent(component);
@@ -361,7 +361,7 @@ void main() {
       expect(plan.resourceBindings.single.componentTypeIndex, 0);
       expect(
         plan.resourceBindings.single.representation,
-        WASIComponentResourceRepresentation.i32,
+        ComponentResourceRepresentation.i32,
       );
 
       final binding = plan.bind(
@@ -385,8 +385,8 @@ void main() {
     });
 
     test('does not bind resources when canonical capabilities are missing', () {
-      final component = WasmComponent.decode(_canonicalMixedResourceBytes());
-      final host = WASIComponentHost();
+      final component = Component.decode(_canonicalMixedResourceBytes());
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component, validate: false);
 
@@ -396,10 +396,7 @@ void main() {
       expect(plan.bindingErrors, hasLength(1));
       expect(plan.canBind, isFalse);
       expect(plan.canBindWithAdapters, isFalse);
-      expect(
-        () => plan.bind(),
-        throwsA(isA<WASIComponentHostBindingException>()),
-      );
+      expect(() => plan.bind(), throwsA(isA<ComponentHostBindingException>()));
       expect(
         () => host.canonicalHost.resourceHost.defineResourceType<int>(
           0,
@@ -410,11 +407,11 @@ void main() {
     });
 
     test('reports async value memory layouts before binding', () {
-      final u32Component = WasmComponent.decode(_streamU32TypeComponentBytes());
-      final stringComponent = WasmComponent.decode(
+      final u32Component = Component.decode(_streamU32TypeComponentBytes());
+      final stringComponent = Component.decode(
         _streamStringTypeComponentBytes(),
       );
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final u32Plan = host.prepareComponent(u32Component);
       final stringPlan = host.prepareComponent(stringComponent);
@@ -423,11 +420,11 @@ void main() {
       expect(u32Plan.asyncValueBindings, hasLength(1));
       expect(
         u32Plan.asyncValueBindings.single.kind,
-        WASIComponentAsyncValueBindingKind.stream,
+        ComponentAsyncValueBindingKind.stream,
       );
       expect(
         u32Plan.asyncValueBindings.single.primitive,
-        WasmComponentPrimitiveValueType.u32,
+        ComponentPrimitiveValueType.u32,
       );
       expect(u32Plan.asyncValueBindings.single.memoryLayout, isNotNull);
       expect(u32Plan.asyncValueBindings.single.memoryLayout!.byteLength, 4);
@@ -437,15 +434,15 @@ void main() {
       expect(stringPlan.asyncValueBindings, hasLength(1));
       expect(
         stringPlan.asyncValueBindings.single.primitive,
-        WasmComponentPrimitiveValueType.string,
+        ComponentPrimitiveValueType.string,
       );
       expect(stringPlan.asyncValueBindings.single.memoryLayout!.byteLength, 8);
       expect(stringPlan.asyncValueBindings.single.memoryLayout!.alignment, 4);
     });
 
     test('binds decoded unit streams through the no-memory Core ABI', () {
-      final component = WasmComponent.decode(_canonicalStreamProgramBytes());
-      final host = WASIComponentHost();
+      final component = Component.decode(_canonicalStreamProgramBytes());
+      final host = ComponentHost();
       final dropped = <String>[];
 
       final plan = host.prepareComponent(component);
@@ -458,7 +455,7 @@ void main() {
       expect(plan.asyncValueBindings, hasLength(1));
       expect(
         plan.asyncValueBindings.single.kind,
-        WASIComponentAsyncValueBindingKind.stream,
+        ComponentAsyncValueBindingKind.stream,
       );
       expect(plan.asyncValueBindings.single.isUnit, isTrue);
 
@@ -470,7 +467,7 @@ void main() {
       expect(binding.asyncValueBindings.single.name, 'stream[0]');
 
       final packed = binding.program.invoke(0, const <Object?>[])! as int;
-      final handles = WASIComponentAsyncEndpointHandles.unpack(packed);
+      final handles = ComponentAsyncEndpointHandles.unpack(packed);
 
       expect(
         binding.program.invoke(2, <Object?>[handles.writable, 0x1234, 2]),
@@ -493,14 +490,14 @@ void main() {
     });
 
     test('copies primitive streams through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         component_fixtures.canonicalU32StreamMemoryComponentBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 55, Endian.little);
       data.setUint32(36, 89, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -510,7 +507,7 @@ void main() {
       expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 4);
 
       final binding = plan.bind();
-      final handles = WASIComponentAsyncEndpointHandles.unpack(
+      final handles = ComponentAsyncEndpointHandles.unpack(
         binding.program.invoke(0, const <Object?>[])! as int,
       );
 
@@ -540,7 +537,7 @@ void main() {
     test(
       'copies owned resource streams through decoded core memory options',
       () {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           component_fixtures.ownedResourceAsyncMemoryProgramFromU32(
             component_fixtures.canonicalU32StreamMemoryComponentBytes(),
             isStream: true,
@@ -550,7 +547,7 @@ void main() {
         final data = ByteData.view(memory.buffer);
         data.setUint32(32, 0x7fffffff, Endian.little);
         data.setUint32(36, 0x80000000, Endian.little);
-        final host = WASIComponentHost();
+        final host = ComponentHost();
 
         final plan = host.prepareComponent(component);
 
@@ -563,7 +560,7 @@ void main() {
         expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 4);
 
         final binding = plan.bind();
-        final handles = WASIComponentAsyncEndpointHandles.unpack(
+        final handles = ComponentAsyncEndpointHandles.unpack(
           binding.program.invoke(0, const <Object?>[])! as int,
         );
 
@@ -592,7 +589,7 @@ void main() {
     );
 
     test('copies record streams through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalRecordStreamMemoryProgramBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -601,7 +598,7 @@ void main() {
       data.setUint16(36, 13, Endian.little);
       data.setUint32(40, 89, Endian.little);
       data.setUint16(44, 21, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -613,7 +610,7 @@ void main() {
       expect(plan.asyncValueBindings.single.memoryLayout!.alignment, 4);
 
       final binding = plan.bind();
-      final handles = WASIComponentAsyncEndpointHandles.unpack(
+      final handles = ComponentAsyncEndpointHandles.unpack(
         binding.program.invoke(0, const <Object?>[])! as int,
       );
 
@@ -643,7 +640,7 @@ void main() {
     });
 
     test('copies list streams through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalListStreamMemoryProgramBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -652,7 +649,7 @@ void main() {
       data.setUint32(36, 2, Endian.little);
       data.setUint32(96, 7, Endian.little);
       data.setUint32(100, 8, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -706,7 +703,7 @@ void main() {
     });
 
     test('copies string list streams through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalStringListStreamMemoryProgramBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -720,7 +717,7 @@ void main() {
       data.setUint32(108, 2, Endian.little);
       data.setUint32(32, 96, Endian.little);
       data.setUint32(36, 2, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -779,17 +776,17 @@ void main() {
     test(
       'publishes primitive stream read events through decoded core memory options',
       () async {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           component_fixtures.canonicalU32StreamMemoryComponentBytes(),
         );
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
         data.setUint32(32, 144, Endian.little);
         data.setUint32(36, 233, Endian.little);
-        final host = WASIComponentHost();
+        final host = ComponentHost();
 
         final binding = host.bindComponent(component);
-        final handles = WASIComponentAsyncEndpointHandles.unpack(
+        final handles = ComponentAsyncEndpointHandles.unpack(
           binding.program.invoke(0, const <Object?>[])! as int,
         );
         final waitableHost = host.canonicalHost.waitableHost;
@@ -803,7 +800,7 @@ void main() {
             96,
             2,
           ]),
-          wasiComponentAsyncBlocked,
+          componentAsyncBlocked,
         );
         final pending =
             waitableHost.waitableSetWaitToMemory(waitableSet, memory, 128)
@@ -828,7 +825,7 @@ void main() {
 
         await expectLater(
           pending,
-          completion(WASIComponentWaitableEventCode.streamRead.value),
+          completion(ComponentWaitableEventCode.streamRead.value),
         );
         expect(completed, isTrue);
         expect(data.getUint32(96, Endian.little), 144);
@@ -844,8 +841,8 @@ void main() {
     );
 
     test('binds decoded unit futures through the no-memory Core ABI', () async {
-      final component = WasmComponent.decode(_canonicalFutureProgramBytes());
-      final host = WASIComponentHost();
+      final component = Component.decode(_canonicalFutureProgramBytes());
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -854,13 +851,13 @@ void main() {
       expect(plan.asyncValueBindings, hasLength(1));
       expect(
         plan.asyncValueBindings.single.kind,
-        WASIComponentAsyncValueBindingKind.future,
+        ComponentAsyncValueBindingKind.future,
       );
       expect(plan.asyncValueBindings.single.isUnit, isTrue);
 
       final binding = plan.bind();
       final packed = binding.program.invoke(0, const <Object?>[])! as int;
-      final handles = WASIComponentAsyncEndpointHandles.unpack(packed);
+      final handles = ComponentAsyncEndpointHandles.unpack(packed);
 
       final pendingRead = binding.program.invokeAsync(1, <Object?>[
         handles.readable,
@@ -876,13 +873,13 @@ void main() {
     });
 
     test('copies primitive futures through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         component_fixtures.canonicalU32FutureMemoryComponentBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 987, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -891,12 +888,12 @@ void main() {
       expect(plan.asyncValueBindings, hasLength(1));
       expect(
         plan.asyncValueBindings.single.kind,
-        WASIComponentAsyncValueBindingKind.future,
+        ComponentAsyncValueBindingKind.future,
       );
       expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 4);
 
       final binding = plan.bind();
-      final handles = WASIComponentAsyncEndpointHandles.unpack(
+      final handles = ComponentAsyncEndpointHandles.unpack(
         binding.program.invoke(0, const <Object?>[])! as int,
       );
 
@@ -923,7 +920,7 @@ void main() {
     test(
       'copies owned resource futures through decoded core memory options',
       () {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           component_fixtures.ownedResourceAsyncMemoryProgramFromU32(
             component_fixtures.canonicalU32FutureMemoryComponentBytes(),
             isStream: false,
@@ -932,7 +929,7 @@ void main() {
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
         data.setUint32(32, 0xffffffff, Endian.little);
-        final host = WASIComponentHost();
+        final host = ComponentHost();
 
         final plan = host.prepareComponent(component);
 
@@ -943,13 +940,13 @@ void main() {
         expect(plan.asyncValueBindings, hasLength(1));
         expect(
           plan.asyncValueBindings.single.kind,
-          WASIComponentAsyncValueBindingKind.future,
+          ComponentAsyncValueBindingKind.future,
         );
         expect(plan.asyncValueBindings.single.componentTypeIndex, 2);
         expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 4);
 
         final binding = plan.bind();
-        final handles = WASIComponentAsyncEndpointHandles.unpack(
+        final handles = ComponentAsyncEndpointHandles.unpack(
           binding.program.invoke(0, const <Object?>[])! as int,
         );
 
@@ -975,14 +972,14 @@ void main() {
     );
 
     test('copies record futures through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalRecordFutureMemoryProgramBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 987, Endian.little);
       data.setUint16(36, 34, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -993,7 +990,7 @@ void main() {
       expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 8);
 
       final binding = plan.bind();
-      final handles = WASIComponentAsyncEndpointHandles.unpack(
+      final handles = ComponentAsyncEndpointHandles.unpack(
         binding.program.invoke(0, const <Object?>[])! as int,
       );
 
@@ -1021,16 +1018,16 @@ void main() {
     test(
       'publishes primitive future read events through decoded core memory options',
       () async {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           component_fixtures.canonicalU32FutureMemoryComponentBytes(),
         );
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
         data.setUint32(32, 1597, Endian.little);
-        final host = WASIComponentHost();
+        final host = ComponentHost();
 
         final binding = host.bindComponent(component);
-        final handles = WASIComponentAsyncEndpointHandles.unpack(
+        final handles = ComponentAsyncEndpointHandles.unpack(
           binding.program.invoke(0, const <Object?>[])! as int,
         );
         final waitableHost = host.canonicalHost.waitableHost;
@@ -1042,7 +1039,7 @@ void main() {
             handles.readable,
             96,
           ]),
-          wasiComponentAsyncBlocked,
+          componentAsyncBlocked,
         );
         expect(
           binding.program.invokeWithMemory(2, memory, <Object?>[
@@ -1054,7 +1051,7 @@ void main() {
 
         await expectLater(
           waitableHost.waitableSetWaitToMemory(waitableSet, memory, 128),
-          completion(WASIComponentWaitableEventCode.futureRead.value),
+          completion(ComponentWaitableEventCode.futureRead.value),
         );
         expect(data.getUint32(96, Endian.little), 1597);
         expect(data.getUint32(128, Endian.little), handles.readable);
@@ -1068,10 +1065,10 @@ void main() {
     );
 
     test('validates nested async stream bindings before binding', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _streamIndexedNestedAsyncCanonicalBytes(),
       );
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -1087,7 +1084,7 @@ void main() {
       expect(
         () => plan.bind(),
         throwsA(
-          isA<WASIComponentCanonicalHostValidationException>().having(
+          isA<ComponentCanonicalHostValidationException>().having(
             (error) => error.toString(),
             'message',
             allOf(contains('invalid component'), contains('nested async')),
@@ -1097,7 +1094,7 @@ void main() {
     });
 
     test('copies string stream writes through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalStringStreamWriteMemoryProgramBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -1106,7 +1103,7 @@ void main() {
       bytes.setAll(96, 'host'.codeUnits);
       data.setUint32(32, 96, Endian.little);
       data.setUint32(36, 4, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -1115,13 +1112,13 @@ void main() {
       expect(plan.asyncValueBindings, hasLength(1));
       expect(
         plan.asyncValueBindings.single.primitive,
-        WasmComponentPrimitiveValueType.string,
+        ComponentPrimitiveValueType.string,
       );
       expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 8);
       expect(plan.asyncValueBindings.single.memoryLayout!.alignment, 4);
 
       final binding = plan.bind();
-      final handles = WASIComponentAsyncEndpointHandles.unpack(
+      final handles = ComponentAsyncEndpointHandles.unpack(
         binding.program.invoke(0, const <Object?>[])! as int,
       );
 
@@ -1139,7 +1136,7 @@ void main() {
     });
 
     test('copies string streams through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalStringStreamMemoryProgramBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -1148,7 +1145,7 @@ void main() {
       bytes.setAll(96, 'host'.codeUnits);
       data.setUint32(32, 96, Endian.little);
       data.setUint32(36, 4, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -1157,7 +1154,7 @@ void main() {
       expect(plan.asyncValueBindings, hasLength(1));
       expect(
         plan.asyncValueBindings.single.primitive,
-        WasmComponentPrimitiveValueType.string,
+        ComponentPrimitiveValueType.string,
       );
       expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 8);
       expect(plan.asyncValueBindings.single.memoryLayout!.alignment, 4);
@@ -1206,7 +1203,7 @@ void main() {
     test(
       'publishes string stream read events through decoded core memory options',
       () async {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _canonicalStringStreamMemoryProgramBytes(),
         );
         final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -1215,7 +1212,7 @@ void main() {
         bytes.setAll(96, 'host'.codeUnits);
         data.setUint32(32, 96, Endian.little);
         data.setUint32(36, 4, Endian.little);
-        final host = WASIComponentHost();
+        final host = ComponentHost();
 
         final binding = host.bindComponent(component);
         final endpoints = _newStreamEndpointHandles(host);
@@ -1236,7 +1233,7 @@ void main() {
               return 128;
             },
           ),
-          wasiComponentAsyncBlocked,
+          componentAsyncBlocked,
         );
         expect(
           binding.program.invokeWithMemory(1, memory, <Object?>[
@@ -1249,7 +1246,7 @@ void main() {
 
         await expectLater(
           waitableHost.waitableSetWaitToMemory(waitableSet, memory, 160),
-          completion(WASIComponentWaitableEventCode.streamRead.value),
+          completion(ComponentWaitableEventCode.streamRead.value),
         );
         expect(data.getUint32(64, Endian.little), 128);
         expect(data.getUint32(68, Endian.little), 4);
@@ -1264,7 +1261,7 @@ void main() {
     );
 
     test('copies string futures through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalStringFutureMemoryProgramBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -1273,7 +1270,7 @@ void main() {
       bytes.setAll(96, 'done'.codeUnits);
       data.setUint32(32, 96, Endian.little);
       data.setUint32(36, 4, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -1282,11 +1279,11 @@ void main() {
       expect(plan.asyncValueBindings, hasLength(1));
       expect(
         plan.asyncValueBindings.single.kind,
-        WASIComponentAsyncValueBindingKind.future,
+        ComponentAsyncValueBindingKind.future,
       );
       expect(
         plan.asyncValueBindings.single.primitive,
-        WasmComponentPrimitiveValueType.string,
+        ComponentPrimitiveValueType.string,
       );
       expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 8);
       expect(plan.asyncValueBindings.single.memoryLayout!.alignment, 4);
@@ -1333,7 +1330,7 @@ void main() {
     test(
       'publishes string future read events through decoded core memory options',
       () async {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _canonicalStringFutureMemoryProgramBytes(),
         );
         final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -1342,7 +1339,7 @@ void main() {
         bytes.setAll(96, 'done'.codeUnits);
         data.setUint32(32, 96, Endian.little);
         data.setUint32(36, 4, Endian.little);
-        final host = WASIComponentHost();
+        final host = ComponentHost();
 
         final binding = host.bindComponent(component);
         final endpoints = _newFutureEndpointHandles(host);
@@ -1363,7 +1360,7 @@ void main() {
               return 128;
             },
           ),
-          wasiComponentAsyncBlocked,
+          componentAsyncBlocked,
         );
         expect(
           binding.program.invokeWithMemory(1, memory, <Object?>[
@@ -1375,7 +1372,7 @@ void main() {
 
         await expectLater(
           waitableHost.waitableSetWaitToMemory(waitableSet, memory, 160),
-          completion(WASIComponentWaitableEventCode.futureRead.value),
+          completion(ComponentWaitableEventCode.futureRead.value),
         );
         expect(data.getUint32(64, Endian.little), 128);
         expect(data.getUint32(68, Endian.little), 4);
@@ -1390,7 +1387,7 @@ void main() {
     );
 
     test('copies list futures through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalListFutureMemoryProgramBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -1399,7 +1396,7 @@ void main() {
       data.setUint32(36, 2, Endian.little);
       data.setUint32(96, 7, Endian.little);
       data.setUint32(100, 8, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -1408,7 +1405,7 @@ void main() {
       expect(plan.asyncValueBindings, hasLength(1));
       expect(
         plan.asyncValueBindings.single.kind,
-        WASIComponentAsyncValueBindingKind.future,
+        ComponentAsyncValueBindingKind.future,
       );
       expect(plan.asyncValueBindings.single.primitive, isNull);
       expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 8);
@@ -1455,7 +1452,7 @@ void main() {
     });
 
     test('copies string list futures through decoded core memory options', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalStringListFutureMemoryProgramBytes(),
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -1469,7 +1466,7 @@ void main() {
       data.setUint32(108, 2, Endian.little);
       data.setUint32(32, 96, Endian.little);
       data.setUint32(36, 2, Endian.little);
-      final host = WASIComponentHost();
+      final host = ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -1478,7 +1475,7 @@ void main() {
       expect(plan.asyncValueBindings, hasLength(1));
       expect(
         plan.asyncValueBindings.single.kind,
-        WASIComponentAsyncValueBindingKind.future,
+        ComponentAsyncValueBindingKind.future,
       );
       expect(plan.asyncValueBindings.single.primitive, isNull);
       expect(plan.asyncValueBindings.single.memoryLayout!.byteLength, 8);
@@ -1531,7 +1528,7 @@ void main() {
     test(
       'publishes string future write events through decoded core memory options',
       () async {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _canonicalStringFutureMemoryProgramBytes(),
         );
         final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -1540,7 +1537,7 @@ void main() {
         bytes.setAll(96, 'done'.codeUnits);
         data.setUint32(32, 96, Endian.little);
         data.setUint32(36, 4, Endian.little);
-        final host = WASIComponentHost();
+        final host = ComponentHost();
 
         final binding = host.bindComponent(component);
         final endpoints = _newFutureEndpointHandles(host);
@@ -1553,7 +1550,7 @@ void main() {
             endpoints.writable,
             32,
           ]),
-          wasiComponentAsyncBlocked,
+          componentAsyncBlocked,
         );
         expect(
           binding.program.invokeWithMemory(
@@ -1573,7 +1570,7 @@ void main() {
 
         await expectLater(
           waitableHost.waitableSetWaitToMemory(waitableSet, memory, 160),
-          completion(WASIComponentWaitableEventCode.futureWrite.value),
+          completion(ComponentWaitableEventCode.futureWrite.value),
         );
         expect(data.getUint32(64, Endian.little), 128);
         expect(data.getUint32(68, Endian.little), 4);
@@ -1589,76 +1586,76 @@ void main() {
   });
 }
 
-WASIComponentAsyncEndpointHandles _newStreamEndpointHandles(
-  WASIComponentHost host, {
+ComponentAsyncEndpointHandles _newStreamEndpointHandles(
+  ComponentHost host, {
   int typeIndex = 0,
 }) {
   final handles = host.canonicalHost.asyncHost
       .bindCanonicalDefinition(
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.streamNew,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.streamNew,
           typeIndex: typeIndex,
         ),
       )
       .streamNewPackedHandles();
-  return WASIComponentAsyncEndpointHandles.unpack(handles);
+  return ComponentAsyncEndpointHandles.unpack(handles);
 }
 
 void _dropStreamEndpointHandles(
-  WASIComponentHost host,
-  WASIComponentAsyncEndpointHandles endpoints, {
+  ComponentHost host,
+  ComponentAsyncEndpointHandles endpoints, {
   int typeIndex = 0,
 }) {
   host.canonicalHost.asyncHost
       .bindCanonicalDefinition(
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.streamDropReadable,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.streamDropReadable,
           typeIndex: typeIndex,
         ),
       )
       .streamDropReadableHandle(endpoints.readable);
   host.canonicalHost.asyncHost
       .bindCanonicalDefinition(
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.streamDropWritable,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.streamDropWritable,
           typeIndex: typeIndex,
         ),
       )
       .streamDropWritableHandle(endpoints.writable);
 }
 
-WASIComponentAsyncEndpointHandles _newFutureEndpointHandles(
-  WASIComponentHost host, {
+ComponentAsyncEndpointHandles _newFutureEndpointHandles(
+  ComponentHost host, {
   int typeIndex = 0,
 }) {
   final handles = host.canonicalHost.asyncHost
       .bindCanonicalDefinition(
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.futureNew,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.futureNew,
           typeIndex: typeIndex,
         ),
       )
       .futureNewPackedHandles();
-  return WASIComponentAsyncEndpointHandles.unpack(handles);
+  return ComponentAsyncEndpointHandles.unpack(handles);
 }
 
 void _dropFutureEndpointHandles(
-  WASIComponentHost host,
-  WASIComponentAsyncEndpointHandles endpoints, {
+  ComponentHost host,
+  ComponentAsyncEndpointHandles endpoints, {
   int typeIndex = 0,
 }) {
   host.canonicalHost.asyncHost
       .bindCanonicalDefinition(
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.futureDropReadable,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.futureDropReadable,
           typeIndex: typeIndex,
         ),
       )
       .futureDropReadableHandle(endpoints.readable);
   host.canonicalHost.asyncHost
       .bindCanonicalDefinition(
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.futureDropWritable,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.futureDropWritable,
           typeIndex: typeIndex,
         ),
       )

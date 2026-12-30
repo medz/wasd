@@ -76,7 +76,7 @@ bool matchesComponentStringTrap(Object error, String expected) =>
 /// Matches only invalid core character scalars, preserving typed VM causes.
 /// Unknown wrappers, ordinary host errors and cause cycles never match.
 bool matchesComponentCharTrap(Object error) =>
-    _componentTrapCause(error) is WASIComponentInvalidCharException;
+    _componentTrapCause(error) is ComponentInvalidCharException;
 
 final _unknownHandleTrap = RegExp(r'^unknown handle index ([0-9]+)$');
 final _wrongResourceTypeTrap = RegExp(
@@ -91,16 +91,18 @@ bool _isResourceTrap(String expected) =>
 /// Requires a canonical resource fault with the expected kind and guest index.
 bool matchesComponentResourceTrap(Object error, String expected) {
   final cause = _componentTrapCause(error);
-  if (cause is! WASIComponentResourceTrap) return false;
+  if (cause is! ComponentResourceTrap) return false;
   if (expected == 'cannot remove owned resource while borrowed') {
-    return cause.kind == WASIComponentResourceTrapKind.borrowed;
+    return cause.kind == ComponentResourceTrapKind.borrowed;
   }
   final match = switch (cause.kind) {
-    WASIComponentResourceTrapKind.unknownHandle =>
-      _unknownHandleTrap.firstMatch(expected),
-    WASIComponentResourceTrapKind.wrongType =>
-      _wrongResourceTypeTrap.firstMatch(expected),
-    WASIComponentResourceTrapKind.borrowed => null,
+    ComponentResourceTrapKind.unknownHandle => _unknownHandleTrap.firstMatch(
+      expected,
+    ),
+    ComponentResourceTrapKind.wrongType => _wrongResourceTypeTrap.firstMatch(
+      expected,
+    ),
+    ComponentResourceTrapKind.borrowed => null,
   };
   return match != null && int.tryParse(match[1]!) == cause.handle;
 }
@@ -112,13 +114,13 @@ bool matchesComponentMemoryTrap(Object error, String expected) {
   return switch (expected) {
     'wasm trap: list content out-of-bounds' ||
     'realloc return: beyond end of memory' =>
-      cause is WASIComponentMemoryBoundsException,
+      cause is ComponentMemoryBoundsException,
     'invalid variant discriminant' => cause is ComponentInvalidDiscriminant,
     'string content out-of-bounds' =>
       cause is RangeError && cause.name == 'pointer + length',
     'unaligned pointer' => cause is ComponentUnalignedPointer,
     'wasm trap: unaligned pointer' || 'realloc return: result not aligned' =>
-      cause is WASIComponentMemoryAlignmentException,
+      cause is ComponentMemoryAlignmentException,
     _ => false,
   };
 }
@@ -170,13 +172,13 @@ Never _unsupported(Map<String, Object?> record, String kind, String message) {
   throw UnsupportedError(message);
 }
 
-WasmComponent _decodeComponent(
+Component _decodeComponent(
   Uint8List bytes,
   Map<String, Object?> record,
   bool legacy,
 ) {
   record['phase'] = 'decode';
-  return WasmComponent.decode(bytes, allowLegacyAsync: legacy);
+  return Component.decode(bytes, allowLegacyAsync: legacy);
 }
 
 void _checkFields(Map object, Set<String> allowed) {
@@ -185,13 +187,9 @@ void _checkFields(Map object, Set<String> allowed) {
   }
 }
 
-WasmComponentFunctionTypeContext _exportType(
-  WasmComponent component,
-  String name,
-) {
+ComponentFunctionTypeContext _exportType(Component component, String name) {
   for (final export in component.exports) {
-    if (export.name != name ||
-        export.sort.kind != WasmComponentSortKind.function) {
+    if (export.name != name || export.sort.kind != ComponentSortKind.function) {
       continue;
     }
     final types = component.componentFunctionIndexTypeContexts;
@@ -213,18 +211,18 @@ Future<Map<String, Object?>> executeComponentSpecScript(
   bool legacy = false,
 }) async {
   final records = <Map<String, Object?>>[];
-  final host = WASIComponentHost();
-  final definitions = <String, WasmComponent>{};
+  final host = ComponentHost();
+  final definitions = <String, Component>{};
   final failedDefinitions = <String, int>{};
-  final instances = <String, ComponentRuntime>{};
+  final instances = <String, LinkedComponent>{};
   final failedInstances = <String, int>{};
-  final runtimes = <ComponentRuntime>[];
+  final runtimes = <LinkedComponent>[];
   final observedFailures = Map<Map<String, Object?>, Set<Object>>.identity();
   final unownedFailures = Set<Object>.identity();
   final settlementFailures = <Map<String, Object?>>[];
   bool observe(Map<String, Object?> record, Object error) =>
       (observedFailures[record] ??= Set<Object>.identity()).add(error);
-  ComponentRuntime? current;
+  LinkedComponent? current;
   int? failedCurrent;
   final commands = script['commands'];
   if (commands is! List || commands.isEmpty) {
@@ -302,13 +300,10 @@ Future<Map<String, Object?>> executeComponentSpecScript(
                 record['definition'] = name;
               }
             } else {
-              final runtime = ComponentRuntime(
-                component: component,
-                host: host,
-              );
+              final runtime = LinkedComponent(component: component, host: host);
               runtimes.add(runtime);
               record['phase'] = 'initialize';
-              await WASIComponentGuestStore.withOwner(
+              await ComponentGuestStore.withOwner(
                 record,
                 () => runtime.runClosed(runtime.initialize),
               );
@@ -347,10 +342,10 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             if (component == null) {
               throw StateError('Unknown component definition `$name`.');
             }
-            final runtime = ComponentRuntime(component: component, host: host);
+            final runtime = LinkedComponent(component: component, host: host);
             runtimes.add(runtime);
             record['phase'] = 'initialize';
-            await WASIComponentGuestStore.withOwner(
+            await ComponentGuestStore.withOwner(
               record,
               () => runtime.runClosed(runtime.initialize),
             );
@@ -408,7 +403,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
               break;
             }
             record['binary_sha256'] = sha256.convert(bytes).toString();
-            WasmComponent? component;
+            Component? component;
             Object? decodeError;
             try {
               component = _decodeComponent(bytes, record, legacy);
@@ -476,10 +471,10 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             record['phase'] = 'initialize';
             // Negative instantiation owns a separate table; it cannot release
             // or replace handles belonging to the current positive instance.
-            final candidateHost = WASIComponentHost();
+            final candidateHost = ComponentHost();
             Object? initializationError;
             await candidateHost.table.runScoped(() async {
-              final runtime = ComponentRuntime(
+              final runtime = LinkedComponent(
                 component: decoded,
                 host: candidateHost,
               );
@@ -570,7 +565,7 @@ Future<Map<String, Object?>> executeComponentSpecScript(
             Future<Object?> invoke() async {
               final priorOwner = runtime.failureOwner;
               try {
-                return await WASIComponentGuestStore.withOwner(
+                return await ComponentGuestStore.withOwner(
                   record,
                   () =>
                       runtime.runClosed(() => runtime.invokeExport(name, args)),

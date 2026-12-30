@@ -17,23 +17,23 @@ const int _canonicalMaxFlatAsyncLowerParams = 4;
 const int _canonicalMaxFlatResults = 1;
 
 /// Function callback used by direct canonical adapter operations.
-typedef WASIComponentCanonicalAdapterCallback =
+typedef ComponentCanonicalAdapterCallback =
     FutureOr<Object?> Function(List<Object?> args);
 
 /// Lowers one source resource handle into a canonical borrowed handle.
-typedef WASIComponentCanonicalBorrowHandleLowerer = int Function(int handle);
+typedef ComponentCanonicalBorrowHandleLowerer = int Function(int handle);
 
 /// Borrow lowering state for one canonical adapter invocation.
-final class WASIComponentCanonicalBorrowLowering {
+final class ComponentCanonicalBorrowLowering {
   /// Creates one invocation's borrow lowering state.
-  const WASIComponentCanonicalBorrowLowering({
+  const ComponentCanonicalBorrowLowering({
     required this.lower,
     required this.close,
     required this.isCallScoped,
   });
 
   /// Lowers one source handle into a borrowed alias.
-  final WASIComponentCanonicalBorrowHandleLowerer lower;
+  final ComponentCanonicalBorrowHandleLowerer lower;
 
   /// Releases invocation-scoped aliases after the call boundary.
   final void Function() close;
@@ -43,8 +43,8 @@ final class WASIComponentCanonicalBorrowLowering {
 }
 
 /// Opens borrow lowering state for an adapter invocation.
-typedef WASIComponentCanonicalBorrowLoweringFactory =
-    WASIComponentCanonicalBorrowLowering? Function(bool taskScoped);
+typedef ComponentCanonicalBorrowLoweringFactory =
+    ComponentCanonicalBorrowLowering? Function(bool taskScoped);
 
 /// Host for executable canonical `lift`/`lower` adapter operations.
 ///
@@ -57,31 +57,28 @@ typedef WASIComponentCanonicalBorrowLoweringFactory =
 /// explicit asynchronous invocation entrypoints. Resource ownership and drops
 /// remain a higher-level host concern; an injected borrow lowerer can register
 /// borrowed handles against the active callee task.
-final class WASIComponentCanonicalAdapterHost {
+final class ComponentCanonicalAdapterHost {
   /// Creates a canonical adapter host.
-  const WASIComponentCanonicalAdapterHost({
-    this.asyncHost,
-    this.borrowLowering,
-  });
+  const ComponentCanonicalAdapterHost({this.asyncHost, this.borrowLowering});
 
   /// Async endpoint registry used by flat stream and future values.
-  final WASIComponentAsyncHost? asyncHost;
+  final ComponentAsyncHost? asyncHost;
 
   /// Active callee-scope canonical borrow lowerer, when execution provides one.
-  final WASIComponentCanonicalBorrowLoweringFactory? borrowLowering;
+  final ComponentCanonicalBorrowLoweringFactory? borrowLowering;
 
   /// Binds a canonical `lift` plan to the core function it wraps.
-  WASIComponentCanonicalAdapterOperation bindLiftCoreFunction(
-    WASIComponentCanonicalAdapterPlan plan,
-    WASIComponentCanonicalAdapterCallback coreFunction,
+  ComponentCanonicalAdapterOperation bindLiftCoreFunction(
+    ComponentCanonicalAdapterPlan plan,
+    ComponentCanonicalAdapterCallback coreFunction,
   ) {
-    _requireAdapterKind(plan, WasmComponentCanonicalKind.lift);
+    _requireAdapterKind(plan, ComponentCanonicalKind.lift);
     _checkDirectValuePlan(plan);
-    return WASIComponentCanonicalAdapterOperation._(
+    return ComponentCanonicalAdapterOperation._(
       plan: plan,
       callback: coreFunction,
       postReturnCallback: null,
-      callState: _WASIComponentCanonicalCallState(),
+      callState: _ComponentCanonicalCallState(),
       asyncHost: asyncHost,
       borrowLowering: borrowLowering,
       directValueSupported: true,
@@ -90,17 +87,17 @@ final class WASIComponentCanonicalAdapterHost {
   }
 
   /// Binds a canonical `lower` plan to the component function it wraps.
-  WASIComponentCanonicalAdapterOperation bindLowerComponentFunction(
-    WASIComponentCanonicalAdapterPlan plan,
-    WASIComponentCanonicalAdapterCallback componentFunction,
+  ComponentCanonicalAdapterOperation bindLowerComponentFunction(
+    ComponentCanonicalAdapterPlan plan,
+    ComponentCanonicalAdapterCallback componentFunction,
   ) {
-    _requireAdapterKind(plan, WasmComponentCanonicalKind.lower);
+    _requireAdapterKind(plan, ComponentCanonicalKind.lower);
     _checkDirectValuePlan(plan);
-    return WASIComponentCanonicalAdapterOperation._(
+    return ComponentCanonicalAdapterOperation._(
       plan: plan,
       callback: componentFunction,
       postReturnCallback: null,
-      callState: _WASIComponentCanonicalCallState(),
+      callState: _ComponentCanonicalCallState(),
       asyncHost: asyncHost,
       borrowLowering: borrowLowering,
       directValueSupported: true,
@@ -110,10 +107,9 @@ final class WASIComponentCanonicalAdapterHost {
 
   /// Checks callback availability without allocating adapter or registry state.
   void checkAdapterCallbacks(
-    Iterable<WASIComponentCanonicalAdapterPlan> plans, {
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const {},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const {},
+    Iterable<ComponentCanonicalAdapterPlan> plans, {
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const {},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const {},
   }) {
     for (final plan in plans) {
       _adapterCallbacks(plan, coreFunctions, componentFunctions);
@@ -121,12 +117,11 @@ final class WASIComponentCanonicalAdapterHost {
   }
 
   /// Binds adapter [plans] against decoded core/component function indexes.
-  WASIComponentCanonicalAdapterProgram bindAdapterPlans(
-    Iterable<WASIComponentCanonicalAdapterPlan> plans, {
-    WASIComponentAsyncValueBindingSet? asyncValueBindingSet,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions = const {},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const {},
+  ComponentCanonicalAdapterProgram bindAdapterPlans(
+    Iterable<ComponentCanonicalAdapterPlan> plans, {
+    ComponentAsyncValueBindingSet? asyncValueBindingSet,
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const {},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const {},
   }) => bindCanonicalAdapterPlans(
     plans,
     asyncValueBindingSet: asyncValueBindingSet,
@@ -136,20 +131,19 @@ final class WASIComponentCanonicalAdapterHost {
 }
 
 /// Runtime-only binding of canonical G/H conversions.
-extension WASIComponentCanonicalAdapterBindings
-    on WASIComponentCanonicalAdapterHost {
+extension ComponentCanonicalAdapterBindings on ComponentCanonicalAdapterHost {
   /// Binds the runtime handle boundary without exposing it through the host API.
-  WASIComponentCanonicalAdapterProgram bindCanonicalAdapterPlans(
-    Iterable<WASIComponentCanonicalAdapterPlan> plans, {
-    WASIComponentAsyncValueBindingSet? asyncValueBindingSet,
-    WASIComponentAsyncEndpointBindings? endpointBindings,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
+  ComponentCanonicalAdapterProgram bindCanonicalAdapterPlans(
+    Iterable<ComponentCanonicalAdapterPlan> plans, {
+    ComponentAsyncValueBindingSet? asyncValueBindingSet,
+    ComponentAsyncEndpointBindings? endpointBindings,
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
   }) {
-    final operations = <WASIComponentCanonicalAdapterOperation>[];
-    final callState = _WASIComponentCanonicalCallState();
+    final operations = <ComponentCanonicalAdapterOperation>[];
+    final callState = _ComponentCanonicalCallState();
     for (final plan in plans) {
       final callbacks = _adapterCallbacks(
         plan,
@@ -157,7 +151,7 @@ extension WASIComponentCanonicalAdapterBindings
         componentFunctions,
       );
       operations.add(
-        WASIComponentCanonicalAdapterOperation._(
+        ComponentCanonicalAdapterOperation._(
           plan: plan,
           callback: callbacks.$1,
           postReturnCallback: callbacks.$2,
@@ -169,33 +163,33 @@ extension WASIComponentCanonicalAdapterBindings
         ),
       );
     }
-    return WASIComponentCanonicalAdapterProgram(
-      operations: List<WASIComponentCanonicalAdapterOperation>.unmodifiable(
+    return ComponentCanonicalAdapterProgram(
+      operations: List<ComponentCanonicalAdapterOperation>.unmodifiable(
         operations,
       ),
     );
   }
 }
 
-(WASIComponentCanonicalAdapterCallback, WASIComponentCanonicalAdapterCallback?)
+(ComponentCanonicalAdapterCallback, ComponentCanonicalAdapterCallback?)
 _adapterCallbacks(
-  WASIComponentCanonicalAdapterPlan plan,
-  Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions,
-  Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions,
+  ComponentCanonicalAdapterPlan plan,
+  Map<int, ComponentCanonicalAdapterCallback> coreFunctions,
+  Map<int, ComponentCanonicalAdapterCallback> componentFunctions,
 ) {
   final (index, functions, label) = switch (plan.kind) {
-    WasmComponentCanonicalKind.lift => (
+    ComponentCanonicalKind.lift => (
       plan.definition.coreFunctionIndex,
       coreFunctions,
       'core',
     ),
-    WasmComponentCanonicalKind.lower => (
+    ComponentCanonicalKind.lower => (
       plan.definition.functionIndex,
       componentFunctions,
       'component',
     ),
     _ => throw UnsupportedError(
-      'WASI component canonical ${plan.kind.name} is not an adapter.',
+      'Component canonical ${plan.kind.name} is not an adapter.',
     ),
   };
   final callback = index == null ? null : functions[index];
@@ -207,15 +201,15 @@ _adapterCallbacks(
   }
   return (
     callback,
-    plan.kind == WasmComponentCanonicalKind.lift
+    plan.kind == ComponentCanonicalKind.lift
         ? _postReturnCallback(plan, coreFunctions)
         : null,
   );
 }
 
-WASIComponentCanonicalAdapterCallback? _postReturnCallback(
-  WASIComponentCanonicalAdapterPlan plan,
-  Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions,
+ComponentCanonicalAdapterCallback? _postReturnCallback(
+  ComponentCanonicalAdapterPlan plan,
+  Map<int, ComponentCanonicalAdapterCallback> coreFunctions,
 ) {
   final index = plan.postReturnIndex;
   if (index == null) {
@@ -232,18 +226,18 @@ WASIComponentCanonicalAdapterCallback? _postReturnCallback(
 }
 
 /// Canonical-indexed executable direct value adapter program.
-final class WASIComponentCanonicalAdapterProgram {
+final class ComponentCanonicalAdapterProgram {
   /// Creates a canonical adapter program from ordered [operations].
-  WASIComponentCanonicalAdapterProgram({required this.operations})
+  ComponentCanonicalAdapterProgram({required this.operations})
     : _operationsByCanonicalIndex = _indexOperations(operations),
       _callStates = {for (final operation in operations) operation._callState};
 
   /// Adapter operations in prepared plan order.
-  final List<WASIComponentCanonicalAdapterOperation> operations;
+  final List<ComponentCanonicalAdapterOperation> operations;
 
-  final Map<int, WASIComponentCanonicalAdapterOperation>
+  final Map<int, ComponentCanonicalAdapterOperation>
   _operationsByCanonicalIndex;
-  final Set<_WASIComponentCanonicalCallState> _callStates;
+  final Set<_ComponentCanonicalCallState> _callStates;
 
   /// Checks whether a builtin may leave this program's component instance.
   void requireMayLeave(int canonicalIndex) {
@@ -257,7 +251,7 @@ final class WASIComponentCanonicalAdapterProgram {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invoke(args);
@@ -268,7 +262,7 @@ final class WASIComponentCanonicalAdapterProgram {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invokeAsync(args);
@@ -279,12 +273,12 @@ final class WASIComponentCanonicalAdapterProgram {
     int canonicalIndex,
     List<Object?> flatArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invokeFlat(flatArgs, memory: memory, realloc: realloc);
@@ -296,12 +290,12 @@ final class WASIComponentCanonicalAdapterProgram {
     int canonicalIndex,
     List<Object?> flatArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) async {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invokeFlatAsync(
@@ -319,12 +313,12 @@ final class WASIComponentCanonicalAdapterProgram {
     int canonicalIndex,
     List<Object?> coreArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invokeLoweredCore(
@@ -340,12 +334,12 @@ final class WASIComponentCanonicalAdapterProgram {
     int canonicalIndex,
     List<Object?> coreArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) async {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invokeLoweredCoreAsync(
@@ -357,16 +351,16 @@ final class WASIComponentCanonicalAdapterProgram {
 
   /// Starts an async canonical lower without waiting for its component
   /// callback to resolve.
-  WASIComponentCanonicalAsyncLowerCall startAsyncLowerCore(
+  ComponentCanonicalAsyncLowerCall startAsyncLowerCore(
     int canonicalIndex,
     List<Object?> coreArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.startAsyncLowerCore(
@@ -381,12 +375,12 @@ final class WASIComponentCanonicalAdapterProgram {
     int canonicalIndex,
     List<Object?> args, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invokeLiftedCore(args, memory: memory, realloc: realloc);
@@ -398,12 +392,12 @@ final class WASIComponentCanonicalAdapterProgram {
     int canonicalIndex,
     List<Object?> args, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) async {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invokeLiftedCoreAsync(
@@ -418,12 +412,12 @@ final class WASIComponentCanonicalAdapterProgram {
     int canonicalIndex,
     List<Object?> args, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.prepareAsyncLiftCoreArgs(
@@ -442,7 +436,7 @@ final class WASIComponentCanonicalAdapterProgram {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.finishAsyncLiftResult(taskResult, memory: memory);
@@ -454,12 +448,12 @@ final class WASIComponentCanonicalAdapterProgram {
     wasm.Memory memory,
     List<int> paramPointers, {
     int? resultPointer,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invokeWithMemory(
@@ -477,12 +471,12 @@ final class WASIComponentCanonicalAdapterProgram {
     wasm.Memory memory,
     List<int> paramPointers, {
     int? resultPointer,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) async {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
       throw StateError(
-        'Unknown WASI component canonical adapter index: $canonicalIndex.',
+        'Unknown component canonical adapter index: $canonicalIndex.',
       );
     }
     return operation.invokeWithMemoryAsync(
@@ -495,14 +489,14 @@ final class WASIComponentCanonicalAdapterProgram {
 }
 
 /// One in-flight async canonical lower call.
-final class WASIComponentCanonicalAsyncLowerCall {
-  const WASIComponentCanonicalAsyncLowerCall._({
-    required WASIComponentCanonicalAdapterOperation operation,
+final class ComponentCanonicalAsyncLowerCall {
+  const ComponentCanonicalAsyncLowerCall._({
+    required ComponentCanonicalAdapterOperation operation,
     required this.result,
     void Function()? releaseBorrows,
     required int? resultPointer,
     required wasm.Memory? memory,
-    required WASIComponentCanonicalRealloc? realloc,
+    required ComponentCanonicalRealloc? realloc,
   }) : _releaseBorrows = releaseBorrows,
        _operation = operation,
        _resultPointer = resultPointer,
@@ -510,10 +504,10 @@ final class WASIComponentCanonicalAsyncLowerCall {
        _realloc = realloc;
 
   final void Function()? _releaseBorrows;
-  final WASIComponentCanonicalAdapterOperation _operation;
+  final ComponentCanonicalAdapterOperation _operation;
   final int? _resultPointer;
   final wasm.Memory? _memory;
-  final WASIComponentCanonicalRealloc? _realloc;
+  final ComponentCanonicalRealloc? _realloc;
 
   /// Immediate value or future returned by the component callback.
   final FutureOr<Object?> result;
@@ -534,39 +528,39 @@ final class WASIComponentCanonicalAsyncLowerCall {
   }
 }
 
-Map<int, WASIComponentCanonicalAdapterOperation> _indexOperations(
-  List<WASIComponentCanonicalAdapterOperation> operations,
+Map<int, ComponentCanonicalAdapterOperation> _indexOperations(
+  List<ComponentCanonicalAdapterOperation> operations,
 ) {
-  final byCanonicalIndex = <int, WASIComponentCanonicalAdapterOperation>{};
+  final byCanonicalIndex = <int, ComponentCanonicalAdapterOperation>{};
   for (final operation in operations) {
     final canonicalIndex = operation.canonicalIndex;
     if (byCanonicalIndex.containsKey(canonicalIndex)) {
       throw StateError(
-        'Duplicate WASI component canonical adapter index: $canonicalIndex.',
+        'Duplicate component canonical adapter index: $canonicalIndex.',
       );
     }
     byCanonicalIndex[canonicalIndex] = operation;
   }
-  return Map<int, WASIComponentCanonicalAdapterOperation>.unmodifiable(
+  return Map<int, ComponentCanonicalAdapterOperation>.unmodifiable(
     byCanonicalIndex,
   );
 }
 
 /// Executable direct value canonical adapter operation.
-final class WASIComponentCanonicalAdapterOperation {
-  WASIComponentCanonicalAdapterOperation._({
+final class ComponentCanonicalAdapterOperation {
+  ComponentCanonicalAdapterOperation._({
     required this.plan,
-    required WASIComponentCanonicalAdapterCallback callback,
-    required WASIComponentCanonicalAdapterCallback? postReturnCallback,
-    required _WASIComponentCanonicalCallState callState,
-    required WASIComponentAsyncEndpointBindings? asyncHost,
-    required WASIComponentCanonicalBorrowLoweringFactory? borrowLowering,
+    required ComponentCanonicalAdapterCallback callback,
+    required ComponentCanonicalAdapterCallback? postReturnCallback,
+    required _ComponentCanonicalCallState callState,
+    required ComponentAsyncEndpointBindings? asyncHost,
+    required ComponentCanonicalBorrowLoweringFactory? borrowLowering,
     required bool directValueSupported,
     required bool memoryValueSupported,
   }) : _callback = callback,
        _postReturnCallback = postReturnCallback,
        _callState = callState,
-       _asyncHost = asyncHost is WASIComponentCanonicalHandleBindings
+       _asyncHost = asyncHost is ComponentCanonicalHandleBindings
            ? asyncHost.forCanonicalAdapter(plan.canonicalIndex)
            : asyncHost,
        _borrowLowering = borrowLowering,
@@ -574,13 +568,13 @@ final class WASIComponentCanonicalAdapterOperation {
        _memoryValueSupported = memoryValueSupported;
 
   /// Adapter generation plan this operation executes.
-  final WASIComponentCanonicalAdapterPlan plan;
+  final ComponentCanonicalAdapterPlan plan;
 
-  final WASIComponentCanonicalAdapterCallback _callback;
-  final WASIComponentCanonicalAdapterCallback? _postReturnCallback;
-  final _WASIComponentCanonicalCallState _callState;
-  final WASIComponentAsyncEndpointBindings? _asyncHost;
-  final WASIComponentCanonicalBorrowLoweringFactory? _borrowLowering;
+  final ComponentCanonicalAdapterCallback _callback;
+  final ComponentCanonicalAdapterCallback? _postReturnCallback;
+  final _ComponentCanonicalCallState _callState;
+  final ComponentAsyncEndpointBindings? _asyncHost;
+  final ComponentCanonicalBorrowLoweringFactory? _borrowLowering;
   final bool _directValueSupported;
   final bool _memoryValueSupported;
   late final bool _hasHandles =
@@ -594,7 +588,7 @@ final class WASIComponentCanonicalAdapterOperation {
           _flatLayoutContainsHandle(plan.result!.flatLayout!));
 
   /// Canonical adapter kind.
-  WasmComponentCanonicalKind get kind => plan.kind;
+  ComponentCanonicalKind get kind => plan.kind;
 
   /// Canonical definition index.
   int get canonicalIndex => plan.canonicalIndex;
@@ -633,7 +627,7 @@ final class WASIComponentCanonicalAdapterOperation {
   List<Object?> _validateDirectArgs(List<Object?> args) {
     if (args.length != plan.params.length) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex expected '
+        'Component canonical adapter index $canonicalIndex expected '
         '${plan.params.length} arguments, got ${args.length}.',
       );
     }
@@ -649,7 +643,7 @@ final class WASIComponentCanonicalAdapterOperation {
     if (resultPlan == null) {
       if (result != null) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex expected no result.',
+          'Component canonical adapter index $canonicalIndex expected no result.',
         );
       }
       return null;
@@ -661,7 +655,7 @@ final class WASIComponentCanonicalAdapterOperation {
   List<Object?> invokeFlat(
     List<Object?> flatArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     _requireMayLeaveForLower();
     _checkSyncInvokeSupported('flat value invocation', 'invokeFlatAsync');
@@ -681,7 +675,7 @@ final class WASIComponentCanonicalAdapterOperation {
   Future<List<Object?>> invokeFlatAsync(
     List<Object?> flatArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) async {
     _requireMayLeaveForLower();
     final args = _loadFlatArgs(flatArgs, memory);
@@ -700,7 +694,7 @@ final class WASIComponentCanonicalAdapterOperation {
   List<Object?> invokeLoweredCore(
     List<Object?> coreArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     return _withHandleCall(() {
       _requireLoweredCoreOperation();
@@ -725,7 +719,7 @@ final class WASIComponentCanonicalAdapterOperation {
   Future<List<Object?>> invokeLoweredCoreAsync(
     List<Object?> coreArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) async {
     return await _withHandleCall(() async {
       _requireLoweredCoreOperation();
@@ -743,23 +737,23 @@ final class WASIComponentCanonicalAdapterOperation {
 
   /// Starts this async lowered function and returns before a future callback
   /// resolves.
-  WASIComponentCanonicalAsyncLowerCall startAsyncLowerCore(
+  ComponentCanonicalAsyncLowerCall startAsyncLowerCore(
     List<Object?> coreArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     void Function()? release;
     return _withHandleCall(() {
       _requireLoweredCoreOperation();
       if (!plan.isAsync) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex is not async.',
+          'Component canonical adapter index $canonicalIndex is not async.',
         );
       }
       _requireMayLeaveForLower();
       final invocation = _loadLoweredCoreArgs(coreArgs, memory);
       final result = _callback(List<Object?>.unmodifiable(invocation.args));
-      return WASIComponentCanonicalAsyncLowerCall._(
+      return ComponentCanonicalAsyncLowerCall._(
         operation: this,
         releaseBorrows: () => release?.call(),
         result: result,
@@ -775,7 +769,7 @@ final class WASIComponentCanonicalAdapterOperation {
   Object? invokeLiftedCore(
     List<Object?> args, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     _requireLiftedCoreOperation();
     _checkSyncInvokeSupported(
@@ -813,7 +807,7 @@ final class WASIComponentCanonicalAdapterOperation {
   Future<Object?> invokeLiftedCoreAsync(
     List<Object?> args, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) async {
     _requireLiftedCoreOperation();
     final lowering = _openBorrowLowering();
@@ -846,19 +840,19 @@ final class WASIComponentCanonicalAdapterOperation {
   List<Object?> prepareAsyncLiftCoreArgs(
     List<Object?> args, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     _requireLiftedCoreOperation();
     if (!plan.isAsync) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex is not async.',
+        'Component canonical adapter index $canonicalIndex is not async.',
       );
     }
     final lowering = _openBorrowLowering();
     try {
       if (lowering?.isCallScoped ?? false) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex requires '
+          'Component canonical adapter index $canonicalIndex requires '
           'an active task to lower borrows for a stackless async lift.',
         );
       }
@@ -881,14 +875,14 @@ final class WASIComponentCanonicalAdapterOperation {
     _requireLiftedCoreOperation();
     if (!plan.isAsync) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex is not async.',
+        'Component canonical adapter index $canonicalIndex is not async.',
       );
     }
     final resultPlan = plan.result;
     if (resultPlan == null) {
       if (taskResult != null) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex expected no async result.',
+          'Component canonical adapter index $canonicalIndex expected no async result.',
         );
       }
       return null;
@@ -896,7 +890,7 @@ final class WASIComponentCanonicalAdapterOperation {
     final flatLength = resultPlan.flatLength;
     if (flatLength == null) {
       throw UnsupportedError(
-        'WASI component canonical adapter value ${resultPlan.path} does not '
+        'Component canonical adapter value ${resultPlan.path} does not '
         'support a flat async result.',
       );
     }
@@ -904,7 +898,7 @@ final class WASIComponentCanonicalAdapterOperation {
       final memoryRef = memory;
       if (memoryRef == null) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex requires '
+          'Component canonical adapter index $canonicalIndex requires '
           'memory for its indirect task.return result.',
         );
       }
@@ -928,7 +922,7 @@ final class WASIComponentCanonicalAdapterOperation {
     );
     if (loaded.nextOffset != flatArgs.length) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex returned '
+        'Component canonical adapter index $canonicalIndex returned '
         '${flatArgs.length} async scalars; consumed ${loaded.nextOffset}.',
       );
     }
@@ -940,7 +934,7 @@ final class WASIComponentCanonicalAdapterOperation {
     wasm.Memory memory,
     List<int> paramPointers, {
     int? resultPointer,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     _requireMayLeaveForLower();
     _checkSyncInvokeSupported(
@@ -970,7 +964,7 @@ final class WASIComponentCanonicalAdapterOperation {
     wasm.Memory memory,
     List<int> paramPointers, {
     int? resultPointer,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) async {
     _requireMayLeaveForLower();
     _checkMemoryInvokeSupported();
@@ -1008,7 +1002,7 @@ final class WASIComponentCanonicalAdapterOperation {
         }
         if (offset != flatArgs.length) {
           throw StateError(
-            'WASI component canonical adapter index $canonicalIndex expected '
+            'Component canonical adapter index $canonicalIndex expected '
             '$offset flat arguments, got ${flatArgs.length}.',
           );
         }
@@ -1018,8 +1012,8 @@ final class WASIComponentCanonicalAdapterOperation {
   List<Object?> _storeLiftedCoreArgs(
     List<Object?> args,
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalBorrowLowering? lowering,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalBorrowLowering? lowering,
   ) => _withHandleLowering(() {
     final directArgs = _lowerBorrowArguments(
       _validateDirectArgs(args),
@@ -1030,7 +1024,7 @@ final class WASIComponentCanonicalAdapterOperation {
       final reallocRef = realloc;
       if (memoryRef == null || reallocRef == null) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex requires '
+          'Component canonical adapter index $canonicalIndex requires '
           'memory and realloc for indirect lifted core parameters.',
         );
       }
@@ -1083,64 +1077,62 @@ final class WASIComponentCanonicalAdapterOperation {
     return flatArgs;
   });
 
-  Object? _loadLiftedCoreResult(
-    Object? coreResult,
-    wasm.Memory? memory,
-  ) => _withHandleLifting(() {
-    final resultPlan = plan.result;
-    if (resultPlan == null) {
-      if (coreResult != null) {
-        throw StateError(
-          'WASI component canonical adapter index $canonicalIndex expected no '
-          'core result.',
+  Object? _loadLiftedCoreResult(Object? coreResult, wasm.Memory? memory) =>
+      _withHandleLifting(() {
+        final resultPlan = plan.result;
+        if (resultPlan == null) {
+          if (coreResult != null) {
+            throw StateError(
+              'Component canonical adapter index $canonicalIndex expected no '
+              'core result.',
+            );
+          }
+          return null;
+        }
+        final flatLength = resultPlan.flatLength;
+        if (flatLength == null) {
+          throw UnsupportedError(
+            'Component canonical adapter value ${resultPlan.path} does not '
+            'support a flat core result.',
+          );
+        }
+        if (flatLength > _canonicalMaxFlatResults) {
+          final memoryRef = memory;
+          if (memoryRef == null) {
+            throw StateError(
+              'Component canonical adapter index $canonicalIndex requires '
+              'memory for its indirect lifted core result.',
+            );
+          }
+          return _loadIndirectValue(
+            resultPlan,
+            memoryRef,
+            _requireCorePointer(coreResult, 'result'),
+            'result',
+          );
+        }
+        final flatResults = flatLength == 0
+            ? const <Object?>[]
+            : <Object?>[coreResult];
+        final loaded = _loadFlatValue(
+          resultPlan,
+          flatResults,
+          0,
+          memory,
+          plan.stringEncoding,
+          _asyncHost,
         );
-      }
-      return null;
-    }
-    final flatLength = resultPlan.flatLength;
-    if (flatLength == null) {
-      throw UnsupportedError(
-        'WASI component canonical adapter value ${resultPlan.path} does not '
-        'support a flat core result.',
-      );
-    }
-    if (flatLength > _canonicalMaxFlatResults) {
-      final memoryRef = memory;
-      if (memoryRef == null) {
-        throw StateError(
-          'WASI component canonical adapter index $canonicalIndex requires '
-          'memory for its indirect lifted core result.',
-        );
-      }
-      return _loadIndirectValue(
-        resultPlan,
-        memoryRef,
-        _requireCorePointer(coreResult, 'result'),
-        'result',
-      );
-    }
-    final flatResults = flatLength == 0
-        ? const <Object?>[]
-        : <Object?>[coreResult];
-    final loaded = _loadFlatValue(
-      resultPlan,
-      flatResults,
-      0,
-      memory,
-      plan.stringEncoding,
-      _asyncHost,
-    );
-    if (loaded.nextOffset != flatResults.length) {
-      throw StateError(
-        'WASI component canonical adapter index $canonicalIndex consumed '
-        '${loaded.nextOffset} core results, got ${flatResults.length}.',
-      );
-    }
-    return loaded.value;
-  });
+        if (loaded.nextOffset != flatResults.length) {
+          throw StateError(
+            'Component canonical adapter index $canonicalIndex consumed '
+            '${loaded.nextOffset} core results, got ${flatResults.length}.',
+          );
+        }
+        return loaded.value;
+      });
 
   ({int alignment, int byteLength}) _requireIndirectMemoryLayout(
-    WASIComponentCanonicalAdapterValuePlan valuePlan,
+    ComponentCanonicalAdapterValuePlan valuePlan,
     String role,
   ) {
     final codec = valuePlan.memoryCodec;
@@ -1153,7 +1145,7 @@ final class WASIComponentCanonicalAdapterOperation {
         : _flatHandleMemoryLayout(flatLayout);
     if (memoryLayout == null) {
       throw UnsupportedError(
-        'WASI component canonical adapter value ${valuePlan.path} does not '
+        'Component canonical adapter value ${valuePlan.path} does not '
         'support an indirect $role.',
       );
     }
@@ -1161,7 +1153,7 @@ final class WASIComponentCanonicalAdapterOperation {
   }
 
   Object? _loadIndirectValue(
-    WASIComponentCanonicalAdapterValuePlan valuePlan,
+    ComponentCanonicalAdapterValuePlan valuePlan,
     wasm.Memory memory,
     int pointer,
     String role,
@@ -1189,7 +1181,7 @@ final class WASIComponentCanonicalAdapterOperation {
         : _flatHandleMemoryLayout(flatLayout);
     if (flatLayout == null || memoryLayout == null) {
       throw UnsupportedError(
-        'WASI component canonical adapter value ${valuePlan.path} does not '
+        'Component canonical adapter value ${valuePlan.path} does not '
         'support an indirect $role.',
       );
     }
@@ -1205,11 +1197,11 @@ final class WASIComponentCanonicalAdapterOperation {
   }
 
   void _storeIndirectValue(
-    WASIComponentCanonicalAdapterValuePlan valuePlan,
+    ComponentCanonicalAdapterValuePlan valuePlan,
     Object? value,
     wasm.Memory memory,
     int pointer,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ) {
     final codec = valuePlan.memoryCodec;
     if (codec != null) {
@@ -1249,7 +1241,7 @@ final class WASIComponentCanonicalAdapterOperation {
         : _flatHandleMemoryLayout(flatLayout);
     if (flatLayout == null || memoryLayout == null) {
       throw UnsupportedError(
-        'WASI component canonical adapter value ${valuePlan.path} does not '
+        'Component canonical adapter value ${valuePlan.path} does not '
         'support an indirect value.',
       );
     }
@@ -1267,8 +1259,8 @@ final class WASIComponentCanonicalAdapterOperation {
   void _discardLiftedResult(Object? value) {
     final layout = plan.result?.flatLayout;
     final bindings = _asyncHost;
-    if (layout != null && bindings is WASIComponentCanonicalValueDiscard) {
-      (bindings as WASIComponentCanonicalValueDiscard).discardCanonicalValue(
+    if (layout != null && bindings is ComponentCanonicalValueDiscard) {
+      (bindings as ComponentCanonicalValueDiscard).discardCanonicalValue(
         layout,
         value,
       );
@@ -1287,13 +1279,13 @@ final class WASIComponentCanonicalAdapterOperation {
     );
     if (result is Future) {
       throw UnsupportedError(
-        'WASI component canonical adapter index $canonicalIndex has an '
+        'Component canonical adapter index $canonicalIndex has an '
         'async post-return callback; use invokeLiftedCoreAsync.',
       );
     }
     if (result != null) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex post-return '
+        'Component canonical adapter index $canonicalIndex post-return '
         'returned an unexpected value.',
       );
     }
@@ -1311,7 +1303,7 @@ final class WASIComponentCanonicalAdapterOperation {
     );
     if (result != null) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex post-return '
+        'Component canonical adapter index $canonicalIndex post-return '
         'returned an unexpected value.',
       );
     }
@@ -1336,7 +1328,7 @@ final class WASIComponentCanonicalAdapterOperation {
         (paramsIndirect ? 1 : flatParamCount) + (resultIndirect ? 1 : 0);
     if (coreArgs.length != expectedCoreArgCount) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex expected '
+        'Component canonical adapter index $canonicalIndex expected '
         '$expectedCoreArgCount lowered core arguments, got ${coreArgs.length}.',
       );
     }
@@ -1353,34 +1345,32 @@ final class WASIComponentCanonicalAdapterOperation {
     return (args: args, resultPointer: resultPointer);
   }
 
-  List<Object?> _loadIndirectParams(
-    int pointer,
-    wasm.Memory? memory,
-  ) => _withHandleLifting(() {
-    if (memory == null) {
-      throw StateError(
-        'WASI component canonical adapter index $canonicalIndex requires memory '
-        'for indirect parameters.',
-      );
-    }
-    var offset = 0;
-    final args = <Object?>[];
-    for (final param in plan.params) {
-      final layout = _requireIndirectMemoryLayout(param, 'parameter');
-      offset = _alignCanonicalOffset(offset, layout.alignment);
-      args.add(
-        _loadIndirectValue(param, memory, pointer + offset, 'parameter'),
-      );
-      offset += layout.byteLength;
-    }
-    return args;
-  });
+  List<Object?> _loadIndirectParams(int pointer, wasm.Memory? memory) =>
+      _withHandleLifting(() {
+        if (memory == null) {
+          throw StateError(
+            'Component canonical adapter index $canonicalIndex requires memory '
+            'for indirect parameters.',
+          );
+        }
+        var offset = 0;
+        final args = <Object?>[];
+        for (final param in plan.params) {
+          final layout = _requireIndirectMemoryLayout(param, 'parameter');
+          offset = _alignCanonicalOffset(offset, layout.alignment);
+          args.add(
+            _loadIndirectValue(param, memory, pointer + offset, 'parameter'),
+          );
+          offset += layout.byteLength;
+        }
+        return args;
+      });
 
   List<Object?> _storeLoweredCoreResult(
     Object? result,
     int? resultPointer,
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ) => _withHandleLowering(() {
     if (!_resultIsIndirect()) {
       return _storeFlatResult(result, memory, realloc);
@@ -1388,7 +1378,7 @@ final class WASIComponentCanonicalAdapterOperation {
     final resultPlan = plan.result!;
     if (memory == null || resultPointer == null) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex requires memory '
+        'Component canonical adapter index $canonicalIndex requires memory '
         'and a result pointer for its indirect result.',
       );
     }
@@ -1402,7 +1392,7 @@ final class WASIComponentCanonicalAdapterOperation {
       final length = param.flatLength;
       if (length == null) {
         throw UnsupportedError(
-          'WASI component canonical adapter value ${param.path} does not '
+          'Component canonical adapter value ${param.path} does not '
           'support flat core parameters.',
         );
       }
@@ -1419,12 +1409,11 @@ final class WASIComponentCanonicalAdapterOperation {
     final length = result.flatLength;
     if (length == null) {
       throw UnsupportedError(
-        'WASI component canonical adapter value ${result.path} does not '
+        'Component canonical adapter value ${result.path} does not '
         'support a flat core result.',
       );
     }
-    final maxFlatResults =
-        plan.isAsync && kind == WasmComponentCanonicalKind.lower
+    final maxFlatResults = plan.isAsync && kind == ComponentCanonicalKind.lower
         ? 0
         : _canonicalMaxFlatResults;
     return length > maxFlatResults;
@@ -1433,7 +1422,7 @@ final class WASIComponentCanonicalAdapterOperation {
   int _requireCorePointer(Object? value, String role) {
     if (value is! int) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex expected a '
+        'Component canonical adapter index $canonicalIndex expected a '
         'canonical u32 $role pointer, got $value.',
       );
     }
@@ -1442,14 +1431,14 @@ final class WASIComponentCanonicalAdapterOperation {
 
   T _withHandleLifting<T>(T Function() callback) {
     final host = _asyncHost;
-    return _hasHandles && host is WASIComponentCanonicalHandleBindings
+    return _hasHandles && host is ComponentCanonicalHandleBindings
         ? host.withHandleLifting(callback)
         : callback();
   }
 
   T _withHandleLowering<T>(T Function() callback) {
     final host = _asyncHost;
-    return _hasHandles && host is WASIComponentCanonicalHandleBindings
+    return _hasHandles && host is ComponentCanonicalHandleBindings
         ? host.withHandleLowering(callback)
         : callback();
   }
@@ -1459,38 +1448,36 @@ final class WASIComponentCanonicalAdapterOperation {
     void Function(void Function() close)? retain,
   }) {
     final host = _asyncHost;
-    return host is WASIComponentCanonicalHandleBindings
+    return host is ComponentCanonicalHandleBindings
         ? host.withHandleCall(callback, retain: retain)
         : callback();
   }
 
   void _requireLoweredCoreOperation() {
-    if (kind != WasmComponentCanonicalKind.lower) {
+    if (kind != ComponentCanonicalKind.lower) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex is not a '
+        'Component canonical adapter index $canonicalIndex is not a '
         'canonical lower operation.',
       );
     }
   }
 
   void _requireLiftedCoreOperation() {
-    if (kind != WasmComponentCanonicalKind.lift) {
+    if (kind != ComponentCanonicalKind.lift) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex is not a '
+        'Component canonical adapter index $canonicalIndex is not a '
         'canonical lift operation.',
       );
     }
   }
 
   void _requireMayLeaveForLower() {
-    if (kind == WasmComponentCanonicalKind.lower) {
+    if (kind == ComponentCanonicalKind.lower) {
       _callState.requireMayLeave(canonicalIndex);
     }
   }
 
-  WASIComponentCanonicalRealloc? _guardRealloc(
-    WASIComponentCanonicalRealloc? realloc,
-  ) {
+  ComponentCanonicalRealloc? _guardRealloc(ComponentCanonicalRealloc? realloc) {
     if (realloc == null) {
       return null;
     }
@@ -1500,11 +1487,11 @@ final class WASIComponentCanonicalAdapterOperation {
         );
   }
 
-  WASIComponentCanonicalBorrowLowering? _openBorrowLowering() {
-    if (_asyncHost is WASIComponentCanonicalHandleBindings) return null;
-    if (kind != WasmComponentCanonicalKind.lift ||
+  ComponentCanonicalBorrowLowering? _openBorrowLowering() {
+    if (_asyncHost is ComponentCanonicalHandleBindings) return null;
+    if (kind != ComponentCanonicalKind.lift ||
         !plan.resourceUses.any(
-          (use) => use.handleKind == WASIComponentResourceHandleKind.borrow,
+          (use) => use.handleKind == ComponentResourceHandleKind.borrow,
         )) {
       return null;
     }
@@ -1513,7 +1500,7 @@ final class WASIComponentCanonicalAdapterOperation {
 
   List<Object?> _lowerBorrowArguments(
     List<Object?> args,
-    WASIComponentCanonicalBorrowLowering? lowering,
+    ComponentCanonicalBorrowLowering? lowering,
   ) {
     if (lowering == null) {
       return args;
@@ -1521,14 +1508,14 @@ final class WASIComponentCanonicalAdapterOperation {
     return List<Object?>.generate(plan.params.length, (index) {
       final valuePlan = plan.params[index];
       if (!valuePlan.resourceUses.any(
-        (use) => use.handleKind == WASIComponentResourceHandleKind.borrow,
+        (use) => use.handleKind == ComponentResourceHandleKind.borrow,
       )) {
         return args[index];
       }
       final layout = valuePlan.flatLayout;
       if (layout == null) {
         throw UnsupportedError(
-          'WASI component canonical adapter value ${valuePlan.path} cannot '
+          'Component canonical adapter value ${valuePlan.path} cannot '
           'lower canonical borrows without a flat layout.',
         );
       }
@@ -1544,13 +1531,13 @@ final class WASIComponentCanonicalAdapterOperation {
   List<Object?> _storeFlatResult(
     Object? result,
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ) => _withHandleLowering(() {
     final resultPlan = plan.result;
     if (resultPlan == null) {
       if (result != null) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex expected no result.',
+          'Component canonical adapter index $canonicalIndex expected no result.',
         );
       }
       return const <Object?>[];
@@ -1568,7 +1555,7 @@ final class WASIComponentCanonicalAdapterOperation {
   List<Object?> _loadMemoryArgs(wasm.Memory memory, List<int> paramPointers) {
     if (paramPointers.length != plan.params.length) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex expected '
+        'Component canonical adapter index $canonicalIndex expected '
         '${plan.params.length} memory parameter pointers, got '
         '${paramPointers.length}.',
       );
@@ -1588,25 +1575,25 @@ final class WASIComponentCanonicalAdapterOperation {
     wasm.Memory memory,
     Object? result, {
     required int? resultPointer,
-    required WASIComponentCanonicalRealloc? realloc,
+    required ComponentCanonicalRealloc? realloc,
   }) {
     final resultPlan = plan.result;
     if (resultPlan == null) {
       if (result != null) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex expected no result.',
+          'Component canonical adapter index $canonicalIndex expected no result.',
         );
       }
       if (resultPointer != null) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex expected no result pointer.',
+          'Component canonical adapter index $canonicalIndex expected no result pointer.',
         );
       }
       return null;
     }
     if (resultPointer == null) {
       throw StateError(
-        'WASI component canonical adapter index $canonicalIndex requires a result pointer.',
+        'Component canonical adapter index $canonicalIndex requires a result pointer.',
       );
     }
     resultPlan.memoryCodec!.store(
@@ -1624,7 +1611,7 @@ final class WASIComponentCanonicalAdapterOperation {
       return;
     }
     throw UnsupportedError(
-      'WASI component canonical adapter index $canonicalIndex uses async; '
+      'Component canonical adapter index $canonicalIndex uses async; '
       'use $asyncMethod for $mode.',
     );
   }
@@ -1634,7 +1621,7 @@ final class WASIComponentCanonicalAdapterOperation {
       return;
     }
     throw UnsupportedError(
-      'WASI component canonical adapter index $canonicalIndex does not support direct value invocation.',
+      'Component canonical adapter index $canonicalIndex does not support direct value invocation.',
     );
   }
 
@@ -1643,7 +1630,7 @@ final class WASIComponentCanonicalAdapterOperation {
       return;
     }
     throw UnsupportedError(
-      'WASI component canonical adapter index $canonicalIndex does not support memory-backed invocation.',
+      'Component canonical adapter index $canonicalIndex does not support memory-backed invocation.',
     );
   }
 
@@ -1653,7 +1640,7 @@ final class WASIComponentCanonicalAdapterOperation {
     if (resultPlan == null) {
       if (result != null) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex expected no result.',
+          'Component canonical adapter index $canonicalIndex expected no result.',
         );
       }
       return null;
@@ -1667,7 +1654,7 @@ final class WASIComponentCanonicalAdapterOperation {
     if (resultPlan == null) {
       if (result != null) {
         throw StateError(
-          'WASI component canonical adapter index $canonicalIndex expected no result.',
+          'Component canonical adapter index $canonicalIndex expected no result.',
         );
       }
       return null;
@@ -1676,7 +1663,7 @@ final class WASIComponentCanonicalAdapterOperation {
   }
 }
 
-final class _WASIComponentCanonicalCallState {
+final class _ComponentCanonicalCallState {
   var _leavingBlockedDepth = 0;
 
   void requireMayLeave(int canonicalIndex) {
@@ -1685,7 +1672,7 @@ final class _WASIComponentCanonicalCallState {
     }
     throw ComponentTrap(
       'cannot leave component instance',
-      'WASI component canonical adapter index $canonicalIndex cannot leave '
+      'Component canonical adapter index $canonicalIndex cannot leave '
           'the component instance during post-return or realloc.',
     );
   }
@@ -1714,7 +1701,7 @@ int _alignCanonicalOffset(int value, int alignment) {
 }
 
 Object? _validateDirectValue(
-  WASIComponentCanonicalAdapterValuePlan valuePlan,
+  ComponentCanonicalAdapterValuePlan valuePlan,
   Object? value,
 ) {
   final memoryCodec = valuePlan.memoryCodec;
@@ -1724,11 +1711,10 @@ Object? _validateDirectValue(
     memoryCodec.validate(valuePlan.path, value);
     return value;
   }
-  if (flatLayout?.kind == WASIComponentCanonicalAdapterFlatValueKind.resource) {
+  if (flatLayout?.kind == ComponentCanonicalAdapterFlatValueKind.resource) {
     return _flatResourceHandleToInt(flatLayout!, valuePlan.path, value);
   }
-  if (flatLayout?.kind ==
-      WASIComponentCanonicalAdapterFlatValueKind.errorContext) {
+  if (flatLayout?.kind == ComponentCanonicalAdapterFlatValueKind.errorContext) {
     return _flatErrorContextHandleToInt(valuePlan.path, value);
   }
   if (flatLayout != null) {
@@ -1736,12 +1722,12 @@ Object? _validateDirectValue(
     return value;
   }
   throw UnsupportedError(
-    'WASI component canonical adapter value ${valuePlan.path} does not support direct values.',
+    'Component canonical adapter value ${valuePlan.path} does not support direct values.',
   );
 }
 
 void _validateFlatDirectValue(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
 ) {
@@ -1751,28 +1737,25 @@ void _validateFlatDirectValue(
     return;
   }
   switch (layout.kind) {
-    case WASIComponentCanonicalAdapterFlatValueKind.stream:
-      if (value is WASIComponentStream ||
-          value is WASIComponentReadableStream) {
+    case ComponentCanonicalAdapterFlatValueKind.stream:
+      if (value is ComponentStream || value is ComponentReadableStream) {
         return;
       }
       break;
-    case WASIComponentCanonicalAdapterFlatValueKind.future:
-      if (value is WASIComponentFuture ||
-          value is WASIComponentReadableFuture) {
+    case ComponentCanonicalAdapterFlatValueKind.future:
+      if (value is ComponentFuture || value is ComponentReadableFuture) {
         return;
       }
       break;
-    case WASIComponentCanonicalAdapterFlatValueKind.record:
-    case WASIComponentCanonicalAdapterFlatValueKind.fixedList:
-    case WASIComponentCanonicalAdapterFlatValueKind.tuple:
+    case ComponentCanonicalAdapterFlatValueKind.record:
+    case ComponentCanonicalAdapterFlatValueKind.fixedList:
+    case ComponentCanonicalAdapterFlatValueKind.tuple:
       final items = switch (value) {
-        WasmComponentValueData()
+        ComponentValueData()
             when value.kind == _flatCompositeValueDataKind(layout.kind) =>
           value.itemValues,
         List<Object?>()
-            when layout.kind ==
-                WASIComponentCanonicalAdapterFlatValueKind.tuple =>
+            when layout.kind == ComponentCanonicalAdapterFlatValueKind.tuple =>
           value,
         _ => null,
       };
@@ -1788,9 +1771,9 @@ void _validateFlatDirectValue(
         );
       }
       return;
-    case WASIComponentCanonicalAdapterFlatValueKind.option:
-      if (value is! WasmComponentValueData ||
-          value.kind != WasmComponentValueDataKind.option) {
+    case ComponentCanonicalAdapterFlatValueKind.option:
+      if (value is! ComponentValueData ||
+          value.kind != ComponentValueDataKind.option) {
         break;
       }
       if (!_flatOptionIsSome(layout, path, value)) {
@@ -1805,9 +1788,9 @@ void _validateFlatDirectValue(
       }
       _validateFlatDirectValue(layout.element!, '$path.some', optionPayload);
       return;
-    case WASIComponentCanonicalAdapterFlatValueKind.result:
-      if (value is! WasmComponentValueData ||
-          value.kind != WasmComponentValueDataKind.result) {
+    case ComponentCanonicalAdapterFlatValueKind.result:
+      if (value is! ComponentValueData ||
+          value.kind != ComponentValueDataKind.result) {
         break;
       }
       final isOk = _flatResultIsOk(layout, path, value);
@@ -1828,9 +1811,9 @@ void _validateFlatDirectValue(
         resultPayload,
       );
       return;
-    case WASIComponentCanonicalAdapterFlatValueKind.variant:
-      if (value is! WasmComponentValueData ||
-          value.kind != WasmComponentValueDataKind.variant) {
+    case ComponentCanonicalAdapterFlatValueKind.variant:
+      if (value is! ComponentValueData ||
+          value.kind != ComponentValueDataKind.variant) {
         break;
       }
       final index = _flatVariantCaseIndex(layout, path, value);
@@ -1851,11 +1834,11 @@ void _validateFlatDirectValue(
         variantPayload,
       );
       return;
-    case WASIComponentCanonicalAdapterFlatValueKind.list:
-    case WASIComponentCanonicalAdapterFlatValueKind.map:
+    case ComponentCanonicalAdapterFlatValueKind.list:
+    case ComponentCanonicalAdapterFlatValueKind.map:
       final codec = layout.memoryCodec;
       if (_flatLayoutContainsAsyncHandle(layout)) {
-        if (value is! WasmComponentValueData ||
+        if (value is! ComponentValueData ||
             value.kind != _flatValueDataKind(layout.kind)) {
           break;
         }
@@ -1874,39 +1857,39 @@ void _validateFlatDirectValue(
         return;
       }
       break;
-    case WASIComponentCanonicalAdapterFlatValueKind.flags:
+    case ComponentCanonicalAdapterFlatValueKind.flags:
       _flatFlagsToBits(layout, path, value);
       return;
-    case WASIComponentCanonicalAdapterFlatValueKind.enumeration:
+    case ComponentCanonicalAdapterFlatValueKind.enumeration:
       _flatEnumerationToIndex(layout, path, value);
       return;
-    case WASIComponentCanonicalAdapterFlatValueKind.resource:
+    case ComponentCanonicalAdapterFlatValueKind.resource:
       _flatResourceHandleToInt(layout, path, value);
       return;
-    case WASIComponentCanonicalAdapterFlatValueKind.errorContext:
+    case ComponentCanonicalAdapterFlatValueKind.errorContext:
       _flatErrorContextHandleToInt(path, value);
       return;
-    case WASIComponentCanonicalAdapterFlatValueKind.primitive:
+    case ComponentCanonicalAdapterFlatValueKind.primitive:
       break;
   }
   throw StateError(
-    'WASI component canonical adapter value $path does not match '
+    'Component canonical adapter value $path does not match '
     '${layout.kind.name}.',
   );
 }
 
 ({Object? value, int nextOffset}) _loadFlatValue(
-  WASIComponentCanonicalAdapterValuePlan valuePlan,
+  ComponentCanonicalAdapterValuePlan valuePlan,
   List<Object?> flatArgs,
   int offset,
   wasm.Memory? memory,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final layout = valuePlan.flatLayout;
   if (layout == null) {
     throw UnsupportedError(
-      'WASI component canonical adapter value ${valuePlan.path} does not support flat values.',
+      'Component canonical adapter value ${valuePlan.path} does not support flat values.',
     );
   }
   return _loadFlatLayout(
@@ -1921,39 +1904,38 @@ void _validateFlatDirectValue(
 }
 
 ({Object? value, int nextOffset}) _loadFlatLayout(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
   wasm.Memory? memory,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final primitive = layout.primitive;
   if (primitive == null) {
     return switch (layout.kind) {
-      WASIComponentCanonicalAdapterFlatValueKind.record ||
-      WASIComponentCanonicalAdapterFlatValueKind.tuple ||
-      WASIComponentCanonicalAdapterFlatValueKind.fixedList =>
-        _loadFlatComposite(
-          layout,
-          path,
-          flatArgs,
-          offset,
-          memory,
-          stringEncoding,
-          asyncHost,
-        ),
-      WASIComponentCanonicalAdapterFlatValueKind.flags => _loadFlatFlags(
+      ComponentCanonicalAdapterFlatValueKind.record ||
+      ComponentCanonicalAdapterFlatValueKind.tuple ||
+      ComponentCanonicalAdapterFlatValueKind.fixedList => _loadFlatComposite(
+        layout,
+        path,
+        flatArgs,
+        offset,
+        memory,
+        stringEncoding,
+        asyncHost,
+      ),
+      ComponentCanonicalAdapterFlatValueKind.flags => _loadFlatFlags(
         layout,
         path,
         flatArgs,
         offset,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.enumeration =>
+      ComponentCanonicalAdapterFlatValueKind.enumeration =>
         _loadFlatEnumeration(layout, path, flatArgs, offset),
-      WASIComponentCanonicalAdapterFlatValueKind.list ||
-      WASIComponentCanonicalAdapterFlatValueKind.map => _loadFlatList(
+      ComponentCanonicalAdapterFlatValueKind.list ||
+      ComponentCanonicalAdapterFlatValueKind.map => _loadFlatList(
         layout,
         path,
         flatArgs,
@@ -1962,7 +1944,7 @@ void _validateFlatDirectValue(
         stringEncoding,
         asyncHost,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.option => _loadFlatOption(
+      ComponentCanonicalAdapterFlatValueKind.option => _loadFlatOption(
         layout,
         path,
         flatArgs,
@@ -1971,7 +1953,7 @@ void _validateFlatDirectValue(
         stringEncoding,
         asyncHost,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.result => _loadFlatResult(
+      ComponentCanonicalAdapterFlatValueKind.result => _loadFlatResult(
         layout,
         path,
         flatArgs,
@@ -1980,7 +1962,7 @@ void _validateFlatDirectValue(
         stringEncoding,
         asyncHost,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.variant => _loadFlatVariant(
+      ComponentCanonicalAdapterFlatValueKind.variant => _loadFlatVariant(
         layout,
         path,
         flatArgs,
@@ -1989,34 +1971,39 @@ void _validateFlatDirectValue(
         stringEncoding,
         asyncHost,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.resource => _loadFlatResource(
+      ComponentCanonicalAdapterFlatValueKind.resource => _loadFlatResource(
         layout,
         path,
         flatArgs,
         offset,
         asyncHost,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.errorContext =>
+      ComponentCanonicalAdapterFlatValueKind.errorContext =>
         _loadFlatErrorContext(path, flatArgs, offset, asyncHost),
-      WASIComponentCanonicalAdapterFlatValueKind.stream ||
-      WASIComponentCanonicalAdapterFlatValueKind.future =>
-        _loadFlatAsyncEndpoint(layout, path, flatArgs, offset, asyncHost),
-      WASIComponentCanonicalAdapterFlatValueKind.primitive => throw StateError(
+      ComponentCanonicalAdapterFlatValueKind.stream ||
+      ComponentCanonicalAdapterFlatValueKind.future => _loadFlatAsyncEndpoint(
+        layout,
+        path,
+        flatArgs,
+        offset,
+        asyncHost,
+      ),
+      ComponentCanonicalAdapterFlatValueKind.primitive => throw StateError(
         'Primitive flat layout without a primitive type.',
       ),
     };
   }
-  if (primitive == WasmComponentPrimitiveValueType.string) {
+  if (primitive == ComponentPrimitiveValueType.string) {
     if (offset + 2 > flatArgs.length) {
       throw StateError(
-        'WASI component canonical adapter value $path expected 2 flat string arguments.',
+        'Component canonical adapter value $path expected 2 flat string arguments.',
       );
     }
     final memoryRef = _requireMemory(memory, path);
     final pointer = _expectFlatU32(path, flatArgs[offset]);
     final length = _expectFlatU32(path, flatArgs[offset + 1]);
     return (
-      value: readWASIComponentCanonicalString(
+      value: readComponentCanonicalString(
         memoryRef,
         pointer,
         length,
@@ -2027,7 +2014,7 @@ void _validateFlatDirectValue(
   }
   if (offset >= flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected a flat argument.',
+      'Component canonical adapter value $path expected a flat argument.',
     );
   }
   final value = _flatPrimitiveToComponentValue(
@@ -2039,20 +2026,20 @@ void _validateFlatDirectValue(
 }
 
 ({Object? value, int nextOffset}) _loadFlatFlags(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
 ) {
   if (offset >= flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected a flat flags argument.',
+      'Component canonical adapter value $path expected a flat flags argument.',
     );
   }
   final bits = _expectFlatU32(path, flatArgs[offset]);
   return (
-    value: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.flags,
+    value: ComponentValueData(
+      kind: ComponentValueDataKind.flags,
       rawBytes: Uint8List(0),
       labels: _activeFlatFlagLabels(layout, bits),
     ),
@@ -2061,21 +2048,21 @@ void _validateFlatDirectValue(
 }
 
 ({Object? value, int nextOffset}) _loadFlatEnumeration(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
 ) {
   if (offset >= flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected a flat enum argument.',
+      'Component canonical adapter value $path expected a flat enum argument.',
     );
   }
   final index = _expectFlatU32(path, flatArgs[offset]);
   _checkFlatEnumIndex(path, layout.labels, index);
   return (
-    value: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.enumeration,
+    value: ComponentValueData(
+      kind: ComponentValueDataKind.enumeration,
       rawBytes: Uint8List(0),
       index: index,
       label: layout.labels[index],
@@ -2085,25 +2072,25 @@ void _validateFlatDirectValue(
 }
 
 ({Object? value, int nextOffset}) _loadFlatOption(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
   wasm.Memory? memory,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   if (offset + layout.flatLength > flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected ${layout.flatLength} flat option arguments.',
+      'Component canonical adapter value $path expected ${layout.flatLength} flat option arguments.',
     );
   }
   final tag = _expectFlatU32(path, flatArgs[offset]);
   final element = layout.element!;
   if (tag == 0) {
     return (
-      value: WasmComponentValueData(
-        kind: WasmComponentValueDataKind.option,
+      value: ComponentValueData(
+        kind: ComponentValueDataKind.option,
         rawBytes: Uint8List(0),
         index: 0,
         label: 'none',
@@ -2128,40 +2115,36 @@ void _validateFlatDirectValue(
       loaded.value,
     );
     return (
-      value: WasmComponentValueData(
-        kind: WasmComponentValueDataKind.option,
+      value: ComponentValueData(
+        kind: ComponentValueDataKind.option,
         rawBytes: Uint8List(0),
         index: 1,
         label: 'some',
-        associatedValue: associated is WasmComponentValueData
-            ? associated
-            : null,
-        associatedPayload: associated is WasmComponentValueData
-            ? null
-            : associated,
+        associatedValue: associated is ComponentValueData ? associated : null,
+        associatedPayload: associated is ComponentValueData ? null : associated,
         isSome: true,
       ),
       nextOffset: offset + layout.flatLength,
     );
   }
   throw ComponentInvalidDiscriminant(
-    'WASI component canonical adapter value $path has invalid option tag $tag.',
+    'Component canonical adapter value $path has invalid option tag $tag.',
   );
 }
 
 ({Object? value, int nextOffset}) _loadFlatResult(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
   wasm.Memory? memory,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final flatLength = layout.flatLength;
   if (offset + flatLength > flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected $flatLength flat result arguments.',
+      'Component canonical adapter value $path expected $flatLength flat result arguments.',
     );
   }
   final tag = _expectFlatU32(path, flatArgs[offset]);
@@ -2198,46 +2181,42 @@ void _validateFlatDirectValue(
       );
     }
     return (
-      value: WasmComponentValueData(
-        kind: WasmComponentValueDataKind.result,
+      value: ComponentValueData(
+        kind: ComponentValueDataKind.result,
         rawBytes: Uint8List(0),
         index: tag,
         label: label,
-        associatedValue: associated is WasmComponentValueData
-            ? associated
-            : null,
-        associatedPayload: associated is WasmComponentValueData
-            ? null
-            : associated,
+        associatedValue: associated is ComponentValueData ? associated : null,
+        associatedPayload: associated is ComponentValueData ? null : associated,
         isOk: isOk,
       ),
       nextOffset: offset + flatLength,
     );
   }
   throw ComponentInvalidDiscriminant(
-    'WASI component canonical adapter value $path has invalid result tag $tag.',
+    'Component canonical adapter value $path has invalid result tag $tag.',
   );
 }
 
 ({Object? value, int nextOffset}) _loadFlatVariant(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
   wasm.Memory? memory,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final flatLength = layout.flatLength;
   if (offset + flatLength > flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected $flatLength flat variant arguments.',
+      'Component canonical adapter value $path expected $flatLength flat variant arguments.',
     );
   }
   final tag = _expectFlatU32(path, flatArgs[offset]);
   if (tag < 0 || tag >= layout.cases.length) {
     throw ComponentInvalidDiscriminant(
-      'WASI component canonical adapter value $path has invalid variant tag $tag.',
+      'Component canonical adapter value $path has invalid variant tag $tag.',
     );
   }
   final case_ = layout.cases[tag];
@@ -2271,38 +2250,36 @@ void _validateFlatDirectValue(
     );
   }
   return (
-    value: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.variant,
+    value: ComponentValueData(
+      kind: ComponentValueDataKind.variant,
       rawBytes: Uint8List(0),
       index: tag,
       label: case_.label,
-      associatedValue: associated is WasmComponentValueData ? associated : null,
-      associatedPayload: associated is WasmComponentValueData
-          ? null
-          : associated,
+      associatedValue: associated is ComponentValueData ? associated : null,
+      associatedPayload: associated is ComponentValueData ? null : associated,
     ),
     nextOffset: offset + flatLength,
   );
 }
 
 ({Object? value, int nextOffset}) _loadFlatResource(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   if (offset >= flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected a flat resource handle.',
+      'Component canonical adapter value $path expected a flat resource handle.',
     );
   }
   return (
-    value: asyncHost is WASIComponentCanonicalHandleBindings
+    value: asyncHost is ComponentCanonicalHandleBindings
         ? asyncHost.liftResourceHandle(
             layout.resourceTypeIndex!,
             _expectFlatResourceHandle(path, flatArgs[offset]),
-            owned: layout.handleKind == WASIComponentResourceHandleKind.own,
+            owned: layout.handleKind == ComponentResourceHandleKind.own,
             path: path,
           )
         : _expectFlatResourceHandle(path, flatArgs[offset]),
@@ -2314,15 +2291,15 @@ void _validateFlatDirectValue(
   String path,
   List<Object?> flatArgs,
   int offset,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   if (offset >= flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected a flat error-context handle.',
+      'Component canonical adapter value $path expected a flat error-context handle.',
     );
   }
   return (
-    value: asyncHost is WASIComponentCanonicalHandleBindings
+    value: asyncHost is ComponentCanonicalHandleBindings
         ? asyncHost.liftErrorContextHandle(
             _expectFlatErrorContextHandle(path, flatArgs[offset]),
           )
@@ -2332,22 +2309,22 @@ void _validateFlatDirectValue(
 }
 
 ({Object? value, int nextOffset}) _loadFlatAsyncEndpoint(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   if (offset >= flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected an async endpoint handle.',
+      'Component canonical adapter value $path expected an async endpoint handle.',
     );
   }
   final host = asyncHost;
   final typeIndex = layout.asyncTypeIndex;
   if (host == null || typeIndex == null) {
     throw StateError(
-      'WASI component canonical adapter value $path has no async endpoint host.',
+      'Component canonical adapter value $path has no async endpoint host.',
     );
   }
   return (
@@ -2360,17 +2337,17 @@ void _validateFlatDirectValue(
 }
 
 ({Object? value, int nextOffset}) _loadFlatList(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
   wasm.Memory? memory,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   if (offset + 2 > flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected 2 flat list arguments.',
+      'Component canonical adapter value $path expected 2 flat list arguments.',
     );
   }
   final memoryRef = _requireMemory(memory, path);
@@ -2389,13 +2366,13 @@ void _validateFlatDirectValue(
 }
 
 ({Object? value, int nextOffset}) _loadFlatComposite(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   List<Object?> flatArgs,
   int offset,
   wasm.Memory? memory,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final items = <Object?>[];
   var nextOffset = offset;
@@ -2415,20 +2392,20 @@ void _validateFlatDirectValue(
     );
     nextOffset = loaded.nextOffset;
   }
-  if (items.every((item) => item is WasmComponentValueData)) {
+  if (items.every((item) => item is ComponentValueData)) {
     return (
-      value: WasmComponentValueData(
+      value: ComponentValueData(
         kind: _flatCompositeValueDataKind(layout.kind),
         rawBytes: Uint8List(0),
-        items: List<WasmComponentValueData>.unmodifiable(
-          items.cast<WasmComponentValueData>(),
+        items: List<ComponentValueData>.unmodifiable(
+          items.cast<ComponentValueData>(),
         ),
       ),
       nextOffset: nextOffset,
     );
   }
   return (
-    value: WasmComponentValueData(
+    value: ComponentValueData(
       kind: _flatCompositeValueDataKind(layout.kind),
       rawBytes: Uint8List(0),
       runtimeItems: List<Object?>.unmodifiable(items),
@@ -2438,17 +2415,17 @@ void _validateFlatDirectValue(
 }
 
 List<Object?> _storeFlatValue(
-  WASIComponentCanonicalAdapterValuePlan valuePlan,
+  ComponentCanonicalAdapterValuePlan valuePlan,
   Object? value,
   wasm.Memory? memory,
-  WASIComponentCanonicalRealloc? realloc,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final layout = valuePlan.flatLayout;
   if (layout == null) {
     throw UnsupportedError(
-      'WASI component canonical adapter value ${valuePlan.path} does not support flat values.',
+      'Component canonical adapter value ${valuePlan.path} does not support flat values.',
     );
   }
   if (!_flatLayoutContainsHandle(layout)) {
@@ -2466,17 +2443,17 @@ List<Object?> _storeFlatValue(
 }
 
 ({int alignment, int byteLength})? _flatHandleMemoryLayout(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
 ) {
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.resource ||
-      layout.kind == WASIComponentCanonicalAdapterFlatValueKind.errorContext ||
-      layout.kind == WASIComponentCanonicalAdapterFlatValueKind.stream ||
-      layout.kind == WASIComponentCanonicalAdapterFlatValueKind.future) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.resource ||
+      layout.kind == ComponentCanonicalAdapterFlatValueKind.errorContext ||
+      layout.kind == ComponentCanonicalAdapterFlatValueKind.stream ||
+      layout.kind == ComponentCanonicalAdapterFlatValueKind.future) {
     return (alignment: 4, byteLength: 4);
   }
-  if (layout.kind != WASIComponentCanonicalAdapterFlatValueKind.record &&
-      layout.kind != WASIComponentCanonicalAdapterFlatValueKind.tuple &&
-      layout.kind != WASIComponentCanonicalAdapterFlatValueKind.fixedList) {
+  if (layout.kind != ComponentCanonicalAdapterFlatValueKind.record &&
+      layout.kind != ComponentCanonicalAdapterFlatValueKind.tuple &&
+      layout.kind != ComponentCanonicalAdapterFlatValueKind.fixedList) {
     return null;
   }
   var alignment = 1;
@@ -2499,85 +2476,83 @@ List<Object?> _storeFlatValue(
 }
 
 bool _flatLayoutContainsAsyncHandle(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
 ) {
   switch (layout.kind) {
-    case WASIComponentCanonicalAdapterFlatValueKind.stream:
-    case WASIComponentCanonicalAdapterFlatValueKind.future:
+    case ComponentCanonicalAdapterFlatValueKind.stream:
+    case ComponentCanonicalAdapterFlatValueKind.future:
       return true;
-    case WASIComponentCanonicalAdapterFlatValueKind.record:
-    case WASIComponentCanonicalAdapterFlatValueKind.tuple:
-    case WASIComponentCanonicalAdapterFlatValueKind.fixedList:
+    case ComponentCanonicalAdapterFlatValueKind.record:
+    case ComponentCanonicalAdapterFlatValueKind.tuple:
+    case ComponentCanonicalAdapterFlatValueKind.fixedList:
       return layout.fields.any(
         (field) => _flatLayoutContainsAsyncHandle(field.value),
       );
-    case WASIComponentCanonicalAdapterFlatValueKind.list:
-    case WASIComponentCanonicalAdapterFlatValueKind.map:
-    case WASIComponentCanonicalAdapterFlatValueKind.option:
+    case ComponentCanonicalAdapterFlatValueKind.list:
+    case ComponentCanonicalAdapterFlatValueKind.map:
+    case ComponentCanonicalAdapterFlatValueKind.option:
       return _flatLayoutContainsAsyncHandle(layout.element!);
-    case WASIComponentCanonicalAdapterFlatValueKind.result:
+    case ComponentCanonicalAdapterFlatValueKind.result:
       return (layout.ok != null &&
               _flatLayoutContainsAsyncHandle(layout.ok!)) ||
           (layout.error != null &&
               _flatLayoutContainsAsyncHandle(layout.error!));
-    case WASIComponentCanonicalAdapterFlatValueKind.variant:
+    case ComponentCanonicalAdapterFlatValueKind.variant:
       return layout.cases.any(
         (case_) =>
             case_.value != null && _flatLayoutContainsAsyncHandle(case_.value!),
       );
-    case WASIComponentCanonicalAdapterFlatValueKind.primitive:
-    case WASIComponentCanonicalAdapterFlatValueKind.flags:
-    case WASIComponentCanonicalAdapterFlatValueKind.enumeration:
-    case WASIComponentCanonicalAdapterFlatValueKind.resource:
-    case WASIComponentCanonicalAdapterFlatValueKind.errorContext:
+    case ComponentCanonicalAdapterFlatValueKind.primitive:
+    case ComponentCanonicalAdapterFlatValueKind.flags:
+    case ComponentCanonicalAdapterFlatValueKind.enumeration:
+    case ComponentCanonicalAdapterFlatValueKind.resource:
+    case ComponentCanonicalAdapterFlatValueKind.errorContext:
       return false;
   }
 }
 
-bool _flatLayoutContainsHandle(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
-) {
+bool _flatLayoutContainsHandle(ComponentCanonicalAdapterFlatValuePlan layout) {
   switch (layout.kind) {
-    case WASIComponentCanonicalAdapterFlatValueKind.stream:
-    case WASIComponentCanonicalAdapterFlatValueKind.future:
+    case ComponentCanonicalAdapterFlatValueKind.stream:
+    case ComponentCanonicalAdapterFlatValueKind.future:
       return true;
-    case WASIComponentCanonicalAdapterFlatValueKind.record:
-    case WASIComponentCanonicalAdapterFlatValueKind.tuple:
-    case WASIComponentCanonicalAdapterFlatValueKind.fixedList:
+    case ComponentCanonicalAdapterFlatValueKind.record:
+    case ComponentCanonicalAdapterFlatValueKind.tuple:
+    case ComponentCanonicalAdapterFlatValueKind.fixedList:
       return layout.fields.any(
         (field) => _flatLayoutContainsHandle(field.value),
       );
-    case WASIComponentCanonicalAdapterFlatValueKind.list:
-    case WASIComponentCanonicalAdapterFlatValueKind.map:
-    case WASIComponentCanonicalAdapterFlatValueKind.option:
+    case ComponentCanonicalAdapterFlatValueKind.list:
+    case ComponentCanonicalAdapterFlatValueKind.map:
+    case ComponentCanonicalAdapterFlatValueKind.option:
       return _flatLayoutContainsHandle(layout.element!);
-    case WASIComponentCanonicalAdapterFlatValueKind.result:
+    case ComponentCanonicalAdapterFlatValueKind.result:
       return (layout.ok != null && _flatLayoutContainsHandle(layout.ok!)) ||
           (layout.error != null && _flatLayoutContainsHandle(layout.error!));
-    case WASIComponentCanonicalAdapterFlatValueKind.variant:
+    case ComponentCanonicalAdapterFlatValueKind.variant:
       return layout.cases.any(
         (case_) =>
             case_.value != null && _flatLayoutContainsHandle(case_.value!),
       );
-    case WASIComponentCanonicalAdapterFlatValueKind.primitive:
-    case WASIComponentCanonicalAdapterFlatValueKind.flags:
-    case WASIComponentCanonicalAdapterFlatValueKind.enumeration:
+    case ComponentCanonicalAdapterFlatValueKind.primitive:
+    case ComponentCanonicalAdapterFlatValueKind.flags:
+    case ComponentCanonicalAdapterFlatValueKind.enumeration:
       return false;
-    case WASIComponentCanonicalAdapterFlatValueKind.resource:
-    case WASIComponentCanonicalAdapterFlatValueKind.errorContext:
+    case ComponentCanonicalAdapterFlatValueKind.resource:
+    case ComponentCanonicalAdapterFlatValueKind.errorContext:
       return true;
   }
 }
 
 bool _flatLayoutContainsErrorContext(
-  WASIComponentCanonicalAdapterFlatValuePlan? layout,
+  ComponentCanonicalAdapterFlatValuePlan? layout,
 ) {
   if (layout == null) return false;
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.errorContext) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.errorContext) {
     return true;
   }
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.stream ||
-      layout.kind == WASIComponentCanonicalAdapterFlatValueKind.future) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.stream ||
+      layout.kind == ComponentCanonicalAdapterFlatValueKind.future) {
     return false;
   }
   return layout.fields.any(
@@ -2590,76 +2565,75 @@ bool _flatLayoutContainsErrorContext(
 }
 
 Object? _lowerCanonicalBorrowHandles(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentCanonicalBorrowHandleLowerer lowerBorrow,
+  ComponentCanonicalBorrowHandleLowerer lowerBorrow,
 ) {
   switch (layout.kind) {
-    case WASIComponentCanonicalAdapterFlatValueKind.resource:
-      if (layout.handleKind != WASIComponentResourceHandleKind.borrow) {
+    case ComponentCanonicalAdapterFlatValueKind.resource:
+      if (layout.handleKind != ComponentResourceHandleKind.borrow) {
         return value;
       }
       final lowered = lowerBorrow(
         _flatResourceHandleToInt(layout, path, value),
       );
-      return value is WasmComponentValueData
+      return value is ComponentValueData
           ? _resourceHandleDataFromFlatValue(path, lowered)
           : lowered;
-    case WASIComponentCanonicalAdapterFlatValueKind.record:
-    case WASIComponentCanonicalAdapterFlatValueKind.tuple:
-    case WASIComponentCanonicalAdapterFlatValueKind.fixedList:
-    case WASIComponentCanonicalAdapterFlatValueKind.list:
-    case WASIComponentCanonicalAdapterFlatValueKind.map:
+    case ComponentCanonicalAdapterFlatValueKind.record:
+    case ComponentCanonicalAdapterFlatValueKind.tuple:
+    case ComponentCanonicalAdapterFlatValueKind.fixedList:
+    case ComponentCanonicalAdapterFlatValueKind.list:
+    case ComponentCanonicalAdapterFlatValueKind.map:
       return _lowerCanonicalBorrowComposite(layout, path, value, lowerBorrow);
-    case WASIComponentCanonicalAdapterFlatValueKind.option:
-    case WASIComponentCanonicalAdapterFlatValueKind.result:
-    case WASIComponentCanonicalAdapterFlatValueKind.variant:
+    case ComponentCanonicalAdapterFlatValueKind.option:
+    case ComponentCanonicalAdapterFlatValueKind.result:
+    case ComponentCanonicalAdapterFlatValueKind.variant:
       return _lowerCanonicalBorrowVariant(layout, path, value, lowerBorrow);
-    case WASIComponentCanonicalAdapterFlatValueKind.primitive:
-    case WASIComponentCanonicalAdapterFlatValueKind.flags:
-    case WASIComponentCanonicalAdapterFlatValueKind.enumeration:
-    case WASIComponentCanonicalAdapterFlatValueKind.errorContext:
-    case WASIComponentCanonicalAdapterFlatValueKind.stream:
-    case WASIComponentCanonicalAdapterFlatValueKind.future:
+    case ComponentCanonicalAdapterFlatValueKind.primitive:
+    case ComponentCanonicalAdapterFlatValueKind.flags:
+    case ComponentCanonicalAdapterFlatValueKind.enumeration:
+    case ComponentCanonicalAdapterFlatValueKind.errorContext:
+    case ComponentCanonicalAdapterFlatValueKind.stream:
+    case ComponentCanonicalAdapterFlatValueKind.future:
       return value;
   }
 }
 
 Object? _lowerCanonicalBorrowComposite(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentCanonicalBorrowHandleLowerer lowerBorrow,
+  ComponentCanonicalBorrowHandleLowerer lowerBorrow,
 ) {
   final expectedKind = _flatValueDataKind(layout.kind);
   final sourceItems = switch (value) {
-    WasmComponentValueData() when value.kind == expectedKind =>
-      value.itemValues,
+    ComponentValueData() when value.kind == expectedKind => value.itemValues,
     List<Object?>()
-        when layout.kind == WASIComponentCanonicalAdapterFlatValueKind.tuple =>
+        when layout.kind == ComponentCanonicalAdapterFlatValueKind.tuple =>
       value,
     _ => null,
   };
   if (sourceItems == null) {
     throw StateError(
-      'WASI component canonical adapter value $path expected '
+      'Component canonical adapter value $path expected '
       '${layout.kind.name} data.',
     );
   }
   final fieldLayouts =
-      (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.list ||
-          layout.kind == WASIComponentCanonicalAdapterFlatValueKind.map)
-      ? List<WASIComponentCanonicalAdapterFlatValuePlan>.filled(
+      (layout.kind == ComponentCanonicalAdapterFlatValueKind.list ||
+          layout.kind == ComponentCanonicalAdapterFlatValueKind.map)
+      ? List<ComponentCanonicalAdapterFlatValuePlan>.filled(
           sourceItems.length,
           layout.element!,
         )
-      : <WASIComponentCanonicalAdapterFlatValuePlan>[
+      : <ComponentCanonicalAdapterFlatValuePlan>[
           for (final field in layout.fields) field.value,
         ];
   if (sourceItems.length != fieldLayouts.length) {
     throw StateError(
-      'WASI component canonical adapter value $path has '
+      'Component canonical adapter value $path has '
       '${sourceItems.length} items; expected ${fieldLayouts.length}.',
     );
   }
@@ -2667,8 +2641,8 @@ Object? _lowerCanonicalBorrowComposite(
     for (var index = 0; index < sourceItems.length; index++)
       _lowerCanonicalBorrowHandles(
         fieldLayouts[index],
-        (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.list ||
-                layout.kind == WASIComponentCanonicalAdapterFlatValueKind.map)
+        (layout.kind == ComponentCanonicalAdapterFlatValueKind.list ||
+                layout.kind == ComponentCanonicalAdapterFlatValueKind.map)
             ? '$path[$index]'
             : '$path.${layout.fields[index].label}',
         sourceItems[index],
@@ -2678,32 +2652,32 @@ Object? _lowerCanonicalBorrowComposite(
   if (value is List<Object?>) {
     return List<Object?>.unmodifiable(items);
   }
-  if (items.every((item) => item is WasmComponentValueData)) {
-    return WasmComponentValueData(
+  if (items.every((item) => item is ComponentValueData)) {
+    return ComponentValueData(
       kind: expectedKind,
-      rawBytes: (value as WasmComponentValueData).rawBytes,
-      items: List<WasmComponentValueData>.unmodifiable(
-        items.cast<WasmComponentValueData>(),
+      rawBytes: (value as ComponentValueData).rawBytes,
+      items: List<ComponentValueData>.unmodifiable(
+        items.cast<ComponentValueData>(),
       ),
     );
   }
-  return WasmComponentValueData(
+  return ComponentValueData(
     kind: expectedKind,
-    rawBytes: (value as WasmComponentValueData).rawBytes,
+    rawBytes: (value as ComponentValueData).rawBytes,
     runtimeItems: List<Object?>.unmodifiable(items),
   );
 }
 
-WasmComponentValueData _lowerCanonicalBorrowVariant(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+ComponentValueData _lowerCanonicalBorrowVariant(
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentCanonicalBorrowHandleLowerer lowerBorrow,
+  ComponentCanonicalBorrowHandleLowerer lowerBorrow,
 ) {
-  if (value is! WasmComponentValueData ||
+  if (value is! ComponentValueData ||
       value.kind != _flatValueDataKind(layout.kind)) {
     throw StateError(
-      'WASI component canonical adapter value $path expected '
+      'Component canonical adapter value $path expected '
       '${layout.kind.name} data.',
     );
   }
@@ -2713,9 +2687,7 @@ WasmComponentValueData _lowerCanonicalBorrowVariant(
     return value;
   }
   if (payload == null) {
-    throw StateError(
-      'WASI component canonical adapter value $path needs payload.',
-    );
+    throw StateError('Component canonical adapter value $path needs payload.');
   }
   return _copyVariantValue(
     value,
@@ -2729,15 +2701,15 @@ WasmComponentValueData _lowerCanonicalBorrowVariant(
 }
 
 Object? _liftAsyncHandlesFromMemory(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   switch (layout.kind) {
-    case WASIComponentCanonicalAdapterFlatValueKind.stream:
-    case WASIComponentCanonicalAdapterFlatValueKind.future:
-      final rawHandle = value is WasmComponentValueData ? value.integer : value;
+    case ComponentCanonicalAdapterFlatValueKind.stream:
+    case ComponentCanonicalAdapterFlatValueKind.future:
+      final rawHandle = value is ComponentValueData ? value.integer : value;
       return _loadFlatAsyncEndpoint(
         layout,
         path,
@@ -2745,71 +2717,71 @@ Object? _liftAsyncHandlesFromMemory(
         0,
         asyncHost,
       ).value;
-    case WASIComponentCanonicalAdapterFlatValueKind.record:
-    case WASIComponentCanonicalAdapterFlatValueKind.tuple:
-    case WASIComponentCanonicalAdapterFlatValueKind.fixedList:
-    case WASIComponentCanonicalAdapterFlatValueKind.list:
-    case WASIComponentCanonicalAdapterFlatValueKind.map:
+    case ComponentCanonicalAdapterFlatValueKind.record:
+    case ComponentCanonicalAdapterFlatValueKind.tuple:
+    case ComponentCanonicalAdapterFlatValueKind.fixedList:
+    case ComponentCanonicalAdapterFlatValueKind.list:
+    case ComponentCanonicalAdapterFlatValueKind.map:
       return _liftAsyncCompositeFromMemory(layout, path, value, asyncHost);
-    case WASIComponentCanonicalAdapterFlatValueKind.option:
-    case WASIComponentCanonicalAdapterFlatValueKind.result:
-    case WASIComponentCanonicalAdapterFlatValueKind.variant:
+    case ComponentCanonicalAdapterFlatValueKind.option:
+    case ComponentCanonicalAdapterFlatValueKind.result:
+    case ComponentCanonicalAdapterFlatValueKind.variant:
       return _liftAsyncVariantFromMemory(layout, path, value, asyncHost);
-    case WASIComponentCanonicalAdapterFlatValueKind.primitive:
-    case WASIComponentCanonicalAdapterFlatValueKind.flags:
-    case WASIComponentCanonicalAdapterFlatValueKind.enumeration:
+    case ComponentCanonicalAdapterFlatValueKind.primitive:
+    case ComponentCanonicalAdapterFlatValueKind.flags:
+    case ComponentCanonicalAdapterFlatValueKind.enumeration:
       return value;
-    case WASIComponentCanonicalAdapterFlatValueKind.resource:
+    case ComponentCanonicalAdapterFlatValueKind.resource:
       final raw = _flatResourceHandleToInt(layout, path, value);
-      final lifted = asyncHost is WASIComponentCanonicalHandleBindings
+      final lifted = asyncHost is ComponentCanonicalHandleBindings
           ? asyncHost.liftResourceHandle(
               layout.resourceTypeIndex!,
               raw,
-              owned: layout.handleKind == WASIComponentResourceHandleKind.own,
+              owned: layout.handleKind == ComponentResourceHandleKind.own,
               path: path,
             )
           : raw;
-      return value is WasmComponentValueData
+      return value is ComponentValueData
           ? _resourceHandleDataFromFlatValue(path, lifted)
           : lifted;
-    case WASIComponentCanonicalAdapterFlatValueKind.errorContext:
+    case ComponentCanonicalAdapterFlatValueKind.errorContext:
       final raw = _flatErrorContextHandleToInt(path, value);
-      final lifted = asyncHost is WASIComponentCanonicalHandleBindings
+      final lifted = asyncHost is ComponentCanonicalHandleBindings
           ? asyncHost.liftErrorContextHandle(raw)
           : raw;
-      return value is WasmComponentValueData
+      return value is ComponentValueData
           ? _errorContextHandleDataFromFlatValue(path, lifted)
           : lifted;
   }
 }
 
 Object? _liftAsyncCompositeFromMemory(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
-  if (value is! WasmComponentValueData ||
+  if (value is! ComponentValueData ||
       value.kind != _flatValueDataKind(layout.kind)) {
     throw StateError(
-      'WASI component canonical adapter value $path expected '
+      'Component canonical adapter value $path expected '
       '${layout.kind.name} memory data.',
     );
   }
   final sourceItems = value.items;
   final fieldLayouts =
-      (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.list ||
-          layout.kind == WASIComponentCanonicalAdapterFlatValueKind.map)
-      ? List<WASIComponentCanonicalAdapterFlatValuePlan>.filled(
+      (layout.kind == ComponentCanonicalAdapterFlatValueKind.list ||
+          layout.kind == ComponentCanonicalAdapterFlatValueKind.map)
+      ? List<ComponentCanonicalAdapterFlatValuePlan>.filled(
           sourceItems.length,
           layout.element!,
         )
-      : <WASIComponentCanonicalAdapterFlatValuePlan>[
+      : <ComponentCanonicalAdapterFlatValuePlan>[
           for (final field in layout.fields) field.value,
         ];
   if (sourceItems.length != fieldLayouts.length) {
     throw StateError(
-      'WASI component canonical adapter value $path has '
+      'Component canonical adapter value $path has '
       '${sourceItems.length} memory items; expected ${fieldLayouts.length}.',
     );
   }
@@ -2822,16 +2794,16 @@ Object? _liftAsyncCompositeFromMemory(
         asyncHost,
       ),
   ];
-  if (items.every((item) => item is WasmComponentValueData)) {
-    return WasmComponentValueData(
+  if (items.every((item) => item is ComponentValueData)) {
+    return ComponentValueData(
       kind: value.kind,
       rawBytes: value.rawBytes,
-      items: List<WasmComponentValueData>.unmodifiable(
-        items.cast<WasmComponentValueData>(),
+      items: List<ComponentValueData>.unmodifiable(
+        items.cast<ComponentValueData>(),
       ),
     );
   }
-  return WasmComponentValueData(
+  return ComponentValueData(
     kind: value.kind,
     rawBytes: value.rawBytes,
     runtimeItems: List<Object?>.unmodifiable(items),
@@ -2839,15 +2811,15 @@ Object? _liftAsyncCompositeFromMemory(
 }
 
 Object? _liftAsyncVariantFromMemory(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
-  if (value is! WasmComponentValueData ||
+  if (value is! ComponentValueData ||
       value.kind != _flatValueDataKind(layout.kind)) {
     throw StateError(
-      'WASI component canonical adapter value $path expected '
+      'Component canonical adapter value $path expected '
       '${layout.kind.name} memory data.',
     );
   }
@@ -2865,41 +2837,41 @@ Object? _liftAsyncVariantFromMemory(
 }
 
 Object? _lowerAsyncHandlesForMemory(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   switch (layout.kind) {
-    case WASIComponentCanonicalAdapterFlatValueKind.stream:
-    case WASIComponentCanonicalAdapterFlatValueKind.future:
-      return WasmComponentValueData(
-        kind: WasmComponentValueDataKind.integer,
+    case ComponentCanonicalAdapterFlatValueKind.stream:
+    case ComponentCanonicalAdapterFlatValueKind.future:
+      return ComponentValueData(
+        kind: ComponentValueDataKind.integer,
         rawBytes: Uint8List(0),
         integer: _storeFlatAsyncEndpoint(layout, path, value, asyncHost),
       );
-    case WASIComponentCanonicalAdapterFlatValueKind.record:
-    case WASIComponentCanonicalAdapterFlatValueKind.tuple:
-    case WASIComponentCanonicalAdapterFlatValueKind.fixedList:
-    case WASIComponentCanonicalAdapterFlatValueKind.list:
-    case WASIComponentCanonicalAdapterFlatValueKind.map:
+    case ComponentCanonicalAdapterFlatValueKind.record:
+    case ComponentCanonicalAdapterFlatValueKind.tuple:
+    case ComponentCanonicalAdapterFlatValueKind.fixedList:
+    case ComponentCanonicalAdapterFlatValueKind.list:
+    case ComponentCanonicalAdapterFlatValueKind.map:
       return _lowerAsyncCompositeForMemory(layout, path, value, asyncHost);
-    case WASIComponentCanonicalAdapterFlatValueKind.option:
-    case WASIComponentCanonicalAdapterFlatValueKind.result:
-    case WASIComponentCanonicalAdapterFlatValueKind.variant:
+    case ComponentCanonicalAdapterFlatValueKind.option:
+    case ComponentCanonicalAdapterFlatValueKind.result:
+    case ComponentCanonicalAdapterFlatValueKind.variant:
       return _lowerAsyncVariantForMemory(layout, path, value, asyncHost);
-    case WASIComponentCanonicalAdapterFlatValueKind.primitive:
-    case WASIComponentCanonicalAdapterFlatValueKind.flags:
-    case WASIComponentCanonicalAdapterFlatValueKind.enumeration:
-      return value is WasmComponentValueData
+    case ComponentCanonicalAdapterFlatValueKind.primitive:
+    case ComponentCanonicalAdapterFlatValueKind.flags:
+    case ComponentCanonicalAdapterFlatValueKind.enumeration:
+      return value is ComponentValueData
           ? value
           : _componentValueDataFromFlatValue(layout, path, value);
-    case WASIComponentCanonicalAdapterFlatValueKind.resource:
+    case ComponentCanonicalAdapterFlatValueKind.resource:
       return _resourceHandleDataFromFlatValue(
         path,
         _storeResourceHandle(layout, path, value, asyncHost),
       );
-    case WASIComponentCanonicalAdapterFlatValueKind.errorContext:
+    case ComponentCanonicalAdapterFlatValueKind.errorContext:
       return _errorContextHandleDataFromFlatValue(
         path,
         _storeErrorContextHandle(path, value, asyncHost),
@@ -2907,44 +2879,43 @@ Object? _lowerAsyncHandlesForMemory(
   }
 }
 
-WasmComponentValueData _lowerAsyncCompositeForMemory(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+ComponentValueData _lowerAsyncCompositeForMemory(
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final expectedKind = _flatValueDataKind(layout.kind);
   final sourceItems = switch (value) {
-    WasmComponentValueData() when value.kind == expectedKind =>
-      value.itemValues,
+    ComponentValueData() when value.kind == expectedKind => value.itemValues,
     List<Object?>()
-        when layout.kind == WASIComponentCanonicalAdapterFlatValueKind.tuple =>
+        when layout.kind == ComponentCanonicalAdapterFlatValueKind.tuple =>
       value,
     _ => null,
   };
   if (sourceItems == null) {
     throw StateError(
-      'WASI component canonical adapter value $path expected '
+      'Component canonical adapter value $path expected '
       '${layout.kind.name} runtime data.',
     );
   }
   final fieldLayouts =
-      (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.list ||
-          layout.kind == WASIComponentCanonicalAdapterFlatValueKind.map)
-      ? List<WASIComponentCanonicalAdapterFlatValuePlan>.filled(
+      (layout.kind == ComponentCanonicalAdapterFlatValueKind.list ||
+          layout.kind == ComponentCanonicalAdapterFlatValueKind.map)
+      ? List<ComponentCanonicalAdapterFlatValuePlan>.filled(
           sourceItems.length,
           layout.element!,
         )
-      : <WASIComponentCanonicalAdapterFlatValuePlan>[
+      : <ComponentCanonicalAdapterFlatValuePlan>[
           for (final field in layout.fields) field.value,
         ];
   if (sourceItems.length != fieldLayouts.length) {
     throw StateError(
-      'WASI component canonical adapter value $path has '
+      'Component canonical adapter value $path has '
       '${sourceItems.length} runtime items; expected ${fieldLayouts.length}.',
     );
   }
-  final items = <WasmComponentValueData>[];
+  final items = <ComponentValueData>[];
   for (var index = 0; index < sourceItems.length; index++) {
     final item = _lowerAsyncHandlesForMemory(
       fieldLayouts[index],
@@ -2952,31 +2923,31 @@ WasmComponentValueData _lowerAsyncCompositeForMemory(
       sourceItems[index],
       asyncHost,
     );
-    if (item is! WasmComponentValueData) {
+    if (item is! ComponentValueData) {
       throw StateError(
-        'WASI component canonical adapter value $path[$index] did not lower '
+        'Component canonical adapter value $path[$index] did not lower '
         'to canonical memory data.',
       );
     }
     items.add(item);
   }
-  return WasmComponentValueData(
+  return ComponentValueData(
     kind: expectedKind,
     rawBytes: Uint8List(0),
-    items: List<WasmComponentValueData>.unmodifiable(items),
+    items: List<ComponentValueData>.unmodifiable(items),
   );
 }
 
-WasmComponentValueData _lowerAsyncVariantForMemory(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+ComponentValueData _lowerAsyncVariantForMemory(
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
-  if (value is! WasmComponentValueData ||
+  if (value is! ComponentValueData ||
       value.kind != _flatValueDataKind(layout.kind)) {
     throw StateError(
-      'WASI component canonical adapter value $path expected '
+      'Component canonical adapter value $path expected '
       '${layout.kind.name} runtime data.',
     );
   }
@@ -2990,44 +2961,44 @@ WasmComponentValueData _lowerAsyncVariantForMemory(
           payload,
           asyncHost,
         );
-  if (memoryPayload != null && memoryPayload is! WasmComponentValueData) {
+  if (memoryPayload != null && memoryPayload is! ComponentValueData) {
     throw StateError(
-      'WASI component canonical adapter value $path payload did not lower '
+      'Component canonical adapter value $path payload did not lower '
       'to canonical memory data.',
     );
   }
   return _copyVariantValue(value, memoryPayload);
 }
 
-WASIComponentCanonicalAdapterFlatValuePlan? _selectedVariantPayloadLayout(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+ComponentCanonicalAdapterFlatValuePlan? _selectedVariantPayloadLayout(
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
-  WasmComponentValueData value,
+  ComponentValueData value,
 ) {
   return switch (layout.kind) {
-    WASIComponentCanonicalAdapterFlatValueKind.option =>
+    ComponentCanonicalAdapterFlatValueKind.option =>
       _flatOptionIsSome(layout, path, value) ? layout.element : null,
-    WASIComponentCanonicalAdapterFlatValueKind.result =>
+    ComponentCanonicalAdapterFlatValueKind.result =>
       _flatResultIsOk(layout, path, value) ? layout.ok : layout.error,
-    WASIComponentCanonicalAdapterFlatValueKind.variant =>
+    ComponentCanonicalAdapterFlatValueKind.variant =>
       layout.cases[_flatVariantCaseIndex(layout, path, value)].value,
     _ => throw StateError(
-      'WASI component canonical adapter value $path is not a variant.',
+      'Component canonical adapter value $path is not a variant.',
     ),
   };
 }
 
-WasmComponentValueData _copyVariantValue(
-  WasmComponentValueData value,
+ComponentValueData _copyVariantValue(
+  ComponentValueData value,
   Object? payload,
 ) {
-  return WasmComponentValueData(
+  return ComponentValueData(
     kind: value.kind,
     rawBytes: value.rawBytes,
     index: value.index,
     label: value.label,
-    associatedValue: payload is WasmComponentValueData ? payload : null,
-    associatedPayload: payload is WasmComponentValueData ? null : payload,
+    associatedValue: payload is ComponentValueData ? payload : null,
+    associatedPayload: payload is ComponentValueData ? null : payload,
     isSome: value.isSome,
     isOk: value.isOk,
   );
@@ -3056,13 +3027,13 @@ void _checkAllocatedMemoryRange(
 }
 
 Object? _loadFlatHandleMemory(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   wasm.Memory memory,
   int pointer,
   ({int alignment, int byteLength}) memoryLayout,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   _checkAllocatedMemoryRange(
     memory,
@@ -3089,7 +3060,7 @@ Object? _loadFlatHandleMemory(
   );
   if (loaded.nextOffset != flatArgs.length) {
     throw StateError(
-      'WASI component canonical adapter value $path consumed '
+      'Component canonical adapter value $path consumed '
       '${loaded.nextOffset} indirect handle values, got ${flatArgs.length}.',
     );
   }
@@ -3097,15 +3068,15 @@ Object? _loadFlatHandleMemory(
 }
 
 void _collectFlatHandleMemoryValues(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   ByteData data,
   int pointer,
   List<Object?> flatArgs,
 ) {
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.resource ||
-      layout.kind == WASIComponentCanonicalAdapterFlatValueKind.errorContext ||
-      layout.kind == WASIComponentCanonicalAdapterFlatValueKind.stream ||
-      layout.kind == WASIComponentCanonicalAdapterFlatValueKind.future) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.resource ||
+      layout.kind == ComponentCanonicalAdapterFlatValueKind.errorContext ||
+      layout.kind == ComponentCanonicalAdapterFlatValueKind.stream ||
+      layout.kind == ComponentCanonicalAdapterFlatValueKind.future) {
     flatArgs.add(data.getUint32(pointer, Endian.little));
     return;
   }
@@ -3124,17 +3095,17 @@ void _collectFlatHandleMemoryValues(
 }
 
 void _storeFlatHandleMemory(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
   wasm.Memory memory,
   int pointer,
   ({int alignment, int byteLength}) memoryLayout,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   if (pointer % memoryLayout.alignment != 0) {
     throw StateError(
-      'WASI component canonical adapter value $path pointer must be '
+      'Component canonical adapter value $path pointer must be '
       '${memoryLayout.alignment}-byte aligned.',
     );
   }
@@ -3152,15 +3123,15 @@ void _storeFlatHandleMemory(
 }
 
 void _storeFlatHandleMemoryLayout(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
   ByteData data,
   int pointer,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.stream ||
-      layout.kind == WASIComponentCanonicalAdapterFlatValueKind.future) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.stream ||
+      layout.kind == ComponentCanonicalAdapterFlatValueKind.future) {
     data.setUint32(
       pointer,
       _storeFlatAsyncEndpoint(layout, path, value, asyncHost),
@@ -3168,7 +3139,7 @@ void _storeFlatHandleMemoryLayout(
     );
     return;
   }
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.resource) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.resource) {
     data.setUint32(
       pointer,
       _storeResourceHandle(layout, path, value, asyncHost),
@@ -3176,7 +3147,7 @@ void _storeFlatHandleMemoryLayout(
     );
     return;
   }
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.errorContext) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.errorContext) {
     data.setUint32(
       pointer,
       _storeErrorContextHandle(path, value, asyncHost),
@@ -3185,17 +3156,17 @@ void _storeFlatHandleMemoryLayout(
     return;
   }
   final items = switch (value) {
-    WasmComponentValueData()
+    ComponentValueData()
         when value.kind == _flatCompositeValueDataKind(layout.kind) =>
       value.itemValues,
     List<Object?>()
-        when layout.kind == WASIComponentCanonicalAdapterFlatValueKind.tuple =>
+        when layout.kind == ComponentCanonicalAdapterFlatValueKind.tuple =>
       value,
     _ => null,
   };
   if (items == null || items.length != layout.fields.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected '
+      'Component canonical adapter value $path expected '
       '${layout.kind.name} data.',
     );
   }
@@ -3217,37 +3188,36 @@ void _storeFlatHandleMemoryLayout(
 }
 
 List<Object?> _storeFlatLayout(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
   wasm.Memory? memory,
-  WASIComponentCanonicalRealloc? realloc,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final primitive = layout.primitive;
   if (primitive == null) {
     return switch (layout.kind) {
-      WASIComponentCanonicalAdapterFlatValueKind.record ||
-      WASIComponentCanonicalAdapterFlatValueKind.tuple ||
-      WASIComponentCanonicalAdapterFlatValueKind.fixedList =>
-        _storeFlatComposite(
-          layout,
-          path,
-          value,
-          memory,
-          realloc,
-          stringEncoding,
-          asyncHost,
-        ),
-      WASIComponentCanonicalAdapterFlatValueKind.flags => <Object?>[
+      ComponentCanonicalAdapterFlatValueKind.record ||
+      ComponentCanonicalAdapterFlatValueKind.tuple ||
+      ComponentCanonicalAdapterFlatValueKind.fixedList => _storeFlatComposite(
+        layout,
+        path,
+        value,
+        memory,
+        realloc,
+        stringEncoding,
+        asyncHost,
+      ),
+      ComponentCanonicalAdapterFlatValueKind.flags => <Object?>[
         _flatFlagsToBits(layout, path, value),
       ],
-      WASIComponentCanonicalAdapterFlatValueKind.enumeration => <Object?>[
+      ComponentCanonicalAdapterFlatValueKind.enumeration => <Object?>[
         _flatEnumerationToIndex(layout, path, value),
       ],
-      WASIComponentCanonicalAdapterFlatValueKind.list ||
-      WASIComponentCanonicalAdapterFlatValueKind.map => _storeFlatList(
+      ComponentCanonicalAdapterFlatValueKind.list ||
+      ComponentCanonicalAdapterFlatValueKind.map => _storeFlatList(
         layout,
         path,
         value,
@@ -3256,7 +3226,7 @@ List<Object?> _storeFlatLayout(
         stringEncoding,
         asyncHost,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.option => _storeFlatOption(
+      ComponentCanonicalAdapterFlatValueKind.option => _storeFlatOption(
         layout,
         path,
         value,
@@ -3265,7 +3235,7 @@ List<Object?> _storeFlatLayout(
         stringEncoding,
         asyncHost,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.result => _storeFlatResult(
+      ComponentCanonicalAdapterFlatValueKind.result => _storeFlatResult(
         layout,
         path,
         value,
@@ -3274,7 +3244,7 @@ List<Object?> _storeFlatLayout(
         stringEncoding,
         asyncHost,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.variant => _storeFlatVariant(
+      ComponentCanonicalAdapterFlatValueKind.variant => _storeFlatVariant(
         layout,
         path,
         value,
@@ -3283,27 +3253,27 @@ List<Object?> _storeFlatLayout(
         stringEncoding,
         asyncHost,
       ),
-      WASIComponentCanonicalAdapterFlatValueKind.resource => <Object?>[
+      ComponentCanonicalAdapterFlatValueKind.resource => <Object?>[
         _storeResourceHandle(layout, path, value, asyncHost),
       ],
-      WASIComponentCanonicalAdapterFlatValueKind.errorContext => <Object?>[
+      ComponentCanonicalAdapterFlatValueKind.errorContext => <Object?>[
         _storeErrorContextHandle(path, value, asyncHost),
       ],
-      WASIComponentCanonicalAdapterFlatValueKind.stream ||
-      WASIComponentCanonicalAdapterFlatValueKind.future => <Object?>[
+      ComponentCanonicalAdapterFlatValueKind.stream ||
+      ComponentCanonicalAdapterFlatValueKind.future => <Object?>[
         _storeFlatAsyncEndpoint(layout, path, value, asyncHost),
       ],
-      WASIComponentCanonicalAdapterFlatValueKind.primitive => throw StateError(
+      ComponentCanonicalAdapterFlatValueKind.primitive => throw StateError(
         'Primitive flat layout without a primitive type.',
       ),
     };
   }
-  if (primitive == WasmComponentPrimitiveValueType.string) {
+  if (primitive == ComponentPrimitiveValueType.string) {
     final memoryRef = _requireMemory(memory, path);
-    final memoryString = writeWASIComponentCanonicalString(
+    final memoryString = writeComponentCanonicalString(
       memoryRef,
       _requireRealloc(realloc, path),
-      (value is WasmComponentValueData
+      (value is ComponentValueData
               ? _primitiveValueFromData(primitive, path, value)
               : value)
           as String,
@@ -3315,26 +3285,26 @@ List<Object?> _storeFlatLayout(
 }
 
 List<Object?> _storeFlatComposite(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
   wasm.Memory? memory,
-  WASIComponentCanonicalRealloc? realloc,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final items = switch (value) {
-    WasmComponentValueData()
+    ComponentValueData()
         when value.kind == _flatCompositeValueDataKind(layout.kind) =>
       value.itemValues,
     List<Object?>()
-        when layout.kind == WASIComponentCanonicalAdapterFlatValueKind.tuple =>
+        when layout.kind == ComponentCanonicalAdapterFlatValueKind.tuple =>
       value,
     _ => null,
   };
   if (items == null || items.length != layout.fields.length) {
     throw StateError(
-      'WASI component canonical adapter value $path expected ${layout.kind.name} data.',
+      'Component canonical adapter value $path expected ${layout.kind.name} data.',
     );
   }
   final flat = <Object?>[];
@@ -3355,16 +3325,16 @@ List<Object?> _storeFlatComposite(
   return flat;
 }
 
-WasmComponentValueData _componentValueDataFromFlatValue(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+ComponentValueData _componentValueDataFromFlatValue(
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
 ) {
   final primitive = layout.primitive;
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.resource) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.resource) {
     return _resourceHandleDataFromFlatValue(path, value);
   }
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.errorContext) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.errorContext) {
     return _errorContextHandleDataFromFlatValue(path, value);
   }
   if (primitive == null) {
@@ -3374,244 +3344,240 @@ WasmComponentValueData _componentValueDataFromFlatValue(
 }
 
 Object? _componentPayloadFromFlatValue(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
 ) {
-  if (layout.kind == WASIComponentCanonicalAdapterFlatValueKind.stream ||
-      layout.kind == WASIComponentCanonicalAdapterFlatValueKind.future) {
+  if (layout.kind == ComponentCanonicalAdapterFlatValueKind.stream ||
+      layout.kind == ComponentCanonicalAdapterFlatValueKind.future) {
     return value;
   }
   return _componentValueDataFromFlatValue(layout, path, value);
 }
 
 int _storeFlatAsyncEndpoint(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final host = asyncHost;
   final typeIndex = layout.asyncTypeIndex;
   if (host == null || typeIndex == null) {
     throw StateError(
-      'WASI component canonical adapter value $path has no async endpoint host.',
+      'Component canonical adapter value $path has no async endpoint host.',
     );
   }
   final endpoint = value;
   if (endpoint == null) {
     throw StateError(
-      'WASI component canonical adapter value $path expected an async endpoint.',
+      'Component canonical adapter value $path expected an async endpoint.',
     );
   }
   return host.lowerReadableEndpoint(typeIndex, endpoint);
 }
 
-WasmComponentValueData _nonPrimitiveDataFromComponentValue(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+ComponentValueData _nonPrimitiveDataFromComponentValue(
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
 ) {
-  if (value is WasmComponentValueData &&
+  if (value is ComponentValueData &&
       value.kind == _flatValueDataKind(layout.kind)) {
     return value;
   }
   throw StateError(
-    'WASI component canonical adapter value $path expected ${layout.kind.name} data.',
+    'Component canonical adapter value $path expected ${layout.kind.name} data.',
   );
 }
 
-WasmComponentValueData _primitiveDataFromComponentValue(
-  WasmComponentPrimitiveValueType primitive,
+ComponentValueData _primitiveDataFromComponentValue(
+  ComponentPrimitiveValueType primitive,
   String path,
   Object? value,
 ) {
   switch (primitive) {
-    case WasmComponentPrimitiveValueType.boolean:
+    case ComponentPrimitiveValueType.boolean:
       if (value is bool) {
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.boolean,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.boolean,
           rawBytes: Uint8List(0),
           boolean: value,
         );
       }
-    case WasmComponentPrimitiveValueType.s8:
-    case WasmComponentPrimitiveValueType.u8:
-    case WasmComponentPrimitiveValueType.s16:
-    case WasmComponentPrimitiveValueType.u16:
-    case WasmComponentPrimitiveValueType.s32:
-    case WasmComponentPrimitiveValueType.u32:
-    case WasmComponentPrimitiveValueType.s64:
-    case WasmComponentPrimitiveValueType.u64:
+    case ComponentPrimitiveValueType.s8:
+    case ComponentPrimitiveValueType.u8:
+    case ComponentPrimitiveValueType.s16:
+    case ComponentPrimitiveValueType.u16:
+    case ComponentPrimitiveValueType.s32:
+    case ComponentPrimitiveValueType.u32:
+    case ComponentPrimitiveValueType.s64:
+    case ComponentPrimitiveValueType.u64:
       if (value is int || value is BigInt) {
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: value,
         );
       }
-    case WasmComponentPrimitiveValueType.f32:
-    case WasmComponentPrimitiveValueType.f64:
+    case ComponentPrimitiveValueType.f32:
+    case ComponentPrimitiveValueType.f64:
       if (value is num) {
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.floatingPoint,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.floatingPoint,
           rawBytes: Uint8List(0),
           floatingPoint: value.toDouble(),
         );
       }
-    case WasmComponentPrimitiveValueType.char:
-    case WasmComponentPrimitiveValueType.string:
+    case ComponentPrimitiveValueType.char:
+    case ComponentPrimitiveValueType.string:
       if (value is String) {
-        return WasmComponentValueData(
-          kind: WasmComponentValueDataKind.string,
+        return ComponentValueData(
+          kind: ComponentValueDataKind.string,
           rawBytes: Uint8List(0),
           string: value,
         );
       }
-    case WasmComponentPrimitiveValueType.errorContext:
+    case ComponentPrimitiveValueType.errorContext:
       break;
   }
   throw StateError(
-    'WASI component canonical adapter value $path does not match ${primitive.name}.',
+    'Component canonical adapter value $path does not match ${primitive.name}.',
   );
 }
 
-WasmComponentValueDataKind _flatCompositeValueDataKind(
-  WASIComponentCanonicalAdapterFlatValueKind kind,
+ComponentValueDataKind _flatCompositeValueDataKind(
+  ComponentCanonicalAdapterFlatValueKind kind,
 ) {
   return switch (kind) {
-    WASIComponentCanonicalAdapterFlatValueKind.record =>
-      WasmComponentValueDataKind.record,
-    WASIComponentCanonicalAdapterFlatValueKind.tuple =>
-      WasmComponentValueDataKind.tuple,
-    WASIComponentCanonicalAdapterFlatValueKind.fixedList =>
-      WasmComponentValueDataKind.fixedList,
-    WASIComponentCanonicalAdapterFlatValueKind.primitive ||
-    WASIComponentCanonicalAdapterFlatValueKind.flags ||
-    WASIComponentCanonicalAdapterFlatValueKind.enumeration ||
-    WASIComponentCanonicalAdapterFlatValueKind.list ||
-    WASIComponentCanonicalAdapterFlatValueKind.map ||
-    WASIComponentCanonicalAdapterFlatValueKind.option ||
-    WASIComponentCanonicalAdapterFlatValueKind.result ||
-    WASIComponentCanonicalAdapterFlatValueKind.variant ||
-    WASIComponentCanonicalAdapterFlatValueKind.resource ||
-    WASIComponentCanonicalAdapterFlatValueKind.errorContext ||
-    WASIComponentCanonicalAdapterFlatValueKind.stream ||
-    WASIComponentCanonicalAdapterFlatValueKind.future => throw StateError(
+    ComponentCanonicalAdapterFlatValueKind.record =>
+      ComponentValueDataKind.record,
+    ComponentCanonicalAdapterFlatValueKind.tuple =>
+      ComponentValueDataKind.tuple,
+    ComponentCanonicalAdapterFlatValueKind.fixedList =>
+      ComponentValueDataKind.fixedList,
+    ComponentCanonicalAdapterFlatValueKind.primitive ||
+    ComponentCanonicalAdapterFlatValueKind.flags ||
+    ComponentCanonicalAdapterFlatValueKind.enumeration ||
+    ComponentCanonicalAdapterFlatValueKind.list ||
+    ComponentCanonicalAdapterFlatValueKind.map ||
+    ComponentCanonicalAdapterFlatValueKind.option ||
+    ComponentCanonicalAdapterFlatValueKind.result ||
+    ComponentCanonicalAdapterFlatValueKind.variant ||
+    ComponentCanonicalAdapterFlatValueKind.resource ||
+    ComponentCanonicalAdapterFlatValueKind.errorContext ||
+    ComponentCanonicalAdapterFlatValueKind.stream ||
+    ComponentCanonicalAdapterFlatValueKind.future => throw StateError(
       'Flat layout is not composite.',
     ),
   };
 }
 
-WasmComponentValueDataKind _flatValueDataKind(
-  WASIComponentCanonicalAdapterFlatValueKind kind,
+ComponentValueDataKind _flatValueDataKind(
+  ComponentCanonicalAdapterFlatValueKind kind,
 ) {
   return switch (kind) {
-    WASIComponentCanonicalAdapterFlatValueKind.record =>
-      WasmComponentValueDataKind.record,
-    WASIComponentCanonicalAdapterFlatValueKind.tuple =>
-      WasmComponentValueDataKind.tuple,
-    WASIComponentCanonicalAdapterFlatValueKind.fixedList =>
-      WasmComponentValueDataKind.fixedList,
-    WASIComponentCanonicalAdapterFlatValueKind.flags =>
-      WasmComponentValueDataKind.flags,
-    WASIComponentCanonicalAdapterFlatValueKind.enumeration =>
-      WasmComponentValueDataKind.enumeration,
-    WASIComponentCanonicalAdapterFlatValueKind.list =>
-      WasmComponentValueDataKind.list,
-    WASIComponentCanonicalAdapterFlatValueKind.map =>
-      WasmComponentValueDataKind.map,
-    WASIComponentCanonicalAdapterFlatValueKind.option =>
-      WasmComponentValueDataKind.option,
-    WASIComponentCanonicalAdapterFlatValueKind.result =>
-      WasmComponentValueDataKind.result,
-    WASIComponentCanonicalAdapterFlatValueKind.variant =>
-      WasmComponentValueDataKind.variant,
-    WASIComponentCanonicalAdapterFlatValueKind.resource =>
-      WasmComponentValueDataKind.integer,
-    WASIComponentCanonicalAdapterFlatValueKind.errorContext =>
-      WasmComponentValueDataKind.integer,
-    WASIComponentCanonicalAdapterFlatValueKind.primitive ||
-    WASIComponentCanonicalAdapterFlatValueKind.stream ||
-    WASIComponentCanonicalAdapterFlatValueKind.future => throw StateError(
+    ComponentCanonicalAdapterFlatValueKind.record =>
+      ComponentValueDataKind.record,
+    ComponentCanonicalAdapterFlatValueKind.tuple =>
+      ComponentValueDataKind.tuple,
+    ComponentCanonicalAdapterFlatValueKind.fixedList =>
+      ComponentValueDataKind.fixedList,
+    ComponentCanonicalAdapterFlatValueKind.flags =>
+      ComponentValueDataKind.flags,
+    ComponentCanonicalAdapterFlatValueKind.enumeration =>
+      ComponentValueDataKind.enumeration,
+    ComponentCanonicalAdapterFlatValueKind.list => ComponentValueDataKind.list,
+    ComponentCanonicalAdapterFlatValueKind.map => ComponentValueDataKind.map,
+    ComponentCanonicalAdapterFlatValueKind.option =>
+      ComponentValueDataKind.option,
+    ComponentCanonicalAdapterFlatValueKind.result =>
+      ComponentValueDataKind.result,
+    ComponentCanonicalAdapterFlatValueKind.variant =>
+      ComponentValueDataKind.variant,
+    ComponentCanonicalAdapterFlatValueKind.resource =>
+      ComponentValueDataKind.integer,
+    ComponentCanonicalAdapterFlatValueKind.errorContext =>
+      ComponentValueDataKind.integer,
+    ComponentCanonicalAdapterFlatValueKind.primitive ||
+    ComponentCanonicalAdapterFlatValueKind.stream ||
+    ComponentCanonicalAdapterFlatValueKind.future => throw StateError(
       'Primitive flat layouts use primitive value data.',
     ),
   };
 }
 
 int _flatResourceHandleToInt(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
 ) {
-  final direct = value is WasmComponentValueData
+  final direct = value is ComponentValueData
       ? _resourceHandleFromData(layout, path, value)
       : value;
   return _expectFlatResourceHandle(path, direct);
 }
 
-WasmComponentValueData _resourceHandleDataFromFlatValue(
+ComponentValueData _resourceHandleDataFromFlatValue(
   String path,
   Object? value,
 ) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: _expectFlatResourceHandle(path, value),
   );
 }
 
 Object? _resourceHandleFromData(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
-  WasmComponentValueData value,
+  ComponentValueData value,
 ) {
-  if (value.kind == WasmComponentValueDataKind.integer &&
-      value.integer is int) {
+  if (value.kind == ComponentValueDataKind.integer && value.integer is int) {
     return value.integer;
   }
   throw StateError(
-    'WASI component canonical adapter value $path expected ${layout.handleKind!.name} resource handle data.',
+    'Component canonical adapter value $path expected ${layout.handleKind!.name} resource handle data.',
   );
 }
 
 int _flatErrorContextHandleToInt(String path, Object? value) {
-  final direct = value is WasmComponentValueData
+  final direct = value is ComponentValueData
       ? _errorContextHandleFromData(path, value)
       : value;
   return _expectFlatErrorContextHandle(path, direct);
 }
 
-WasmComponentValueData _errorContextHandleDataFromFlatValue(
+ComponentValueData _errorContextHandleDataFromFlatValue(
   String path,
   Object? value,
 ) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: _expectFlatErrorContextHandle(path, value),
   );
 }
 
-Object? _errorContextHandleFromData(String path, WasmComponentValueData value) {
-  if (value.kind == WasmComponentValueDataKind.integer &&
-      value.integer is int) {
+Object? _errorContextHandleFromData(String path, ComponentValueData value) {
+  if (value.kind == ComponentValueDataKind.integer && value.integer is int) {
     return value.integer;
   }
   throw StateError(
-    'WASI component canonical adapter value $path expected error-context handle data.',
+    'Component canonical adapter value $path expected error-context handle data.',
   );
 }
 
 int _flatFlagsToBits(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.flags) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.flags) {
     throw StateError(
-      'WASI component canonical adapter value $path expected flags data.',
+      'Component canonical adapter value $path expected flags data.',
     );
   }
   var bits = 0;
@@ -3619,7 +3585,7 @@ int _flatFlagsToBits(
     final index = layout.labels.indexOf(label);
     if (index < 0) {
       throw StateError(
-        'WASI component canonical adapter value $path has unknown flag $label.',
+        'Component canonical adapter value $path has unknown flag $label.',
       );
     }
     bits |= 1 << index;
@@ -3628,14 +3594,14 @@ int _flatFlagsToBits(
 }
 
 int _flatEnumerationToIndex(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.enumeration) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.enumeration) {
     throw StateError(
-      'WASI component canonical adapter value $path expected enum data.',
+      'Component canonical adapter value $path expected enum data.',
     );
   }
   final index = value.index;
@@ -3651,12 +3617,12 @@ int _flatEnumerationToIndex(
     }
   }
   throw StateError(
-    'WASI component canonical adapter value $path expected a known enum case.',
+    'Component canonical adapter value $path expected a known enum case.',
   );
 }
 
 List<String> _activeFlatFlagLabels(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   int bits,
 ) {
   final active = <String>[];
@@ -3671,24 +3637,24 @@ List<String> _activeFlatFlagLabels(
 void _checkFlatEnumIndex(String path, List<String> labels, int index) {
   if (index < 0 || index >= labels.length) {
     throw ComponentInvalidDiscriminant(
-      'WASI component canonical adapter value $path has invalid enum index $index.',
+      'Component canonical adapter value $path has invalid enum index $index.',
     );
   }
 }
 
 List<Object?> _storeFlatOption(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
   wasm.Memory? memory,
-  WASIComponentCanonicalRealloc? realloc,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.option) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.option) {
     throw StateError(
-      'WASI component canonical adapter value $path expected option data.',
+      'Component canonical adapter value $path expected option data.',
     );
   }
   final element = layout.element!;
@@ -3699,7 +3665,7 @@ List<Object?> _storeFlatOption(
   final associated = value.payload;
   if (associated == null) {
     throw StateError(
-      'WASI component canonical adapter value $path.some needs payload.',
+      'Component canonical adapter value $path.some needs payload.',
     );
   }
   return <Object?>[
@@ -3717,26 +3683,26 @@ List<Object?> _storeFlatOption(
 }
 
 bool _flatOptionIsSome(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
-  WasmComponentValueData value,
+  ComponentValueData value,
 ) {
   return _flatCaseIndex(layout, path, value) == 1;
 }
 
 List<Object?> _storeFlatResult(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
   wasm.Memory? memory,
-  WASIComponentCanonicalRealloc? realloc,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.result) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.result) {
     throw StateError(
-      'WASI component canonical adapter value $path expected result data.',
+      'Component canonical adapter value $path expected result data.',
     );
   }
   final isOk = _flatResultIsOk(layout, path, value);
@@ -3758,26 +3724,26 @@ List<Object?> _storeFlatResult(
 }
 
 bool _flatResultIsOk(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
-  WasmComponentValueData value,
+  ComponentValueData value,
 ) {
   return _flatCaseIndex(layout, path, value) == 0;
 }
 
 List<Object?> _storeFlatVariant(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
   wasm.Memory? memory,
-  WASIComponentCanonicalRealloc? realloc,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.variant) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.variant) {
     throw StateError(
-      'WASI component canonical adapter value $path expected variant data.',
+      'Component canonical adapter value $path expected variant data.',
     );
   }
   final index = _flatVariantCaseIndex(layout, path, value);
@@ -3797,29 +3763,29 @@ List<Object?> _storeFlatVariant(
 }
 
 List<Object?> _storeFlatTagPayload(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   int tag,
   String label,
-  WASIComponentCanonicalAdapterFlatValuePlan? payloadLayout,
+  ComponentCanonicalAdapterFlatValuePlan? payloadLayout,
   Object? associated,
   wasm.Memory? memory,
-  WASIComponentCanonicalRealloc? realloc,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final flatLength = layout.flatLength;
   final flat = <Object?>[tag];
   if (payloadLayout == null) {
     if (associated != null) {
       throw StateError(
-        'WASI component canonical adapter value $path.$label does not take payload.',
+        'Component canonical adapter value $path.$label does not take payload.',
       );
     }
   } else {
     if (associated == null) {
       throw StateError(
-        'WASI component canonical adapter value $path.$label needs payload.',
+        'Component canonical adapter value $path.$label needs payload.',
       );
     }
     final payload = _storeFlatLayout(
@@ -3845,7 +3811,7 @@ List<Object?> _storeFlatTagPayload(
   }
   if (flat.length > flatLength) {
     throw StateError(
-      'WASI component canonical adapter value $path returned too many flat payload values.',
+      'Component canonical adapter value $path returned too many flat payload values.',
     );
   }
   final joinedTypes = layout.flatTypes.sublist(1);
@@ -3856,32 +3822,32 @@ List<Object?> _storeFlatTagPayload(
 }
 
 int _flatVariantCaseIndex(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
-  WasmComponentValueData value,
+  ComponentValueData value,
 ) {
   return _flatCaseIndex(layout, path, value);
 }
 
 int _flatCaseIndex(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
-  WasmComponentValueData value,
+  ComponentValueData value,
 ) {
   final labels = switch (layout.kind) {
-    WASIComponentCanonicalAdapterFlatValueKind.option => const <String>[
+    ComponentCanonicalAdapterFlatValueKind.option => const <String>[
       'none',
       'some',
     ],
-    WASIComponentCanonicalAdapterFlatValueKind.result => const <String>[
+    ComponentCanonicalAdapterFlatValueKind.result => const <String>[
       'ok',
       'error',
     ],
-    WASIComponentCanonicalAdapterFlatValueKind.variant => <String>[
+    ComponentCanonicalAdapterFlatValueKind.variant => <String>[
       for (final case_ in layout.cases) case_.label,
     ],
     _ => throw StateError(
-      'WASI component canonical adapter value $path is not a variant.',
+      'Component canonical adapter value $path is not a variant.',
     ),
   };
 
@@ -3889,7 +3855,7 @@ int _flatCaseIndex(
   void select(int index) {
     if (selected != null && selected != index) {
       throw StateError(
-        'WASI component canonical adapter value $path has conflicting case selectors.',
+        'Component canonical adapter value $path has conflicting case selectors.',
       );
     }
     selected = index;
@@ -3901,7 +3867,7 @@ int _flatCaseIndex(
       select(index);
     } else {
       throw StateError(
-        'WASI component canonical adapter value $path has invalid case index $index.',
+        'Component canonical adapter value $path has invalid case index $index.',
       );
     }
   }
@@ -3912,27 +3878,27 @@ int _flatCaseIndex(
       select(labelIndex);
     } else {
       throw StateError(
-        'WASI component canonical adapter value $path has unknown case label $label.',
+        'Component canonical adapter value $path has unknown case label $label.',
       );
     }
   }
 
   switch (layout.kind) {
-    case WASIComponentCanonicalAdapterFlatValueKind.option:
+    case ComponentCanonicalAdapterFlatValueKind.option:
       final isSome = value.isSome;
       if (isSome != null) {
         select(isSome ? 1 : 0);
       }
-    case WASIComponentCanonicalAdapterFlatValueKind.result:
+    case ComponentCanonicalAdapterFlatValueKind.result:
       final isOk = value.isOk;
       if (isOk != null) {
         select(isOk ? 0 : 1);
       }
-    case WASIComponentCanonicalAdapterFlatValueKind.variant:
+    case ComponentCanonicalAdapterFlatValueKind.variant:
       break;
     default:
       throw StateError(
-        'WASI component canonical adapter value $path is not a variant.',
+        'Component canonical adapter value $path is not a variant.',
       );
   }
 
@@ -3940,24 +3906,22 @@ int _flatCaseIndex(
     return selected!;
   }
   throw StateError(
-    'WASI component canonical adapter value $path expected a known variant case.',
+    'Component canonical adapter value $path expected a known variant case.',
   );
 }
 
-List<Object?> _zeroFlatValues(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
-) {
+List<Object?> _zeroFlatValues(ComponentCanonicalAdapterFlatValuePlan layout) {
   return List<Object?>.filled(layout.flatLength, 0, growable: false);
 }
 
 List<Object?> _storeFlatList(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
   wasm.Memory? memory,
-  WASIComponentCanonicalRealloc? realloc,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentAsyncEndpointBindings? asyncHost,
+  ComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentAsyncEndpointBindings? asyncHost,
 ) {
   final memoryRef = _requireMemory(memory, path);
   final memoryValue = _flatLayoutContainsHandle(layout)
@@ -3972,8 +3936,8 @@ List<Object?> _storeFlatList(
   return <Object?>[flat.pointer, flat.length];
 }
 
-WASIComponentCanonicalValueMemoryCodec _requireListMemoryCodec(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+ComponentCanonicalValueMemoryCodec _requireListMemoryCodec(
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
 ) {
   final codec = layout.memoryCodec;
@@ -3981,123 +3945,113 @@ WASIComponentCanonicalValueMemoryCodec _requireListMemoryCodec(
     return codec;
   }
   throw StateError(
-    'WASI component canonical adapter value $path expected list memory codec.',
+    'Component canonical adapter value $path expected list memory codec.',
   );
 }
 
 Object? _flatPrimitiveToComponentValue(
-  WasmComponentPrimitiveValueType primitive,
+  ComponentPrimitiveValueType primitive,
   String path,
   Object? value,
 ) {
   return switch (primitive) {
-    WasmComponentPrimitiveValueType.boolean => _expectFlatU32(path, value) != 0,
-    WasmComponentPrimitiveValueType.s8 => _expectFlatU32(
-      path,
-      value,
-    ).toSigned(8),
-    WasmComponentPrimitiveValueType.u8 => _expectFlatU32(path, value) & 0xff,
-    WasmComponentPrimitiveValueType.s16 => _expectFlatU32(
-      path,
-      value,
-    ).toSigned(16),
-    WasmComponentPrimitiveValueType.u16 => _expectFlatU32(path, value) & 0xffff,
-    WasmComponentPrimitiveValueType.s32 => _expectFlatU32(
-      path,
-      value,
-    ).toSigned(32),
-    WasmComponentPrimitiveValueType.u32 => _expectFlatU32(path, value),
-    WasmComponentPrimitiveValueType.s64 => _canonicalSignedI64(
+    ComponentPrimitiveValueType.boolean => _expectFlatU32(path, value) != 0,
+    ComponentPrimitiveValueType.s8 => _expectFlatU32(path, value).toSigned(8),
+    ComponentPrimitiveValueType.u8 => _expectFlatU32(path, value) & 0xff,
+    ComponentPrimitiveValueType.s16 => _expectFlatU32(path, value).toSigned(16),
+    ComponentPrimitiveValueType.u16 => _expectFlatU32(path, value) & 0xffff,
+    ComponentPrimitiveValueType.s32 => _expectFlatU32(path, value).toSigned(32),
+    ComponentPrimitiveValueType.u32 => _expectFlatU32(path, value),
+    ComponentPrimitiveValueType.s64 => _canonicalSignedI64(
       _expectFlatU64Bits(path, value),
     ),
-    WasmComponentPrimitiveValueType.u64 => componentInteger(
+    ComponentPrimitiveValueType.u64 => componentInteger(
       _expectFlatU64Bits(path, value),
     ),
-    WasmComponentPrimitiveValueType.f32 ||
-    WasmComponentPrimitiveValueType.f64 => _expectFlatNum(path, value),
-    WasmComponentPrimitiveValueType.char => _flatCharToString(
+    ComponentPrimitiveValueType.f32 ||
+    ComponentPrimitiveValueType.f64 => _expectFlatNum(path, value),
+    ComponentPrimitiveValueType.char => _flatCharToString(
       path,
       _expectFlatU32(path, value),
     ),
-    WasmComponentPrimitiveValueType.string => throw StateError(
+    ComponentPrimitiveValueType.string => throw StateError(
       'String flat values are handled separately.',
     ),
-    WasmComponentPrimitiveValueType.errorContext => throw UnsupportedError(
-      'WASI component canonical adapter value $path uses error-context handles.',
+    ComponentPrimitiveValueType.errorContext => throw UnsupportedError(
+      'Component canonical adapter value $path uses error-context handles.',
     ),
   };
 }
 
 Object? _componentPrimitiveToFlatValue(
-  WasmComponentPrimitiveValueType primitive,
+  ComponentPrimitiveValueType primitive,
   String path,
   Object? value,
 ) {
-  final direct = value is WasmComponentValueData
+  final direct = value is ComponentValueData
       ? _primitiveValueFromData(primitive, path, value)
       : value;
   return switch (primitive) {
-    WasmComponentPrimitiveValueType.boolean => (direct as bool) ? 1 : 0,
-    WasmComponentPrimitiveValueType.s8 ||
-    WasmComponentPrimitiveValueType.u8 ||
-    WasmComponentPrimitiveValueType.s16 ||
-    WasmComponentPrimitiveValueType.u16 ||
-    WasmComponentPrimitiveValueType.s32 ||
-    WasmComponentPrimitiveValueType.u32 => direct as int,
-    WasmComponentPrimitiveValueType.s64 ||
-    WasmComponentPrimitiveValueType.u64 => _coreI64Value(direct as Object),
-    WasmComponentPrimitiveValueType.f32 ||
-    WasmComponentPrimitiveValueType.f64 => direct as num,
-    WasmComponentPrimitiveValueType.char => _stringToFlatChar(path, direct),
-    WasmComponentPrimitiveValueType.string => throw StateError(
+    ComponentPrimitiveValueType.boolean => (direct as bool) ? 1 : 0,
+    ComponentPrimitiveValueType.s8 ||
+    ComponentPrimitiveValueType.u8 ||
+    ComponentPrimitiveValueType.s16 ||
+    ComponentPrimitiveValueType.u16 ||
+    ComponentPrimitiveValueType.s32 ||
+    ComponentPrimitiveValueType.u32 => direct as int,
+    ComponentPrimitiveValueType.s64 ||
+    ComponentPrimitiveValueType.u64 => _coreI64Value(direct as Object),
+    ComponentPrimitiveValueType.f32 ||
+    ComponentPrimitiveValueType.f64 => direct as num,
+    ComponentPrimitiveValueType.char => _stringToFlatChar(path, direct),
+    ComponentPrimitiveValueType.string => throw StateError(
       'String flat values are handled separately.',
     ),
-    WasmComponentPrimitiveValueType.errorContext => throw UnsupportedError(
-      'WASI component canonical adapter value $path uses error-context handles.',
+    ComponentPrimitiveValueType.errorContext => throw UnsupportedError(
+      'Component canonical adapter value $path uses error-context handles.',
     ),
   };
 }
 
 Object? _primitiveValueFromData(
-  WasmComponentPrimitiveValueType primitive,
+  ComponentPrimitiveValueType primitive,
   String path,
-  WasmComponentValueData value,
+  ComponentValueData value,
 ) {
   switch (primitive) {
-    case WasmComponentPrimitiveValueType.boolean:
-      if (value.kind == WasmComponentValueDataKind.boolean &&
+    case ComponentPrimitiveValueType.boolean:
+      if (value.kind == ComponentValueDataKind.boolean &&
           value.boolean != null) {
         return value.boolean;
       }
-    case WasmComponentPrimitiveValueType.s8:
-    case WasmComponentPrimitiveValueType.u8:
-    case WasmComponentPrimitiveValueType.s16:
-    case WasmComponentPrimitiveValueType.u16:
-    case WasmComponentPrimitiveValueType.s32:
-    case WasmComponentPrimitiveValueType.u32:
-    case WasmComponentPrimitiveValueType.s64:
-    case WasmComponentPrimitiveValueType.u64:
-      if (value.kind == WasmComponentValueDataKind.integer &&
+    case ComponentPrimitiveValueType.s8:
+    case ComponentPrimitiveValueType.u8:
+    case ComponentPrimitiveValueType.s16:
+    case ComponentPrimitiveValueType.u16:
+    case ComponentPrimitiveValueType.s32:
+    case ComponentPrimitiveValueType.u32:
+    case ComponentPrimitiveValueType.s64:
+    case ComponentPrimitiveValueType.u64:
+      if (value.kind == ComponentValueDataKind.integer &&
           (value.integer is int || value.integer is BigInt)) {
         return value.integer;
       }
-    case WasmComponentPrimitiveValueType.f32:
-    case WasmComponentPrimitiveValueType.f64:
-      if (value.kind == WasmComponentValueDataKind.floatingPoint &&
+    case ComponentPrimitiveValueType.f32:
+    case ComponentPrimitiveValueType.f64:
+      if (value.kind == ComponentValueDataKind.floatingPoint &&
           value.floatingPoint != null) {
         return value.floatingPoint;
       }
-    case WasmComponentPrimitiveValueType.char:
-    case WasmComponentPrimitiveValueType.string:
-      if (value.kind == WasmComponentValueDataKind.string &&
-          value.string != null) {
+    case ComponentPrimitiveValueType.char:
+    case ComponentPrimitiveValueType.string:
+      if (value.kind == ComponentValueDataKind.string && value.string != null) {
         return value.string;
       }
-    case WasmComponentPrimitiveValueType.errorContext:
+    case ComponentPrimitiveValueType.errorContext:
       break;
   }
   throw StateError(
-    'WASI component canonical adapter value $path does not match ${primitive.name}.',
+    'Component canonical adapter value $path does not match ${primitive.name}.',
   );
 }
 
@@ -4106,7 +4060,7 @@ int _expectFlatU32(String path, Object? value) {
     return value.toUnsigned(32);
   }
   throw StateError(
-    'WASI component canonical adapter value $path expected a core i32 value.',
+    'Component canonical adapter value $path expected a core i32 value.',
   );
 }
 
@@ -4118,7 +4072,7 @@ BigInt _expectFlatU64Bits(String path, Object? value) {
     return value & _u64Mask;
   }
   throw StateError(
-    'WASI component canonical adapter value $path expected a core i64 value.',
+    'Component canonical adapter value $path expected a core i64 value.',
   );
 }
 
@@ -4135,8 +4089,8 @@ Object _coreI64Value(Object value) {
 
 Object? _coerceFlatValue(
   Object? value,
-  WASIComponentCanonicalAdapterFlatType source,
-  WASIComponentCanonicalAdapterFlatType target,
+  ComponentCanonicalAdapterFlatType source,
+  ComponentCanonicalAdapterFlatType target,
   String path,
 ) {
   if (source == target) {
@@ -4144,65 +4098,65 @@ Object? _coerceFlatValue(
   }
   return switch ((source, target)) {
     (
-      WASIComponentCanonicalAdapterFlatType.i32,
-      WASIComponentCanonicalAdapterFlatType.f32,
+      ComponentCanonicalAdapterFlatType.i32,
+      ComponentCanonicalAdapterFlatType.f32,
     ) =>
       _f32FromBits(_expectFlatU32(path, value)),
     (
-      WASIComponentCanonicalAdapterFlatType.f32,
-      WASIComponentCanonicalAdapterFlatType.i32,
+      ComponentCanonicalAdapterFlatType.f32,
+      ComponentCanonicalAdapterFlatType.i32,
     ) =>
       _f32Bits(path, value),
     (
-      WASIComponentCanonicalAdapterFlatType.i32,
-      WASIComponentCanonicalAdapterFlatType.i64,
+      ComponentCanonicalAdapterFlatType.i32,
+      ComponentCanonicalAdapterFlatType.i64,
     ) =>
       _coreI64Value(_expectFlatU32(path, value)),
     (
-      WASIComponentCanonicalAdapterFlatType.f32,
-      WASIComponentCanonicalAdapterFlatType.i64,
+      ComponentCanonicalAdapterFlatType.f32,
+      ComponentCanonicalAdapterFlatType.i64,
     ) =>
       _coreI64Value(_f32Bits(path, value)),
     (
-      WASIComponentCanonicalAdapterFlatType.f64,
-      WASIComponentCanonicalAdapterFlatType.i64,
+      ComponentCanonicalAdapterFlatType.f64,
+      ComponentCanonicalAdapterFlatType.i64,
     ) =>
       _coreI64Value(_f64Bits(path, value)),
     (
-      WASIComponentCanonicalAdapterFlatType.i64,
-      WASIComponentCanonicalAdapterFlatType.i32,
+      ComponentCanonicalAdapterFlatType.i64,
+      ComponentCanonicalAdapterFlatType.i32,
     ) =>
       (_expectFlatU64Bits(path, value) & _u32BigIntMask).toInt(),
     (
-      WASIComponentCanonicalAdapterFlatType.i64,
-      WASIComponentCanonicalAdapterFlatType.f32,
+      ComponentCanonicalAdapterFlatType.i64,
+      ComponentCanonicalAdapterFlatType.f32,
     ) =>
       _f32FromBits((_expectFlatU64Bits(path, value) & _u32BigIntMask).toInt()),
     (
-      WASIComponentCanonicalAdapterFlatType.i64,
-      WASIComponentCanonicalAdapterFlatType.f64,
+      ComponentCanonicalAdapterFlatType.i64,
+      ComponentCanonicalAdapterFlatType.f64,
     ) =>
       _f64FromBits(_expectFlatU64Bits(path, value)),
     _ => throw StateError(
-      'WASI component canonical adapter value $path cannot coerce '
+      'Component canonical adapter value $path cannot coerce '
       '${source.name} to ${target.name}.',
     ),
   };
 }
 
-Object _zeroFlatValue(WASIComponentCanonicalAdapterFlatType type) {
+Object _zeroFlatValue(ComponentCanonicalAdapterFlatType type) {
   return switch (type) {
-    WASIComponentCanonicalAdapterFlatType.i32 ||
-    WASIComponentCanonicalAdapterFlatType.i64 => 0,
-    WASIComponentCanonicalAdapterFlatType.f32 ||
-    WASIComponentCanonicalAdapterFlatType.f64 => 0.0,
+    ComponentCanonicalAdapterFlatType.i32 ||
+    ComponentCanonicalAdapterFlatType.i64 => 0,
+    ComponentCanonicalAdapterFlatType.f32 ||
+    ComponentCanonicalAdapterFlatType.f64 => 0.0,
   };
 }
 
 int _f32Bits(String path, Object? value) {
   if (value is! num) {
     throw StateError(
-      'WASI component canonical adapter value $path expected a core f32 value.',
+      'Component canonical adapter value $path expected a core f32 value.',
     );
   }
   final data = ByteData(4)..setFloat32(0, value.toDouble(), Endian.little);
@@ -4217,7 +4171,7 @@ double _f32FromBits(int bits) {
 BigInt _f64Bits(String path, Object? value) {
   if (value is! num) {
     throw StateError(
-      'WASI component canonical adapter value $path expected a core f64 value.',
+      'Component canonical adapter value $path expected a core f64 value.',
     );
   }
   final data = ByteData(8)..setFloat64(0, value.toDouble(), Endian.little);
@@ -4246,27 +4200,25 @@ num _expectFlatNum(String path, Object? value) {
   if (value is num) {
     return value;
   }
-  throw StateError(
-    'WASI component canonical adapter value $path expected num.',
-  );
+  throw StateError('Component canonical adapter value $path expected num.');
 }
 
 String _flatCharToString(String path, int value) {
-  if (isWASIComponentUnicodeScalar(value)) {
+  if (isComponentUnicodeScalar(value)) {
     return String.fromCharCode(value);
   }
-  throw WASIComponentInvalidCharException(
-    'WASI component canonical adapter value $path expected a Unicode scalar.',
+  throw ComponentInvalidCharException(
+    'Component canonical adapter value $path expected a Unicode scalar.',
   );
 }
 
 int _stringToFlatChar(String path, Object? value) {
-  final scalar = singleWASIComponentUnicodeScalar(value);
+  final scalar = singleComponentUnicodeScalar(value);
   if (scalar != null) {
     return scalar;
   }
   throw StateError(
-    'WASI component canonical adapter value $path expected a Unicode scalar character.',
+    'Component canonical adapter value $path expected a Unicode scalar character.',
   );
 }
 
@@ -4274,36 +4226,34 @@ wasm.Memory _requireMemory(wasm.Memory? memory, String path) {
   if (memory != null) {
     return memory;
   }
-  throw StateError(
-    'WASI component canonical adapter value $path requires memory.',
-  );
+  throw StateError('Component canonical adapter value $path requires memory.');
 }
 
-WASIComponentCanonicalRealloc _requireRealloc(
-  WASIComponentCanonicalRealloc? realloc,
+ComponentCanonicalRealloc _requireRealloc(
+  ComponentCanonicalRealloc? realloc,
   String path,
 ) {
   if (realloc != null) {
     return realloc;
   }
   throw UnsupportedError(
-    'WASI component canonical adapter value $path requires a realloc callback.',
+    'Component canonical adapter value $path requires a realloc callback.',
   );
 }
 
 void _requireAdapterKind(
-  WASIComponentCanonicalAdapterPlan plan,
-  WasmComponentCanonicalKind expected,
+  ComponentCanonicalAdapterPlan plan,
+  ComponentCanonicalKind expected,
 ) {
   if (plan.kind != expected) {
     throw StateError(
-      'WASI component canonical adapter index ${plan.canonicalIndex} expected '
+      'Component canonical adapter index ${plan.canonicalIndex} expected '
       '${expected.name}, got ${plan.kind.name}.',
     );
   }
 }
 
-void _checkDirectValuePlan(WASIComponentCanonicalAdapterPlan plan) {
+void _checkDirectValuePlan(ComponentCanonicalAdapterPlan plan) {
   for (final param in plan.params) {
     _checkDirectValue(plan, param);
   }
@@ -4313,7 +4263,7 @@ void _checkDirectValuePlan(WASIComponentCanonicalAdapterPlan plan) {
   }
 }
 
-bool _supportsDirectValuePlan(WASIComponentCanonicalAdapterPlan plan) {
+bool _supportsDirectValuePlan(ComponentCanonicalAdapterPlan plan) {
   for (final param in plan.params) {
     if (!_supportsDirectValue(param)) {
       return false;
@@ -4323,12 +4273,12 @@ bool _supportsDirectValuePlan(WASIComponentCanonicalAdapterPlan plan) {
   return result == null || _supportsDirectValue(result);
 }
 
-bool _supportsDirectValue(WASIComponentCanonicalAdapterValuePlan value) {
+bool _supportsDirectValue(ComponentCanonicalAdapterValuePlan value) {
   return (value.memoryCodec != null && value.resourceUses.isEmpty) ||
       value.flatLayout != null;
 }
 
-bool _supportsMemoryValuePlan(WASIComponentCanonicalAdapterPlan plan) {
+bool _supportsMemoryValuePlan(ComponentCanonicalAdapterPlan plan) {
   for (final param in plan.params) {
     if (!_supportsMemoryValue(param)) {
       return false;
@@ -4338,34 +4288,34 @@ bool _supportsMemoryValuePlan(WASIComponentCanonicalAdapterPlan plan) {
   return result == null || _supportsMemoryValue(result);
 }
 
-bool _supportsMemoryValue(WASIComponentCanonicalAdapterValuePlan value) {
+bool _supportsMemoryValue(ComponentCanonicalAdapterValuePlan value) {
   return value.memoryCodec != null;
 }
 
 void _checkDirectValue(
-  WASIComponentCanonicalAdapterPlan plan,
-  WASIComponentCanonicalAdapterValuePlan value,
+  ComponentCanonicalAdapterPlan plan,
+  ComponentCanonicalAdapterValuePlan value,
 ) {
   if (!_supportsDirectValue(value)) {
     throw UnsupportedError(
-      'WASI component canonical adapter index ${plan.canonicalIndex} '
+      'Component canonical adapter index ${plan.canonicalIndex} '
       'value ${value.path} does not have a supported direct value codec.',
     );
   }
 }
 
 int _storeResourceHandle(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+  ComponentCanonicalAdapterFlatValuePlan layout,
   String path,
   Object? value,
-  WASIComponentAsyncEndpointBindings? host,
+  ComponentAsyncEndpointBindings? host,
 ) {
   final handle = _flatResourceHandleToInt(layout, path, value);
-  return host is WASIComponentCanonicalHandleBindings
+  return host is ComponentCanonicalHandleBindings
       ? host.lowerResourceHandle(
           layout.resourceTypeIndex!,
           handle,
-          owned: layout.handleKind == WASIComponentResourceHandleKind.own,
+          owned: layout.handleKind == ComponentResourceHandleKind.own,
           path: path,
         )
       : handle;
@@ -4374,31 +4324,31 @@ int _storeResourceHandle(
 int _storeErrorContextHandle(
   String path,
   Object? value,
-  WASIComponentAsyncEndpointBindings? host,
+  ComponentAsyncEndpointBindings? host,
 ) {
   final handle = _flatErrorContextHandleToInt(path, value);
-  return host is WASIComponentCanonicalHandleBindings
+  return host is ComponentCanonicalHandleBindings
       ? host.lowerErrorContextHandle(handle)
       : handle;
 }
 
 /// Converts one decoded value through the runtime's typed handle boundary.
-Object? liftWASIComponentCanonicalMemoryHandles(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+Object? liftComponentCanonicalMemoryHandles(
+  ComponentCanonicalAdapterFlatValuePlan layout,
   Object? value,
-  WASIComponentAsyncEndpointBindings bindings,
+  ComponentAsyncEndpointBindings bindings,
 ) => _liftAsyncHandlesFromMemory(layout, 'async payload', value, bindings);
 
 /// Converts one host value through the runtime's typed handle boundary.
-Object? lowerWASIComponentCanonicalMemoryHandles(
-  WASIComponentCanonicalAdapterFlatValuePlan layout,
+Object? lowerComponentCanonicalMemoryHandles(
+  ComponentCanonicalAdapterFlatValuePlan layout,
   Object? value,
-  WASIComponentAsyncEndpointBindings bindings,
+  ComponentAsyncEndpointBindings bindings,
 ) => _lowerAsyncHandlesForMemory(layout, 'async payload', value, bindings);
 
 /// Deferred caller loans are released when the subtask state is delivered.
-extension WASIComponentCanonicalAsyncLowerLifetime
-    on WASIComponentCanonicalAsyncLowerCall {
+extension ComponentCanonicalAsyncLowerLifetime
+    on ComponentCanonicalAsyncLowerCall {
   /// Releases the retained call scope exactly once.
   void releaseCanonicalBorrows() => _releaseBorrows?.call();
 
@@ -4407,7 +4357,7 @@ extension WASIComponentCanonicalAsyncLowerLifetime
       _operation.plan.params.any(
         (param) =>
             param.resourceUses.any(
-              (use) => use.handleKind == WASIComponentResourceHandleKind.borrow,
+              (use) => use.handleKind == ComponentResourceHandleKind.borrow,
             ) ||
             _flatLayoutContainsErrorContext(param.flatLayout),
       ) ||
@@ -4418,8 +4368,8 @@ extension WASIComponentCanonicalAsyncLowerLifetime
   void discardCanonicalResult(Object? value) {
     final layout = _operation.plan.result?.flatLayout;
     final bindings = _operation._asyncHost;
-    if (layout != null && bindings is WASIComponentCanonicalValueDiscard) {
-      (bindings as WASIComponentCanonicalValueDiscard).discardCanonicalValue(
+    if (layout != null && bindings is ComponentCanonicalValueDiscard) {
+      (bindings as ComponentCanonicalValueDiscard).discardCanonicalValue(
         layout,
         value,
       );
@@ -4428,21 +4378,19 @@ extension WASIComponentCanonicalAsyncLowerLifetime
 }
 
 /// Internal ownership cleanup when an async callback result is abandoned.
-abstract interface class WASIComponentCanonicalValueDiscard {
+abstract interface class ComponentCanonicalValueDiscard {
   /// Releases every owned leaf, preserving the first cleanup failure.
   void discardCanonicalValue(
-    WASIComponentCanonicalAdapterFlatValuePlan layout,
+    ComponentCanonicalAdapterFlatValuePlan layout,
     Object? value,
   );
 }
 
 /// Deferred argument conversion for the runtime's actual callee entry.
-extension WASIComponentCanonicalLowerExecution
-    on WASIComponentCanonicalAdapterProgram {
+extension ComponentCanonicalLowerExecution on ComponentCanonicalAdapterProgram {
   /// Whether this parameter contains handles that require ownership preflight.
-  static bool containsHandles(
-    WASIComponentCanonicalAdapterFlatValuePlan? layout,
-  ) => layout != null && _flatLayoutContainsHandle(layout);
+  static bool containsHandles(ComponentCanonicalAdapterFlatValuePlan? layout) =>
+      layout != null && _flatLayoutContainsHandle(layout);
 
   /// Validates embedding values before any guest activation or allocation.
   void validateCanonicalArguments(int canonicalIndex, List<Object?> args) {
@@ -4450,11 +4398,11 @@ extension WASIComponentCanonicalLowerExecution
   }
 
   /// Captures the result storage and caller loans without invoking the callee.
-  WASIComponentCanonicalAsyncLowerCall prepareCanonicalLowerCore(
+  ComponentCanonicalAsyncLowerCall prepareCanonicalLowerCore(
     int canonicalIndex,
     List<Object?> coreArgs, {
     wasm.Memory? memory,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     final operation = _operationsByCanonicalIndex[canonicalIndex];
     if (operation == null) {
@@ -4465,7 +4413,7 @@ extension WASIComponentCanonicalLowerExecution
       operation._requireLoweredCoreOperation();
       operation._requireMayLeaveForLower();
       final invocation = operation._loadLoweredCoreArgs(coreArgs, memory);
-      return WASIComponentCanonicalAsyncLowerCall._(
+      return ComponentCanonicalAsyncLowerCall._(
         operation: operation,
         result: List<Object?>.unmodifiable(invocation.args),
         releaseBorrows: () => release?.call(),
@@ -4478,8 +4426,7 @@ extension WASIComponentCanonicalLowerExecution
 }
 
 /// Synchronous lower delivery uses the same deferred argument conversion.
-extension WASIComponentCanonicalLowerResult
-    on WASIComponentCanonicalAsyncLowerCall {
+extension ComponentCanonicalLowerResult on ComponentCanonicalAsyncLowerCall {
   /// Stores the result at resolution and returns any synchronous core scalars.
   List<Object?> completeCanonicalCore(Object? value) => _operation
       ._storeLoweredCoreResult(value, _resultPointer, _memory, _realloc);

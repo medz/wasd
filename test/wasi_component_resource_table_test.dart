@@ -5,9 +5,9 @@ import 'package:wasd/src/component/resource_table.dart';
 import 'package:wasd/wasm.dart' show WasmLimitError;
 
 void main() {
-  group('WASIComponentResourceTable', () {
+  group('ComponentResourceTable', () {
     test('resource limit includes borrows and restores capacity on drop', () {
-      final table = WASIComponentResourceTable(maxHandles: 1);
+      final table = ComponentResourceTable(maxHandles: 1);
       final type = table.defineType<String>('resource');
       final handle = table.insert(type, 'first');
       final call = table.createBorrowCallScope();
@@ -21,7 +21,7 @@ void main() {
     });
 
     test('canonical borrow parents retain self and cycle checks', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final type = table.defineType<String>('resource');
       final parent = table.insert(type, 'parent');
       final child = table.insert(type, 'child');
@@ -41,11 +41,11 @@ void main() {
     test(
       'canonical borrow parents retain allocation scope boundaries',
       () async {
-        final table = WASIComponentResourceTable();
+        final table = ComponentResourceTable();
         final type = table.defineType<String>('resource');
         final call = table.createBorrowCallScope();
         late int parent, alias, child;
-        late WASIComponentResourceScopeLease parentLease, childLease;
+        late ComponentResourceScopeLease parentLease, childLease;
         await table.runScoped(() {
           parent = table.insert(type, 'parent');
           alias = call.lowerHandle(parent);
@@ -70,7 +70,7 @@ void main() {
         test(
           'children derived from canonical borrows retain their owner ($chained/$existingChild)',
           () {
-            final table = WASIComponentResourceTable();
+            final table = ComponentResourceTable();
             final dropped = <String>[];
             final type = table.defineType<String>(
               'resource',
@@ -112,7 +112,7 @@ void main() {
     }
 
     test('allocates typed resources and rejects wrong resource types', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final cliType = table.defineType<String>('cli');
 
       final handle = table.insert<String>(cliType, 'cli');
@@ -126,7 +126,7 @@ void main() {
     });
 
     test('keeps nominal resource types separate from Dart value types', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final inputStreamType = table.defineType<int>('input-stream');
       final outputStreamType = table.defineType<int>('output-stream');
 
@@ -143,8 +143,8 @@ void main() {
     });
 
     test('rejects resource types from other tables', () {
-      final first = WASIComponentResourceTable();
-      final second = WASIComponentResourceTable();
+      final first = ComponentResourceTable();
+      final second = ComponentResourceTable();
       final firstType = first.defineType<int>('first');
       final secondType = second.defineType<int>('second');
 
@@ -159,7 +159,7 @@ void main() {
     });
 
     test('drops resources once and invalidates stale handles', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final dropped = <String>[];
       final streamType = table.defineType<String>(
         'stream',
@@ -184,7 +184,7 @@ void main() {
     });
 
     test('takes ownership without invoking the resource destructor', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final dropped = <String>[];
       final streamType = table.defineType<String>(
         'stream',
@@ -200,7 +200,7 @@ void main() {
     });
 
     test('cleans scoped resources in reverse order', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final dropped = <String>[];
       final resourceType = table.defineType<String>(
         'resource',
@@ -222,7 +222,7 @@ void main() {
     });
 
     test('continues scoped cleanup after a destructor throws', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final dropped = <String>[];
       final resourceType = table.defineType<String>(
         'resource',
@@ -254,7 +254,7 @@ void main() {
     });
 
     test('preserves callback errors when scoped destructors throw', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final dropped = <String>[];
       final resourceType = table.defineType<String>(
         'resource',
@@ -288,7 +288,7 @@ void main() {
     test(
       'rejects allocations from asynchronous work after scope close',
       () async {
-        final table = WASIComponentResourceTable();
+        final table = ComponentResourceTable();
         final resourceType = table.defineType<String>('resource');
         final release = Completer<void>();
         late Future<int> lateAllocation;
@@ -306,13 +306,13 @@ void main() {
     );
 
     test('retains a resource scope until its lease is released', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final dropped = <String>[];
       final resourceType = table.defineType<String>(
         'leased-resource',
         onDrop: dropped.add,
       );
-      late WASIComponentResourceScopeLease lease;
+      late ComponentResourceScopeLease lease;
       late int Function(String value) allocate;
 
       await table.runScoped<void>(() {
@@ -336,7 +336,7 @@ void main() {
     });
 
     test('isolates resource access across nested scopes', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final parentType = table.defineType<String>('parent');
       final childType = table.defineType<String>('child');
 
@@ -361,7 +361,7 @@ void main() {
     });
 
     test('keeps persistent resources inaccessible to runtime scopes', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final resourceType = table.defineType<String>('resource');
       final persistent = table.insertPersistent<String>(
         resourceType,
@@ -385,7 +385,7 @@ void main() {
     });
 
     test('keeps concurrent resource scopes isolated', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final resourceType = table.defineType<String>('resource');
       final firstReady = Completer<void>();
       final secondReady = Completer<void>();
@@ -418,7 +418,7 @@ void main() {
     });
 
     test('prevents transferring parents with live child handles', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final parentType = table.defineType<String>('parent');
       final childType = table.defineType<String>('child');
       final parent = table.insert<String>(parentType, 'parent');
@@ -434,7 +434,7 @@ void main() {
     });
 
     test('transfers a parent while detaching direct children', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final parentType = table.defineType<String>('parent');
       final childType = table.defineType<String>('child');
       final grandchildType = table.defineType<String>('grandchild');
@@ -457,7 +457,7 @@ void main() {
     test(
       'takeDetachingChildren preserves borrow and scope protection',
       () async {
-        final table = WASIComponentResourceTable();
+        final table = ComponentResourceTable();
         final parentType = table.defineType<String>('parent');
         final childType = table.defineType<String>('child');
         final parent = table.insert<String>(parentType, 'parent');
@@ -500,7 +500,7 @@ void main() {
     );
 
     test('rejects ambiguous named resource drops', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final firstType = table.defineType<String>('resource');
       final secondType = table.defineType<String>('resource');
       final first = table.insert<String>(firstType, 'first');
@@ -515,7 +515,7 @@ void main() {
     });
 
     test('keeps hot reused handles in the canonical u32 range', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final streamType = table.defineType<int>('stream');
       final staleHandles = <int>[];
 
@@ -537,7 +537,7 @@ void main() {
     });
 
     test('supports canonical resource new, rep, and drop operations', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final dropped = <int>[];
       final descriptorType = table.defineType<int>(
         'descriptor',
@@ -560,7 +560,7 @@ void main() {
     });
 
     test('prevents dropping borrowed resources', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final socketType = table.defineType<String>('socket');
       final handle = table.insert<String>(socketType, 'socket');
 
@@ -574,7 +574,7 @@ void main() {
     });
 
     test('prevents taking borrowed resources', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final socketType = table.defineType<String>('socket');
       final handle = table.insert<String>(socketType, 'socket');
 
@@ -588,7 +588,7 @@ void main() {
     });
 
     test('keeps canonical borrow aliases non-owning and exact-once', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final dropped = <String>[];
       final resourceType = table.defineType<String>(
         'resource',
@@ -645,7 +645,7 @@ void main() {
     });
 
     test('releases borrows when callbacks throw', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final fileType = table.defineType<String>('file');
       final handle = table.insert<String>(fileType, 'file');
 
@@ -661,7 +661,7 @@ void main() {
     });
 
     test('prevents dropping asynchronously borrowed resources', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final fileType = table.defineType<String>('file');
       final handle = table.insert<String>(fileType, 'file');
       final completer = Completer<String>();
@@ -685,7 +685,7 @@ void main() {
   });
 }
 
-final class _BorrowScope implements WASIComponentCanonicalBorrowScope {
+final class _BorrowScope implements ComponentCanonicalBorrowScope {
   int active = 0;
   int released = 0;
 

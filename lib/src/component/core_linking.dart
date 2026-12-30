@@ -1,23 +1,20 @@
 part of 'model.dart';
 
-typedef _WasmComponentCoreFunctionType = ({
-  List<int> params,
-  List<int> results,
-});
+typedef _ComponentCoreFunctionType = ({List<int> params, List<int> results});
 
 // Module types close over their declaration environment. In particular, an
 // outer function type referenced from a module type belongs to the defining
 // component, not the component that later aliases it.
 final class _CoreTypeScope {
-  final types = <WasmComponentCoreType>[];
-  final modules = <WasmComponentCoreType, _CoreModuleType>{};
+  final types = <ComponentCoreType>[];
+  final modules = <ComponentCoreType, _CoreModuleType>{};
 
-  void define(WasmComponentCoreType type) {
-    if (type.kind == WasmComponentCoreTypeKind.recursive) {
+  void define(ComponentCoreType type) {
+    if (type.kind == ComponentCoreTypeKind.recursive) {
       types.addAll(type.types);
       return;
     }
-    if (type.kind == WasmComponentCoreTypeKind.module) {
+    if (type.kind == ComponentCoreTypeKind.module) {
       modules[type] = _moduleType(type, types);
     }
     types.add(type);
@@ -34,42 +31,40 @@ final class _CoreTypeScope {
     ..types.addAll(types)
     ..modules.addAll(modules);
 
-  _WasmComponentCoreFunctionType? _coreFunctionType(
-    WasmComponentCoreType? type,
-  ) {
+  _ComponentCoreFunctionType? _coreFunctionType(ComponentCoreType? type) {
     if (type == null) return null;
-    if (type.kind == WasmComponentCoreTypeKind.subtype) {
+    if (type.kind == ComponentCoreTypeKind.subtype) {
       return _coreFunctionType(_entryAt(type.types, 0));
     }
-    return type.kind == WasmComponentCoreTypeKind.function
+    return type.kind == ComponentCoreTypeKind.function
         ? (params: type.parameterTypeCodes, results: type.resultTypeCodes)
         : null;
   }
 
   _CoreModuleType _moduleType(
-    WasmComponentCoreType type,
-    List<WasmComponentCoreType> outerCoreTypes,
+    ComponentCoreType type,
+    List<ComponentCoreType> outerCoreTypes,
   ) {
-    final types = <WasmComponentCoreType?>[];
+    final types = <ComponentCoreType?>[];
     final module = _CoreModuleType();
     for (final declaration in type.declarations) {
       switch (declaration.kind) {
-        case WasmComponentCoreTypeDeclarationKind.type:
+        case ComponentCoreTypeDeclarationKind.type:
           final type = declaration.coreType;
-          if (type?.kind == WasmComponentCoreTypeKind.recursive) {
+          if (type?.kind == ComponentCoreTypeKind.recursive) {
             types.addAll(type!.types);
           } else {
             types.add(type);
           }
-        case WasmComponentCoreTypeDeclarationKind.alias:
+        case ComponentCoreTypeDeclarationKind.alias:
           final target = declaration.alias?.target;
           types.add(switch (target?.componentDepth) {
             0 => _entryAt(types, target?.index),
             1 => _entryAt(outerCoreTypes, target?.index),
             _ => null,
           });
-        case WasmComponentCoreTypeDeclarationKind.export:
-        case WasmComponentCoreTypeDeclarationKind.import:
+        case ComponentCoreTypeDeclarationKind.export:
+        case ComponentCoreTypeDeclarationKind.import:
           final descriptor = declaration.descriptor!;
           final item = _CoreItem(
             descriptor.kind,
@@ -78,7 +73,7 @@ final class _CoreTypeScope {
             value: descriptor.valueTypeSignature,
             mutable: descriptor.mutable ?? false,
           );
-          if (declaration.kind == WasmComponentCoreTypeDeclarationKind.import) {
+          if (declaration.kind == ComponentCoreTypeDeclarationKind.import) {
             module.imports[(declaration.module!, declaration.name!)] = item;
           } else {
             module.exports[declaration.name!] = item;
@@ -93,8 +88,8 @@ final class _CoreTypeScope {
 
 typedef _CoreExports = Map<String, _CoreItem>;
 
-String _coreKind(WasmComponentCoreSortKind kind) =>
-    kind == WasmComponentCoreSortKind.function ? 'func' : kind.name;
+String _coreKind(ComponentCoreSortKind kind) =>
+    kind == ComponentCoreSortKind.function ? 'func' : kind.name;
 
 String _coreTypeName(String? code) => switch (code) {
   '7f' => 'i32',
@@ -107,7 +102,7 @@ String _coreTypeName(String? code) => switch (code) {
   _ => code ?? 'unknown',
 };
 
-String _coreFunctionName(_WasmComponentCoreFunctionType signature) {
+String _coreFunctionName(_ComponentCoreFunctionType signature) {
   String segment(String name, List<int> types) => types.isEmpty
       ? ''
       : ' ($name ${types.map((v) => _coreTypeName(v.toRadixString(16))).join(' ')})';
@@ -128,8 +123,8 @@ final class _CoreItem {
     this.exact = false,
   });
 
-  final WasmComponentCoreSortKind kind;
-  final _WasmComponentCoreFunctionType? signature;
+  final ComponentCoreSortKind kind;
+  final _ComponentCoreFunctionType? signature;
   final WasmLimits? limits;
   final String? value;
   final bool mutable;
@@ -150,7 +145,7 @@ final class _CoreItem {
           ? relation.subtype(
               actual.typeIndex!,
               typeIndex!,
-              exact: exact || kind == WasmComponentCoreSortKind.tag,
+              exact: exact || kind == ComponentCoreSortKind.tag,
             )
           : _sameCoreCodes(provided.params, required.params) &&
                 _sameCoreCodes(provided.results, required.results);
@@ -165,9 +160,9 @@ final class _CoreItem {
         !relation.matchesValue(
           actual.value!,
           expectedValue,
-          invariant: mutable || kind == WasmComponentCoreSortKind.table,
+          invariant: mutable || kind == ComponentCoreSortKind.table,
         )) {
-      final description = kind == WasmComponentCoreSortKind.table
+      final description = kind == ComponentCoreSortKind.table
           ? 'table element'
           : name;
       return 'expected $description type ${_coreTypeName(value)}, found ${_coreTypeName(actual.value)}';
@@ -230,9 +225,7 @@ final class _CoreModuleType {
     _CoreItem function(int index, {bool tag = false, bool exact = false}) {
       final type = _entryAt(types, index);
       return _CoreItem(
-        tag
-            ? WasmComponentCoreSortKind.tag
-            : WasmComponentCoreSortKind.function,
+        tag ? ComponentCoreSortKind.tag : ComponentCoreSortKind.function,
         types: types,
         typeIndex: index,
         exact: exact,
@@ -250,7 +243,7 @@ final class _CoreModuleType {
     }
 
     _CoreItem table(WasmTableType type) => _CoreItem(
-      WasmComponentCoreSortKind.table,
+      ComponentCoreSortKind.table,
       types: types,
       value: type.refTypeSignature,
       limits: WasmLimits(
@@ -260,13 +253,13 @@ final class _CoreModuleType {
       ),
     );
     _CoreItem global(WasmGlobalType type) => _CoreItem(
-      WasmComponentCoreSortKind.global,
+      ComponentCoreSortKind.global,
       types: types,
       value: type.valueTypeSignature,
       mutable: type.mutable,
     );
     _CoreItem memory(WasmMemoryType type) => _CoreItem(
-      WasmComponentCoreSortKind.memory,
+      ComponentCoreSortKind.memory,
       limits: WasmLimits(
         min: type.minPages,
         max: type.maxPages,
@@ -329,26 +322,26 @@ final class _CoreIndexSpace {
   final types = _CoreTypeScope();
   final modules = <_CoreModuleType?>[];
   final instances = <_CoreExports?>[];
-  final _items = <WasmComponentCoreSortKind, List<_CoreItem?>>{};
+  final _items = <ComponentCoreSortKind, List<_CoreItem?>>{};
 
-  int count(WasmComponentCoreSortKind kind) => switch (kind) {
-    WasmComponentCoreSortKind.type => types.types.length,
-    WasmComponentCoreSortKind.module => modules.length,
-    WasmComponentCoreSortKind.instance => instances.length,
+  int count(ComponentCoreSortKind kind) => switch (kind) {
+    ComponentCoreSortKind.type => types.types.length,
+    ComponentCoreSortKind.module => modules.length,
+    ComponentCoreSortKind.instance => instances.length,
     _ => _items[kind]?.length ?? 0,
   };
 
-  void add(WasmComponentCoreSortKind kind, _CoreItem? item) =>
+  void add(ComponentCoreSortKind kind, _CoreItem? item) =>
       (_items[kind] ??= []).add(item);
 
-  _CoreItem? item(WasmComponentCoreSortKind kind, int? index) =>
+  _CoreItem? item(ComponentCoreSortKind kind, int? index) =>
       _entryAt(_items[kind] ?? const [], index);
 
-  _WasmComponentCoreFunctionType? function(int? index) =>
-      item(WasmComponentCoreSortKind.function, index)?.signature;
+  _ComponentCoreFunctionType? function(int? index) =>
+      item(ComponentCoreSortKind.function, index)?.signature;
 
   int? address(int? index) {
-    final limits = item(WasmComponentCoreSortKind.memory, index)?.limits;
+    final limits = item(ComponentCoreSortKind.memory, index)?.limits;
     return limits == null
         ? null
         : limits.memory64
@@ -356,11 +349,11 @@ final class _CoreIndexSpace {
         : 0x7f;
   }
 
-  void reexport(WasmComponentCoreSortKind kind, int index) {
+  void reexport(ComponentCoreSortKind kind, int index) {
     switch (kind) {
-      case WasmComponentCoreSortKind.module:
+      case ComponentCoreSortKind.module:
         modules.add(_entryAt(modules, index));
-      case WasmComponentCoreSortKind.instance:
+      case ComponentCoreSortKind.instance:
         instances.add(_entryAt(instances, index));
       default:
         add(kind, item(kind, index));
@@ -370,7 +363,7 @@ final class _CoreIndexSpace {
 
 _CoreModuleType? _exportedModule(
   List<_CoreModuleType?> modules,
-  WasmComponentSortIndex sort,
-) => sort.coreKind == WasmComponentCoreSortKind.module
+  ComponentSortIndex sort,
+) => sort.coreKind == ComponentCoreSortKind.module
     ? _entryAt(modules, sort.index)
     : null;

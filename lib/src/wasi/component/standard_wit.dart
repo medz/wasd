@@ -9,7 +9,7 @@ part 'standard_wit_preview3.dart';
 ///
 /// The fixed 0.2.12 contract defaults to stable declarations. [features] may
 /// enable `informational-outbound-responses`; other features are rejected.
-WASIComponentWitResolvedTarget? resolveWASIComponentStandardWitTarget(
+WitResolvedTarget? resolveWASIComponentStandardWitTarget(
   String target, {
   Set<String> features = const {},
 }) {
@@ -20,7 +20,7 @@ WASIComponentWitResolvedTarget? resolveWASIComponentStandardWitTarget(
   }
   if (parsed.version == '0.2.12' &&
       _wasiPreview2PinnedSources.containsKey(parsed.packageName)) {
-    return WASIComponentWitResolvedTarget(
+    return WitResolvedTarget(
       document: _preview2PinnedDocument(
         parsed.packageName,
         informational: features.contains(_wasiPreview2InformationalFeature),
@@ -37,10 +37,10 @@ WASIComponentWitResolvedTarget? resolveWASIComponentStandardWitTarget(
   if (source == null) return null;
   final key = '$package@$version';
   final baseline = (preview3 ? preview3Versions : preview2Versions).last;
-  return WASIComponentWitResolvedTarget(
+  return WitResolvedTarget(
     document: _documents.putIfAbsent(
       key,
-      () => WASIComponentWitDocument.parse(
+      () => WitDocument.parse(
         version == baseline
             ? source
             : source.replaceAll('@$baseline', '@$version'),
@@ -60,7 +60,7 @@ void validateWASIComponentStandardWitFeatures(Set<String> features) {
   }
 }
 
-final _documents = <String, WASIComponentWitDocument>{};
+final _documents = <String, WitDocument>{};
 
 const _preview2Sources = {
   'wasi:random': _wasiRandom020Source,

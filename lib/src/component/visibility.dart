@@ -6,18 +6,18 @@ enum _Exposure { imported, exported }
 
 final class _ExternVisibility {
   _ExternVisibility(this.scope);
-  final WasmComponentTypeScope scope;
+  final ComponentTypeScope scope;
   final types = <int, _Exposure>{};
   final instances = <int, _Exposure>{};
-  final nested = <WasmComponentTypeDefinition, _Exposure>{};
+  final nested = <ComponentTypeDefinition, _Exposure>{};
 
   void expose(
     int index,
     _Exposure origin,
-    _WasmComponentInstanceExportMap? entries,
+    _ComponentInstanceExportMap? entries,
   ) {
     instances[index] = origin;
-    void visit(_WasmComponentInstanceExportMap entries) {
+    void visit(_ComponentInstanceExportMap entries) {
       for (final entry in entries.values) {
         if (entry.typeDefinition case final type?) {
           nested.putIfAbsent(type, () => origin);
@@ -29,8 +29,8 @@ final class _ExternVisibility {
     if (entries != null) visit(entries);
   }
 
-  void alias(WasmComponentAlias alias, int typeIndex, int instanceIndex) {
-    if (alias.target.kind == WasmComponentAliasTargetKind.outer &&
+  void alias(ComponentAlias alias, int typeIndex, int instanceIndex) {
+    if (alias.target.kind == ComponentAliasTargetKind.outer &&
         alias.target.componentDepth == 0) {
       final source = types[alias.target.index];
       if (source != null) types[typeIndex] = source;
@@ -38,9 +38,9 @@ final class _ExternVisibility {
     }
     final origin = instances[alias.target.instanceIndex];
     if (origin == null) return;
-    if (alias.sort.kind == WasmComponentSortKind.instance) {
+    if (alias.sort.kind == ComponentSortKind.instance) {
       instances[instanceIndex] = origin;
-    } else if (alias.sort.kind == WasmComponentSortKind.componentType) {
+    } else if (alias.sort.kind == ComponentSortKind.componentType) {
       types[typeIndex] = origin;
     }
   }
@@ -48,10 +48,10 @@ final class _ExternVisibility {
   void check(
     _Exposure origin,
     String path,
-    List<WasmComponentValidationError> errors, {
-    WasmComponentTypeDefinitionContext? type,
-    WasmComponentFunctionTypeContext? function,
-    _WasmComponentInstanceExportMap? instance,
+    List<ComponentValidationError> errors, {
+    ComponentTypeDefinitionContext? type,
+    ComponentFunctionTypeContext? function,
+    _ComponentInstanceExportMap? instance,
   }) {
     if (errors.isNotEmpty) return;
     final check = _VisibleSignature(this, origin);
@@ -67,7 +67,7 @@ final class _ExternVisibility {
     }
     final use = origin == _Exposure.imported ? 'import' : 'export';
     errors.add(
-      WasmComponentValidationError(
+      ComponentValidationError(
         path: path,
         message: 'Wasm component $kind not valid to be used as $use.',
       ),
@@ -79,19 +79,19 @@ final class _VisibleSignature {
   _VisibleSignature(this.names, this.origin);
   final _ExternVisibility names;
   final _Exposure origin;
-  final _seen = <WasmComponentTypeDefinitionContext>{};
+  final _seen = <ComponentTypeDefinitionContext>{};
 
-  bool function(WasmComponentFunctionTypeContext context) {
+  bool function(ComponentFunctionTypeContext context) {
     final scope = context.typeScope ?? names.scope;
     return _signature(context.functionType, scope);
   }
 
-  bool _signature(WasmComponentFunctionType f, WasmComponentTypeScope scope) =>
+  bool _signature(ComponentFunctionType f, ComponentTypeScope scope) =>
       f.params.every((p) => value(p.type, scope)) && value(f.result, scope);
 
-  final _instanceTypes = <WasmComponentTypeDefinition>{};
+  final _instanceTypes = <ComponentTypeDefinition>{};
 
-  bool instance(_WasmComponentInstanceExportMap entries) {
+  bool instance(_ComponentInstanceExportMap entries) {
     for (final entry in entries.values) {
       if (entry.typeDefinition case final type?) _instanceTypes.add(type);
     }
@@ -106,22 +106,22 @@ final class _VisibleSignature {
     return true;
   }
 
-  bool value(WasmComponentValueType? value, WasmComponentTypeScope scope) {
+  bool value(ComponentValueType? value, ComponentTypeScope scope) {
     final index = value?.typeIndex;
     final context = scope.definitionContextAt(index);
     if (context == null) return true;
     switch (context.definition.definedValue?.kind) {
-      case WasmComponentDefinedValueTypeKind.record:
-      case WasmComponentDefinedValueTypeKind.variant:
-      case WasmComponentDefinedValueTypeKind.enumeration:
-      case WasmComponentDefinedValueTypeKind.flags:
+      case ComponentDefinedValueTypeKind.record:
+      case ComponentDefinedValueTypeKind.variant:
+      case ComponentDefinedValueTypeKind.enumeration:
+      case ComponentDefinedValueTypeKind.flags:
         return _named(scope, index);
       default:
         return definition(context);
     }
   }
 
-  bool _named(WasmComponentTypeScope scope, int? index) {
+  bool _named(ComponentTypeScope scope, int? index) {
     if (scope == names.scope) {
       final visibility = names.types[index];
       return visibility == _Exposure.imported || visibility == origin;
@@ -140,7 +140,7 @@ final class _VisibleSignature {
     );
   }
 
-  bool definition(WasmComponentTypeDefinitionContext context) {
+  bool definition(ComponentTypeDefinitionContext context) {
     if (!_seen.add(context)) return true;
     final type = context.definition;
     final scope = context.typeScope;
@@ -156,8 +156,8 @@ final class _VisibleSignature {
     if (type.function case final function?) return _signature(function, scope);
     final v = type.definedValue;
     if (v == null) return true;
-    if (v.kind == WasmComponentDefinedValueTypeKind.borrow ||
-        v.kind == WasmComponentDefinedValueTypeKind.own) {
+    if (v.kind == ComponentDefinedValueTypeKind.borrow ||
+        v.kind == ComponentDefinedValueTypeKind.own) {
       return _named(scope, v.typeIndex);
     }
     return v.fields.every((f) => value(f.type, scope)) &&

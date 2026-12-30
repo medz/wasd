@@ -6,23 +6,18 @@ import 'unicode_scalar.dart';
 import 'wit_document.dart';
 
 /// Callback used by generated WIT adapter operations.
-typedef WASIComponentWitAdapterCallback =
-    FutureOr<Object?> Function(List<Object?> args);
+typedef WitAdapterCallback = FutureOr<Object?> Function(List<Object?> args);
 
 /// Resolves a qualified WIT target such as `wasi:random/imports@0.3.0`.
-typedef WASIComponentWitTargetResolver =
-    WASIComponentWitResolvedTarget? Function(String target);
+typedef WitTargetResolver = WitResolvedTarget? Function(String target);
 
 /// Standard or external WIT target resolved to a parsed document member.
-final class WASIComponentWitResolvedTarget {
+final class WitResolvedTarget {
   /// Creates a resolved WIT target.
-  const WASIComponentWitResolvedTarget({
-    required this.document,
-    required this.memberName,
-  });
+  const WitResolvedTarget({required this.document, required this.memberName});
 
   /// Parsed WIT document containing [memberName].
-  final WASIComponentWitDocument document;
+  final WitDocument document;
 
   /// Interface or world member name inside [document].
   final String memberName;
@@ -39,9 +34,9 @@ final class WASIComponentWitResolvedTarget {
 }
 
 /// Thrown when a qualified WIT world target cannot be resolved completely.
-final class WASIComponentWitTargetResolutionException implements Exception {
+final class WitTargetResolutionException implements Exception {
   /// Creates an unresolved-target error for [target].
-  const WASIComponentWitTargetResolutionException(this.target, this.reason);
+  const WitTargetResolutionException(this.target, this.reason);
 
   /// Qualified WIT target that could not be expanded.
   final String target;
@@ -56,8 +51,8 @@ final class WASIComponentWitTargetResolutionException implements Exception {
 }
 
 /// An interface boundary, including interfaces without executable functions.
-final class WASIComponentWitInterfaceBinding {
-  const WASIComponentWitInterfaceBinding._({
+final class WitInterfaceBinding {
+  const WitInterfaceBinding._({
     required this.item,
     required this.document,
     required this.interface,
@@ -68,13 +63,13 @@ final class WASIComponentWitInterfaceBinding {
   }) : _qualifyInterfaceName = qualifyInterfaceName;
 
   /// Explicit or dependency-generated world item introducing this boundary.
-  final WASIComponentWitWorldItem item;
+  final WitWorldItem item;
 
   /// Document declaring [interface].
-  final WASIComponentWitDocument document;
+  final WitDocument document;
 
   /// Resolved interface declaration.
-  final WASIComponentWitInterface interface;
+  final WitInterface interface;
 
   /// Callback prefix, preserving local names and explicitly named copies.
   final String interfaceName;
@@ -86,33 +81,33 @@ final class WASIComponentWitInterfaceBinding {
   final bool isImplicit;
 
   /// Import or export direction of this world instance.
-  WASIComponentWitWorldItemDirection get direction => item.direction;
+  WitWorldItemDirection get direction => item.direction;
 
   final String Function(String)? _qualifyInterfaceName;
 }
 
 /// A dependency that prevents a world surface from being complete.
-typedef WASIComponentWitDependencyError = ({
-  WASIComponentWitWorldItem item,
+typedef WitDependencyError = ({
+  WitWorldItem item,
   String target,
   String reason,
 });
 
 /// Elaborates interface dependencies and expands executable function metadata.
 ({
-  List<WASIComponentWitInterfaceBinding> interfaces,
-  List<WASIComponentWitFunctionBinding> functions,
-  List<WASIComponentWitDependencyError> dependencyErrors,
+  List<WitInterfaceBinding> interfaces,
+  List<WitFunctionBinding> functions,
+  List<WitDependencyError> dependencyErrors,
 })
-wasiComponentWitWorldBindings(
-  WASIComponentWitDocument document,
-  WASIComponentWitWorld world, {
-  WASIComponentWitTargetResolver? resolveTarget,
+witWorldBindings(
+  WitDocument document,
+  WitWorld world, {
+  WitTargetResolver? resolveTarget,
   Set<String>? visiting,
   String Function(String interfaceName)? qualifyInterfaceName,
 }) {
-  final resolvedTargets = <String, WASIComponentWitResolvedTarget?>{};
-  final WASIComponentWitTargetResolver? resolver = resolveTarget == null
+  final resolvedTargets = <String, WitResolvedTarget?>{};
+  final WitTargetResolver? resolver = resolveTarget == null
       ? null
       : (target) =>
             resolvedTargets.putIfAbsent(target, () => resolveTarget(target));
@@ -123,8 +118,8 @@ wasiComponentWitWorldBindings(
     visiting: visiting,
     qualifyInterfaceName: qualifyInterfaceName,
   );
-  final resourceOwners = <(String, String, String), WASIComponentWitResource>{};
-  final functions = <WASIComponentWitFunctionBinding>[];
+  final resourceOwners = <(String, String, String), WitResource>{};
+  final functions = <WitFunctionBinding>[];
   for (final binding in expansion.interfaces) {
     final resourceIdentities = binding.item.name == null
         ? null
@@ -134,7 +129,7 @@ wasiComponentWitWorldBindings(
           };
     for (final function in binding.interface.functions) {
       functions.add(
-        WASIComponentWitFunctionBinding._(
+        WitFunctionBinding._(
           item: binding.item,
           interfaceName: binding.interfaceName,
           implicitInterfaceName: binding.isImplicit
@@ -156,19 +151,19 @@ wasiComponentWitWorldBindings(
   }
   return (
     interfaces: expansion.interfaces,
-    functions: List<WASIComponentWitFunctionBinding>.unmodifiable(functions),
+    functions: List<WitFunctionBinding>.unmodifiable(functions),
     dependencyErrors: expansion.dependencyErrors,
   );
 }
 
 /// Expands local and resolved WIT import/export interface functions from [world].
-List<WASIComponentWitFunctionBinding> wasiComponentWitWorldFunctions(
-  WASIComponentWitDocument document,
-  WASIComponentWitWorld world, {
-  WASIComponentWitTargetResolver? resolveTarget,
+List<WitFunctionBinding> witWorldFunctions(
+  WitDocument document,
+  WitWorld world, {
+  WitTargetResolver? resolveTarget,
   Set<String>? visiting,
   String Function(String interfaceName)? qualifyInterfaceName,
-}) => wasiComponentWitWorldBindings(
+}) => witWorldBindings(
   document,
   world,
   resolveTarget: resolveTarget,
@@ -177,13 +172,13 @@ List<WASIComponentWitFunctionBinding> wasiComponentWitWorldFunctions(
 ).functions;
 
 ({
-  List<WASIComponentWitInterfaceBinding> interfaces,
-  List<WASIComponentWitDependencyError> dependencyErrors,
+  List<WitInterfaceBinding> interfaces,
+  List<WitDependencyError> dependencyErrors,
 })
 _expandWitWorldInterfaces(
-  WASIComponentWitDocument document,
-  WASIComponentWitWorld world, {
-  WASIComponentWitTargetResolver? resolveTarget,
+  WitDocument document,
+  WitWorld world, {
+  WitTargetResolver? resolveTarget,
   Set<String>? visiting,
   String Function(String interfaceName)? qualifyInterfaceName,
 }) {
@@ -191,25 +186,21 @@ _expandWitWorldInterfaces(
   final visitKey = _witWorldVisitKey(document, world);
   if (!active.add(visitKey)) {
     return (
-      interfaces: const <WASIComponentWitInterfaceBinding>[],
-      dependencyErrors: const <WASIComponentWitDependencyError>[],
+      interfaces: const <WitInterfaceBinding>[],
+      dependencyErrors: const <WitDependencyError>[],
     );
   }
-  final declared = <WASIComponentWitInterfaceBinding>[];
-  final entries =
-      <
-        (WASIComponentWitWorldItemDirection, Object),
-        WASIComponentWitInterfaceBinding
-      >{};
-  final includedBindings = <WASIComponentWitInterfaceBinding>{};
-  final directKeys = <(WASIComponentWitWorldItemDirection, Object)>{};
-  final errors = <WASIComponentWitDependencyError>[];
-  void add(WASIComponentWitInterfaceBinding binding, {bool direct = false}) {
+  final declared = <WitInterfaceBinding>[];
+  final entries = <(WitWorldItemDirection, Object), WitInterfaceBinding>{};
+  final includedBindings = <WitInterfaceBinding>{};
+  final directKeys = <(WitWorldItemDirection, Object)>{};
+  final errors = <WitDependencyError>[];
+  void add(WitInterfaceBinding binding, {bool direct = false}) {
     final key = _witWorldInterfaceKey(binding);
     final previous = entries[key];
     if ((binding.item.name != null && previous != null) ||
         (direct && !directKeys.add(key))) {
-      throw WASIComponentWitTargetResolutionException(
+      throw WitTargetResolutionException(
         binding.item.target.text,
         '${binding.direction.name} of '
         "'${binding.item.name ?? binding.canonicalName}' shadows a previous binding",
@@ -230,21 +221,18 @@ _expandWitWorldInterfaces(
   try {
     for (final item in world.items) {
       final target = item.target;
-      if (item.direction == WASIComponentWitWorldItemDirection.include) {
+      if (item.direction == WitWorldItemDirection.include) {
         final resolved = target.isQualified
             ? resolveTarget?.call(target.text)
             : null;
         if (target.isQualified && resolved == null) {
-          throw WASIComponentWitTargetResolutionException(
-            target.text,
-            'no resolver result',
-          );
+          throw WitTargetResolutionException(target.text, 'no resolver result');
         }
         final includedDocument = resolved?.document ?? document;
         final includedName = resolved?.memberName ?? target.text;
         final included = includedDocument.worldNamed(includedName);
         if (included == null) {
-          throw WASIComponentWitTargetResolutionException(
+          throw WitTargetResolutionException(
             target.text,
             "world '$includedName' does not exist in the resolved document",
           );
@@ -271,17 +259,14 @@ _expandWitWorldInterfaces(
           ? resolveTarget?.call(target.text)
           : null;
       if (target.isQualified && resolved == null) {
-        throw WASIComponentWitTargetResolutionException(
-          target.text,
-          'no resolver result',
-        );
+        throw WitTargetResolutionException(target.text, 'no resolver result');
       }
       final interfaceDocument = resolved?.document ?? document;
       final interfaceName = resolved?.memberName ?? target.text;
       final interface = interfaceDocument.interfaceNamed(interfaceName);
       if (interface == null) {
         if (target.isQualified) {
-          throw WASIComponentWitTargetResolutionException(
+          throw WitTargetResolutionException(
             target.text,
             "interface '$interfaceName' does not exist in the resolved document",
           );
@@ -291,7 +276,7 @@ _expandWitWorldInterfaces(
       final qualifier =
           resolved?.qualifiedInterfaceName ?? qualifyInterfaceName;
       add(
-        WASIComponentWitInterfaceBinding._(
+        WitInterfaceBinding._(
           item: item,
           document: interfaceDocument,
           interface: interface,
@@ -307,11 +292,11 @@ _expandWitWorldInterfaces(
       );
     }
 
-    final interfaces = <WASIComponentWitInterfaceBinding>[];
+    final interfaces = <WitInterfaceBinding>[];
     final scheduled = declared.toSet();
-    final emitted = <(WASIComponentWitWorldItemDirection, Object)>{};
-    final dependencies = <(WASIComponentWitWorldItemDirection, Object)>{};
-    void visit(WASIComponentWitInterfaceBinding binding) {
+    final emitted = <(WitWorldItemDirection, Object)>{};
+    final dependencies = <(WitWorldItemDirection, Object)>{};
+    void visit(WitInterfaceBinding binding) {
       final key = _witWorldInterfaceKey(binding);
       // This is boundary elaboration, not complete WIT graph validation. Keep
       // cyclic metadata finite without replacing existing signature diagnostics.
@@ -348,10 +333,10 @@ _expandWitWorldInterfaces(
           }
           final qualifier =
               resolved?.qualifiedInterfaceName ?? binding._qualifyInterfaceName;
-          final imported = WASIComponentWitInterfaceBinding._(
+          final imported = WitInterfaceBinding._(
             isImplicit: true,
-            item: WASIComponentWitWorldItem(
-              direction: WASIComponentWitWorldItemDirection.import,
+            item: WitWorldItem(
+              direction: WitWorldItemDirection.import,
               target: target,
               span: use.span,
             ),
@@ -365,12 +350,8 @@ _expandWitWorldInterfaces(
             qualifyInterfaceName: qualifier,
           );
           final dependencyKey = _witWorldInterfaceKey(imported);
-          final exported =
-              binding.direction == WASIComponentWitWorldItemDirection.export
-              ? entries[(
-                  WASIComponentWitWorldItemDirection.export,
-                  dependencyKey.$2,
-                )]
+          final exported = binding.direction == WitWorldItemDirection.export
+              ? entries[(WitWorldItemDirection.export, dependencyKey.$2)]
               : null;
           if (exported == null) {
             final required = entries.putIfAbsent(dependencyKey, () => imported);
@@ -388,21 +369,17 @@ _expandWitWorldInterfaces(
       visit(binding);
     }
     return (
-      interfaces: List<WASIComponentWitInterfaceBinding>.unmodifiable(
-        interfaces,
-      ),
-      dependencyErrors: List<WASIComponentWitDependencyError>.unmodifiable(
-        errors,
-      ),
+      interfaces: List<WitInterfaceBinding>.unmodifiable(interfaces),
+      dependencyErrors: List<WitDependencyError>.unmodifiable(errors),
     );
   } finally {
     active.remove(visitKey);
   }
 }
 
-List<WASIComponentWitInterfaceBinding> _renameIncludedWitInterfaces(
-  List<WASIComponentWitInterfaceBinding> interfaces,
-  WASIComponentWitWorldItem include,
+List<WitInterfaceBinding> _renameIncludedWitInterfaces(
+  List<WitInterfaceBinding> interfaces,
+  WitWorldItem include,
 ) {
   if (include.renames.isEmpty) return interfaces;
   final plainNames = {
@@ -411,13 +388,13 @@ List<WASIComponentWitInterfaceBinding> _renameIncludedWitInterfaces(
   };
   for (final name in include.renames.keys) {
     if (!plainNames.contains(name)) {
-      throw WASIComponentWitTargetResolutionException(
+      throw WitTargetResolutionException(
         include.target.text,
         "include rename '$name' does not name a plain binding",
       );
     }
   }
-  final result = <WASIComponentWitInterfaceBinding>[];
+  final result = <WitInterfaceBinding>[];
   for (final binding in interfaces) {
     final name = binding.item.name;
     final renamed = include.renames[name];
@@ -427,8 +404,8 @@ List<WASIComponentWitInterfaceBinding> _renameIncludedWitInterfaces(
     }
     final item = binding.item;
     result.add(
-      WASIComponentWitInterfaceBinding._(
-        item: WASIComponentWitWorldItem(
+      WitInterfaceBinding._(
+        item: WitWorldItem(
           direction: item.direction,
           target: item.target,
           span: item.span,
@@ -448,8 +425,8 @@ List<WASIComponentWitInterfaceBinding> _renameIncludedWitInterfaces(
   return result;
 }
 
-(WASIComponentWitWorldItemDirection, Object) _witWorldInterfaceKey(
-  WASIComponentWitInterfaceBinding binding,
+(WitWorldItemDirection, Object) _witWorldInterfaceKey(
+  WitInterfaceBinding binding,
 ) => (
   binding.direction,
   binding.item.name == null
@@ -463,14 +440,14 @@ List<WASIComponentWitInterfaceBinding> _renameIncludedWitInterfaces(
 );
 
 String _witCanonicalInterfaceName(
-  WASIComponentWitDocument document,
-  WASIComponentWitInterface interface,
-) => WASIComponentWitResolvedTarget(
+  WitDocument document,
+  WitInterface interface,
+) => WitResolvedTarget(
   document: document,
   memberName: interface.name,
 ).qualifiedInterfaceName(interface.name);
 
-bool _witInterfaceHasType(WASIComponentWitInterface interface, String name) =>
+bool _witInterfaceHasType(WitInterface interface, String name) =>
     interface.resourceNamed(name) != null ||
     interface.typeAliasNamed(name) != null ||
     interface.recordNamed(name) != null ||
@@ -479,33 +456,28 @@ bool _witInterfaceHasType(WASIComponentWitInterface interface, String name) =>
     interface.flagsNamed(name) != null ||
     interface.useItemNamed(name) != null;
 
-String _witWorldVisitKey(
-  WASIComponentWitDocument document,
-  WASIComponentWitWorld world,
-) {
+String _witWorldVisitKey(WitDocument document, WitWorld world) {
   return '${document.package?.text ?? '<local>'}#${world.name}';
 }
 
 /// Reports functions that cannot bind to executable adapters.
-List<WASIComponentWitAdapterBindingError> wasiComponentWitAdapterBindingErrors(
-  List<WASIComponentWitFunctionBinding> functions,
+List<WitAdapterBindingError> witAdapterBindingErrors(
+  List<WitFunctionBinding> functions,
 ) {
-  final errors = <WASIComponentWitAdapterBindingError>[];
+  final errors = <WitAdapterBindingError>[];
   for (final function in functions) {
     final signature = function.signature;
     final reason = signature.unsupportedReason;
     if (reason != null) {
-      errors.add(
-        WASIComponentWitAdapterBindingError(function: function, reason: reason),
-      );
+      errors.add(WitAdapterBindingError(function: function, reason: reason));
     }
   }
-  return List<WASIComponentWitAdapterBindingError>.unmodifiable(errors);
+  return List<WitAdapterBindingError>.unmodifiable(errors);
 }
 
 /// A WIT interface function expanded from a world boundary.
-final class WASIComponentWitFunctionBinding {
-  const WASIComponentWitFunctionBinding._({
+final class WitFunctionBinding {
+  const WitFunctionBinding._({
     required this.item,
     required this.interfaceName,
     required String? implicitInterfaceName,
@@ -515,7 +487,7 @@ final class WASIComponentWitFunctionBinding {
   }) : _implicitInterfaceName = implicitInterfaceName;
 
   /// World item that introduced [function].
-  final WASIComponentWitWorldItem item;
+  final WitWorldItem item;
 
   /// Local interface name that declares [function].
   final String interfaceName;
@@ -523,21 +495,21 @@ final class WASIComponentWitFunctionBinding {
   final String? _implicitInterfaceName;
 
   /// WIT function boundary.
-  final WASIComponentWitFunction function;
+  final WitFunction function;
 
   /// Whether this is an import or export boundary.
-  final WASIComponentWitWorldItemDirection direction;
+  final WitWorldItemDirection direction;
 
   /// Parsed executable adapter signature.
-  final WASIComponentWitAdapterSignature signature;
+  final WitAdapterSignature signature;
 
   /// Stable callback key, such as `filesystem.open-at`.
   String get qualifiedName => '$interfaceName.${function.callbackName}';
 }
 
 /// Parsed subset of a WIT function signature that can drive adapters.
-final class WASIComponentWitAdapterSignature {
-  const WASIComponentWitAdapterSignature._({
+final class WitAdapterSignature {
+  const WitAdapterSignature._({
     required this.params,
     required this.result,
     required this.isAsync,
@@ -545,10 +517,10 @@ final class WASIComponentWitAdapterSignature {
   });
 
   /// Ordered function parameters.
-  final List<WASIComponentWitAdapterParam> params;
+  final List<WitAdapterParam> params;
 
   /// Single function result, when declared.
-  final WASIComponentWitAdapterValueType? result;
+  final WitAdapterValueType? result;
 
   /// Whether the WIT function uses `async func`.
   final bool isAsync;
@@ -561,160 +533,128 @@ final class WASIComponentWitAdapterSignature {
 }
 
 /// WIT adapter function parameter.
-final class WASIComponentWitAdapterParam {
+final class WitAdapterParam {
   /// Creates a WIT adapter function parameter.
-  const WASIComponentWitAdapterParam({required this.label, required this.type});
+  const WitAdapterParam({required this.label, required this.type});
 
   /// WIT parameter label, when present.
   final String? label;
 
   /// WIT adapter value type.
-  final WASIComponentWitAdapterValueType type;
+  final WitAdapterValueType type;
 }
 
 /// WIT value type supported by executable WIT adapters.
-final class WASIComponentWitAdapterValueType {
-  WASIComponentWitAdapterValueType._({
+final class WitAdapterValueType {
+  WitAdapterValueType._({
     required this.kind,
     required this.text,
     this.primitive,
     this.element,
     this.key,
     this.value,
-    List<WASIComponentWitAdapterValueType> elements = const [],
-    List<WASIComponentWitAdapterRecordField> fields = const [],
+    List<WitAdapterValueType> elements = const [],
+    List<WitAdapterRecordField> fields = const [],
     List<String> labels = const [],
-    List<WASIComponentWitAdapterVariantCase> cases = const [],
+    List<WitAdapterVariantCase> cases = const [],
     this.ok,
     this.error,
     this.resourceName,
     this.resourceIdentity,
     this.isBorrowedResource = false,
-  }) : elements = List<WASIComponentWitAdapterValueType>.unmodifiable(elements),
-       fields = List<WASIComponentWitAdapterRecordField>.unmodifiable(fields),
+  }) : elements = List<WitAdapterValueType>.unmodifiable(elements),
+       fields = List<WitAdapterRecordField>.unmodifiable(fields),
        labels = List<String>.unmodifiable(labels),
-       cases = List<WASIComponentWitAdapterVariantCase>.unmodifiable(cases);
+       cases = List<WitAdapterVariantCase>.unmodifiable(cases);
 
   /// Creates a primitive WIT adapter value type.
-  WASIComponentWitAdapterValueType.primitive({
+  WitAdapterValueType.primitive({
     required String text,
-    required WasmComponentPrimitiveValueType primitive,
+    required ComponentPrimitiveValueType primitive,
   }) : this._(
-         kind: WASIComponentWitAdapterValueKind.primitive,
+         kind: WitAdapterValueKind.primitive,
          text: text,
          primitive: primitive,
        );
 
   /// Creates an `option<T>` WIT adapter value type.
-  WASIComponentWitAdapterValueType.option({
+  WitAdapterValueType.option({
     required String text,
-    required WASIComponentWitAdapterValueType element,
-  }) : this._(
-         kind: WASIComponentWitAdapterValueKind.option,
-         text: text,
-         element: element,
-       );
+    required WitAdapterValueType element,
+  }) : this._(kind: WitAdapterValueKind.option, text: text, element: element);
 
   /// Creates a `list<T>` WIT adapter value type.
-  WASIComponentWitAdapterValueType.list({
+  WitAdapterValueType.list({
     required String text,
-    required WASIComponentWitAdapterValueType element,
-  }) : this._(
-         kind: WASIComponentWitAdapterValueKind.list,
-         text: text,
-         element: element,
-       );
+    required WitAdapterValueType element,
+  }) : this._(kind: WitAdapterValueKind.list, text: text, element: element);
 
   /// Creates a `map<K, V>` WIT adapter value type.
-  WASIComponentWitAdapterValueType.map({
+  WitAdapterValueType.map({
     required String text,
-    required WASIComponentWitAdapterValueType key,
-    required WASIComponentWitAdapterValueType value,
+    required WitAdapterValueType key,
+    required WitAdapterValueType value,
   }) : this._(
-         kind: WASIComponentWitAdapterValueKind.map,
+         kind: WitAdapterValueKind.map,
          text: text,
          key: key,
          value: value,
        );
 
   /// Creates a `stream<T>` WIT adapter value type.
-  WASIComponentWitAdapterValueType.stream({
+  WitAdapterValueType.stream({
     required String text,
-    required WASIComponentWitAdapterValueType element,
-  }) : this._(
-         kind: WASIComponentWitAdapterValueKind.stream,
-         text: text,
-         element: element,
-       );
+    required WitAdapterValueType element,
+  }) : this._(kind: WitAdapterValueKind.stream, text: text, element: element);
 
   /// Creates a `future<T>` WIT adapter value type.
-  WASIComponentWitAdapterValueType.future({
+  WitAdapterValueType.future({
     required String text,
-    required WASIComponentWitAdapterValueType element,
-  }) : this._(
-         kind: WASIComponentWitAdapterValueKind.future,
-         text: text,
-         element: element,
-       );
+    required WitAdapterValueType element,
+  }) : this._(kind: WitAdapterValueKind.future, text: text, element: element);
 
   /// Creates a `tuple<T...>` WIT adapter value type.
-  WASIComponentWitAdapterValueType.tuple({
+  WitAdapterValueType.tuple({
     required String text,
-    required List<WASIComponentWitAdapterValueType> elements,
-  }) : this._(
-         kind: WASIComponentWitAdapterValueKind.tuple,
-         text: text,
-         elements: elements,
-       );
+    required List<WitAdapterValueType> elements,
+  }) : this._(kind: WitAdapterValueKind.tuple, text: text, elements: elements);
 
   /// Creates a named WIT `record` adapter value type.
-  WASIComponentWitAdapterValueType.record({
+  WitAdapterValueType.record({
     required String text,
-    required List<WASIComponentWitAdapterRecordField> fields,
-  }) : this._(
-         kind: WASIComponentWitAdapterValueKind.record,
-         text: text,
-         fields: fields,
-       );
+    required List<WitAdapterRecordField> fields,
+  }) : this._(kind: WitAdapterValueKind.record, text: text, fields: fields);
 
   /// Creates a named WIT `flags` adapter value type.
-  WASIComponentWitAdapterValueType.flags({
+  WitAdapterValueType.flags({
     required String text,
     required List<String> labels,
-  }) : this._(
-         kind: WASIComponentWitAdapterValueKind.flags,
-         text: text,
-         labels: labels,
-       );
+  }) : this._(kind: WitAdapterValueKind.flags, text: text, labels: labels);
 
   /// Creates a named WIT `enum` adapter value type.
-  WASIComponentWitAdapterValueType.enumeration({
+  WitAdapterValueType.enumeration({
     required String text,
     required List<String> labels,
   }) : this._(
-         kind: WASIComponentWitAdapterValueKind.enumeration,
+         kind: WitAdapterValueKind.enumeration,
          text: text,
          labels: labels,
        );
 
   /// Creates a named WIT `variant` adapter value type.
-  WASIComponentWitAdapterValueType.variant({
+  WitAdapterValueType.variant({
     required String text,
-    required List<WASIComponentWitAdapterVariantCase> cases,
-  }) : this._(
-         kind: WASIComponentWitAdapterValueKind.variant,
-         text: text,
-         cases: cases,
-       );
+    required List<WitAdapterVariantCase> cases,
+  }) : this._(kind: WitAdapterValueKind.variant, text: text, cases: cases);
 
   /// Creates a local WIT `resource` handle adapter value type.
-  WASIComponentWitAdapterValueType.resource({
+  WitAdapterValueType.resource({
     required String text,
     required String resourceName,
     required bool isBorrowed,
     Object? resourceIdentity,
   }) : this._(
-         kind: WASIComponentWitAdapterValueKind.resource,
+         kind: WitAdapterValueKind.resource,
          text: text,
          resourceName: resourceName,
          resourceIdentity: resourceIdentity,
@@ -722,52 +662,52 @@ final class WASIComponentWitAdapterValueType {
        );
 
   /// Creates a `result<T, E>` WIT adapter value type.
-  WASIComponentWitAdapterValueType.result({
+  WitAdapterValueType.result({
     required String text,
-    required WASIComponentWitAdapterValueType? ok,
-    required WASIComponentWitAdapterValueType? error,
+    required WitAdapterValueType? ok,
+    required WitAdapterValueType? error,
   }) : this._(
-         kind: WASIComponentWitAdapterValueKind.result,
+         kind: WitAdapterValueKind.result,
          text: text,
          ok: ok,
          error: error,
        );
 
   /// WIT adapter value category.
-  final WASIComponentWitAdapterValueKind kind;
+  final WitAdapterValueKind kind;
 
   /// WIT spelling.
   final String text;
 
   /// Component-model primitive represented by [text], for primitive values.
-  final WasmComponentPrimitiveValueType? primitive;
+  final ComponentPrimitiveValueType? primitive;
 
   /// Option payload type.
-  final WASIComponentWitAdapterValueType? element;
+  final WitAdapterValueType? element;
 
   /// Map key type.
-  final WASIComponentWitAdapterValueType? key;
+  final WitAdapterValueType? key;
 
   /// Map value type.
-  final WASIComponentWitAdapterValueType? value;
+  final WitAdapterValueType? value;
 
   /// Tuple element types.
-  final List<WASIComponentWitAdapterValueType> elements;
+  final List<WitAdapterValueType> elements;
 
   /// Record field types.
-  final List<WASIComponentWitAdapterRecordField> fields;
+  final List<WitAdapterRecordField> fields;
 
   /// Labels used by WIT `flags` and `enum` adapter value types.
   final List<String> labels;
 
   /// Variant case types.
-  final List<WASIComponentWitAdapterVariantCase> cases;
+  final List<WitAdapterVariantCase> cases;
 
   /// Result success payload type.
-  final WASIComponentWitAdapterValueType? ok;
+  final WitAdapterValueType? ok;
 
   /// Result error payload type.
-  final WASIComponentWitAdapterValueType? error;
+  final WitAdapterValueType? error;
 
   /// Local WIT resource name for resource-handle values.
   final String? resourceName;
@@ -780,37 +720,31 @@ final class WASIComponentWitAdapterValueType {
 }
 
 /// WIT adapter record field type.
-final class WASIComponentWitAdapterRecordField {
+final class WitAdapterRecordField {
   /// Creates a WIT adapter record field type.
-  const WASIComponentWitAdapterRecordField({
-    required this.name,
-    required this.type,
-  });
+  const WitAdapterRecordField({required this.name, required this.type});
 
   /// WIT record field name.
   final String name;
 
   /// WIT record field value type.
-  final WASIComponentWitAdapterValueType type;
+  final WitAdapterValueType type;
 }
 
 /// WIT adapter variant case type.
-final class WASIComponentWitAdapterVariantCase {
+final class WitAdapterVariantCase {
   /// Creates a WIT adapter variant case type.
-  const WASIComponentWitAdapterVariantCase({
-    required this.name,
-    required this.type,
-  });
+  const WitAdapterVariantCase({required this.name, required this.type});
 
   /// WIT variant case name.
   final String name;
 
   /// Case payload type, if any.
-  final WASIComponentWitAdapterValueType? type;
+  final WitAdapterValueType? type;
 }
 
 /// WIT adapter value category.
-enum WASIComponentWitAdapterValueKind {
+enum WitAdapterValueKind {
   /// Primitive WIT scalar/string type.
   primitive,
 
@@ -852,15 +786,12 @@ enum WASIComponentWitAdapterValueKind {
 }
 
 /// WIT function signature that cannot bind to an executable adapter.
-final class WASIComponentWitAdapterBindingError {
+final class WitAdapterBindingError {
   /// Creates a WIT adapter binding error.
-  const WASIComponentWitAdapterBindingError({
-    required this.function,
-    required this.reason,
-  });
+  const WitAdapterBindingError({required this.function, required this.reason});
 
   /// Function that cannot be bound.
-  final WASIComponentWitFunctionBinding function;
+  final WitFunctionBinding function;
 
   /// Human-readable binding gap.
   final String reason;
@@ -870,18 +801,17 @@ final class WASIComponentWitAdapterBindingError {
 }
 
 /// Thrown when a WIT world cannot produce executable adapter bindings.
-final class WASIComponentWitAdapterBindingException implements Exception {
+final class WitAdapterBindingException implements Exception {
   /// Creates an exception from WIT adapter binding [errors].
-  WASIComponentWitAdapterBindingException(
-    Iterable<WASIComponentWitAdapterBindingError> errors,
-  ) : errors = List<WASIComponentWitAdapterBindingError>.unmodifiable(errors);
+  WitAdapterBindingException(Iterable<WitAdapterBindingError> errors)
+    : errors = List<WitAdapterBindingError>.unmodifiable(errors);
 
   /// WIT adapter binding errors.
-  final List<WASIComponentWitAdapterBindingError> errors;
+  final List<WitAdapterBindingError> errors;
 
   @override
   String toString() {
-    final buffer = StringBuffer('WASI component cannot bind WIT adapters');
+    final buffer = StringBuffer('component cannot bind WIT adapters');
     for (final error in errors) {
       buffer
         ..write('\n')
@@ -909,9 +839,9 @@ String _canonicalWitCallbackName(
     : name;
 
 /// Internal callback normalization shared by host defaults and user overrides.
-Map<String, WASIComponentWitAdapterCallback> normalizeWASIComponentWitCallbacks(
-  Map<String, WASIComponentWitAdapterCallback> callbacks, {
-  Iterable<WASIComponentWitFunctionBinding> functions = const [],
+Map<String, WitAdapterCallback> normalizeWitCallbacks(
+  Map<String, WitAdapterCallback> callbacks, {
+  Iterable<WitFunctionBinding> functions = const [],
 }) {
   if (!callbacks.keys.any((name) => name.contains('%'))) return callbacks;
   // Only free functions can use both constructor spellings. Resource
@@ -924,7 +854,7 @@ Map<String, WASIComponentWitAdapterCallback> normalizeWASIComponentWitCallbacks(
           '$canonical.constructor',
       ],
   };
-  final result = <String, WASIComponentWitAdapterCallback>{};
+  final result = <String, WitAdapterCallback>{};
   for (final entry in callbacks.entries) {
     var name = _canonicalWitCallbackName(entry.key);
     if (name.endsWith('.%constructor')) {
@@ -944,45 +874,41 @@ Map<String, WASIComponentWitAdapterCallback> normalizeWASIComponentWitCallbacks(
 }
 
 /// Executable WIT adapter program indexed by import/export function name.
-final class WASIComponentWitAdapterProgram {
-  WASIComponentWitAdapterProgram._(
-    List<WASIComponentWitAdapterOperation> operations,
-  ) : operations = List<WASIComponentWitAdapterOperation>.unmodifiable(
-        operations,
-      ),
+final class WitAdapterProgram {
+  WitAdapterProgram._(List<WitAdapterOperation> operations)
+    : operations = List<WitAdapterOperation>.unmodifiable(operations),
       _imports = _indexWitAdapterOperations(
         operations,
-        WASIComponentWitWorldItemDirection.import,
+        WitWorldItemDirection.import,
       ),
       _exports = _indexWitAdapterOperations(
         operations,
-        WASIComponentWitWorldItemDirection.export,
+        WitWorldItemDirection.export,
       );
 
   /// Binds [functions] to executable WIT adapter callbacks.
-  factory WASIComponentWitAdapterProgram.bind(
-    Iterable<WASIComponentWitFunctionBinding> functions, {
-    Map<String, WASIComponentWitAdapterCallback> imports =
-        const <String, WASIComponentWitAdapterCallback>{},
-    Map<String, WASIComponentWitAdapterCallback> exports =
-        const <String, WASIComponentWitAdapterCallback>{},
+  factory WitAdapterProgram.bind(
+    Iterable<WitFunctionBinding> functions, {
+    Map<String, WitAdapterCallback> imports =
+        const <String, WitAdapterCallback>{},
+    Map<String, WitAdapterCallback> exports =
+        const <String, WitAdapterCallback>{},
   }) {
     final bindings = functions.toList(growable: false);
-    final normalizedImports = normalizeWASIComponentWitCallbacks(
+    final normalizedImports = normalizeWitCallbacks(
       imports,
       functions: bindings,
     );
-    final normalizedExports = normalizeWASIComponentWitCallbacks(
+    final normalizedExports = normalizeWitCallbacks(
       exports,
       functions: bindings,
     );
-    final operations = <WASIComponentWitAdapterOperation>[];
+    final operations = <WitAdapterOperation>[];
     for (final function in bindings) {
       final callbacks = switch (function.direction) {
-        WASIComponentWitWorldItemDirection.import => normalizedImports,
-        WASIComponentWitWorldItemDirection.export => normalizedExports,
-        WASIComponentWitWorldItemDirection.include =>
-          const <String, WASIComponentWitAdapterCallback>{},
+        WitWorldItemDirection.import => normalizedImports,
+        WitWorldItemDirection.export => normalizedExports,
+        WitWorldItemDirection.include => const <String, WitAdapterCallback>{},
       };
       final implicitInterface = function._implicitInterfaceName;
       final callback =
@@ -997,20 +923,17 @@ final class WASIComponentWitAdapterProgram {
         );
       }
       operations.add(
-        WASIComponentWitAdapterOperation._(
-          function: function,
-          callback: callback,
-        ),
+        WitAdapterOperation._(function: function, callback: callback),
       );
     }
-    return WASIComponentWitAdapterProgram._(operations);
+    return WitAdapterProgram._(operations);
   }
 
   /// Adapter operations in expanded world order.
-  final List<WASIComponentWitAdapterOperation> operations;
+  final List<WitAdapterOperation> operations;
 
-  final Map<String, WASIComponentWitAdapterOperation> _imports;
-  final Map<String, WASIComponentWitAdapterOperation> _exports;
+  final Map<String, WitAdapterOperation> _imports;
+  final Map<String, WitAdapterOperation> _exports;
 
   /// Invokes an imported WIT function adapter by qualified name.
   Object? invokeImport(String qualifiedName, List<Object?> args) {
@@ -1033,7 +956,7 @@ final class WASIComponentWitAdapterProgram {
   }
 
   Object? _invoke(
-    Map<String, WASIComponentWitAdapterOperation> operations,
+    Map<String, WitAdapterOperation> operations,
     String direction,
     String qualifiedName,
     List<Object?> args,
@@ -1046,7 +969,7 @@ final class WASIComponentWitAdapterProgram {
   }
 
   Future<Object?> _invokeAsync(
-    Map<String, WASIComponentWitAdapterOperation> operations,
+    Map<String, WitAdapterOperation> operations,
     String direction,
     String qualifiedName,
     List<Object?> args,
@@ -1058,8 +981,8 @@ final class WASIComponentWitAdapterProgram {
     return operation.invokeAsync(args);
   }
 
-  WASIComponentWitAdapterOperation? _operationNamed(
-    Map<String, WASIComponentWitAdapterOperation> operations,
+  WitAdapterOperation? _operationNamed(
+    Map<String, WitAdapterOperation> operations,
     String qualifiedName,
   ) {
     final name = _canonicalWitCallbackName(qualifiedName);
@@ -1075,22 +998,22 @@ final class WASIComponentWitAdapterProgram {
 }
 
 /// Executable WIT adapter operation.
-final class WASIComponentWitAdapterOperation {
-  const WASIComponentWitAdapterOperation._({
+final class WitAdapterOperation {
+  const WitAdapterOperation._({
     required this.function,
-    required WASIComponentWitAdapterCallback callback,
+    required WitAdapterCallback callback,
   }) : _callback = callback;
 
   /// WIT function boundary this operation executes.
-  final WASIComponentWitFunctionBinding function;
+  final WitFunctionBinding function;
 
-  final WASIComponentWitAdapterCallback _callback;
+  final WitAdapterCallback _callback;
 
   /// Stable callback key, such as `filesystem.open-at`.
   String get qualifiedName => function.qualifiedName;
 
   /// Whether this operation is an import or export.
-  WASIComponentWitWorldItemDirection get direction => function.direction;
+  WitWorldItemDirection get direction => function.direction;
 
   /// Invokes this adapter with validated WIT values.
   Object? invoke(List<Object?> args) {
@@ -1169,14 +1092,13 @@ final class WASIComponentWitAdapterOperation {
   }
 }
 
-WASIComponentWitAdapterSignature _parseWitAdapterSignature(
-  WASIComponentWitFunction function,
-  WASIComponentWitInterface interface, {
-  required WASIComponentWitDocument document,
-  WASIComponentWitTargetResolver? resolveTarget,
-  Map<WASIComponentWitResource, Object>? resourceIdentities,
-  required Map<(String, String, String), WASIComponentWitResource>
-  resourceOwners,
+WitAdapterSignature _parseWitAdapterSignature(
+  WitFunction function,
+  WitInterface interface, {
+  required WitDocument document,
+  WitTargetResolver? resolveTarget,
+  Map<WitResource, Object>? resourceIdentities,
+  required Map<(String, String, String), WitResource> resourceOwners,
 }) {
   final signature = function.signature;
   final isAsync = signature.startsWith('asyncfunc');
@@ -1189,8 +1111,8 @@ WASIComponentWitAdapterSignature _parseWitAdapterSignature(
     resourceOwners: resourceOwners,
   );
   if (signature == prefix) {
-    return WASIComponentWitAdapterSignature._(
-      params: const <WASIComponentWitAdapterParam>[],
+    return WitAdapterSignature._(
+      params: const <WitAdapterParam>[],
       result: null,
       isAsync: isAsync,
       unsupportedReason: null,
@@ -1211,7 +1133,7 @@ WASIComponentWitAdapterSignature _parseWitAdapterSignature(
     );
   }
   final suffix = signature.substring(paramsEnd + 1);
-  WASIComponentWitAdapterValueType? result;
+  WitAdapterValueType? result;
   if (suffix.isNotEmpty) {
     if (!suffix.startsWith('->')) {
       return _unsupportedWitAdapterSignature(
@@ -1233,7 +1155,7 @@ WASIComponentWitAdapterSignature _parseWitAdapterSignature(
     result = parsedResult.type;
   }
 
-  final params = <WASIComponentWitAdapterParam>[];
+  final params = <WitAdapterParam>[];
   final paramsText = signature.substring(paramsStart, paramsEnd);
   if (paramsText.isNotEmpty) {
     for (final paramText in _splitWitTopLevel(paramsText, ',')) {
@@ -1264,26 +1186,24 @@ WASIComponentWitAdapterSignature _parseWitAdapterSignature(
           reason: parsedType.error!,
         );
       }
-      params.add(
-        WASIComponentWitAdapterParam(label: label, type: parsedType.type!),
-      );
+      params.add(WitAdapterParam(label: label, type: parsedType.type!));
     }
   }
 
-  return WASIComponentWitAdapterSignature._(
-    params: List<WASIComponentWitAdapterParam>.unmodifiable(params),
+  return WitAdapterSignature._(
+    params: List<WitAdapterParam>.unmodifiable(params),
     result: result,
     isAsync: isAsync,
     unsupportedReason: null,
   );
 }
 
-WASIComponentWitAdapterSignature _unsupportedWitAdapterSignature({
+WitAdapterSignature _unsupportedWitAdapterSignature({
   required bool isAsync,
   required String reason,
 }) {
-  return WASIComponentWitAdapterSignature._(
-    params: const <WASIComponentWitAdapterParam>[],
+  return WitAdapterSignature._(
+    params: const <WitAdapterParam>[],
     result: null,
     isAsync: isAsync,
     unsupportedReason: reason,
@@ -1299,13 +1219,13 @@ final class _WitAdapterTypeContext {
     this.resourceIdentities,
   });
 
-  final WASIComponentWitDocument document;
-  final WASIComponentWitInterface interface;
-  final WASIComponentWitTargetResolver? resolveTarget;
-  final Map<WASIComponentWitResource, Object>? resourceIdentities;
-  final Map<(String, String, String), WASIComponentWitResource> resourceOwners;
+  final WitDocument document;
+  final WitInterface interface;
+  final WitTargetResolver? resolveTarget;
+  final Map<WitResource, Object>? resourceIdentities;
+  final Map<(String, String, String), WitResource> resourceOwners;
 
-  Object resourceIdentity(WASIComponentWitResource resource) {
+  Object resourceIdentity(WitResource resource) {
     final local = resourceIdentities?[resource];
     if (local != null) return local;
     final package = document.package;
@@ -1320,8 +1240,8 @@ final class _WitAdapterTypeContext {
   }
 
   _WitAdapterTypeContext withInterface(
-    WASIComponentWitDocument nextDocument,
-    WASIComponentWitInterface nextInterface,
+    WitDocument nextDocument,
+    WitInterface nextInterface,
   ) {
     return _WitAdapterTypeContext(
       document: nextDocument,
@@ -1337,8 +1257,7 @@ final class _WitAdapterTypeContext {
       '/${interface.name}';
 }
 
-({WASIComponentWitAdapterValueType? type, String? error})
-_parseWitAdapterValueType(
+({WitAdapterValueType? type, String? error}) _parseWitAdapterValueType(
   String text,
   String context,
   _WitAdapterTypeContext typeContext, [
@@ -1347,10 +1266,7 @@ _parseWitAdapterValueType(
   final primitive = _witPrimitiveValueType(text);
   if (primitive != null) {
     return (
-      type: WASIComponentWitAdapterValueType.primitive(
-        text: text,
-        primitive: primitive,
-      ),
+      type: WitAdapterValueType.primitive(text: text, primitive: primitive),
       error: null,
     );
   }
@@ -1369,10 +1285,7 @@ _parseWitAdapterValueType(
       return (type: null, error: element.error);
     }
     return (
-      type: WASIComponentWitAdapterValueType.option(
-        text: text,
-        element: element.type!,
-      ),
+      type: WitAdapterValueType.option(text: text, element: element.type!),
       error: null,
     );
   }
@@ -1391,10 +1304,7 @@ _parseWitAdapterValueType(
       return (type: null, error: element.error);
     }
     return (
-      type: WASIComponentWitAdapterValueType.list(
-        text: text,
-        element: element.type!,
-      ),
+      type: WitAdapterValueType.list(text: text, element: element.type!),
       error: null,
     );
   }
@@ -1413,19 +1323,19 @@ _parseWitAdapterValueType(
       return (type: null, error: key.error);
     }
     final keyType = key.type!;
-    if (keyType.kind != WASIComponentWitAdapterValueKind.primitive ||
+    if (keyType.kind != WitAdapterValueKind.primitive ||
         !switch (keyType.primitive) {
-          WasmComponentPrimitiveValueType.boolean ||
-          WasmComponentPrimitiveValueType.s8 ||
-          WasmComponentPrimitiveValueType.u8 ||
-          WasmComponentPrimitiveValueType.s16 ||
-          WasmComponentPrimitiveValueType.u16 ||
-          WasmComponentPrimitiveValueType.s32 ||
-          WasmComponentPrimitiveValueType.u32 ||
-          WasmComponentPrimitiveValueType.s64 ||
-          WasmComponentPrimitiveValueType.u64 ||
-          WasmComponentPrimitiveValueType.char ||
-          WasmComponentPrimitiveValueType.string => true,
+          ComponentPrimitiveValueType.boolean ||
+          ComponentPrimitiveValueType.s8 ||
+          ComponentPrimitiveValueType.u8 ||
+          ComponentPrimitiveValueType.s16 ||
+          ComponentPrimitiveValueType.u16 ||
+          ComponentPrimitiveValueType.s32 ||
+          ComponentPrimitiveValueType.u32 ||
+          ComponentPrimitiveValueType.s64 ||
+          ComponentPrimitiveValueType.u64 ||
+          ComponentPrimitiveValueType.char ||
+          ComponentPrimitiveValueType.string => true,
           _ => false,
         }) {
       return (
@@ -1443,7 +1353,7 @@ _parseWitAdapterValueType(
       return (type: null, error: value.error);
     }
     return (
-      type: WASIComponentWitAdapterValueType.map(
+      type: WitAdapterValueType.map(
         text: text,
         key: keyType,
         value: value.type!,
@@ -1464,10 +1374,7 @@ _parseWitAdapterValueType(
       return (type: null, error: element.error);
     }
     return (
-      type: WASIComponentWitAdapterValueType.stream(
-        text: text,
-        element: element.type!,
-      ),
+      type: WitAdapterValueType.stream(text: text, element: element.type!),
       error: null,
     );
   }
@@ -1484,10 +1391,7 @@ _parseWitAdapterValueType(
       return (type: null, error: element.error);
     }
     return (
-      type: WASIComponentWitAdapterValueType.future(
-        text: text,
-        element: element.type!,
-      ),
+      type: WitAdapterValueType.future(text: text, element: element.type!),
       error: null,
     );
   }
@@ -1496,7 +1400,7 @@ _parseWitAdapterValueType(
     if (tupleArgs.isEmpty || tupleArgs.any((arg) => arg.isEmpty)) {
       return (type: null, error: 'unsupported WIT adapter $context type $text');
     }
-    final elements = <WASIComponentWitAdapterValueType>[];
+    final elements = <WitAdapterValueType>[];
     for (var i = 0; i < tupleArgs.length; i++) {
       final element = _parseWitAdapterValueType(
         tupleArgs[i],
@@ -1510,20 +1414,13 @@ _parseWitAdapterValueType(
       elements.add(element.type!);
     }
     return (
-      type: WASIComponentWitAdapterValueType.tuple(
-        text: text,
-        elements: elements,
-      ),
+      type: WitAdapterValueType.tuple(text: text, elements: elements),
       error: null,
     );
   }
   if (text == 'result') {
     return (
-      type: WASIComponentWitAdapterValueType.result(
-        text: text,
-        ok: null,
-        error: null,
-      ),
+      type: WitAdapterValueType.result(text: text, ok: null, error: null),
       error: null,
     );
   }
@@ -1553,7 +1450,7 @@ _parseWitAdapterValueType(
       return (type: null, error: error.error);
     }
     return (
-      type: WASIComponentWitAdapterValueType.result(
+      type: WitAdapterValueType.result(
         text: text,
         ok: ok.type,
         error: error.type,
@@ -1582,8 +1479,7 @@ _parseWitAdapterValueType(
 String _witAdapterIdentifier(String text) =>
     text.startsWith('%') ? text.substring(1) : text;
 
-({WASIComponentWitAdapterValueType? type, String? error})
-_parseWitAdapterNamedValueType(
+({WitAdapterValueType? type, String? error}) _parseWitAdapterNamedValueType(
   String text,
   String context,
   _WitAdapterTypeContext typeContext, [
@@ -1619,7 +1515,7 @@ _parseWitAdapterNamedValueType(
         error: 'unsupported recursive WIT adapter $context type $text',
       );
     }
-    final fields = <WASIComponentWitAdapterRecordField>[];
+    final fields = <WitAdapterRecordField>[];
     for (final field in record.fields) {
       final parsedField = _parseWitAdapterValueType(
         field.type,
@@ -1632,22 +1528,19 @@ _parseWitAdapterNamedValueType(
         return (type: null, error: parsedField.error);
       }
       fields.add(
-        WASIComponentWitAdapterRecordField(
-          name: field.name,
-          type: parsedField.type!,
-        ),
+        WitAdapterRecordField(name: field.name, type: parsedField.type!),
       );
     }
     visiting.remove(typeKey);
     return (
-      type: WASIComponentWitAdapterValueType.record(text: text, fields: fields),
+      type: WitAdapterValueType.record(text: text, fields: fields),
       error: null,
     );
   }
   final flags = typeContext.interface.flagsNamed(name);
   if (flags != null) {
     return (
-      type: WASIComponentWitAdapterValueType.flags(
+      type: WitAdapterValueType.flags(
         text: text,
         labels: [for (final label in flags.labels) label.name],
       ),
@@ -1657,7 +1550,7 @@ _parseWitAdapterNamedValueType(
   final enum_ = typeContext.interface.enumNamed(name);
   if (enum_ != null) {
     return (
-      type: WASIComponentWitAdapterValueType.enumeration(
+      type: WitAdapterValueType.enumeration(
         text: text,
         labels: [for (final case_ in enum_.cases) case_.name],
       ),
@@ -1674,7 +1567,7 @@ _parseWitAdapterNamedValueType(
         error: 'unsupported recursive WIT adapter $context type $text',
       );
     }
-    final cases = <WASIComponentWitAdapterVariantCase>[];
+    final cases = <WitAdapterVariantCase>[];
     for (final case_ in variant.cases) {
       final caseType = case_.type == null
           ? (type: null, error: null)
@@ -1688,23 +1581,18 @@ _parseWitAdapterNamedValueType(
         visiting.remove(typeKey);
         return (type: null, error: caseType.error);
       }
-      cases.add(
-        WASIComponentWitAdapterVariantCase(
-          name: case_.name,
-          type: caseType.type,
-        ),
-      );
+      cases.add(WitAdapterVariantCase(name: case_.name, type: caseType.type));
     }
     visiting.remove(typeKey);
     return (
-      type: WASIComponentWitAdapterValueType.variant(text: text, cases: cases),
+      type: WitAdapterValueType.variant(text: text, cases: cases),
       error: null,
     );
   }
   final resource = typeContext.interface.resourceNamed(name);
   if (resource != null) {
     return (
-      type: WASIComponentWitAdapterValueType.resource(
+      type: WitAdapterValueType.resource(
         text: text,
         resourceName: resource.name,
         resourceIdentity: typeContext.resourceIdentity(resource),
@@ -1725,8 +1613,7 @@ _parseWitAdapterNamedValueType(
   return (type: null, error: 'unsupported WIT adapter $context type $text');
 }
 
-({WASIComponentWitAdapterValueType? type, String? error})
-_parseWitAdapterUsedValueType(
+({WitAdapterValueType? type, String? error}) _parseWitAdapterUsedValueType(
   String text,
   String context,
   _WitAdapterTypeContext typeContext, [
@@ -1768,9 +1655,9 @@ _parseWitAdapterUsedValueType(
     return parsed;
   }
   final type = parsed.type!;
-  if (type.kind == WASIComponentWitAdapterValueKind.resource) {
+  if (type.kind == WitAdapterValueKind.resource) {
     return (
-      type: WASIComponentWitAdapterValueType.resource(
+      type: WitAdapterValueType.resource(
         text: text,
         resourceName: used.alias,
         resourceIdentity: type.resourceIdentity,
@@ -1873,10 +1760,10 @@ _parseWitAdapterUsedValueType(
   }
 }
 
-({WASIComponentWitDocument document, WASIComponentWitInterface interface})?
+({WitDocument document, WitInterface interface})?
 _resolveWitAdapterUsedInterface(
   _WitAdapterTypeContext typeContext,
-  WASIComponentWitTarget target,
+  WitTarget target,
 ) {
   if (target.isLocal) {
     final interface = typeContext.document.interfaceNamed(target.text);
@@ -1894,7 +1781,7 @@ _resolveWitAdapterUsedInterface(
       : (document: resolved.document, interface: interface);
 }
 
-({WASIComponentWitAdapterValueType? type, String? error})
+({WitAdapterValueType? type, String? error})
 _parseWitAdapterAsyncElementValueType(
   String text,
   List<String> args,
@@ -1923,43 +1810,42 @@ _parseWitAdapterAsyncElementValueType(
   return element;
 }
 
-bool _containsWitAdapterAsyncValueType(WASIComponentWitAdapterValueType type) {
+bool _containsWitAdapterAsyncValueType(WitAdapterValueType type) {
   switch (type.kind) {
-    case WASIComponentWitAdapterValueKind.stream:
-    case WASIComponentWitAdapterValueKind.future:
+    case WitAdapterValueKind.stream:
+    case WitAdapterValueKind.future:
       return true;
-    case WASIComponentWitAdapterValueKind.option:
-    case WASIComponentWitAdapterValueKind.list:
+    case WitAdapterValueKind.option:
+    case WitAdapterValueKind.list:
       return _containsWitAdapterAsyncValueType(type.element!);
-    case WASIComponentWitAdapterValueKind.map:
+    case WitAdapterValueKind.map:
       return _containsWitAdapterAsyncValueType(type.key!) ||
           _containsWitAdapterAsyncValueType(type.value!);
-    case WASIComponentWitAdapterValueKind.tuple:
+    case WitAdapterValueKind.tuple:
       return type.elements.any(_containsWitAdapterAsyncValueType);
-    case WASIComponentWitAdapterValueKind.record:
+    case WitAdapterValueKind.record:
       return type.fields.any(
         (field) => _containsWitAdapterAsyncValueType(field.type),
       );
-    case WASIComponentWitAdapterValueKind.variant:
+    case WitAdapterValueKind.variant:
       return type.cases.any((case_) {
         final caseType = case_.type;
         return caseType != null && _containsWitAdapterAsyncValueType(caseType);
       });
-    case WASIComponentWitAdapterValueKind.result:
+    case WitAdapterValueKind.result:
       final ok = type.ok;
       final error = type.error;
       return (ok != null && _containsWitAdapterAsyncValueType(ok)) ||
           (error != null && _containsWitAdapterAsyncValueType(error));
-    case WASIComponentWitAdapterValueKind.primitive:
-    case WASIComponentWitAdapterValueKind.flags:
-    case WASIComponentWitAdapterValueKind.enumeration:
-    case WASIComponentWitAdapterValueKind.resource:
+    case WitAdapterValueKind.primitive:
+    case WitAdapterValueKind.flags:
+    case WitAdapterValueKind.enumeration:
+    case WitAdapterValueKind.resource:
       return false;
   }
 }
 
-({WASIComponentWitAdapterValueType? type, String? error})
-_parseWitAdapterResourceValueType(
+({WitAdapterValueType? type, String? error}) _parseWitAdapterResourceValueType(
   String text,
   List<String> args,
   String context,
@@ -1978,7 +1864,7 @@ _parseWitAdapterResourceValueType(
     return (type: null, error: resolved.error);
   }
   return (
-    type: WASIComponentWitAdapterValueType.resource(
+    type: WitAdapterValueType.resource(
       text: text,
       resourceName: resolved.name!,
       resourceIdentity: resolved.identity,
@@ -1988,8 +1874,7 @@ _parseWitAdapterResourceValueType(
   );
 }
 
-({WASIComponentWitAdapterValueType? type, String? error})
-_parseOptionalWitAdapterValueType(
+({WitAdapterValueType? type, String? error}) _parseOptionalWitAdapterValueType(
   String text,
   String context,
   _WitAdapterTypeContext typeContext, [
@@ -2030,21 +1915,21 @@ int? _findMatchingAngle(String text, int openIndex) {
   return null;
 }
 
-WasmComponentPrimitiveValueType? _witPrimitiveValueType(String text) {
+ComponentPrimitiveValueType? _witPrimitiveValueType(String text) {
   return switch (text) {
-    'bool' => WasmComponentPrimitiveValueType.boolean,
-    's8' => WasmComponentPrimitiveValueType.s8,
-    'u8' => WasmComponentPrimitiveValueType.u8,
-    's16' => WasmComponentPrimitiveValueType.s16,
-    'u16' => WasmComponentPrimitiveValueType.u16,
-    's32' => WasmComponentPrimitiveValueType.s32,
-    'u32' => WasmComponentPrimitiveValueType.u32,
-    's64' => WasmComponentPrimitiveValueType.s64,
-    'u64' => WasmComponentPrimitiveValueType.u64,
-    'float32' || 'f32' => WasmComponentPrimitiveValueType.f32,
-    'float64' || 'f64' => WasmComponentPrimitiveValueType.f64,
-    'char' => WasmComponentPrimitiveValueType.char,
-    'string' => WasmComponentPrimitiveValueType.string,
+    'bool' => ComponentPrimitiveValueType.boolean,
+    's8' => ComponentPrimitiveValueType.s8,
+    'u8' => ComponentPrimitiveValueType.u8,
+    's16' => ComponentPrimitiveValueType.s16,
+    'u16' => ComponentPrimitiveValueType.u16,
+    's32' => ComponentPrimitiveValueType.s32,
+    'u32' => ComponentPrimitiveValueType.u32,
+    's64' => ComponentPrimitiveValueType.s64,
+    'u64' => ComponentPrimitiveValueType.u64,
+    'float32' || 'f32' => ComponentPrimitiveValueType.f32,
+    'float64' || 'f64' => ComponentPrimitiveValueType.f64,
+    'char' => ComponentPrimitiveValueType.char,
+    'string' => ComponentPrimitiveValueType.string,
     _ => null,
   };
 }
@@ -2109,11 +1994,11 @@ int? _findWitTopLevelSymbol(String text, String symbol) {
   return null;
 }
 
-Map<String, WASIComponentWitAdapterOperation> _indexWitAdapterOperations(
-  List<WASIComponentWitAdapterOperation> operations,
-  WASIComponentWitWorldItemDirection direction,
+Map<String, WitAdapterOperation> _indexWitAdapterOperations(
+  List<WitAdapterOperation> operations,
+  WitWorldItemDirection direction,
 ) {
-  final byName = <String, WASIComponentWitAdapterOperation>{};
+  final byName = <String, WitAdapterOperation>{};
   for (final operation in operations) {
     if (operation.direction != direction) {
       continue;
@@ -2126,191 +2011,189 @@ Map<String, WASIComponentWitAdapterOperation> _indexWitAdapterOperations(
     }
     byName[operation.qualifiedName] = operation;
   }
-  return Map<String, WASIComponentWitAdapterOperation>.unmodifiable(byName);
+  return Map<String, WitAdapterOperation>.unmodifiable(byName);
 }
 
 Object? _validateWitAdapterValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
   switch (type.kind) {
-    case WASIComponentWitAdapterValueKind.primitive:
+    case WitAdapterValueKind.primitive:
       return _validateWitAdapterPrimitiveValue(
         type.primitive!,
         type.text,
         value,
         path,
       );
-    case WASIComponentWitAdapterValueKind.option:
+    case WitAdapterValueKind.option:
       return _validateWitAdapterOptionValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.list:
+    case WitAdapterValueKind.list:
       return _validateWitAdapterListValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.map:
+    case WitAdapterValueKind.map:
       return _validateWitAdapterMapValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.stream:
+    case WitAdapterValueKind.stream:
       return _validateWitAdapterStreamValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.future:
+    case WitAdapterValueKind.future:
       return _validateWitAdapterFutureValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.tuple:
+    case WitAdapterValueKind.tuple:
       return _validateWitAdapterTupleValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.record:
+    case WitAdapterValueKind.record:
       return _validateWitAdapterRecordValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.flags:
+    case WitAdapterValueKind.flags:
       return _validateWitAdapterFlagsValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.enumeration:
+    case WitAdapterValueKind.enumeration:
       return _validateWitAdapterEnumValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.variant:
+    case WitAdapterValueKind.variant:
       return _validateWitAdapterVariantValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.resource:
+    case WitAdapterValueKind.resource:
       return _validateWitAdapterResourceValue(type, value, path);
-    case WASIComponentWitAdapterValueKind.result:
+    case WitAdapterValueKind.result:
       return _validateWitAdapterResultValue(type, value, path);
   }
 }
 
 Object? _validateWitAdapterStreamValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is WASIComponentStream || value is WASIComponentReadableStream) {
+  if (value is ComponentStream || value is ComponentReadableStream) {
     return value;
   }
   throw StateError('WIT adapter value $path does not match ${type.text}.');
 }
 
 Object? _validateWitAdapterFutureValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is WASIComponentFuture || value is WASIComponentReadableFuture) {
+  if (value is ComponentFuture || value is ComponentReadableFuture) {
     return value;
   }
   throw StateError('WIT adapter value $path does not match ${type.text}.');
 }
 
 Object? _validateWitAdapterPrimitiveValue(
-  WasmComponentPrimitiveValueType primitive,
+  ComponentPrimitiveValueType primitive,
   String text,
   Object? value,
   String path,
 ) {
   final directValue = _directPrimitiveValue(primitive, value);
   switch (primitive) {
-    case WasmComponentPrimitiveValueType.boolean:
+    case ComponentPrimitiveValueType.boolean:
       if (directValue is bool) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.s8:
+    case ComponentPrimitiveValueType.s8:
       if (_isIntInRange(directValue, -0x80, 0x7f)) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.u8:
+    case ComponentPrimitiveValueType.u8:
       if (_isIntInRange(directValue, 0, 0xff)) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.s16:
+    case ComponentPrimitiveValueType.s16:
       if (_isIntInRange(directValue, -0x8000, 0x7fff)) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.u16:
+    case ComponentPrimitiveValueType.u16:
       if (_isIntInRange(directValue, 0, 0xffff)) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.s32:
+    case ComponentPrimitiveValueType.s32:
       if (_isIntInRange(directValue, -0x80000000, 0x7fffffff)) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.u32:
+    case ComponentPrimitiveValueType.u32:
       if (_isIntInRange(directValue, 0, 0xffffffff)) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.s64:
+    case ComponentPrimitiveValueType.s64:
       if (_isBigIntInRange(directValue, _s64Min, _s64Max)) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.u64:
+    case ComponentPrimitiveValueType.u64:
       if (_isBigIntInRange(directValue, BigInt.zero, _u64Max)) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.f32:
-    case WasmComponentPrimitiveValueType.f64:
+    case ComponentPrimitiveValueType.f32:
+    case ComponentPrimitiveValueType.f64:
       if (directValue is num) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.char:
-      if (singleWASIComponentUnicodeScalar(directValue) != null) {
+    case ComponentPrimitiveValueType.char:
+      if (singleComponentUnicodeScalar(directValue) != null) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.string:
+    case ComponentPrimitiveValueType.string:
       if (directValue is String) {
         return directValue;
       }
       break;
-    case WasmComponentPrimitiveValueType.errorContext:
+    case ComponentPrimitiveValueType.errorContext:
       break;
   }
   throw StateError('WIT adapter value $path does not match $text.');
 }
 
 Object? _directPrimitiveValue(
-  WasmComponentPrimitiveValueType primitive,
+  ComponentPrimitiveValueType primitive,
   Object? value,
 ) {
-  if (value is! WasmComponentValueData) {
+  if (value is! ComponentValueData) {
     return value;
   }
   switch (primitive) {
-    case WasmComponentPrimitiveValueType.boolean:
-      return value.kind == WasmComponentValueDataKind.boolean
+    case ComponentPrimitiveValueType.boolean:
+      return value.kind == ComponentValueDataKind.boolean
           ? value.boolean
           : null;
-    case WasmComponentPrimitiveValueType.s8:
-    case WasmComponentPrimitiveValueType.u8:
-    case WasmComponentPrimitiveValueType.s16:
-    case WasmComponentPrimitiveValueType.u16:
-    case WasmComponentPrimitiveValueType.s32:
-    case WasmComponentPrimitiveValueType.u32:
-    case WasmComponentPrimitiveValueType.s64:
-    case WasmComponentPrimitiveValueType.u64:
-      return value.kind == WasmComponentValueDataKind.integer
+    case ComponentPrimitiveValueType.s8:
+    case ComponentPrimitiveValueType.u8:
+    case ComponentPrimitiveValueType.s16:
+    case ComponentPrimitiveValueType.u16:
+    case ComponentPrimitiveValueType.s32:
+    case ComponentPrimitiveValueType.u32:
+    case ComponentPrimitiveValueType.s64:
+    case ComponentPrimitiveValueType.u64:
+      return value.kind == ComponentValueDataKind.integer
           ? value.integer
           : null;
-    case WasmComponentPrimitiveValueType.f32:
-    case WasmComponentPrimitiveValueType.f64:
-      return value.kind == WasmComponentValueDataKind.floatingPoint
+    case ComponentPrimitiveValueType.f32:
+    case ComponentPrimitiveValueType.f64:
+      return value.kind == ComponentValueDataKind.floatingPoint
           ? value.floatingPoint
           : null;
-    case WasmComponentPrimitiveValueType.char:
-    case WasmComponentPrimitiveValueType.string:
-      return value.kind == WasmComponentValueDataKind.string
-          ? value.string
-          : null;
-    case WasmComponentPrimitiveValueType.errorContext:
+    case ComponentPrimitiveValueType.char:
+    case ComponentPrimitiveValueType.string:
+      return value.kind == ComponentValueDataKind.string ? value.string : null;
+    case ComponentPrimitiveValueType.errorContext:
       return null;
   }
 }
 
 Object? _validateWitAdapterOptionValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.option) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.option) {
     throw StateError('WIT adapter value $path does not match ${type.text}.');
   }
   final isSome = _witOptionIsSome(value, path);
@@ -2329,12 +2212,12 @@ Object? _validateWitAdapterOptionValue(
 }
 
 Object? _validateWitAdapterListValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.list) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.list) {
     throw StateError('WIT adapter value $path does not match ${type.text}.');
   }
   final elementType = type.element!;
@@ -2346,19 +2229,19 @@ Object? _validateWitAdapterListValue(
 }
 
 Object? _validateWitAdapterMapValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.map) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.map) {
     throw StateError('WIT adapter value $path does not match ${type.text}.');
   }
   final items = value.itemValues;
   for (var i = 0; i < items.length; i++) {
     final entry = items[i];
-    if (entry is! WasmComponentValueData ||
-        entry.kind != WasmComponentValueDataKind.tuple ||
+    if (entry is! ComponentValueData ||
+        entry.kind != ComponentValueDataKind.tuple ||
         entry.itemValues.length != 2) {
       throw StateError('WIT adapter value $path[$i] needs a key/value tuple.');
     }
@@ -2373,13 +2256,12 @@ Object? _validateWitAdapterMapValue(
 }
 
 Object? _validateWitAdapterTupleValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
   final items = switch (value) {
-    WasmComponentValueData(kind: WasmComponentValueDataKind.tuple) =>
-      value.itemValues,
+    ComponentValueData(kind: ComponentValueDataKind.tuple) => value.itemValues,
     List<Object?>() => value,
     _ => null,
   };
@@ -2400,12 +2282,12 @@ Object? _validateWitAdapterTupleValue(
 }
 
 Object? _validateWitAdapterRecordValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.record) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.record) {
     throw StateError('WIT adapter value $path does not match ${type.text}.');
   }
   final fields = type.fields;
@@ -2424,12 +2306,12 @@ Object? _validateWitAdapterRecordValue(
 }
 
 Object? _validateWitAdapterFlagsValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.flags) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.flags) {
     throw StateError('WIT adapter value $path does not match ${type.text}.');
   }
   final seen = <String>{};
@@ -2445,12 +2327,12 @@ Object? _validateWitAdapterFlagsValue(
 }
 
 Object? _validateWitAdapterEnumValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.enumeration) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.enumeration) {
     throw StateError('WIT adapter value $path does not match ${type.text}.');
   }
   _witCaseIndex(type.labels, value, path, 'enum');
@@ -2458,12 +2340,12 @@ Object? _validateWitAdapterEnumValue(
 }
 
 Object? _validateWitAdapterVariantValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.variant) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.variant) {
     throw StateError('WIT adapter value $path does not match ${type.text}.');
   }
   final labels = [for (final case_ in type.cases) case_.name];
@@ -2487,12 +2369,12 @@ Object? _validateWitAdapterVariantValue(
 }
 
 Object? _validateWitAdapterResultValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.result) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.result) {
     throw StateError('WIT adapter value $path does not match ${type.text}.');
   }
   final isOk = _witResultIsOk(value, path);
@@ -2513,12 +2395,12 @@ Object? _validateWitAdapterResultValue(
 }
 
 Object? _validateWitAdapterResourceValue(
-  WASIComponentWitAdapterValueType type,
+  WitAdapterValueType type,
   Object? value,
   String path,
 ) {
   return _validateWitAdapterPrimitiveValue(
-    WasmComponentPrimitiveValueType.u32,
+    ComponentPrimitiveValueType.u32,
     type.text,
     value,
     path,
@@ -2527,7 +2409,7 @@ Object? _validateWitAdapterResourceValue(
 
 int _witCaseIndex(
   List<String> labels,
-  WasmComponentValueData value,
+  ComponentValueData value,
   String path,
   String kind,
 ) {
@@ -2567,7 +2449,7 @@ int _witCaseIndex(
   return result;
 }
 
-bool _witOptionIsSome(WasmComponentValueData value, String path) {
+bool _witOptionIsSome(ComponentValueData value, String path) {
   bool? selected;
   void select(bool next, String source) {
     if (selected != null && selected != next) {
@@ -2613,7 +2495,7 @@ bool _witOptionIsSome(WasmComponentValueData value, String path) {
   return result;
 }
 
-bool _witResultIsOk(WasmComponentValueData value, String path) {
+bool _witResultIsOk(ComponentValueData value, String path) {
   bool? selected;
   void select(bool next, String source) {
     if (selected != null && selected != next) {

@@ -8,17 +8,17 @@ import 'package:wasd/src/component/waitable_set.dart';
 import 'package:wasd/src/component/model.dart';
 
 void main() {
-  group('WASIComponentThreadHost', () {
+  group('ComponentThreadHost', () {
     test('reports implicit thread index and available parallelism', () {
-      final host = WASIComponentThreadHost(availableParallelism: 4);
+      final host = ComponentThreadHost(availableParallelism: 4);
       final index = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadIndex,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadIndex,
         ),
       );
       final availableParallelism = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadAvailableParallelism,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadAvailableParallelism,
           isShared: true,
         ),
       );
@@ -30,17 +30,17 @@ void main() {
     });
 
     test('delivers pending cancellation only from cancellable yield', () async {
-      final waitableHost = WASIComponentWaitableHost();
-      final taskHost = WASIComponentTaskHost(waitableHost: waitableHost);
-      final threadHost = WASIComponentThreadHost(waitableHost: waitableHost);
+      final waitableHost = ComponentWaitableHost();
+      final taskHost = ComponentTaskHost(waitableHost: waitableHost);
+      final threadHost = ComponentThreadHost(waitableHost: waitableHost);
       final nonCancellable = threadHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadYield,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadYield,
         ),
       );
       final cancellable = threadHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadYield,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadYield,
           isCancellable: true,
         ),
       );
@@ -51,45 +51,39 @@ void main() {
         task.requestCancellation();
 
         expect(await nonCancellable.threadYield(), 0);
-        expect(
-          task.cancellationState,
-          WASIComponentTaskCancellationState.pending,
-        );
+        expect(task.cancellationState, ComponentTaskCancellationState.pending);
         expect(await cancellable.threadYield(), 1);
         expect(
           task.cancellationState,
-          WASIComponentTaskCancellationState.delivered,
+          ComponentTaskCancellationState.delivered,
         );
         expect(await cancellable.threadYield(), 0);
       });
     });
 
     test('runs with registered threads and their contexts', () {
-      final contextHost = WASIComponentContextHost();
-      final threadHost = WASIComponentThreadHost(contextHost: contextHost);
+      final contextHost = ComponentContextHost();
+      final threadHost = ComponentThreadHost(contextHost: contextHost);
       final contextSet = contextHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextSet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextSet,
           contextIndex: 0,
         ),
       );
       final contextGet = contextHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextGet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextGet,
           contextIndex: 0,
         ),
       );
       final threadIndex = threadHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadIndex,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadIndex,
         ),
       );
       final worker = threadHost.createThread(
         name: 'worker',
-        context: WASIComponentContext(
-          name: 'worker-context',
-          initialSlots: [9],
-        ),
+        context: ComponentContext(name: 'worker-context', initialSlots: [9]),
       );
 
       contextSet.contextSet(3);
@@ -108,22 +102,22 @@ void main() {
     });
 
     test('restores current thread and context after async scopes', () async {
-      final contextHost = WASIComponentContextHost();
-      final threadHost = WASIComponentThreadHost(contextHost: contextHost);
+      final contextHost = ComponentContextHost();
+      final threadHost = ComponentThreadHost(contextHost: contextHost);
       final contextGet = contextHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextGet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextGet,
           contextIndex: 0,
         ),
       );
       final threadIndex = threadHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadIndex,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadIndex,
         ),
       );
       final worker = threadHost.createThread(
         name: 'async-worker',
-        context: WASIComponentContext(
+        context: ComponentContext(
           name: 'async-worker-context',
           initialSlots: [44],
         ),
@@ -142,29 +136,29 @@ void main() {
     });
 
     test('keeps overlapping async threads and contexts isolated', () async {
-      final contextHost = WASIComponentContextHost();
-      final threadHost = WASIComponentThreadHost(contextHost: contextHost);
+      final contextHost = ComponentContextHost();
+      final threadHost = ComponentThreadHost(contextHost: contextHost);
       final contextGet = contextHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextGet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextGet,
           contextIndex: 0,
         ),
       );
       final threadIndex = threadHost.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadIndex,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadIndex,
         ),
       );
       final left = threadHost.createThread(
         name: 'left-thread',
-        context: WASIComponentContext(
+        context: ComponentContext(
           name: 'left-thread-context',
           initialSlots: [100],
         ),
       );
       final right = threadHost.createThread(
         name: 'right-thread',
-        context: WASIComponentContext(
+        context: ComponentContext(
           name: 'right-thread-context',
           initialSlots: [200],
         ),
@@ -208,29 +202,29 @@ void main() {
     test(
       'lets synchronous thread scopes override async current threads',
       () async {
-        final contextHost = WASIComponentContextHost();
-        final threadHost = WASIComponentThreadHost(contextHost: contextHost);
+        final contextHost = ComponentContextHost();
+        final threadHost = ComponentThreadHost(contextHost: contextHost);
         final contextGet = contextHost.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.contextGet,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.contextGet,
             contextIndex: 0,
           ),
         );
         final threadIndex = threadHost.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.threadIndex,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.threadIndex,
           ),
         );
         final outer = threadHost.createThread(
           name: 'outer-thread',
-          context: WASIComponentContext(
+          context: ComponentContext(
             name: 'outer-thread-context',
             initialSlots: [33],
           ),
         );
         final nested = threadHost.createThread(
           name: 'nested-thread',
-          context: WASIComponentContext(
+          context: ComponentContext(
             name: 'nested-thread-context',
             initialSlots: [66],
           ),
@@ -252,17 +246,17 @@ void main() {
     );
 
     test('invokes thread programs by canonical definition order', () {
-      final host = WASIComponentThreadHost(availableParallelism: 2);
-      final program = WASIComponentCanonicalThreadProgram(
+      final host = ComponentThreadHost(availableParallelism: 2);
+      final program = ComponentCanonicalThreadProgram(
         operations: [
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.threadIndex,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.threadIndex,
             ),
           ),
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.threadAvailableParallelism,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.threadAvailableParallelism,
             ),
           ),
         ],
@@ -275,11 +269,11 @@ void main() {
     });
 
     test('executes thread.yield asynchronously', () async {
-      final host = WASIComponentThreadHost();
+      final host = ComponentThreadHost();
       final yielded = <String>[];
       final yieldOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadYield,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadYield,
         ),
       );
 
@@ -292,7 +286,7 @@ void main() {
       expect(await future, 0);
       expect(yielded, ['done']);
 
-      final program = WASIComponentCanonicalThreadProgram(
+      final program = ComponentCanonicalThreadProgram(
         operations: [yieldOperation],
       );
       await expectLater(
@@ -307,29 +301,29 @@ void main() {
 
     test('validates host configuration and unsupported thread definitions', () {
       expect(
-        () => WASIComponentThreadHost(availableParallelism: 0),
+        () => ComponentThreadHost(availableParallelism: 0),
         throwsRangeError,
       );
       expect(
-        () => WASIComponentThreadHost(availableParallelism: 0x100000000),
+        () => ComponentThreadHost(availableParallelism: 0x100000000),
         throwsRangeError,
       );
 
-      final host = WASIComponentThreadHost();
-      for (final kind in const <WasmComponentCanonicalKind>[
-        WasmComponentCanonicalKind.threadNewIndirect,
-        WasmComponentCanonicalKind.threadResumeLater,
-        WasmComponentCanonicalKind.threadSuspend,
-        WasmComponentCanonicalKind.threadSuspendThenResume,
-        WasmComponentCanonicalKind.threadYieldThenResume,
-        WasmComponentCanonicalKind.threadSuspendThenPromote,
-        WasmComponentCanonicalKind.threadYieldThenPromote,
-        WasmComponentCanonicalKind.threadSpawnRef,
-        WasmComponentCanonicalKind.threadSpawnIndirect,
+      final host = ComponentThreadHost();
+      for (final kind in const <ComponentCanonicalKind>[
+        ComponentCanonicalKind.threadNewIndirect,
+        ComponentCanonicalKind.threadResumeLater,
+        ComponentCanonicalKind.threadSuspend,
+        ComponentCanonicalKind.threadSuspendThenResume,
+        ComponentCanonicalKind.threadYieldThenResume,
+        ComponentCanonicalKind.threadSuspendThenPromote,
+        ComponentCanonicalKind.threadYieldThenPromote,
+        ComponentCanonicalKind.threadSpawnRef,
+        ComponentCanonicalKind.threadSpawnIndirect,
       ]) {
         expect(
           () => host.bindCanonicalDefinition(
-            WasmComponentCanonicalDefinition(kind: kind),
+            ComponentCanonicalDefinition(kind: kind),
           ),
           throwsUnsupportedError,
           reason: kind.name,
@@ -337,8 +331,8 @@ void main() {
       }
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.waitableSetNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.waitableSetNew,
           ),
         ),
         throwsUnsupportedError,

@@ -9,9 +9,9 @@ import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
 void main() {
-  group('WASIComponentCanonicalHost', () {
+  group('ComponentCanonicalHost', () {
     test('invokes mixed canonical operations by canonical index', () {
-      final host = WASIComponentCanonicalHost(availableParallelism: 3);
+      final host = ComponentCanonicalHost(availableParallelism: 3);
       final dropped = <int>[];
       host.resourceHost.defineResourceType<int>(
         0,
@@ -19,54 +19,52 @@ void main() {
         onDrop: dropped.add,
       );
       final program = host.bindCanonicalDefinitions(const [
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.resourceNew,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.resourceNew,
           typeIndex: 0,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.resourceRep,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.resourceRep,
           typeIndex: 0,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextSet,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextSet,
           contextIndex: 0,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextGet,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextGet,
           contextIndex: 0,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadIndex,
+        ComponentCanonicalDefinition(kind: ComponentCanonicalKind.threadIndex),
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadAvailableParallelism,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadAvailableParallelism,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDebugMessage,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDrop,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDrop,
-        ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.resourceDrop,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.resourceDrop,
           typeIndex: 0,
         ),
       ]);
 
       expect(program.operations.map((operation) => operation.kind), [
-        WasmComponentCanonicalKind.resourceNew,
-        WasmComponentCanonicalKind.resourceRep,
-        WasmComponentCanonicalKind.contextSet,
-        WasmComponentCanonicalKind.contextGet,
-        WasmComponentCanonicalKind.threadIndex,
-        WasmComponentCanonicalKind.threadAvailableParallelism,
-        WasmComponentCanonicalKind.errorContextNew,
-        WasmComponentCanonicalKind.errorContextDebugMessage,
-        WasmComponentCanonicalKind.errorContextDrop,
-        WasmComponentCanonicalKind.resourceDrop,
+        ComponentCanonicalKind.resourceNew,
+        ComponentCanonicalKind.resourceRep,
+        ComponentCanonicalKind.contextSet,
+        ComponentCanonicalKind.contextGet,
+        ComponentCanonicalKind.threadIndex,
+        ComponentCanonicalKind.threadAvailableParallelism,
+        ComponentCanonicalKind.errorContextNew,
+        ComponentCanonicalKind.errorContextDebugMessage,
+        ComponentCanonicalKind.errorContextDrop,
+        ComponentCanonicalKind.resourceDrop,
       ]);
 
       final resource = program.invoke(0, <Object?>[77]);
@@ -87,36 +85,36 @@ void main() {
     });
 
     test('invokes error-context operations through canonical memory', () {
-      final host = WASIComponentCanonicalHost();
+      final host = ComponentCanonicalHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final bytes = Uint8List.view(memory.buffer);
       final data = ByteData.view(memory.buffer);
       bytes.setAll(32, 'component failed'.codeUnits);
       final program = host.bindCanonicalDefinitions(const [
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDebugMessage,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.realloc,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.realloc,
               index: 0,
             ),
           ],
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDrop,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDrop,
         ),
       ]);
 
@@ -148,25 +146,23 @@ void main() {
     });
 
     test('invokes direct task.return through canonical flat scalars', () {
-      final host = WASIComponentCanonicalHost();
+      final host = ComponentCanonicalHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final bytes = Uint8List.view(memory.buffer);
       bytes.setAll(96, 'task'.codeUnits);
       final task = host.taskHost.createTask(name: 'canonical-task');
       final program = host.bindCanonicalDefinitions(const [
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.taskReturn,
-          result: WasmComponentCanonicalResult.value(
-            WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.string,
-            ),
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.taskReturn,
+          result: ComponentCanonicalResult.value(
+            ComponentValueType.primitive(ComponentPrimitiveValueType.string),
           ),
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.stringEncodingUtf8,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.stringEncodingUtf8,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
@@ -177,32 +173,28 @@ void main() {
         expect(program.invoke(0, const <Object?>[96, 4]), isNull);
       });
 
-      expect(task.state, WASIComponentTaskState.returned);
+      expect(task.state, ComponentTaskState.returned);
       expect(task.result, const <Object?>[96, 4]);
     });
 
     test('shares table and waitable resolvers across component hosts', () {
-      final host = WASIComponentCanonicalHost();
+      final host = ComponentCanonicalHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      final subtask = WASIComponentSubtask(name: 'caller-subtask');
+      final subtask = ComponentSubtask(name: 'caller-subtask');
       final subtaskHandle = host.subtaskHost.insertSubtask(subtask);
       final program = host.bindCanonicalDefinitions(const [
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.waitableSetNew,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.waitableSetNew,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.waitableJoin,
+        ComponentCanonicalDefinition(kind: ComponentCanonicalKind.waitableJoin),
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.waitableSetPoll,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.waitableSetPoll,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.waitableSetDrop,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.waitableSetDrop,
-        ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.subtaskDrop,
-        ),
+        ComponentCanonicalDefinition(kind: ComponentCanonicalKind.subtaskDrop),
       ]);
       final waitableSet = program.invoke(0, const <Object?>[])! as int;
 
@@ -212,12 +204,12 @@ void main() {
 
       expect(
         program.invokeWithMemory(2, memory, <Object?>[waitableSet, 64]),
-        WASIComponentWaitableEventCode.subtask.value,
+        ComponentWaitableEventCode.subtask.value,
       );
       expect(data.getUint32(64, Endian.little), subtaskHandle);
       expect(
         data.getUint32(68, Endian.little),
-        WASIComponentSubtaskState.returned.code,
+        ComponentSubtaskState.returned.code,
       );
 
       expect(program.invoke(1, <Object?>[subtaskHandle, 0]), isNull);
@@ -227,43 +219,43 @@ void main() {
     });
 
     test('separates unsupported definitions from adapter requirements', () {
-      final host = WASIComponentCanonicalHost();
+      final host = ComponentCanonicalHost();
 
       expect(
-        host.supportsCanonicalKind(WasmComponentCanonicalKind.threadYield),
+        host.supportsCanonicalKind(ComponentCanonicalKind.threadYield),
         isTrue,
       );
       expect(
-        host.supportsCanonicalKind(WasmComponentCanonicalKind.threadIndex),
+        host.supportsCanonicalKind(ComponentCanonicalKind.threadIndex),
         isTrue,
       );
       expect(
-        host.supportsCanonicalKind(WasmComponentCanonicalKind.threadSuspend),
+        host.supportsCanonicalKind(ComponentCanonicalKind.threadSuspend),
         isFalse,
       );
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.threadSuspend,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.threadSuspend,
           ),
         ),
         throwsUnsupportedError,
       );
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.lower,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.lower,
           ),
         ),
-        throwsA(isA<WASIComponentCanonicalHostAdapterException>()),
+        throwsA(isA<ComponentCanonicalHostAdapterException>()),
       );
     });
 
     test('binds thread.yield as an asynchronous canonical operation', () async {
-      final host = WASIComponentCanonicalHost();
+      final host = ComponentCanonicalHost();
       final operation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadYield,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadYield,
         ),
       );
       final yielded = <String>[];
@@ -280,21 +272,19 @@ void main() {
     });
 
     test('reports all unsupported canonical definitions before binding', () {
-      final host = WASIComponentCanonicalHost();
+      final host = ComponentCanonicalHost();
       final definitions = const [
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadIndex,
-        ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.lower,
+        ComponentCanonicalDefinition(kind: ComponentCanonicalKind.threadIndex),
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.lower,
           functionIndex: 0,
           typeIndex: 0,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.threadSuspend,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.threadSuspend,
         ),
-        WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDrop,
+        ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDrop,
         ),
       ];
 
@@ -303,12 +293,12 @@ void main() {
       expect(unsupported, hasLength(1));
       expect(unsupported.map((definition) => definition.canonicalIndex), [2]);
       expect(unsupported.map((definition) => definition.kind), [
-        WasmComponentCanonicalKind.threadSuspend,
+        ComponentCanonicalKind.threadSuspend,
       ]);
       expect(
         () => host.bindCanonicalDefinitions(definitions),
         throwsA(
-          isA<WASIComponentCanonicalHostUnsupportedException>()
+          isA<ComponentCanonicalHostUnsupportedException>()
               .having(
                 (error) => error.definitions.map(
                   (definition) => definition.canonicalIndex,
@@ -320,7 +310,7 @@ void main() {
                 (error) =>
                     error.definitions.map((definition) => definition.kind),
                 'canonical kinds',
-                [WasmComponentCanonicalKind.threadSuspend],
+                [ComponentCanonicalKind.threadSuspend],
               )
               .having(
                 (error) => error.toString(),
@@ -332,57 +322,49 @@ void main() {
     });
 
     test('reports canonical kind capabilities by runtime area', () {
-      final host = WASIComponentCanonicalHost();
+      final host = ComponentCanonicalHost();
 
       final capabilities = host.canonicalKindCapabilities;
 
       expect(
         capabilities.map((capability) => capability.kind),
-        WasmComponentCanonicalKind.values,
+        ComponentCanonicalKind.values,
       );
 
       final streamRead = host.canonicalKindCapability(
-        WasmComponentCanonicalKind.streamRead,
+        ComponentCanonicalKind.streamRead,
       );
       expect(streamRead.isSupported, isTrue);
-      expect(streamRead.area, WASIComponentCanonicalCapabilityArea.asyncValue);
+      expect(streamRead.area, ComponentCanonicalCapabilityArea.asyncValue);
       expect(streamRead.unsupportedReason, isNull);
 
-      final lower = host.canonicalKindCapability(
-        WasmComponentCanonicalKind.lower,
-      );
+      final lower = host.canonicalKindCapability(ComponentCanonicalKind.lower);
       expect(lower.isSupported, isTrue);
-      expect(
-        lower.area,
-        WASIComponentCanonicalCapabilityArea.adapterGeneration,
-      );
+      expect(lower.area, ComponentCanonicalCapabilityArea.adapterGeneration);
       expect(lower.unsupportedReason, isNull);
-      expect(
-        host.supportsCanonicalKind(WasmComponentCanonicalKind.lower),
-        isTrue,
-      );
+      expect(host.supportsCanonicalKind(ComponentCanonicalKind.lower), isTrue);
 
       final threadSuspend = host.canonicalKindCapability(
-        WasmComponentCanonicalKind.threadSuspend,
+        ComponentCanonicalKind.threadSuspend,
       );
       expect(threadSuspend.isSupported, isFalse);
       expect(
         threadSuspend.area,
-        WASIComponentCanonicalCapabilityArea.threadScheduling,
+        ComponentCanonicalCapabilityArea.threadScheduling,
       );
       expect(threadSuspend.unsupportedReason, contains('task scheduling'));
 
       expect(
         host
-            .canonicalKindCapability(WasmComponentCanonicalKind.errorContextNew)
+            .canonicalKindCapability(ComponentCanonicalKind.errorContextNew)
             .area,
-        WASIComponentCanonicalCapabilityArea.errorContext,
+        ComponentCanonicalCapabilityArea.errorContext,
       );
       expect(
         () => capabilities.add(
-          const WASIComponentCanonicalKindCapability(
-            kind: WasmComponentCanonicalKind.resourceNew,
-            area: WASIComponentCanonicalCapabilityArea.resource,
+          const ComponentCanonicalKindCapability(
+            kind: ComponentCanonicalKind.resourceNew,
+            area: ComponentCanonicalCapabilityArea.resource,
           ),
         ),
         throwsUnsupportedError,
@@ -390,8 +372,8 @@ void main() {
     });
 
     test('prepares a reusable component binding plan', () {
-      final component = WasmComponent.decode(_canonicalContextGetBytes());
-      final host = WASIComponentCanonicalHost();
+      final component = Component.decode(_canonicalContextGetBytes());
+      final host = ComponentCanonicalHost();
 
       expect(component.validate(), isEmpty);
 
@@ -401,12 +383,12 @@ void main() {
       expect(plan.validationErrors, isEmpty);
       expect(plan.unsupportedDefinitions, isEmpty);
       expect(plan.canonicalDefinitions.map((definition) => definition.kind), [
-        WasmComponentCanonicalKind.contextGet,
+        ComponentCanonicalKind.contextGet,
       ]);
       expect(
         () => plan.canonicalDefinitions.add(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.contextSet,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.contextSet,
             contextIndex: 0,
           ),
         ),
@@ -417,7 +399,7 @@ void main() {
       final secondProgram = plan.bind();
 
       expect(program.operations.map((operation) => operation.kind), [
-        WasmComponentCanonicalKind.contextGet,
+        ComponentCanonicalKind.contextGet,
       ]);
       expect(secondProgram, isNot(same(program)));
       expect(program.invoke(0, const <Object?>[]), 0);
@@ -425,10 +407,10 @@ void main() {
     });
 
     test('validates decoded components before canonical binding', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalContextGetOutOfRangeComponentBytes(),
       );
-      final host = WASIComponentCanonicalHost();
+      final host = ComponentCanonicalHost();
       final plan = host.prepareComponent(component);
 
       expect(component.validate(), isNotEmpty);
@@ -438,7 +420,7 @@ void main() {
       expect(
         () => plan.bind(),
         throwsA(
-          isA<WASIComponentCanonicalHostValidationException>()
+          isA<ComponentCanonicalHostValidationException>()
               .having((error) => error.errors, 'errors', hasLength(1))
               .having(
                 (error) => error.errors.single.path,
@@ -450,7 +432,7 @@ void main() {
       expect(
         () => host.bindComponent(component),
         throwsA(
-          isA<WASIComponentCanonicalHostValidationException>()
+          isA<ComponentCanonicalHostValidationException>()
               .having((error) => error.errors, 'errors', hasLength(1))
               .having(
                 (error) => error.errors.single.path,

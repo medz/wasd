@@ -26,8 +26,8 @@ void main() {
       final alias = call.lowerHandle(owner);
       final option =
           host.imports['wasi:http/types@0.3.0.request.get-options']!([alias])!
-              as WasmComponentValueData;
-      final child = ((option.payload as WasmComponentValueData).integer! as num)
+              as ComponentValueData;
+      final child = ((option.payload as ComponentValueData).integer! as num)
           .toInt();
       call.close();
       final type = host.canonicalResourceType('request')!;
@@ -157,7 +157,7 @@ void main() {
             host.imports['wasi:http/types@0.3.0.fields.append']!(<Object?>[
               appended,
               name,
-              _listValue(<WasmComponentValueData>[
+              _listValue(<ComponentValueData>[
                 for (final byte in value) _integer(byte),
               ]),
             ]),
@@ -257,7 +257,7 @@ void main() {
               ])!
               as List<Object?>;
       final request = created[0]! as int;
-      expect(created[1], isA<WASIComponentFuture<WasmComponentValueData>>());
+      expect(created[1], isA<ComponentFuture<ComponentValueData>>());
       expect(host.table.contains(fields), isFalse);
       expect(host.table.contains(options), isFalse);
 
@@ -286,7 +286,7 @@ void main() {
       final host = WASIPreview3HttpHost();
 
       final requestTrailers = host.insertFields(WASIPreview3HttpFields());
-      final requestTrailerFuture = WASIComponentFuture<WasmComponentValueData>(
+      final requestTrailerFuture = ComponentFuture<ComponentValueData>(
         'request-trailers',
       )..writable.complete(_ok(_some(_integer(requestTrailers))));
       final requestCreated =
@@ -306,7 +306,7 @@ void main() {
       expect(host.table.contains(requestTrailers), isFalse);
 
       final responseTrailers = host.insertFields(WASIPreview3HttpFields());
-      final responseTrailerFuture = WASIComponentFuture<WasmComponentValueData>(
+      final responseTrailerFuture = ComponentFuture<ComponentValueData>(
         'response-trailers',
       )..writable.complete(_ok(_some(_integer(responseTrailers))));
       final responseCreated =
@@ -337,7 +337,7 @@ void main() {
             ],
           ),
         );
-        final trailers = WASIComponentFuture<WasmComponentValueData>(
+        final trailers = ComponentFuture<ComponentValueData>(
           'owned-response-trailers',
         )..writable.complete(_ok(_some(_integer(trailersHandle))));
         final created =
@@ -347,8 +347,7 @@ void main() {
                   trailers,
                 ])!
                 as List<Object?>;
-        final transmission =
-            created[1] as WASIComponentFuture<WasmComponentValueData>;
+        final transmission = created[1] as ComponentFuture<ComponentValueData>;
 
         final response = host.takeResponse(created.first! as int);
 
@@ -372,12 +371,12 @@ void main() {
         final host = WASIPreview3HttpHost();
         var responseDrops = 0;
         var bodyDrops = 0;
-        final body = WASIComponentStream<int>(
+        final body = ComponentStream<int>(
           'malformed-response-body',
           onDrop: () => bodyDrops++,
         );
         body.writable.close();
-        final trailers = WASIComponentFuture<WasmComponentValueData>(
+        final trailers = ComponentFuture<ComponentValueData>(
           'malformed-response-trailers',
         )..writable.complete(_ok(_some(_integer(999))));
 
@@ -407,7 +406,7 @@ void main() {
 
     test('validates request target fields and moves body on consume', () async {
       final host = WASIPreview3HttpHost();
-      final body = WASIComponentStream<int>('request-body');
+      final body = ComponentStream<int>('request-body');
       body.writable.writeAll(<int>[1, 2, 3]);
       body.writable.close();
       final fields = host.insertFields(WASIPreview3HttpFields());
@@ -467,7 +466,7 @@ void main() {
                     <Object?>[request],
                   ),
                 ).payload
-                as WasmComponentValueData)
+                as ComponentValueData)
             .string,
         '/',
       );
@@ -486,7 +485,7 @@ void main() {
                       <Object?>[request],
                     ),
                   ).payload
-                  as WasmComponentValueData)
+                  as ComponentValueData)
               .string,
           path,
         );
@@ -512,8 +511,8 @@ void main() {
           host.imports['wasi:http/types@0.3.0.request.set-scheme']!(<Object?>[
             request,
             _some(
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.variant,
+              ComponentValueData(
+                kind: ComponentValueDataKind.variant,
                 rawBytes: Uint8List(0),
                 index: 2,
                 label: 'other',
@@ -534,7 +533,7 @@ void main() {
       expect(scheme.label, 'HTTPS');
       expect(scheme.payload, isNull);
 
-      final handled = WASIComponentFuture<WasmComponentValueData>('handled');
+      final handled = ComponentFuture<ComponentValueData>('handled');
       handled.writable.complete(_unitOk());
       final consumed =
           host.imports['wasi:http/types@0.3.0.request.consume-body']!(<Object?>[
@@ -544,7 +543,7 @@ void main() {
               as List<Object?>;
       expect(consumed[0], same(body));
       expect(await body.readable.readWhenAvailable(8), <int>[1, 2, 3]);
-      expect(consumed[1], isA<WASIComponentFuture<WasmComponentValueData>>());
+      expect(consumed[1], isA<ComponentFuture<ComponentValueData>>());
       expect(host.table.contains(request), isFalse);
     });
 
@@ -555,7 +554,7 @@ void main() {
           WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields()),
         );
         var drops = 0;
-        final handled = WASIComponentFuture<WasmComponentValueData>(
+        final handled = ComponentFuture<ComponentValueData>(
           'request-handled-$outcome',
           onDrop: () => drops++,
         );
@@ -585,7 +584,7 @@ void main() {
           ),
         );
         var drops = 0;
-        final handled = WASIComponentFuture<WasmComponentValueData>(
+        final handled = ComponentFuture<ComponentValueData>(
           'response-handled-$outcome',
           onDrop: () => drops++,
         );
@@ -613,7 +612,7 @@ void main() {
         'drops a $outcome response handling result before transmission read',
         () async {
           final host = WASIPreview3HttpHost();
-          final transmission = WASIComponentFuture<WasmComponentValueData>(
+          final transmission = ComponentFuture<ComponentValueData>(
             'response-transmission-$outcome',
           );
           final response = host.insertResponse(
@@ -625,7 +624,7 @@ void main() {
             ),
           );
           var handlingDrops = 0;
-          final handled = WASIComponentFuture<WasmComponentValueData>(
+          final handled = ComponentFuture<ComponentValueData>(
             'response-handled-before-transmission-$outcome',
             onDrop: () => handlingDrops++,
           );
@@ -645,9 +644,8 @@ void main() {
 
           await transmission.readable.readWhenReady();
           transmission.readable.drop();
-          (moved[0]! as WASIComponentStream<int>).readable.drop();
-          (moved[1]! as WASIComponentFuture<WasmComponentValueData>).readable
-              .drop();
+          (moved[0]! as ComponentStream<int>).readable.drop();
+          (moved[1]! as ComponentFuture<ComponentValueData>).readable.drop();
           await Future<void>.delayed(Duration.zero);
           expect(transmission.writable.isDropped, isTrue);
         },
@@ -662,7 +660,7 @@ void main() {
         final request = host.insertRequest(
           WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields()),
         );
-        final requestHandled = WASIComponentFuture<WasmComponentValueData>(
+        final requestHandled = ComponentFuture<ComponentValueData>(
           'throwing-request-handling-result',
           onDrop: () => throw StateError('request handling drop failed'),
         );
@@ -677,7 +675,7 @@ void main() {
             headers: WASIPreview3HttpFields(),
           ),
         );
-        final responseHandled = WASIComponentFuture<WasmComponentValueData>(
+        final responseHandled = ComponentFuture<ComponentValueData>(
           'throwing-response-handling-result',
           onDrop: () => throw StateError('response handling drop failed'),
         );
@@ -730,7 +728,7 @@ void main() {
           ]),
         ).payload,
       );
-      final handled = WASIComponentFuture<WasmComponentValueData>('handled');
+      final handled = ComponentFuture<ComponentValueData>('handled');
       handled.writable.complete(_unitOk());
 
       host.imports['wasi:http/types@0.3.0.request.consume-body']!(<Object?>[
@@ -768,7 +766,7 @@ void main() {
 
     test('response status and body use the unified resource', () async {
       final host = WASIPreview3HttpHost();
-      final body = WASIComponentStream<int>('response-body');
+      final body = ComponentStream<int>('response-body');
       body.writable.close();
       final created =
           host.imports['wasi:http/types@0.3.0.response.new']!(<Object?>[
@@ -808,7 +806,7 @@ void main() {
         ).isOk,
         isTrue,
       );
-      final handled = WASIComponentFuture<WasmComponentValueData>('handled');
+      final handled = ComponentFuture<ComponentValueData>('handled');
       handled.writable.complete(_unitOk());
       final consumed =
           host.imports['wasi:http/types@0.3.0.response.consume-body']!(
@@ -821,7 +819,7 @@ void main() {
 
     test('buffers guest readable response endpoints for transport', () async {
       final host = WASIPreview3HttpHost();
-      final source = WASIComponentStream<int>(
+      final source = ComponentStream<int>(
         'guest-response-body',
         maxBufferedElements: 0,
       );
@@ -936,11 +934,11 @@ world test {
       final component = WASIPreview3ComponentHost();
       final http = WASIPreview3HttpHost(table: component.componentHost.table);
       final program = component.bindWitWorld(
-        WASIComponentWitDocument.parse(source, sourceName: 'http-test.wit'),
+        WitDocument.parse(source, sourceName: 'http-test.wit'),
         worldName: 'test',
         imports: http.imports,
       );
-      final stream = WASIComponentStream<int>('nested-body');
+      final stream = ComponentStream<int>('nested-body');
       stream.writable.close();
       final created =
           program.invokeImport('wasi:http/types@0.3.0.request.new', <Object?>[
@@ -952,7 +950,7 @@ world test {
               as List<Object?>;
 
       expect(created.first, isA<int>());
-      expect(created[1], isA<WASIComponentFuture<WasmComponentValueData>>());
+      expect(created[1], isA<ComponentFuture<ComponentValueData>>());
       http.table.dropNamed(
         'wasi:http/types@0.3.0.request',
         created.first! as int,
@@ -1019,28 +1017,28 @@ WASIPreview3HttpRequest _outgoingRequest(String authority) {
     ..authority = authority;
 }
 
-WASIComponentFuture<WasmComponentValueData> _trailersFuture() {
-  final future = WASIComponentFuture<WasmComponentValueData>('trailers');
+ComponentFuture<ComponentValueData> _trailersFuture() {
+  final future = ComponentFuture<ComponentValueData>('trailers');
   future.writable.complete(_ok(_none()));
   return future;
 }
 
-WasmComponentValueData _fieldList(List<(String, List<int>)> entries) {
-  return _listValue(<WasmComponentValueData>[
+ComponentValueData _fieldList(List<(String, List<int>)> entries) {
+  return _listValue(<ComponentValueData>[
     for (final (name, value) in entries)
-      _tupleValue(<WasmComponentValueData>[
+      _tupleValue(<ComponentValueData>[
         _string(name),
-        _listValue(<WasmComponentValueData>[
+        _listValue(<ComponentValueData>[
           for (final byte in value) _integer(byte),
         ]),
       ]),
   ]);
 }
 
-WasmComponentValueData _unitOk() => _ok(null);
+ComponentValueData _unitOk() => _ok(null);
 
 Future<void> _finishHandlingResult(
-  WASIComponentFuture<WasmComponentValueData> future,
+  ComponentFuture<ComponentValueData> future,
   String outcome,
 ) async {
   switch (outcome) {
@@ -1060,9 +1058,9 @@ Future<void> _finishHandlingResult(
   }
 }
 
-WasmComponentValueData _unitError() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _unitError() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'error',
@@ -1070,9 +1068,9 @@ WasmComponentValueData _unitError() {
   );
 }
 
-WasmComponentValueData _ok(WasmComponentValueData? payload) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _ok(ComponentValueData? payload) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
@@ -1081,9 +1079,9 @@ WasmComponentValueData _ok(WasmComponentValueData? payload) {
   );
 }
 
-WasmComponentValueData _none() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
@@ -1091,9 +1089,9 @@ WasmComponentValueData _none() {
   );
 }
 
-WasmComponentValueData _some(WasmComponentValueData payload) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _some(ComponentValueData payload) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
@@ -1102,9 +1100,9 @@ WasmComponentValueData _some(WasmComponentValueData payload) {
   );
 }
 
-WasmComponentValueData _somePayload(Object payload) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _somePayload(Object payload) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
@@ -1113,10 +1111,7 @@ WasmComponentValueData _somePayload(Object payload) {
   );
 }
 
-WasmComponentValueData _variantValue(
-  String label, [
-  WasmComponentValueData? payload,
-]) {
+ComponentValueData _variantValue(String label, [ComponentValueData? payload]) {
   const labels = <String>[
     'get',
     'head',
@@ -1129,8 +1124,8 @@ WasmComponentValueData _variantValue(
     'patch',
     'other',
   ];
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: labels.indexOf(label),
     label: label,
@@ -1138,73 +1133,73 @@ WasmComponentValueData _variantValue(
   );
 }
 
-WasmComponentValueData _string(String value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.string,
+ComponentValueData _string(String value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.string,
     rawBytes: Uint8List(0),
     string: value,
   );
 }
 
-WasmComponentValueData _integer(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integer(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );
 }
 
-WasmComponentValueData _listValue(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _listValue(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
-WasmComponentValueData _tupleValue(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.tuple,
+ComponentValueData _tupleValue(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.tuple,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
-WasmComponentValueData _result(Object? value) {
-  final data = value! as WasmComponentValueData;
-  expect(data.kind, WasmComponentValueDataKind.result);
+ComponentValueData _result(Object? value) {
+  final data = value! as ComponentValueData;
+  expect(data.kind, ComponentValueDataKind.result);
   return data;
 }
 
-WasmComponentValueData _option(Object? value) {
-  final data = value! as WasmComponentValueData;
-  expect(data.kind, WasmComponentValueDataKind.option);
+ComponentValueData _option(Object? value) {
+  final data = value! as ComponentValueData;
+  expect(data.kind, ComponentValueDataKind.option);
   return data;
 }
 
-WasmComponentValueData _variant(Object? value) {
-  final data = value! as WasmComponentValueData;
-  expect(data.kind, WasmComponentValueDataKind.variant);
+ComponentValueData _variant(Object? value) {
+  final data = value! as ComponentValueData;
+  expect(data.kind, ComponentValueDataKind.variant);
   return data;
 }
 
-WasmComponentValueData _list(Object? value) {
-  final data = value! as WasmComponentValueData;
-  expect(data.kind, WasmComponentValueDataKind.list);
+ComponentValueData _list(Object? value) {
+  final data = value! as ComponentValueData;
+  expect(data.kind, ComponentValueDataKind.list);
   return data;
 }
 
-WasmComponentValueData _tuple(Object? value) {
-  final data = value! as WasmComponentValueData;
-  expect(data.kind, WasmComponentValueDataKind.tuple);
+ComponentValueData _tuple(Object? value) {
+  final data = value! as ComponentValueData;
+  expect(data.kind, ComponentValueDataKind.tuple);
   return data;
 }
 
 int _handle(Object? value) {
-  final data = value! as WasmComponentValueData;
+  final data = value! as ComponentValueData;
   return (data.integer! as num).toInt();
 }
 
-List<int> _bytes(WasmComponentValueData value) {
+List<int> _bytes(ComponentValueData value) {
   return <int>[for (final item in value.items) (item.integer! as num).toInt()];
 }

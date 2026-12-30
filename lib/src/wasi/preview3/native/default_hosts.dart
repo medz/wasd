@@ -10,7 +10,7 @@ import 'sockets.dart';
 WASIPreview3FilesystemHost createDefaultPreview3FilesystemHost({
   required Map<String, String> preopens,
   required bool canMutate,
-  required WASIComponentResourceTable table,
+  required ComponentResourceTable table,
 }) => WASIPreview3NativeFilesystemHost(
   preopens: preopens,
   canMutate: canMutate,
@@ -19,7 +19,7 @@ WASIPreview3FilesystemHost createDefaultPreview3FilesystemHost({
 
 /// Creates the Dart VM-backed Preview3 sockets host.
 WASIPreview3SocketsHost createDefaultPreview3SocketsHost({
-  required WASIComponentResourceTable table,
+  required ComponentResourceTable table,
   WASIPreview3AddressResolver? resolveAddresses,
 }) => WASIPreview3NativeSocketsHost(
   table: table,
@@ -28,6 +28,6 @@ WASIPreview3SocketsHost createDefaultPreview3SocketsHost({
 
 /// Creates the Dart VM-backed Preview3 HTTP host.
 WASIPreview3HttpHost createDefaultPreview3HttpHost({
-  required WASIComponentResourceTable table,
+  required ComponentResourceTable table,
   WASIPreview3HttpBackend? handlerBackend,
 }) => WASIPreview3NativeHttpHost(table: table, handlerBackend: handlerBackend);

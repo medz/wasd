@@ -14,15 +14,14 @@ abstract interface class ComponentCommandExit
 }
 
 /// Links the given WASI profile without exposing it to the component executor.
-ComponentRuntime versionedRuntime({
-  required WasmComponent component,
+LinkedComponent versionedRuntime({
+  required Component component,
   required WASIComponentVersionedHost host,
-  required Map<String, WASIComponentWitAdapterCallback> imports,
-  required WASIComponentResourceType<Object>? Function(String, String)
-  resourceType,
+  required Map<String, WitAdapterCallback> imports,
+  required ComponentResourceType<Object>? Function(String, String) resourceType,
   required ComponentImportMode mode,
   WasmStore? store,
-}) => ComponentRuntime.linked(
+}) => LinkedComponent.linked(
   component: component,
   linker: ComponentLinker(
     host: host.componentHost,
@@ -33,7 +32,7 @@ ComponentRuntime versionedRuntime({
     prepare: (component) {
       final plan = host.prepareComponent(component, validate: false);
       if (plan.versionErrors.isNotEmpty) {
-        throw WasmComponentExecutionException(plan.versionErrors.join('\n'));
+        throw ComponentExecutionException(plan.versionErrors.join('\n'));
       }
       return plan.componentPlan;
     },
@@ -42,7 +41,7 @@ ComponentRuntime versionedRuntime({
 
 /// Invokes a versioned WASI interface or its direct function export.
 Future<Object?> invokeWorld(
-  ComponentRuntime runtime,
+  LinkedComponent runtime,
   String interface,
   String function,
   List<String> versions,
@@ -59,14 +58,14 @@ Future<Object?> invokeWorld(
   final expected = versions.first.startsWith('0.2.')
       ? '@0.2.x'
       : versions.reversed.map((version) => '@$version').join(' or ');
-  throw WasmComponentExecutionException(
+  throw ComponentExecutionException(
     'Component does not export $interface$expected.',
   );
 }
 
 /// Runs one command in an isolated allocation scope and drains guest tasks.
 Future<int> runComponentCommand(
-  ComponentRuntime runtime,
+  LinkedComponent runtime,
   List<String> versions,
 ) async {
   try {
@@ -94,20 +93,20 @@ int _runResultExitCode(Object? value) {
   if (value == null) {
     return 0;
   }
-  if (value is WasmComponentValueData &&
-      value.kind == WasmComponentValueDataKind.result) {
+  if (value is ComponentValueData &&
+      value.kind == ComponentValueDataKind.result) {
     return componentResultIsOk(value) ? 0 : 1;
   }
   if (value is int) {
     return value == 0 ? 0 : 1;
   }
-  throw WasmComponentExecutionException(
+  throw ComponentExecutionException(
     'Unsupported wasi:cli/run result `${value.runtimeType}`.',
   );
 }
 
 /// Reads the discriminant of a WASI result.
-bool componentResultIsOk(WasmComponentValueData value) {
+bool componentResultIsOk(ComponentValueData value) {
   bool? selected;
   void select(bool next, String source) {
     if (selected != null && selected != next) {

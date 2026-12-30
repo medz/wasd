@@ -22,28 +22,28 @@ final class FilesystemBindings {
       _preopens = Map.unmodifiable(preopens);
 
   /// Resource table shared by this host and its streams.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
   final String _version;
   final Map<String, WASIFilesystemDirectory> _preopens;
   bool get _usesVariants => _version == '0.3.0';
 
   /// Nominal descriptor identity for this interface and table.
-  late final WASIComponentResourceType<FilesystemDescriptor> descriptorType =
-      table.defineType<FilesystemDescriptor>(
+  late final ComponentResourceType<FilesystemDescriptor> descriptorType = table
+      .defineType<FilesystemDescriptor>(
         'wasi:filesystem/types@$_version.descriptor',
         onDrop: (descriptor) => descriptor.close(),
       );
 
   /// Import callbacks keyed by canonical WIT adapter names.
-  late final Map<String, WASIComponentWitAdapterCallback>
-  imports = Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback>
+  imports = Map<String, WitAdapterCallback>.unmodifiable({
     'wasi:filesystem/preopens@$_version.get-directories': (_) =>
         _getDirectories(),
     'wasi:filesystem/types@$_version.descriptor.advise': (args) => _advise(
       handle(args[0]),
       u64(args[1]),
       u64(args[2]),
-      args[3] as WasmComponentValueData,
+      args[3] as ComponentValueData,
     ),
     'wasi:filesystem/types@$_version.descriptor.sync-data': (args) =>
         _sync(handle(args[0]), dataOnly: true),
@@ -63,30 +63,30 @@ final class FilesystemBindings {
         _stat(handle(args[0])),
     'wasi:filesystem/types@$_version.descriptor.stat-at': (args) => _statAt(
       handle(args[0]),
-      args[1] as WasmComponentValueData,
+      args[1] as ComponentValueData,
       args[2] as String,
     ),
     'wasi:filesystem/types@$_version.descriptor.set-times-at': (args) =>
         _setTimesAt(
           handle(args[0]),
-          args[1] as WasmComponentValueData,
+          args[1] as ComponentValueData,
           args[2] as String,
           args[3],
           args[4],
         ),
     'wasi:filesystem/types@$_version.descriptor.link-at': (args) => _linkAt(
       handle(args[0]),
-      args[1] as WasmComponentValueData,
+      args[1] as ComponentValueData,
       args[2] as String,
       handle(args[3]),
       args[4] as String,
     ),
     'wasi:filesystem/types@$_version.descriptor.open-at': (args) => _openAt(
       handle(args[0]),
-      args[1] as WasmComponentValueData,
+      args[1] as ComponentValueData,
       args[2] as String,
-      args[3] as WasmComponentValueData,
-      args[4] as WasmComponentValueData,
+      args[3] as ComponentValueData,
+      args[4] as ComponentValueData,
     ),
     'wasi:filesystem/types@$_version.descriptor.readlink-at': (args) =>
         _readLinkAt(handle(args[0]), args[1] as String),
@@ -109,7 +109,7 @@ final class FilesystemBindings {
     'wasi:filesystem/types@$_version.descriptor.metadata-hash-at': (args) =>
         _metadataHashAt(
           handle(args[0]),
-          args[1] as WasmComponentValueData,
+          args[1] as ComponentValueData,
           args[2] as String,
         ),
   });
@@ -118,7 +118,7 @@ final class FilesystemBindings {
     return table.insert<FilesystemDescriptor>(descriptorType, descriptor);
   }
 
-  WasmComponentValueData _openDescriptor(
+  ComponentValueData _openDescriptor(
     FilesystemDescriptor descriptor, {
     bool truncate = false,
   }) {
@@ -151,11 +151,11 @@ final class FilesystemBindings {
     }
   }
 
-  WasmComponentValueData _getDirectories() => list([
+  ComponentValueData _getDirectories() => list([
     for (final item in _preopens.entries)
       _preopen(FilesystemDescriptor.preopen(item.key, item.value)),
   ]);
-  WasmComponentValueData _preopen(FilesystemDescriptor descriptor) => tuple([
+  ComponentValueData _preopen(FilesystemDescriptor descriptor) => tuple([
     integerData(_insertDescriptor(descriptor)),
     _stringData(descriptor.guestPath),
   ]);
@@ -210,11 +210,11 @@ final class FilesystemBindings {
     return null;
   }
 
-  WasmComponentValueData _advise(
+  ComponentValueData _advise(
     int handle,
     BigInt offset,
     BigInt length,
-    WasmComponentValueData advice,
+    ComponentValueData advice,
   ) {
     final descriptor = lookup(handle);
     if (descriptor == null ||
@@ -228,7 +228,7 @@ final class FilesystemBindings {
     return mutationResult(descriptor.advise(offset, length, label));
   }
 
-  WasmComponentValueData _sync(int handle, {bool dataOnly = false}) {
+  ComponentValueData _sync(int handle, {bool dataOnly = false}) {
     final descriptor = lookup(handle);
     if (descriptor == null) {
       return errorResult(WASIFilesystemError.badDescriptor);
@@ -242,7 +242,7 @@ final class FilesystemBindings {
     return mutationResult(dataOnly ? descriptor.syncData() : descriptor.sync());
   }
 
-  WasmComponentValueData _getFlags(int handle) {
+  ComponentValueData _getFlags(int handle) {
     final descriptor = lookup(handle);
     if (descriptor == null) {
       return errorResult(WASIFilesystemError.badDescriptor);
@@ -255,7 +255,7 @@ final class FilesystemBindings {
     );
   }
 
-  WasmComponentValueData _setSize(int handle, BigInt size) {
+  ComponentValueData _setSize(int handle, BigInt size) {
     final descriptor = lookup(handle);
     final error = writableDescriptorError(descriptor);
     if (error != null) {
@@ -264,7 +264,7 @@ final class FilesystemBindings {
     return mutationResult(descriptor!.setSize(size));
   }
 
-  WasmComponentValueData _setTimes(
+  ComponentValueData _setTimes(
     int handle,
     Object? accessTimestamp,
     Object? modificationTimestamp,
@@ -285,7 +285,7 @@ final class FilesystemBindings {
         : errorResult(access);
   }
 
-  WasmComponentValueData _getType(int handle) {
+  ComponentValueData _getType(int handle) {
     final descriptor = lookup(handle);
     if (descriptor == null) {
       return errorResult(WASIFilesystemError.badDescriptor);
@@ -298,7 +298,7 @@ final class FilesystemBindings {
     );
   }
 
-  WasmComponentValueData _stat(int handle) {
+  ComponentValueData _stat(int handle) {
     final descriptor = lookup(handle);
     if (descriptor == null) {
       return errorResult(WASIFilesystemError.badDescriptor);
@@ -306,9 +306,9 @@ final class FilesystemBindings {
     return ok(_descriptorStatData(descriptor));
   }
 
-  WasmComponentValueData _statAt(
+  ComponentValueData _statAt(
     int handle,
-    WasmComponentValueData flags,
+    ComponentValueData flags,
     String path,
   ) {
     final base = lookup(handle);
@@ -323,7 +323,7 @@ final class FilesystemBindings {
         : errorResult(error);
   }
 
-  WasmComponentValueData _createDirectoryAt(int handle, String path) {
+  ComponentValueData _createDirectoryAt(int handle, String path) {
     final base = lookup(handle);
     final descriptorError = _mutableDirectoryDescriptorError(base);
     if (descriptorError != null) {
@@ -344,9 +344,9 @@ final class FilesystemBindings {
     return mutationResult(parent.createDirectory(target.name));
   }
 
-  WasmComponentValueData _setTimesAt(
+  ComponentValueData _setTimesAt(
     int handle,
-    WasmComponentValueData flags,
+    ComponentValueData flags,
     String path,
     Object? accessTimestamp,
     Object? modificationTimestamp,
@@ -372,7 +372,7 @@ final class FilesystemBindings {
     return mutationResult(resolved.descriptor!.setTimes(update.update!));
   }
 
-  WasmComponentValueData _removeDirectoryAt(int handle, String path) {
+  ComponentValueData _removeDirectoryAt(int handle, String path) {
     final base = lookup(handle);
     final descriptorError = _mutableDirectoryDescriptorError(base);
     if (descriptorError != null) {
@@ -397,7 +397,7 @@ final class FilesystemBindings {
     return mutationResult(parent.removeDirectory(target.name));
   }
 
-  WasmComponentValueData _unlinkFileAt(int handle, String path) {
+  ComponentValueData _unlinkFileAt(int handle, String path) {
     final base = lookup(handle);
     final descriptorError = _mutableDirectoryDescriptorError(base);
     if (descriptorError != null) {
@@ -418,9 +418,9 @@ final class FilesystemBindings {
     return mutationResult(parent.unlinkFile(target.name));
   }
 
-  WasmComponentValueData _linkAt(
+  ComponentValueData _linkAt(
     int oldHandle,
-    WasmComponentValueData oldPathFlags,
+    ComponentValueData oldPathFlags,
     String oldPath,
     int newHandle,
     String newPath,
@@ -454,7 +454,7 @@ final class FilesystemBindings {
     );
   }
 
-  WasmComponentValueData _renameAt(
+  ComponentValueData _renameAt(
     int oldHandle,
     String oldPath,
     int newHandle,
@@ -485,7 +485,7 @@ final class FilesystemBindings {
     );
   }
 
-  WasmComponentValueData _symlinkAt(
+  ComponentValueData _symlinkAt(
     int handle,
     String targetPath,
     String linkPath,
@@ -510,7 +510,7 @@ final class FilesystemBindings {
     return mutationResult(parent.symlink(targetPath, target.name));
   }
 
-  WasmComponentValueData _readLinkAt(int handle, String path) {
+  ComponentValueData _readLinkAt(int handle, String path) {
     final base = lookup(handle);
     if (base == null) return errorResult(WASIFilesystemError.badDescriptor);
     final target = base.resolveParent(path);
@@ -529,12 +529,12 @@ final class FilesystemBindings {
         : ok(_stringData(linkTarget));
   }
 
-  WasmComponentValueData _openAt(
+  ComponentValueData _openAt(
     int handle,
-    WasmComponentValueData pathFlags,
+    ComponentValueData pathFlags,
     String path,
-    WasmComponentValueData openFlags,
-    WasmComponentValueData flags,
+    ComponentValueData openFlags,
+    ComponentValueData flags,
   ) {
     final base = lookup(handle);
     if (base == null) {
@@ -600,7 +600,7 @@ final class FilesystemBindings {
     );
   }
 
-  WasmComponentValueData _createFileAt(
+  ComponentValueData _createFileAt(
     FilesystemDescriptor base,
     String path,
     Set<String> flags,
@@ -647,7 +647,7 @@ final class FilesystemBindings {
     return leftDescriptor.identity == rightDescriptor.identity;
   }
 
-  WasmComponentValueData _metadataHash(int handle) {
+  ComponentValueData _metadataHash(int handle) {
     final descriptor = lookup(handle);
     if (descriptor == null) {
       return errorResult(WASIFilesystemError.badDescriptor);
@@ -655,9 +655,9 @@ final class FilesystemBindings {
     return ok(_metadataHashData(descriptor));
   }
 
-  WasmComponentValueData _metadataHashAt(
+  ComponentValueData _metadataHashAt(
     int handle,
-    WasmComponentValueData flags,
+    ComponentValueData flags,
     String path,
   ) {
     final base = lookup(handle);
@@ -672,18 +672,18 @@ final class FilesystemBindings {
         : errorResult(error);
   }
 
-  WasmComponentValueData _metadataHashData(FilesystemDescriptor descriptor) {
+  ComponentValueData _metadataHashData(FilesystemDescriptor descriptor) {
     final hash = descriptor.metadataHash;
     return _record([integerData(hash.lower), integerData(hash.upper)]);
   }
 
   /// Encodes a host mutation as a WIT result.
-  WasmComponentValueData mutationResult(WASIFilesystemResult result) =>
+  ComponentValueData mutationResult(WASIFilesystemResult result) =>
       result.error == null
       ? ok()
       : errorResult(result.error!, result.otherMessage);
 
-  WasmComponentValueData _descriptorTypeData(
+  ComponentValueData _descriptorTypeData(
     WASIFilesystemDescriptorKind kind, {
     String? otherTypeName,
   }) {
@@ -701,13 +701,10 @@ final class FilesystemBindings {
     );
   }
 
-  WasmComponentValueData _optionalString(String? value) =>
+  ComponentValueData _optionalString(String? value) =>
       value == null ? none() : some(_stringData(value));
 
-  WasmComponentValueData _errorData(
-    WASIFilesystemError error,
-    String? message,
-  ) {
+  ComponentValueData _errorData(WASIFilesystemError error, String? message) {
     if (!_usesVariants) return preview2Error(error);
     if (error == WASIFilesystemError.wouldBlock) {
       return _variant(
@@ -724,12 +721,9 @@ final class FilesystemBindings {
   }
 
   /// Encodes a failure in the bound version's error type.
-  WasmComponentValueData errorResult(
-    WASIFilesystemError error, [
-    String? message,
-  ]) {
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.result,
+  ComponentValueData errorResult(WASIFilesystemError error, [String? message]) {
+    return ComponentValueData(
+      kind: ComponentValueDataKind.result,
       rawBytes: Uint8List(0),
       index: 1,
       label: 'error',
@@ -738,9 +732,9 @@ final class FilesystemBindings {
     );
   }
 
-  WasmComponentValueData _descriptorStatData(FilesystemDescriptor descriptor) {
+  ComponentValueData _descriptorStatData(FilesystemDescriptor descriptor) {
     final metadata = descriptor.metadata;
-    return _record(<WasmComponentValueData>[
+    return _record(<ComponentValueData>[
       _descriptorTypeData(
         descriptor.kind,
         otherTypeName: descriptor.otherTypeName,
@@ -754,10 +748,8 @@ final class FilesystemBindings {
   }
 
   /// Lowers a directory entry using this version's descriptor type.
-  WasmComponentValueData directoryEntryData(
-    WASIFilesystemDirectoryEntry entry,
-  ) {
-    return _record(<WasmComponentValueData>[
+  ComponentValueData directoryEntryData(WASIFilesystemDirectoryEntry entry) {
+    return _record(<ComponentValueData>[
       _descriptorTypeData(entry.kind, otherTypeName: entry.otherTypeName),
       _stringData(entry.name),
     ]);
@@ -791,8 +783,8 @@ final class FilesystemBindings {
     Object? value,
     BigInt now,
   ) {
-    if (value is! WasmComponentValueData ||
-        value.kind != WasmComponentValueDataKind.variant) {
+    if (value is! ComponentValueData ||
+        value.kind != ComponentValueDataKind.variant) {
       return (nanos: null, error: WASIFilesystemError.invalid);
     }
     final label = value.label;
@@ -814,9 +806,9 @@ final class FilesystemBindings {
   }
 
   ({BigInt? nanos, WASIFilesystemError? error}) _instantNanos(
-    WasmComponentValueData instant,
+    ComponentValueData instant,
   ) {
-    if (instant.kind != WasmComponentValueDataKind.record ||
+    if (instant.kind != ComponentValueDataKind.record ||
         instant.items.length != 2) {
       return (nanos: null, error: WASIFilesystemError.invalid);
     }
@@ -835,7 +827,7 @@ final class FilesystemBindings {
     );
   }
 
-  WasmComponentValueData _optionalInstantData(BigInt? nanos) {
+  ComponentValueData _optionalInstantData(BigInt? nanos) {
     if (nanos == null || (!_usesVariants && nanos.isNegative)) {
       return none();
     }
@@ -843,7 +835,7 @@ final class FilesystemBindings {
     final nanoseconds = (nanos % second).toInt();
     final seconds = (nanos - BigInt.from(nanoseconds)) ~/ second;
     return some(
-      _record(<WasmComponentValueData>[
+      _record(<ComponentValueData>[
         integerData(seconds),
         integerData(nanoseconds),
       ]),
@@ -867,7 +859,7 @@ final class FilesystemBindings {
 }
 
 /// Encodes a filesystem failure as a Preview2 enum.
-WasmComponentValueData preview2Error(WASIFilesystemError error) {
+ComponentValueData preview2Error(WASIFilesystemError error) {
   // Preview2 places would-block immediately after access and has no other.
   final code = error == WASIFilesystemError.other
       ? WASIFilesystemError.io
@@ -928,14 +920,14 @@ const List<String> _descriptorFlagOrder = <String>[
   'mutate-directory',
 ];
 
-bool _openFlagsContainMutation(WasmComponentValueData flags) {
+bool _openFlagsContainMutation(ComponentValueData flags) {
   return flags.labels.contains('create') || flags.labels.contains('truncate');
 }
 
 /// Builds a successful WIT result.
-WasmComponentValueData ok([WasmComponentValueData? associatedValue]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData ok([ComponentValueData? associatedValue]) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
@@ -944,47 +936,47 @@ WasmComponentValueData ok([WasmComponentValueData? associatedValue]) {
   );
 }
 
-WasmComponentValueData _flagsData(List<String> labels) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.flags,
+ComponentValueData _flagsData(List<String> labels) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.flags,
     rawBytes: Uint8List(0),
     labels: labels,
   );
 }
 
 /// Lowers a list of filesystem values.
-WasmComponentValueData list(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData list(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
 /// Lowers a positional filesystem result.
-WasmComponentValueData tuple(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.tuple,
+ComponentValueData tuple(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.tuple,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
-WasmComponentValueData _record(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.record,
+ComponentValueData _record(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.record,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
-WasmComponentValueData _variant(
+ComponentValueData _variant(
   String label,
   int index, [
-  WasmComponentValueData? associatedValue,
+  ComponentValueData? associatedValue,
 ]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
@@ -992,9 +984,9 @@ WasmComponentValueData _variant(
   );
 }
 
-WasmComponentValueData _enumData(String label, int index) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.enumeration,
+ComponentValueData _enumData(String label, int index) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.enumeration,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
@@ -1002,9 +994,9 @@ WasmComponentValueData _enumData(String label, int index) {
 }
 
 /// Wraps a present optional value.
-WasmComponentValueData some(WasmComponentValueData value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData some(ComponentValueData value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
@@ -1014,9 +1006,9 @@ WasmComponentValueData some(WasmComponentValueData value) {
 }
 
 /// Encodes an absent optional value.
-WasmComponentValueData none() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData none() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
@@ -1024,18 +1016,18 @@ WasmComponentValueData none() {
   );
 }
 
-WasmComponentValueData _stringData(String value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.string,
+ComponentValueData _stringData(String value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.string,
     rawBytes: Uint8List(0),
     string: value,
   );
 }
 
 /// Lowers an integer field or resource index.
-WasmComponentValueData integerData(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData integerData(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );

@@ -9,11 +9,11 @@ import 'package:wasd/src/wasm/memory.dart';
 import 'support/component_fixtures.dart' as component_fixtures;
 
 void main() {
-  group('WASIComponentCanonicalValueMemoryCodec', () {
+  group('ComponentCanonicalValueMemoryCodec', () {
     test('preserves all signed and unsigned bits in nested i64 values', () {
       final codec = _primitiveMapCodec(
-        WasmComponentPrimitiveValueType.s64,
-        WasmComponentPrimitiveValueType.u64,
+        ComponentPrimitiveValueType.s64,
+        ComponentPrimitiveValueType.u64,
       );
       final signed = -(BigInt.one << 63) + BigInt.one;
       final unsigned = (BigInt.one << 64) - BigInt.one;
@@ -21,28 +21,25 @@ void main() {
       codec.store(
         memory,
         0,
-        _runtimeComposite(WasmComponentValueDataKind.map, [
-          _runtimeComposite(WasmComponentValueDataKind.tuple, [
-            signed,
-            unsigned,
-          ]),
+        _runtimeComposite(ComponentValueDataKind.map, [
+          _runtimeComposite(ComponentValueDataKind.tuple, [signed, unsigned]),
         ]),
         realloc: (_, _, _, _) => 16,
       );
       final data = ByteData.view(memory.buffer);
       expect(data.getUint32(16, Endian.little), 1);
       expect(data.getUint32(28, Endian.little), 0xffffffff);
-      final map = codec.load(memory, 0) as WasmComponentValueData;
+      final map = codec.load(memory, 0) as ComponentValueData;
       expect(map.items.single.items.map((e) => e.integer), [signed, unsigned]);
     });
 
     test('stores a map after its payload allocation grows memory', () {
       final codec = _primitiveMapCodec(
-        WasmComponentPrimitiveValueType.u32,
-        WasmComponentPrimitiveValueType.u32,
+        ComponentPrimitiveValueType.u32,
+        ComponentPrimitiveValueType.u32,
       );
-      final value = _runtimeComposite(WasmComponentValueDataKind.map, [
-        _runtimeComposite(WasmComponentValueDataKind.tuple, [7, 42]),
+      final value = _runtimeComposite(ComponentValueDataKind.map, [
+        _runtimeComposite(ComponentValueDataKind.tuple, [7, 42]),
       ]);
       for (final flat in [true, false]) {
         final memory = Memory(const MemoryDescriptor(initial: 1, maximum: 2));
@@ -52,7 +49,7 @@ void main() {
           return 65536;
         }
 
-        final WasmComponentValueData loaded;
+        final ComponentValueData loaded;
         if (flat) {
           final stored = codec.storeFlatList(memory, value, realloc: realloc);
           expect(stored, (pointer: 65536, length: 1));
@@ -62,7 +59,7 @@ void main() {
           final data = ByteData.view(memory.buffer);
           expect(data.getUint32(32, Endian.little), 65536);
           expect(data.getUint32(36, Endian.little), 1);
-          loaded = codec.load(memory, 32) as WasmComponentValueData;
+          loaded = codec.load(memory, 32) as ComponentValueData;
         }
         expect(memory.buffer.lengthInBytes, 131072);
         expect(loaded.items.single.items.map((item) => item.integer), [7, 42]);
@@ -71,19 +68,16 @@ void main() {
 
     test('keeps later map tuple fields after nested realloc grows memory', () {
       final codec = _primitiveMapCodec(
-        WasmComponentPrimitiveValueType.string,
-        WasmComponentPrimitiveValueType.u32,
+        ComponentPrimitiveValueType.string,
+        ComponentPrimitiveValueType.u32,
       );
       final memory = Memory(const MemoryDescriptor(initial: 1, maximum: 3));
       var calls = 0;
       final stored = codec.storeFlatList(
         memory,
-        _runtimeComposite(WasmComponentValueDataKind.map, [
+        _runtimeComposite(ComponentValueDataKind.map, [
           for (final number in [42, 43])
-            _runtimeComposite(WasmComponentValueDataKind.tuple, [
-              'key',
-              number,
-            ]),
+            _runtimeComposite(ComponentValueDataKind.tuple, ['key', number]),
         ]),
         realloc: (_, _, _, _) {
           if (calls++ == 0) return 128;
@@ -100,15 +94,15 @@ void main() {
       'keeps map tuple fields when realloc refreshes memory without growth',
       () {
         final codec = _primitiveMapCodec(
-          WasmComponentPrimitiveValueType.string,
-          WasmComponentPrimitiveValueType.u32,
+          ComponentPrimitiveValueType.string,
+          ComponentPrimitiveValueType.u32,
         );
         final memory = Memory(const MemoryDescriptor(initial: 1, maximum: 2));
         var calls = 0;
         final stored = codec.storeFlatList(
           memory,
-          _runtimeComposite(WasmComponentValueDataKind.map, [
-            _runtimeComposite(WasmComponentValueDataKind.tuple, ['key', 42]),
+          _runtimeComposite(ComponentValueDataKind.map, [
+            _runtimeComposite(ComponentValueDataKind.tuple, ['key', 42]),
           ]),
           realloc: (_, _, _, _) {
             if (calls++ == 0) return 128;
@@ -143,31 +137,31 @@ void main() {
       final data = ByteData.view(memory.buffer);
       expect(data.getUint32(32, Endian.little), 128);
       expect(data.getUint32(36, Endian.little), 2);
-      expect(_mapEntries(codec.load(memory, 32) as WasmComponentValueData), [
+      expect(_mapEntries(codec.load(memory, 32) as ComponentValueData), [
         (7, 'first'),
         (9, 'second'),
       ]);
     });
 
     test('keeps record fields after nested realloc grows memory', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         const [
-          WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.record,
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.record,
               fields: [
-                WasmComponentLabeledValueType(
+                ComponentLabeledValueType(
                   label: 'text',
-                  type: WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.string,
+                  type: ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.string,
                   ),
                 ),
-                WasmComponentLabeledValueType(
+                ComponentLabeledValueType(
                   label: 'number',
-                  type: WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.u32,
+                  type: ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.u32,
                   ),
                 ),
               ],
@@ -179,10 +173,10 @@ void main() {
       codec.store(
         memory,
         32,
-        _runtimeComposite(WasmComponentValueDataKind.record, ['grown', 42]),
+        _runtimeComposite(ComponentValueDataKind.record, ['grown', 42]),
         realloc: (_, _, _, _) => memory.grow(1) * 65536,
       );
-      final loaded = codec.load(memory, 32) as WasmComponentValueData;
+      final loaded = codec.load(memory, 32) as ComponentValueData;
       expect(loaded.items[0].string, 'grown');
       expect(loaded.items[1].integer, 42);
     });
@@ -190,59 +184,59 @@ void main() {
     for (final mode in ['list', 'fixed-list', 'batch']) {
       test('keeps $mode values after nested realloc grows memory', () {
         const definitions = [
-          WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.variant,
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.variant,
               cases: [
-                WasmComponentVariantCase(
+                ComponentVariantCase(
                   label: 'text',
-                  type: WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.string,
+                  type: ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.string,
                   ),
                 ),
-                WasmComponentVariantCase(
+                ComponentVariantCase(
                   label: 'number',
-                  type: WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.u32,
+                  type: ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.u32,
                   ),
                 ),
               ],
             ),
           ),
-          WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.list,
-              elementType: WasmComponentValueType.typeIndex(0),
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.list,
+              elementType: ComponentValueType.typeIndex(0),
             ),
           ),
-          WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.fixedList,
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.fixedList,
               fixedLength: 2,
-              elementType: WasmComponentValueType.typeIndex(0),
+              elementType: ComponentValueType.typeIndex(0),
             ),
           ),
         ];
         final values = [
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.variant,
+          ComponentValueData(
+            kind: ComponentValueDataKind.variant,
             rawBytes: Uint8List(0),
             index: 0,
-            associatedValue: WasmComponentValueData(
-              kind: WasmComponentValueDataKind.string,
+            associatedValue: ComponentValueData(
+              kind: ComponentValueDataKind.string,
               rawBytes: Uint8List(0),
               string: 'grown',
             ),
           ),
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.variant,
+          ComponentValueData(
+            kind: ComponentValueDataKind.variant,
             rawBytes: Uint8List(0),
             index: 1,
-            associatedValue: WasmComponentValueData(
-              kind: WasmComponentValueDataKind.integer,
+            associatedValue: ComponentValueData(
+              kind: ComponentValueDataKind.integer,
               rawBytes: Uint8List(0),
               integer: 42,
             ),
@@ -253,8 +247,8 @@ void main() {
             : mode == 'fixed-list'
             ? 2
             : 0;
-        final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-          WasmComponentValueType.typeIndex(index),
+        final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+          ComponentValueType.typeIndex(index),
           definitions,
         )!;
         final memory = Memory(const MemoryDescriptor(initial: 1, maximum: 2));
@@ -264,10 +258,10 @@ void main() {
           return memory.grow(1) * 65536;
         }
 
-        final List<WasmComponentValueData> loaded;
+        final List<ComponentValueData> loaded;
         if (mode == 'batch') {
           codec.storeMany(memory, 32, values, realloc: realloc);
-          loaded = codec.loadManyAs<WasmComponentValueData>(
+          loaded = codec.loadManyAs<ComponentValueData>(
             memory,
             32,
             2,
@@ -276,8 +270,8 @@ void main() {
         } else if (mode == 'list') {
           final stored = codec.storeFlatList(
             memory,
-            WasmComponentValueData(
-              kind: WasmComponentValueDataKind.list,
+            ComponentValueData(
+              kind: ComponentValueDataKind.list,
               rawBytes: Uint8List(0),
               items: values,
             ),
@@ -290,14 +284,14 @@ void main() {
           codec.store(
             memory,
             32,
-            WasmComponentValueData(
-              kind: WasmComponentValueDataKind.fixedList,
+            ComponentValueData(
+              kind: ComponentValueDataKind.fixedList,
               rawBytes: Uint8List(0),
               items: values,
             ),
             realloc: realloc,
           );
-          loaded = (codec.load(memory, 32) as WasmComponentValueData).items;
+          loaded = (codec.load(memory, 32) as ComponentValueData).items;
         }
         expect(loaded.map((value) => value.index), [0, 1], reason: mode);
         expect(loaded[0].associatedValue!.string, 'grown', reason: mode);
@@ -306,7 +300,7 @@ void main() {
     }
 
     test('resolves the canonical layout of a decoded map type', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         Uint8List.fromList([
           0x00,
           0x61,
@@ -325,8 +319,8 @@ void main() {
         ]),
       );
       expect(component.validate(), isEmpty);
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         component.componentTypeIndexDefinitions,
       );
       expect(codec, isNotNull);
@@ -351,8 +345,8 @@ void main() {
 
       final value = _mapValue([(7, 'first'), (7, 'second'), (9, 'hé')]);
       codec.store(memory, 32, value, realloc: realloc);
-      final loaded = codec.load(memory, 32) as WasmComponentValueData;
-      expect(loaded.kind, WasmComponentValueDataKind.map);
+      final loaded = codec.load(memory, 32) as ComponentValueData;
+      expect(loaded.kind, ComponentValueDataKind.map);
       expect(_mapEntries(loaded), [(7, 'first'), (7, 'second'), (9, 'hé')]);
       expect(allocations.first, (4, 36));
       expect(data.getUint32(256, Endian.little), 7);
@@ -366,38 +360,38 @@ void main() {
         _mapEntries(value),
       );
       codec.store(memory, 48, _mapValue([]), realloc: realloc);
-      expect((codec.load(memory, 48) as WasmComponentValueData).items, isEmpty);
+      expect((codec.load(memory, 48) as ComponentValueData).items, isEmpty);
       expect(
         codec.loadFlatList(memory, 0xffffffff, 0).kind,
-        WasmComponentValueDataKind.map,
+        ComponentValueDataKind.map,
       );
     });
 
     test('round trips maps nested in records and lists', () {
-      final definitions = <WasmComponentTypeDefinition>[
+      final definitions = <ComponentTypeDefinition>[
         ..._u32StringMapDefinitions(),
-        const WasmComponentTypeDefinition(
-          kind: WasmComponentTypeKind.definedValue,
-          definedValue: WasmComponentDefinedValueType(
-            kind: WasmComponentDefinedValueTypeKind.list,
-            elementType: WasmComponentValueType.typeIndex(0),
+        const ComponentTypeDefinition(
+          kind: ComponentTypeKind.definedValue,
+          definedValue: ComponentDefinedValueType(
+            kind: ComponentDefinedValueTypeKind.list,
+            elementType: ComponentValueType.typeIndex(0),
           ),
         ),
-        const WasmComponentTypeDefinition(
-          kind: WasmComponentTypeKind.definedValue,
-          definedValue: WasmComponentDefinedValueType(
-            kind: WasmComponentDefinedValueTypeKind.record,
+        const ComponentTypeDefinition(
+          kind: ComponentTypeKind.definedValue,
+          definedValue: ComponentDefinedValueType(
+            kind: ComponentDefinedValueTypeKind.record,
             fields: [
-              WasmComponentLabeledValueType(
+              ComponentLabeledValueType(
                 label: 'entries',
-                type: WasmComponentValueType.typeIndex(1),
+                type: ComponentValueType.typeIndex(1),
               ),
             ],
           ),
         ),
       ];
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(2),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(2),
         definitions,
       )!;
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -405,12 +399,12 @@ void main() {
       codec.store(
         memory,
         32,
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.record,
+        ComponentValueData(
+          kind: ComponentValueDataKind.record,
           rawBytes: Uint8List(0),
           items: [
-            WasmComponentValueData(
-              kind: WasmComponentValueDataKind.list,
+            ComponentValueData(
+              kind: ComponentValueDataKind.list,
               rawBytes: Uint8List(0),
               items: [
                 _mapValue([(1, 'a')]),
@@ -428,21 +422,21 @@ void main() {
         },
       );
       expect(codec.requiresRealloc, isTrue);
-      final record = codec.load(memory, 32) as WasmComponentValueData;
+      final record = codec.load(memory, 32) as ComponentValueData;
       expect(record.items.single.items.map(_mapEntries), [
         [(1, 'a')],
         <(int, String)>[],
         [(2, 'b')],
       ]);
-      final optionCodec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(3),
+      final optionCodec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(3),
         [
           ...definitions,
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.option,
-              elementType: WasmComponentValueType.typeIndex(0),
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.option,
+              elementType: ComponentValueType.typeIndex(0),
             ),
           ),
         ],
@@ -453,18 +447,18 @@ void main() {
     test(
       'stores runtime map tuples while preserving duplicate string keys',
       () {
-        final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-          const WasmComponentValueType.typeIndex(0),
+        final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+          const ComponentValueType.typeIndex(0),
           const [
-            WasmComponentTypeDefinition(
-              kind: WasmComponentTypeKind.definedValue,
-              definedValue: WasmComponentDefinedValueType(
-                kind: WasmComponentDefinedValueTypeKind.map,
-                keyType: WasmComponentValueType.primitive(
-                  WasmComponentPrimitiveValueType.string,
+            ComponentTypeDefinition(
+              kind: ComponentTypeKind.definedValue,
+              definedValue: ComponentDefinedValueType(
+                kind: ComponentDefinedValueTypeKind.map,
+                keyType: ComponentValueType.primitive(
+                  ComponentPrimitiveValueType.string,
                 ),
-                valueType: WasmComponentValueType.primitive(
-                  WasmComponentPrimitiveValueType.u32,
+                valueType: ComponentValueType.primitive(
+                  ComponentPrimitiveValueType.u32,
                 ),
               ),
             ),
@@ -472,13 +466,13 @@ void main() {
         )!;
         final memory = Memory(const MemoryDescriptor(initial: 1));
         var cursor = 128;
-        final value = WasmComponentValueData(
-          kind: WasmComponentValueDataKind.map,
+        final value = ComponentValueData(
+          kind: ComponentValueDataKind.map,
           rawBytes: Uint8List(0),
           runtimeItems: [
             for (final number in [1, 2])
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.tuple,
+              ComponentValueData(
+                kind: ComponentValueDataKind.tuple,
                 rawBytes: Uint8List(0),
                 runtimeItems: ['same', number],
               ),
@@ -511,8 +505,8 @@ void main() {
       expect(
         () => codec.validate(
           'entries',
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.list,
+          ComponentValueData(
+            kind: ComponentValueDataKind.list,
             rawBytes: Uint8List(0),
             items: _mapValue([(1, 'x')]).items,
           ),
@@ -526,8 +520,8 @@ void main() {
       expect(
         () => codec.validate(
           'entries',
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.map,
+          ComponentValueData(
+            kind: ComponentValueDataKind.map,
             rawBytes: Uint8List(0),
             items: [
               _mapValue([(1, 'x')]).items.single.items.first,
@@ -546,37 +540,34 @@ void main() {
 
     test('does not treat u32 handle memory layouts as legal map keys', () {
       for (final kind in [
-        WasmComponentDefinedValueTypeKind.own,
-        WasmComponentDefinedValueTypeKind.borrow,
-        WasmComponentDefinedValueTypeKind.stream,
-        WasmComponentDefinedValueTypeKind.future,
+        ComponentDefinedValueTypeKind.own,
+        ComponentDefinedValueTypeKind.borrow,
+        ComponentDefinedValueTypeKind.stream,
+        ComponentDefinedValueTypeKind.future,
       ]) {
-        final definitions = <WasmComponentTypeDefinition>[
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.resource,
-            resource: WasmComponentResourceType.abstract(),
+        final definitions = <ComponentTypeDefinition>[
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.resource,
+            resource: ComponentResourceDefinition.abstract(),
           ),
-          WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: kind,
-              typeIndex: 0,
-            ),
+          ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(kind: kind, typeIndex: 0),
           ),
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.map,
-              keyType: WasmComponentValueType.typeIndex(1),
-              valueType: WasmComponentValueType.primitive(
-                WasmComponentPrimitiveValueType.u32,
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.map,
+              keyType: ComponentValueType.typeIndex(1),
+              valueType: ComponentValueType.primitive(
+                ComponentPrimitiveValueType.u32,
               ),
             ),
           ),
         ];
         expect(
-          WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
-            const WasmComponentValueType.typeIndex(2),
+          ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+            const ComponentValueType.typeIndex(2),
             definitions,
           ),
           isNull,
@@ -586,24 +577,24 @@ void main() {
     });
 
     test('loads and stores record fields with canonical padding', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         [
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.record,
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.record,
               fields: [
-                WasmComponentLabeledValueType(
+                ComponentLabeledValueType(
                   label: 'a',
-                  type: WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.u32,
+                  type: ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.u32,
                   ),
                 ),
-                WasmComponentLabeledValueType(
+                ComponentLabeledValueType(
                   label: 'b',
-                  type: WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.u16,
+                  type: ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.u16,
                   ),
                 ),
               ],
@@ -620,9 +611,9 @@ void main() {
 
       expect(codec.byteLength, 8);
       expect(codec.alignment, 4);
-      expect(value, isA<WasmComponentValueData>());
-      final record = value! as WasmComponentValueData;
-      expect(record.kind, WasmComponentValueDataKind.record);
+      expect(value, isA<ComponentValueData>());
+      final record = value! as ComponentValueData;
+      expect(record.kind, ComponentValueDataKind.record);
       expect(record.items.map((item) => item.integer), [55, 13]);
 
       codec.store(memory, 96, record);
@@ -631,11 +622,9 @@ void main() {
     });
 
     test('loads typed primitive batches', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.primitive(
-          WasmComponentPrimitiveValueType.u32,
-        ),
-        const <WasmComponentTypeDefinition>[],
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.primitive(ComponentPrimitiveValueType.u32),
+        const <ComponentTypeDefinition>[],
       )!;
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
@@ -651,11 +640,9 @@ void main() {
     });
 
     test('rejects non-scalar char stores', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.primitive(
-          WasmComponentPrimitiveValueType.char,
-        ),
-        const <WasmComponentTypeDefinition>[],
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.primitive(ComponentPrimitiveValueType.char),
+        const <ComponentTypeDefinition>[],
       )!;
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
@@ -673,11 +660,11 @@ void main() {
     });
 
     test('loads and stores error-context handles as canonical u32', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.primitive(
-          WasmComponentPrimitiveValueType.errorContext,
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.primitive(
+          ComponentPrimitiveValueType.errorContext,
         ),
-        const <WasmComponentTypeDefinition>[],
+        const <ComponentTypeDefinition>[],
       )!;
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
@@ -692,8 +679,8 @@ void main() {
       codec.store(
         memory,
         40,
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: 29,
         ),
@@ -705,8 +692,8 @@ void main() {
         () => codec.store(
           memory,
           44,
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.integer,
+          ComponentValueData(
+            kind: ComponentValueDataKind.integer,
             rawBytes: Uint8List(0),
             integer: -1,
           ),
@@ -717,8 +704,8 @@ void main() {
         () => codec.store(
           memory,
           44,
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.integer,
+          ComponentValueData(
+            kind: ComponentValueDataKind.integer,
             rawBytes: Uint8List(0),
             integer: 0x100000000,
           ),
@@ -729,13 +716,13 @@ void main() {
 
     test('loads and stores handle-aware adapter records as canonical u32', () {
       expect(
-        WASIComponentCanonicalValueMemoryCodec.fromValueType(
+        ComponentCanonicalValueMemoryCodec.fromValueType(
           component_fixtures.canonicalResourceRecordValueType,
           component_fixtures.canonicalResourceRecordDefinitions,
         ),
         isNull,
       );
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+      final codec = ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
         component_fixtures.canonicalResourceRecordValueType,
         component_fixtures.canonicalResourceRecordDefinitions,
       )!;
@@ -745,11 +732,11 @@ void main() {
       data.setUint32(36, 202, Endian.little);
       data.setUint16(40, 7, Endian.little);
 
-      final loaded = codec.load(memory, 32) as WasmComponentValueData;
+      final loaded = codec.load(memory, 32) as ComponentValueData;
 
       expect(codec.byteLength, 12);
       expect(codec.alignment, 4);
-      expect(loaded.kind, WasmComponentValueDataKind.record);
+      expect(loaded.kind, ComponentValueDataKind.record);
       expect(loaded.items.map((item) => item.integer), [101, 202, 7]);
 
       codec.store(memory, 64, loaded);
@@ -761,22 +748,22 @@ void main() {
         () => codec.store(
           memory,
           80,
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.record,
+          ComponentValueData(
+            kind: ComponentValueDataKind.record,
             rawBytes: Uint8List(0),
             items: [
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.integer,
+              ComponentValueData(
+                kind: ComponentValueDataKind.integer,
                 rawBytes: Uint8List(0),
                 integer: 0x100000000,
               ),
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.integer,
+              ComponentValueData(
+                kind: ComponentValueDataKind.integer,
                 rawBytes: Uint8List(0),
                 integer: 202,
               ),
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.integer,
+              ComponentValueData(
+                kind: ComponentValueDataKind.integer,
                 rawBytes: Uint8List(0),
                 integer: 7,
               ),
@@ -789,21 +776,21 @@ void main() {
 
     test('loads and stores owned resource async elements as canonical u32', () {
       expect(
-        WASIComponentCanonicalValueMemoryCodec.fromValueType(
-          const WasmComponentValueType.typeIndex(1),
+        ComponentCanonicalValueMemoryCodec.fromValueType(
+          const ComponentValueType.typeIndex(1),
           component_fixtures.canonicalResourceRecordDefinitions,
         ),
         isNull,
       );
       expect(
-        WASIComponentCanonicalValueMemoryCodec.fromAsyncElementType(
-          const WasmComponentValueType.typeIndex(2),
+        ComponentCanonicalValueMemoryCodec.fromAsyncElementType(
+          const ComponentValueType.typeIndex(2),
           component_fixtures.canonicalResourceRecordDefinitions,
         ),
         isNull,
       );
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromAsyncElementType(
-        const WasmComponentValueType.typeIndex(1),
+      final codec = ComponentCanonicalValueMemoryCodec.fromAsyncElementType(
+        const ComponentValueType.typeIndex(1),
         component_fixtures.canonicalResourceRecordDefinitions,
       )!;
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -820,13 +807,13 @@ void main() {
     });
 
     test('packs flags through the smallest canonical integer width', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         [
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.flags,
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.flags,
               labels: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
             ),
           ),
@@ -834,14 +821,14 @@ void main() {
       )!;
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      final value = WasmComponentValueData(
-        kind: WasmComponentValueDataKind.flags,
+      final value = ComponentValueData(
+        kind: ComponentValueDataKind.flags,
         rawBytes: Uint8List(0),
         labels: ['a', 'i'],
       );
 
       codec.store(memory, 32, value);
-      final loaded = codec.load(memory, 32) as WasmComponentValueData;
+      final loaded = codec.load(memory, 32) as ComponentValueData;
 
       expect(codec.byteLength, 2);
       expect(codec.alignment, 2);
@@ -850,13 +837,13 @@ void main() {
     });
 
     test('rejects duplicate flag labels before writing memory', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         [
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.flags,
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.flags,
               labels: ['a', 'b', 'c'],
             ),
           ),
@@ -865,8 +852,8 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint8(32, 0xff);
-      final duplicate = WasmComponentValueData(
-        kind: WasmComponentValueDataKind.flags,
+      final duplicate = ComponentValueData(
+        kind: ComponentValueDataKind.flags,
         rawBytes: Uint8List(0),
         labels: ['a', 'a'],
       );
@@ -876,19 +863,19 @@ void main() {
     });
 
     test('loads and stores variants with aligned payloads', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         [
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.variant,
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.variant,
               cases: [
-                WasmComponentVariantCase(label: 'empty'),
-                WasmComponentVariantCase(
+                ComponentVariantCase(label: 'empty'),
+                ComponentVariantCase(
                   label: 'number',
-                  type: WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.u64,
+                  type: ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.u64,
                   ),
                 ),
               ],
@@ -899,20 +886,20 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       final payload = BigInt.parse('0102030405060708', radix: 16);
-      final value = WasmComponentValueData(
-        kind: WasmComponentValueDataKind.variant,
+      final value = ComponentValueData(
+        kind: ComponentValueDataKind.variant,
         rawBytes: Uint8List(0),
         index: 1,
         label: 'number',
-        associatedValue: WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        associatedValue: ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: payload,
         ),
       );
 
       codec.store(memory, 32, value);
-      final loaded = codec.load(memory, 32) as WasmComponentValueData;
+      final loaded = codec.load(memory, 32) as ComponentValueData;
 
       expect(codec.byteLength, 16);
       expect(codec.alignment, 8);
@@ -925,19 +912,19 @@ void main() {
     });
 
     test('rejects invalid variant payloads before writing memory', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         [
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.variant,
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.variant,
               cases: [
-                WasmComponentVariantCase(label: 'empty'),
-                WasmComponentVariantCase(
+                ComponentVariantCase(label: 'empty'),
+                ComponentVariantCase(
                   label: 'number',
-                  type: WasmComponentValueType.primitive(
-                    WasmComponentPrimitiveValueType.u32,
+                  type: ComponentValueType.primitive(
+                    ComponentPrimitiveValueType.u32,
                   ),
                 ),
               ],
@@ -953,12 +940,12 @@ void main() {
         () => codec.store(
           memory,
           32,
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.variant,
+          ComponentValueData(
+            kind: ComponentValueDataKind.variant,
             rawBytes: Uint8List(0),
             label: 'empty',
-            associatedValue: WasmComponentValueData(
-              kind: WasmComponentValueDataKind.integer,
+            associatedValue: ComponentValueData(
+              kind: ComponentValueDataKind.integer,
               rawBytes: Uint8List(0),
               integer: 7,
             ),
@@ -972,8 +959,8 @@ void main() {
         () => codec.store(
           memory,
           32,
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.variant,
+          ComponentValueData(
+            kind: ComponentValueDataKind.variant,
             rawBytes: Uint8List(0),
             label: 'number',
           ),
@@ -986,19 +973,19 @@ void main() {
     test(
       'rejects conflicting variant case selectors before writing memory',
       () {
-        final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-          const WasmComponentValueType.typeIndex(0),
+        final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+          const ComponentValueType.typeIndex(0),
           [
-            const WasmComponentTypeDefinition(
-              kind: WasmComponentTypeKind.definedValue,
-              definedValue: WasmComponentDefinedValueType(
-                kind: WasmComponentDefinedValueTypeKind.variant,
+            const ComponentTypeDefinition(
+              kind: ComponentTypeKind.definedValue,
+              definedValue: ComponentDefinedValueType(
+                kind: ComponentDefinedValueTypeKind.variant,
                 cases: [
-                  WasmComponentVariantCase(label: 'empty'),
-                  WasmComponentVariantCase(
+                  ComponentVariantCase(label: 'empty'),
+                  ComponentVariantCase(
                     label: 'number',
-                    type: WasmComponentValueType.primitive(
-                      WasmComponentPrimitiveValueType.u64,
+                    type: ComponentValueType.primitive(
+                      ComponentPrimitiveValueType.u64,
                     ),
                   ),
                 ],
@@ -1010,13 +997,13 @@ void main() {
         final data = ByteData.view(memory.buffer);
         final bytes = Uint8List.view(memory.buffer)..fillRange(40, 48, 0xff);
         data.setUint8(32, 0xff);
-        final conflicting = WasmComponentValueData(
-          kind: WasmComponentValueDataKind.variant,
+        final conflicting = ComponentValueData(
+          kind: ComponentValueDataKind.variant,
           rawBytes: Uint8List(0),
           index: 1,
           label: 'empty',
-          associatedValue: WasmComponentValueData(
-            kind: WasmComponentValueDataKind.integer,
+          associatedValue: ComponentValueData(
+            kind: ComponentValueDataKind.integer,
             rawBytes: Uint8List(0),
             integer: 7,
           ),
@@ -1029,15 +1016,15 @@ void main() {
     );
 
     test('loads and stores lists of fixed-size elements through realloc', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         [
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.list,
-              elementType: WasmComponentValueType.primitive(
-                WasmComponentPrimitiveValueType.u32,
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.list,
+              elementType: ComponentValueType.primitive(
+                ComponentPrimitiveValueType.u32,
               ),
             ),
           ),
@@ -1050,12 +1037,12 @@ void main() {
       data.setUint32(32, 96, Endian.little);
       data.setUint32(36, 2, Endian.little);
 
-      final loaded = codec.load(memory, 32) as WasmComponentValueData;
+      final loaded = codec.load(memory, 32) as ComponentValueData;
 
       expect(codec.byteLength, 8);
       expect(codec.alignment, 4);
       expect(codec.requiresRealloc, isTrue);
-      expect(loaded.kind, WasmComponentValueDataKind.list);
+      expect(loaded.kind, ComponentValueDataKind.list);
       expect(loaded.items.map((item) => item.integer), [7, 8]);
 
       codec.store(
@@ -1077,15 +1064,15 @@ void main() {
     });
 
     test('allocates an aligned non-null pointer for an empty list', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         [
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.list,
-              elementType: WasmComponentValueType.primitive(
-                WasmComponentPrimitiveValueType.u32,
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.list,
+              elementType: ComponentValueType.primitive(
+                ComponentPrimitiveValueType.u32,
               ),
             ),
           ),
@@ -1093,8 +1080,8 @@ void main() {
       )!;
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      final empty = WasmComponentValueData(
-        kind: WasmComponentValueDataKind.list,
+      final empty = ComponentValueData(
+        kind: ComponentValueDataKind.list,
         rawBytes: Uint8List(0),
       );
       var allocations = 0;
@@ -1125,7 +1112,7 @@ void main() {
           () {
             final codec = _u32ListCodec();
             final value = _runtimeComposite(
-              WasmComponentValueDataKind.list,
+              ComponentValueDataKind.list,
               List<int>.generate(length, (index) => index + 1),
             );
             for (final pointer in [-1, 2, 65538]) {
@@ -1147,7 +1134,7 @@ void main() {
                 () => flat
                     ? codec.storeFlatList(memory, value, realloc: realloc)
                     : codec.store(memory, 32, value, realloc: realloc),
-                throwsA(isA<WASIComponentMemoryAlignmentException>()),
+                throwsA(isA<ComponentMemoryAlignmentException>()),
                 reason: 'pointer $pointer',
               );
               expect(calls, [(0, 0, 4, length * 4)]);
@@ -1161,7 +1148,7 @@ void main() {
           () {
             final codec = _u32ListCodec();
             final value = _runtimeComposite(
-              WasmComponentValueDataKind.list,
+              ComponentValueDataKind.list,
               List<int>.generate(length, (index) => index + 1),
             );
             for (final pointer in [-4, 65540, if (length > 0) 65536]) {
@@ -1181,7 +1168,7 @@ void main() {
                 () => flat
                     ? codec.storeFlatList(memory, value, realloc: realloc)
                     : codec.store(memory, 32, value, realloc: realloc),
-                throwsA(isA<WASIComponentMemoryBoundsException>()),
+                throwsA(isA<ComponentMemoryBoundsException>()),
                 reason: 'pointer $pointer',
               );
               expect(calls, [(0, 0, 4, length * 4)]);
@@ -1196,7 +1183,7 @@ void main() {
           final codec = _u32ListCodec();
           for (final length in [0, 2]) {
             final value = _runtimeComposite(
-              WasmComponentValueDataKind.list,
+              ComponentValueDataKind.list,
               List<int>.generate(length, (index) => index + 1),
             );
             for (final pointer in [0, if (length == 0) 65536]) {
@@ -1212,7 +1199,7 @@ void main() {
                 return pointer;
               }
 
-              final WasmComponentValueData loaded;
+              final ComponentValueData loaded;
               if (flat) {
                 final stored = codec.storeFlatList(
                   memory,
@@ -1230,7 +1217,7 @@ void main() {
                 final data = ByteData.view(memory.buffer);
                 expect(data.getUint32(32, Endian.little), pointer);
                 expect(data.getUint32(36, Endian.little), length);
-                loaded = codec.load(memory, 32) as WasmComponentValueData;
+                loaded = codec.load(memory, 32) as ComponentValueData;
               }
               expect(calls, [(0, 0, 4, length * 4)]);
               expect(
@@ -1245,10 +1232,7 @@ void main() {
       test('validates realloc against grown list memory, flat $flat', () {
         final codec = _u32ListCodec();
         final memory = Memory(const MemoryDescriptor(initial: 1, maximum: 2));
-        final value = _runtimeComposite(WasmComponentValueDataKind.list, [
-          1,
-          2,
-        ]);
+        final value = _runtimeComposite(ComponentValueDataKind.list, [1, 2]);
         final calls = <(int, int, int, int)>[];
         int realloc(int oldPointer, int oldSize, int alignment, int newSize) {
           calls.add((oldPointer, oldSize, alignment, newSize));
@@ -1256,14 +1240,14 @@ void main() {
           return 65536;
         }
 
-        final WasmComponentValueData loaded;
+        final ComponentValueData loaded;
         if (flat) {
           final stored = codec.storeFlatList(memory, value, realloc: realloc);
           expect(stored, (pointer: 65536, length: 2));
           loaded = codec.loadFlatList(memory, stored.pointer, stored.length);
         } else {
           codec.store(memory, 32, value, realloc: realloc);
-          loaded = codec.load(memory, 32) as WasmComponentValueData;
+          loaded = codec.load(memory, 32) as ComponentValueData;
         }
         expect(calls, [(0, 0, 4, 8)]);
         expect(memory.buffer.lengthInBytes, 131072);
@@ -1274,7 +1258,7 @@ void main() {
     test('keeps callback and caller errors separate from realloc traps', () {
       final codec = _u32ListCodec();
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final value = _runtimeComposite(WasmComponentValueDataKind.list, [1]);
+      final value = _runtimeComposite(ComponentValueDataKind.list, [1]);
       for (final error in [
         RangeError('host realloc failure'),
         StateError('pointer must be 4-byte aligned.'),
@@ -1292,7 +1276,7 @@ void main() {
         () => codec.loadFlatList(memory, 0, -1),
         throwsA(
           isA<RangeError>().having(
-            (error) => error is WASIComponentMemoryBoundsException,
+            (error) => error is ComponentMemoryBoundsException,
             'realloc bounds error',
             isFalse,
           ),
@@ -1302,7 +1286,7 @@ void main() {
         () => codec.store(memory, 2, value),
         throwsA(
           isA<StateError>().having(
-            (error) => error is WASIComponentMemoryAlignmentException,
+            (error) => error is ComponentMemoryAlignmentException,
             'realloc alignment error',
             isFalse,
           ),
@@ -1312,7 +1296,7 @@ void main() {
         () => codec.load(memory, 65536),
         throwsA(
           isA<RangeError>().having(
-            (error) => error is WASIComponentMemoryBoundsException,
+            (error) => error is ComponentMemoryBoundsException,
             'realloc bounds error',
             isFalse,
           ),
@@ -1321,11 +1305,9 @@ void main() {
     });
 
     test('loads and stores strings through canonical records', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.primitive(
-          WasmComponentPrimitiveValueType.string,
-        ),
-        const <WasmComponentTypeDefinition>[],
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.primitive(ComponentPrimitiveValueType.string),
+        const <ComponentTypeDefinition>[],
       )!;
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final bytes = Uint8List.view(memory.buffer);
@@ -1338,7 +1320,7 @@ void main() {
       final loaded = codec.load(
         memory,
         32,
-        stringEncoding: WASIComponentCanonicalStringEncoding.utf16,
+        stringEncoding: ComponentCanonicalStringEncoding.utf16,
       );
 
       expect(codec.byteLength, 8);
@@ -1357,7 +1339,7 @@ void main() {
           expect(newSize, 4);
           return 128;
         },
-        stringEncoding: WASIComponentCanonicalStringEncoding.utf16,
+        stringEncoding: ComponentCanonicalStringEncoding.utf16,
       );
       expect(data.getUint32(64, Endian.little), 128);
       expect(data.getUint32(68, Endian.little), 2);
@@ -1368,15 +1350,15 @@ void main() {
     });
 
     test('loads and stores lists of strings through nested realloc', () {
-      final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-        const WasmComponentValueType.typeIndex(0),
+      final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+        const ComponentValueType.typeIndex(0),
         [
-          const WasmComponentTypeDefinition(
-            kind: WasmComponentTypeKind.definedValue,
-            definedValue: WasmComponentDefinedValueType(
-              kind: WasmComponentDefinedValueTypeKind.list,
-              elementType: WasmComponentValueType.primitive(
-                WasmComponentPrimitiveValueType.string,
+          const ComponentTypeDefinition(
+            kind: ComponentTypeKind.definedValue,
+            definedValue: ComponentDefinedValueType(
+              kind: ComponentDefinedValueTypeKind.list,
+              elementType: ComponentValueType.primitive(
+                ComponentPrimitiveValueType.string,
               ),
             ),
           ),
@@ -1394,9 +1376,9 @@ void main() {
       data.setUint32(32, 96, Endian.little);
       data.setUint32(36, 2, Endian.little);
 
-      final loaded = codec.load(memory, 32) as WasmComponentValueData;
+      final loaded = codec.load(memory, 32) as ComponentValueData;
 
-      expect(loaded.kind, WasmComponentValueDataKind.list);
+      expect(loaded.kind, ComponentValueDataKind.list);
       expect(loaded.items.map((item) => item.string), ['go', 'hi']);
       final allocations = <int>[224, 256, 272];
       codec.store(
@@ -1429,99 +1411,97 @@ void main() {
   });
 }
 
-List<WasmComponentTypeDefinition> _u32StringMapDefinitions() =>
-    WasmComponent.decode(
-      Uint8List.fromList([
-        0x00,
-        0x61,
-        0x73,
-        0x6d,
-        0x0d,
-        0x00,
-        0x01,
-        0x00,
-        0x07,
-        0x04,
-        0x01,
-        0x63,
-        0x79,
-        0x73,
-      ]),
-    ).componentTypeIndexDefinitions;
+List<ComponentTypeDefinition> _u32StringMapDefinitions() => Component.decode(
+  Uint8List.fromList([
+    0x00,
+    0x61,
+    0x73,
+    0x6d,
+    0x0d,
+    0x00,
+    0x01,
+    0x00,
+    0x07,
+    0x04,
+    0x01,
+    0x63,
+    0x79,
+    0x73,
+  ]),
+).componentTypeIndexDefinitions;
 
-WASIComponentCanonicalValueMemoryCodec _u32ListCodec() =>
-    WASIComponentCanonicalValueMemoryCodec.fromValueType(
-      const WasmComponentValueType.typeIndex(0),
+ComponentCanonicalValueMemoryCodec _u32ListCodec() =>
+    ComponentCanonicalValueMemoryCodec.fromValueType(
+      const ComponentValueType.typeIndex(0),
       const [
-        WasmComponentTypeDefinition(
-          kind: WasmComponentTypeKind.definedValue,
-          definedValue: WasmComponentDefinedValueType(
-            kind: WasmComponentDefinedValueTypeKind.list,
-            elementType: WasmComponentValueType.primitive(
-              WasmComponentPrimitiveValueType.u32,
+        ComponentTypeDefinition(
+          kind: ComponentTypeKind.definedValue,
+          definedValue: ComponentDefinedValueType(
+            kind: ComponentDefinedValueTypeKind.list,
+            elementType: ComponentValueType.primitive(
+              ComponentPrimitiveValueType.u32,
             ),
           ),
         ),
       ],
     )!;
 
-WASIComponentCanonicalValueMemoryCodec _u32StringMapCodec() =>
-    WASIComponentCanonicalValueMemoryCodec.fromValueType(
-      const WasmComponentValueType.typeIndex(0),
+ComponentCanonicalValueMemoryCodec _u32StringMapCodec() =>
+    ComponentCanonicalValueMemoryCodec.fromValueType(
+      const ComponentValueType.typeIndex(0),
       _u32StringMapDefinitions(),
     )!;
 
-WasmComponentValueData _mapValue(List<(int, String)> entries) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.map,
-      rawBytes: Uint8List(0),
-      items: [
-        for (final entry in entries)
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.tuple,
+ComponentValueData _mapValue(List<(int, String)> entries) => ComponentValueData(
+  kind: ComponentValueDataKind.map,
+  rawBytes: Uint8List(0),
+  items: [
+    for (final entry in entries)
+      ComponentValueData(
+        kind: ComponentValueDataKind.tuple,
+        rawBytes: Uint8List(0),
+        items: [
+          ComponentValueData(
+            kind: ComponentValueDataKind.integer,
             rawBytes: Uint8List(0),
-            items: [
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.integer,
-                rawBytes: Uint8List(0),
-                integer: entry.$1,
-              ),
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.string,
-                rawBytes: Uint8List(0),
-                string: entry.$2,
-              ),
-            ],
+            integer: entry.$1,
           ),
-      ],
-    );
+          ComponentValueData(
+            kind: ComponentValueDataKind.string,
+            rawBytes: Uint8List(0),
+            string: entry.$2,
+          ),
+        ],
+      ),
+  ],
+);
 
-List<(int, String)> _mapEntries(WasmComponentValueData value) => [
+List<(int, String)> _mapEntries(ComponentValueData value) => [
   for (final entry in value.items)
     (entry.items[0].integer! as int, entry.items[1].string!),
 ];
 
-WASIComponentCanonicalValueMemoryCodec _primitiveMapCodec(
-  WasmComponentPrimitiveValueType key,
-  WasmComponentPrimitiveValueType value,
-) => WASIComponentCanonicalValueMemoryCodec.fromValueType(
-  const WasmComponentValueType.typeIndex(0),
+ComponentCanonicalValueMemoryCodec _primitiveMapCodec(
+  ComponentPrimitiveValueType key,
+  ComponentPrimitiveValueType value,
+) => ComponentCanonicalValueMemoryCodec.fromValueType(
+  const ComponentValueType.typeIndex(0),
   [
-    WasmComponentTypeDefinition(
-      kind: WasmComponentTypeKind.definedValue,
-      definedValue: WasmComponentDefinedValueType(
-        kind: WasmComponentDefinedValueTypeKind.map,
-        keyType: WasmComponentValueType.primitive(key),
-        valueType: WasmComponentValueType.primitive(value),
+    ComponentTypeDefinition(
+      kind: ComponentTypeKind.definedValue,
+      definedValue: ComponentDefinedValueType(
+        kind: ComponentDefinedValueTypeKind.map,
+        keyType: ComponentValueType.primitive(key),
+        valueType: ComponentValueType.primitive(value),
       ),
     ),
   ],
 )!;
 
-WasmComponentValueData _runtimeComposite(
-  WasmComponentValueDataKind kind,
+ComponentValueData _runtimeComposite(
+  ComponentValueDataKind kind,
   List<Object?> values,
-) => WasmComponentValueData(
+) => ComponentValueData(
   kind: kind,
   rawBytes: Uint8List(0),
   runtimeItems: values,

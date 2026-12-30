@@ -7,12 +7,12 @@ import 'package:wasd/src/component/model.dart';
 import 'support/component_fixtures.dart';
 
 void main() {
-  group('WASIComponentResourceHost', () {
+  group('ComponentResourceHost', () {
     test(
       'binds decoded canonical resource operations to the resource table',
       () {
-        final component = WasmComponent.decode(_canonicalResourceNewBytes());
-        final host = WASIComponentResourceHost();
+        final component = Component.decode(_canonicalResourceNewBytes());
+        final host = ComponentResourceHost();
         final dropped = <int>[];
         host.defineResourceTypeFromComponent<int>(
           component,
@@ -25,14 +25,14 @@ void main() {
           component.canonicalDefinitions.single,
         );
         final repOperation = host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.resourceRep,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.resourceRep,
             typeIndex: 0,
           ),
         );
         final dropOperation = host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.resourceDrop,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.resourceDrop,
             typeIndex: 0,
           ),
         );
@@ -48,8 +48,8 @@ void main() {
     );
 
     test('binds decoded canonical resource definitions as a program', () {
-      final component = WasmComponent.decode(_canonicalResourceProgramBytes());
-      final host = WASIComponentResourceHost();
+      final component = Component.decode(_canonicalResourceProgramBytes());
+      final host = ComponentResourceHost();
       final dropped = <int>[];
       host.defineResourceTypeFromComponent<int>(
         component,
@@ -62,9 +62,9 @@ void main() {
 
       expect(program.operations, hasLength(3));
       expect(program.operations.map((operation) => operation.kind), [
-        WasmComponentCanonicalKind.resourceNew,
-        WasmComponentCanonicalKind.resourceRep,
-        WasmComponentCanonicalKind.resourceDrop,
+        ComponentCanonicalKind.resourceNew,
+        ComponentCanonicalKind.resourceRep,
+        ComponentCanonicalKind.resourceDrop,
       ]);
       expect(() => program.operations.clear(), throwsUnsupportedError);
 
@@ -76,9 +76,9 @@ void main() {
     });
 
     test('binds resource.drop for imported abstract resources', () {
-      final component = WasmComponent.decode(_importedResourceDropBytes());
+      final component = Component.decode(_importedResourceDropBytes());
       expect(component.validate(), isEmpty);
-      final host = WASIComponentResourceHost();
+      final host = ComponentResourceHost();
       final dropped = <int>[];
       final bindings = host.componentResourceBindings(component);
 
@@ -88,7 +88,7 @@ void main() {
       expect(bindings.single.isAbstract, isTrue);
       expect(
         bindings.single.representation,
-        WASIComponentResourceRepresentation.unconstrained,
+        ComponentResourceRepresentation.unconstrained,
       );
 
       final types = host.defineComponentResourceTypes<int>(
@@ -116,7 +116,7 @@ void main() {
     });
 
     test('keeps imported abstract resource types nominally distinct', () {
-      final component = WasmComponent.decode(_twoImportedResourceTypesBytes());
+      final component = Component.decode(_twoImportedResourceTypesBytes());
 
       expect(component.validate(), isEmpty);
       final definitions = component.componentTypeIndexDefinitions;
@@ -127,7 +127,7 @@ void main() {
       );
       expect(identical(definitions[0], definitions[1]), isFalse);
       expect(
-        WASIComponentResourceHost()
+        ComponentResourceHost()
             .componentResourceBindings(component)
             .map((binding) => binding.componentTypeIndex),
         [0, 1],
@@ -135,9 +135,9 @@ void main() {
     });
 
     test('plans and binds all decoded component resource types', () {
-      final component = WasmComponent.decode(_canonicalResourceProgramBytes());
+      final component = Component.decode(_canonicalResourceProgramBytes());
       expect(component.validate(), isEmpty);
-      final host = WASIComponentResourceHost();
+      final host = ComponentResourceHost();
       final bindings = host.componentResourceBindings(component);
 
       expect(bindings, hasLength(1));
@@ -146,14 +146,14 @@ void main() {
       expect(bindings.single.isAbstract, isFalse);
       expect(
         bindings.single.representation,
-        WASIComponentResourceRepresentation.i32,
+        ComponentResourceRepresentation.i32,
       );
       expect(
         () => bindings.add(
-          const WASIComponentResourceBinding(
+          const ComponentResourceBinding(
             componentTypeIndex: 1,
             name: 'resource[1]',
-            representation: WASIComponentResourceRepresentation.unconstrained,
+            representation: ComponentResourceRepresentation.unconstrained,
             isAbstract: true,
           ),
         ),
@@ -164,10 +164,7 @@ void main() {
       final types = host.defineComponentResourceTypes<int>(
         component,
         onDrop: (binding, resource) {
-          expect(
-            binding.representation,
-            WASIComponentResourceRepresentation.i32,
-          );
+          expect(binding.representation, ComponentResourceRepresentation.i32);
           dropped.add(resource);
         },
       );
@@ -183,11 +180,9 @@ void main() {
     });
 
     test('reports canonical lift resource handle uses', () {
-      final component = WasmComponent.decode(
-        canonicalResourceLiftComponentBytes(),
-      );
+      final component = Component.decode(canonicalResourceLiftComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = WASIComponentResourceHost();
+      final host = ComponentResourceHost();
 
       final uses = host.componentCanonicalResourceUses(component);
 
@@ -195,9 +190,9 @@ void main() {
       expect(() => uses.clear(), throwsUnsupportedError);
       expect(uses.map((use) => use.canonicalIndex), [0, 0, 0]);
       expect(uses.map((use) => use.canonicalKind), [
-        WasmComponentCanonicalKind.lift,
-        WasmComponentCanonicalKind.lift,
-        WasmComponentCanonicalKind.lift,
+        ComponentCanonicalKind.lift,
+        ComponentCanonicalKind.lift,
+        ComponentCanonicalKind.lift,
       ]);
       expect(uses.map((use) => use.path), [
         'canonical[0].param[0].owned',
@@ -205,23 +200,23 @@ void main() {
         'canonical[0].result',
       ]);
       expect(uses.map((use) => use.handleKind), [
-        WASIComponentResourceHandleKind.own,
-        WASIComponentResourceHandleKind.borrow,
-        WASIComponentResourceHandleKind.own,
+        ComponentResourceHandleKind.own,
+        ComponentResourceHandleKind.borrow,
+        ComponentResourceHandleKind.own,
       ]);
       expect(uses.map((use) => use.resourceTypeIndex), [0, 0, 0]);
       expect(uses.map((use) => use.binding?.componentTypeIndex), [0, 0, 0]);
       expect(uses.map((use) => use.binding?.representation), [
-        WASIComponentResourceRepresentation.i32,
-        WASIComponentResourceRepresentation.i32,
-        WASIComponentResourceRepresentation.i32,
+        ComponentResourceRepresentation.i32,
+        ComponentResourceRepresentation.i32,
+        ComponentResourceRepresentation.i32,
       ]);
       expect(uses.every((use) => use.binding?.isAbstract == false), isTrue);
     });
 
     test('does not report resource operations as adapter handle uses', () {
-      final component = WasmComponent.decode(_canonicalResourceProgramBytes());
-      final host = WASIComponentResourceHost();
+      final component = Component.decode(_canonicalResourceProgramBytes());
+      final host = ComponentResourceHost();
 
       expect(host.componentCanonicalResourceUses(component), isEmpty);
     });
@@ -229,18 +224,18 @@ void main() {
     test(
       'rejects duplicate prepared bindings before defining resource types',
       () {
-        final host = WASIComponentResourceHost();
+        final host = ComponentResourceHost();
         final bindings = const [
-          WASIComponentResourceBinding(
+          ComponentResourceBinding(
             componentTypeIndex: 0,
             name: 'first',
-            representation: WASIComponentResourceRepresentation.unconstrained,
+            representation: ComponentResourceRepresentation.unconstrained,
             isAbstract: true,
           ),
-          WASIComponentResourceBinding(
+          ComponentResourceBinding(
             componentTypeIndex: 0,
             name: 'duplicate',
-            representation: WASIComponentResourceRepresentation.unconstrained,
+            representation: ComponentResourceRepresentation.unconstrained,
             isAbstract: true,
           ),
         ];
@@ -257,8 +252,8 @@ void main() {
     );
 
     test('rejects duplicate resolved resource names before defining types', () {
-      final component = WasmComponent.decode(_twoImportedResourceTypesBytes());
-      final host = WASIComponentResourceHost();
+      final component = Component.decode(_twoImportedResourceTypesBytes());
+      final host = ComponentResourceHost();
       final bindings = host.componentResourceBindings(component);
 
       expect(
@@ -276,11 +271,11 @@ void main() {
     test(
       'binds canonical operations for aliased instance resource exports',
       () {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           _aliasedInstanceResourceCanonicalProgramBytes(),
         );
         expect(component.validate(), isEmpty);
-        final host = WASIComponentResourceHost();
+        final host = ComponentResourceHost();
         final dropped = <int>[];
         host.defineResourceTypeFromComponent<int>(
           component,
@@ -299,11 +294,11 @@ void main() {
     );
 
     test('binds resource.drop for instantiated component resource aliases', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _instantiatedComponentResourceAliasDropBytes(),
       );
       expect(component.validate(), isEmpty);
-      final host = WASIComponentResourceHost();
+      final host = ComponentResourceHost();
       final dropped = <int>[];
       final type = host.defineResourceTypeFromComponent<int>(
         component,
@@ -323,8 +318,8 @@ void main() {
     });
 
     test('invokes decoded canonical resource program operations by index', () {
-      final component = WasmComponent.decode(_canonicalResourceProgramBytes());
-      final host = WASIComponentResourceHost();
+      final component = Component.decode(_canonicalResourceProgramBytes());
+      final host = ComponentResourceHost();
       final dropped = <int>[];
       host.defineResourceTypeFromComponent<int>(
         component,
@@ -346,8 +341,8 @@ void main() {
     });
 
     test('rejects non-resource canonical definitions in resource programs', () {
-      final component = WasmComponent.decode(_canonicalMixedResourceBytes());
-      final host = WASIComponentResourceHost();
+      final component = Component.decode(_canonicalMixedResourceBytes());
+      final host = ComponentResourceHost();
       host.defineResourceTypeFromComponent<int>(component, 0, 'descriptor');
 
       expect(
@@ -357,12 +352,12 @@ void main() {
     });
 
     test('rejects unbound type indexes and non-resource definitions', () {
-      final host = WASIComponentResourceHost();
+      final host = ComponentResourceHost();
 
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.resourceNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.resourceNew,
             typeIndex: 0,
           ),
         ),
@@ -371,8 +366,8 @@ void main() {
 
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.lower,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.lower,
             functionIndex: 0,
           ),
         ),
@@ -381,11 +376,11 @@ void main() {
     });
 
     test('rejects representation values with the wrong host type', () {
-      final host = WASIComponentResourceHost();
+      final host = ComponentResourceHost();
       host.defineResourceType<int>(0, 'descriptor');
       final operation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.resourceNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.resourceNew,
           typeIndex: 0,
         ),
       );
@@ -394,8 +389,8 @@ void main() {
     });
 
     test('rejects missing decoded resource type indexes', () {
-      final component = WasmComponent.decode(_canonicalResourceNewBytes());
-      final host = WASIComponentResourceHost();
+      final component = Component.decode(_canonicalResourceNewBytes());
+      final host = ComponentResourceHost();
 
       expect(
         () =>
@@ -405,15 +400,15 @@ void main() {
     });
 
     test('rejects values outside decoded i32 resource representation', () {
-      final component = WasmComponent.decode(_canonicalResourceNewBytes());
-      final host = WASIComponentResourceHost();
+      final component = Component.decode(_canonicalResourceNewBytes());
+      final host = ComponentResourceHost();
       host.defineResourceTypeFromComponent<int>(component, 0, 'descriptor');
       final operation = host.bindCanonicalDefinition(
         component.canonicalDefinitions.single,
       );
       final dropOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.resourceDrop,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.resourceDrop,
           typeIndex: 0,
         ),
       );

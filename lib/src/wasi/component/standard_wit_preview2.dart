@@ -1246,9 +1246,9 @@ world imports {
 }
 ''';
 
-final _preview2PinnedDocuments = <String, WASIComponentWitDocument>{};
+final _preview2PinnedDocuments = <String, WitDocument>{};
 
-WASIComponentWitDocument _preview2PinnedDocument(
+WitDocument _preview2PinnedDocument(
   String packageName, {
   required bool informational,
 }) {
@@ -1258,7 +1258,7 @@ WASIComponentWitDocument _preview2PinnedDocument(
       : '$packageName@0.2.12';
   return _preview2PinnedDocuments.putIfAbsent(key, () {
     final source = _wasiPreview2PinnedSources[packageName]!;
-    return WASIComponentWitDocument.parse(
+    return WitDocument.parse(
       useInformational
           ? source.replaceFirst(
               _wasiHttp0212InformationalMarker,

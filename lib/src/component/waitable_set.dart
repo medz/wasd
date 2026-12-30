@@ -10,14 +10,13 @@ import 'execution.dart';
 import 'resource_table.dart';
 
 /// Resolves an externally owned component handle to a waitable, when possible.
-typedef WASIComponentWaitableResolver =
-    WASIComponentWaitable? Function(int handle);
+typedef ComponentWaitableResolver = ComponentWaitable? Function(int handle);
 
 /// Component Model waitable event codes.
 ///
 /// These integer values are the Canonical ABI event discriminants returned by
 /// `waitable-set.wait` and `waitable-set.poll`.
-enum WASIComponentWaitableEventCode {
+enum ComponentWaitableEventCode {
   /// No event is currently available.
   none(0),
 
@@ -39,33 +38,33 @@ enum WASIComponentWaitableEventCode {
   /// The current task observed cancellation.
   taskCancelled(6);
 
-  const WASIComponentWaitableEventCode(this.value);
+  const ComponentWaitableEventCode(this.value);
 
   /// Canonical ABI integer discriminant.
   final int value;
 }
 
 /// A Canonical ABI waitable event tuple.
-final class WASIComponentWaitableEvent {
+final class ComponentWaitableEvent {
   /// Creates an event with two canonical `u32` payload fields.
-  const WASIComponentWaitableEvent({
+  const ComponentWaitableEvent({
     required this.code,
     this.payload1 = 0,
     this.payload2 = 0,
   });
 
   /// No event is currently ready.
-  static const none = WASIComponentWaitableEvent(
-    code: WASIComponentWaitableEventCode.none,
+  static const none = ComponentWaitableEvent(
+    code: ComponentWaitableEventCode.none,
   );
 
   /// The current task observed cancellation.
-  static const taskCancelled = WASIComponentWaitableEvent(
-    code: WASIComponentWaitableEventCode.taskCancelled,
+  static const taskCancelled = ComponentWaitableEvent(
+    code: ComponentWaitableEventCode.taskCancelled,
   );
 
   /// Event discriminant.
-  final WASIComponentWaitableEventCode code;
+  final ComponentWaitableEventCode code;
 
   /// First canonical `u32` payload.
   final int payload1;
@@ -74,15 +73,13 @@ final class WASIComponentWaitableEvent {
   final int payload2;
 
   /// Whether this event represents no ready work.
-  bool get isNone => code == WASIComponentWaitableEventCode.none;
+  bool get isNone => code == ComponentWaitableEventCode.none;
 
   /// Writes the two canonical `u32` payload fields to [memory].
   void writePayloadToMemory(wasm.Memory memory, int pointer) {
     final normalizedPointer = pointer.toUnsigned(32);
     if (normalizedPointer % 4 != 0) {
-      throw StateError(
-        'WASI component waitable event pointer must be aligned.',
-      );
+      throw StateError('Component waitable event pointer must be aligned.');
     }
     final memoryLength = memory.buffer.lengthInBytes;
     if (normalizedPointer > memoryLength ||
@@ -103,23 +100,22 @@ final class WASIComponentWaitableEvent {
 }
 
 /// Task hook notified when a cancellable wait actually delivers cancellation.
-abstract interface class WASIComponentCancellationDelivery {
+abstract interface class ComponentCancellationDelivery {
   /// Marks the pending cancellation as delivered to the running task.
   void deliverCancellation();
 }
 
 /// Host-side representation of a Component Model waitable.
-final class WASIComponentWaitable {
+final class ComponentWaitable {
   /// Creates a waitable with a debug [name].
-  WASIComponentWaitable(String name) : _name = name;
+  ComponentWaitable(String name) : _name = name;
 
   final String _name;
-  WASIComponentWaitableSet? _set;
-  WASIComponentWaitableEvent Function()? _pendingEvent;
+  ComponentWaitableSet? _set;
+  ComponentWaitableEvent Function()? _pendingEvent;
   Completer<void>? _pendingEventWaiter;
   bool _hasSyncWaiter = false;
-  _WASIComponentWaitableCopyState _copyState =
-      _WASIComponentWaitableCopyState.idle;
+  _ComponentWaitableCopyState _copyState = _ComponentWaitableCopyState.idle;
 
   /// Debug label used in diagnostics.
   String get name => _name;
@@ -135,66 +131,63 @@ final class WASIComponentWaitable {
 
   /// Whether an async copy is active and waiting for event delivery.
   bool get hasActiveCopy =>
-      _copyState == _WASIComponentWaitableCopyState.copying ||
-      _copyState == _WASIComponentWaitableCopyState.cancellingCopy;
+      _copyState == _ComponentWaitableCopyState.copying ||
+      _copyState == _ComponentWaitableCopyState.cancellingCopy;
 
   /// Validates this waitable can be dropped.
   void requireDroppable() {
     if (hasActiveCopy) {
-      throw StateError('WASI component waitable $name has an active copy.');
+      throw StateError('Component waitable $name has an active copy.');
     }
     if (hasPendingEvent) {
-      throw StateError('WASI component waitable $name has a pending event.');
+      throw StateError('Component waitable $name has a pending event.');
     }
     if (_hasSyncWaiter) {
-      throw StateError(
-        'WASI component waitable $name has a synchronous waiter.',
-      );
+      throw StateError('Component waitable $name has a synchronous waiter.');
     }
   }
 
   /// Marks this waitable as owning an active async copy.
   void beginCopy() {
-    if (_copyState != _WASIComponentWaitableCopyState.idle || hasPendingEvent) {
-      throw StateError('WASI component waitable $name is not idle.');
+    if (_copyState != _ComponentWaitableCopyState.idle || hasPendingEvent) {
+      throw StateError('Component waitable $name is not idle.');
     }
-    _copyState = _WASIComponentWaitableCopyState.copying;
+    _copyState = _ComponentWaitableCopyState.copying;
   }
 
   /// Applies the copy result when its pending event is delivered.
   void finishCopy({required bool dropped}) {
     if (!hasActiveCopy) {
-      throw StateError('WASI component waitable $name has no active copy.');
+      throw StateError('Component waitable $name has no active copy.');
     }
     _copyState = dropped
-        ? _WASIComponentWaitableCopyState.done
-        : _WASIComponentWaitableCopyState.idle;
+        ? _ComponentWaitableCopyState.done
+        : _ComponentWaitableCopyState.idle;
   }
 
   /// Requests cancellation of the active async copy.
   ///
   /// Returns the pending event if cancellation can be delivered immediately, or
   /// null when an asynchronous caller must wait for the usual waitable event.
-  WASIComponentWaitableEvent? cancelCopy({
+  ComponentWaitableEvent? cancelCopy({
     required bool asynchronous,
     required void Function() requestCancel,
     required void Function() cancel,
   }) {
-    if (_copyState != _WASIComponentWaitableCopyState.copying ||
-        _hasSyncWaiter) {
+    if (_copyState != _ComponentWaitableCopyState.copying || _hasSyncWaiter) {
       throw StateError(
-        'WASI component waitable $name has no cancellable active copy.',
+        'Component waitable $name has no cancellable active copy.',
       );
     }
     if (inWaitableSet && !asynchronous) {
-      throw StateError('WASI component waitable $name is in a waitable set.');
+      throw StateError('Component waitable $name is in a waitable set.');
     }
     if (!asynchronous && !hasPendingEvent) {
       throw UnsupportedError(
-        'Synchronous WASI component copy cancellation waits are not supported.',
+        'Synchronous component copy cancellation waits are not supported.',
       );
     }
-    _copyState = _WASIComponentWaitableCopyState.cancellingCopy;
+    _copyState = _ComponentWaitableCopyState.cancellingCopy;
     requestCancel();
     if (!hasPendingEvent) {
       cancel();
@@ -203,26 +196,25 @@ final class WASIComponentWaitable {
       if (asynchronous) {
         return null;
       }
-      throw StateError('WASI component waitable $name has no cancel event.');
+      throw StateError('Component waitable $name has no cancel event.');
     }
     return takePendingEvent();
   }
 
   /// Requests cancellation and waits for the resulting copy event.
-  Future<WASIComponentWaitableEvent> cancelCopyWhenReady({
+  Future<ComponentWaitableEvent> cancelCopyWhenReady({
     required void Function() requestCancel,
     required void Function() cancel,
   }) async {
-    if (_copyState != _WASIComponentWaitableCopyState.copying ||
-        _hasSyncWaiter) {
+    if (_copyState != _ComponentWaitableCopyState.copying || _hasSyncWaiter) {
       throw StateError(
-        'WASI component waitable $name has no cancellable active copy.',
+        'Component waitable $name has no cancellable active copy.',
       );
     }
     if (inWaitableSet) {
-      throw StateError('WASI component waitable $name is in a waitable set.');
+      throw StateError('Component waitable $name is in a waitable set.');
     }
-    _copyState = _WASIComponentWaitableCopyState.cancellingCopy;
+    _copyState = _ComponentWaitableCopyState.cancellingCopy;
     requestCancel();
     if (!hasPendingEvent) {
       cancel();
@@ -234,7 +226,7 @@ final class WASIComponentWaitable {
   }
 
   /// Sets the pending event delivered by the next wait or poll.
-  void setPendingEvent(WASIComponentWaitableEvent Function() event) {
+  void setPendingEvent(ComponentWaitableEvent Function() event) {
     _pendingEvent = event;
     final waiter = _pendingEventWaiter;
     if (waiter != null) {
@@ -249,11 +241,11 @@ final class WASIComponentWaitable {
   /// Runs [callback] while this waitable is synchronously waited on.
   Future<T> withSyncWaiter<T>(Future<T> Function() callback) async {
     if (inWaitableSet) {
-      throw StateError('WASI component waitable $name is in a waitable set.');
+      throw StateError('Component waitable $name is in a waitable set.');
     }
     if (_hasSyncWaiter) {
       throw StateError(
-        'WASI component waitable $name already has a synchronous waiter.',
+        'Component waitable $name already has a synchronous waiter.',
       );
     }
     _hasSyncWaiter = true;
@@ -265,19 +257,19 @@ final class WASIComponentWaitable {
   }
 
   /// Waits until this waitable has a pending event, then delivers it.
-  Future<WASIComponentWaitableEvent> waitForPendingEvent() async {
+  Future<ComponentWaitableEvent> waitForPendingEvent() async {
     if (hasPendingEvent) {
       return takePendingEvent();
     }
     if (_pendingEventWaiter != null) {
       throw StateError(
-        'WASI component waitable $name already has a pending event waiter.',
+        'Component waitable $name already has a pending event waiter.',
       );
     }
     final waiter = Completer<void>();
     _pendingEventWaiter = waiter;
     try {
-      await WASIComponentGuestCall.suspend(waiter.future);
+      await ComponentGuestCall.suspend(waiter.future);
     } finally {
       if (identical(_pendingEventWaiter, waiter)) {
         _pendingEventWaiter = null;
@@ -287,21 +279,21 @@ final class WASIComponentWaitable {
   }
 
   /// Delivers and clears the pending event.
-  WASIComponentWaitableEvent takePendingEvent() {
+  ComponentWaitableEvent takePendingEvent() {
     final event = _pendingEvent;
     if (event == null) {
-      throw StateError('WASI component waitable $name has no pending event.');
+      throw StateError('Component waitable $name has no pending event.');
     }
     _pendingEvent = null;
     return event();
   }
 
   /// Moves this waitable into [set], or removes it from any set when null.
-  void join(WASIComponentWaitableSet? set) {
+  void join(ComponentWaitableSet? set) {
     if (_hasSyncWaiter) {
       throw ComponentTrap(
         'waitable cannot be used synchronously while added to a waitable set',
-        'WASI component waitable $name has a synchronous waiter.',
+        'Component waitable $name has a synchronous waiter.',
       );
     }
     final currentSet = _set;
@@ -332,19 +324,19 @@ final class WASIComponentWaitable {
   }
 }
 
-enum _WASIComponentWaitableCopyState { idle, copying, cancellingCopy, done }
+enum _ComponentWaitableCopyState { idle, copying, cancellingCopy, done }
 
 /// A Component Model waitable set.
-final class WASIComponentWaitableSet {
+final class ComponentWaitableSet {
   /// Creates an empty waitable set with a debug [name].
-  WASIComponentWaitableSet(String name) : _name = name;
+  ComponentWaitableSet(String name) : _name = name;
 
   final String _name;
-  final LinkedHashSet<WASIComponentWaitable> _waitables =
-      LinkedHashSet<WASIComponentWaitable>.identity();
+  final LinkedHashSet<ComponentWaitable> _waitables =
+      LinkedHashSet<ComponentWaitable>.identity();
   final Queue<Completer<void>> _waiters = Queue<Completer<void>>();
 
-  final _callbacks = <WASIComponentGuestCall>{};
+  final _callbacks = <ComponentGuestCall>{};
 
   /// Debug label used in diagnostics.
   String get name => _name;
@@ -358,24 +350,24 @@ final class WASIComponentWaitableSet {
   /// Whether any member has a pending event.
   bool get hasPendingEvent => _firstPendingWaitable() != null;
 
-  /// Returns the next pending event, or [WASIComponentWaitableEvent.none].
-  WASIComponentWaitableEvent poll() {
+  /// Returns the next pending event, or [ComponentWaitableEvent.none].
+  ComponentWaitableEvent poll() {
     final waitable = _firstPendingWaitable();
     if (waitable == null) {
-      return WASIComponentWaitableEvent.none;
+      return ComponentWaitableEvent.none;
     }
     return waitable.takePendingEvent();
   }
 
   /// Waits until any member has a pending event.
-  Future<WASIComponentWaitableEvent> wait() async {
+  Future<ComponentWaitableEvent> wait() async {
     while (true) {
       final event = poll();
       if (!event.isNone) return event;
       final waiter = Completer<void>();
       _waiters.addLast(waiter);
       try {
-        await WASIComponentGuestCall.suspend(waiter.future);
+        await ComponentGuestCall.suspend(waiter.future);
       } finally {
         _waiters.remove(waiter);
         _completePendingWaiters();
@@ -384,8 +376,8 @@ final class WASIComponentWaitableSet {
   }
 
   /// Waits for readiness or interruption, delivering only on the guest's turn.
-  Future<WASIComponentWaitableEvent> waitUntil(
-    Future<WASIComponentWaitableEvent> interrupt,
+  Future<ComponentWaitableEvent> waitUntil(
+    Future<ComponentWaitableEvent> interrupt,
   ) async {
     while (true) {
       final event = poll();
@@ -393,9 +385,9 @@ final class WASIComponentWaitableSet {
       final waiter = Completer<void>();
       _waiters.addLast(waiter);
       try {
-        final ready = await WASIComponentGuestCall.suspend(
-          Future.any<WASIComponentWaitableEvent>([
-            waiter.future.then((_) => WASIComponentWaitableEvent.none),
+        final ready = await ComponentGuestCall.suspend(
+          Future.any<ComponentWaitableEvent>([
+            waiter.future.then((_) => ComponentWaitableEvent.none),
             interrupt,
           ]),
         );
@@ -411,13 +403,13 @@ final class WASIComponentWaitableSet {
   void requireDroppable() {
     if (_waitables.isNotEmpty) {
       throw StateError(
-        'WASI component waitable set $name still contains waitables.',
+        'Component waitable set $name still contains waitables.',
       );
     }
     if (_waiters.isNotEmpty || _callbacks.isNotEmpty) {
       throw ComponentTrap(
         'cannot drop waitable set with waiters',
-        'WASI component waitable set $name has active waiters.',
+        'Component waitable set $name has active waiters.',
       );
     }
   }
@@ -431,15 +423,15 @@ final class WASIComponentWaitableSet {
     }
   }
 
-  void _add(WASIComponentWaitable waitable) {
+  void _add(ComponentWaitable waitable) {
     _waitables.add(waitable);
   }
 
-  void _remove(WASIComponentWaitable waitable) {
+  void _remove(ComponentWaitable waitable) {
     _waitables.remove(waitable);
   }
 
-  WASIComponentWaitable? _firstPendingWaitable() {
+  ComponentWaitable? _firstPendingWaitable() {
     for (final waitable in _waitables) {
       if (waitable.hasPendingEvent) {
         return waitable;
@@ -459,39 +451,34 @@ final class WASIComponentWaitableSet {
 }
 
 /// Table-backed host for canonical waitable-set operations.
-final class WASIComponentWaitableHost {
+final class ComponentWaitableHost {
   /// Creates a waitable host backed by [table] or a new resource table.
-  WASIComponentWaitableHost({
-    WASIComponentResourceTable? table,
-    Iterable<WASIComponentWaitableResolver> waitableResolvers = const [],
-  }) : table = table ?? WASIComponentResourceTable(),
-       _waitableResolvers = <WASIComponentWaitableResolver>[
-         ...waitableResolvers,
-       ] {
-    _waitableType = this.table.defineType<WASIComponentWaitable>(
+  ComponentWaitableHost({
+    ComponentResourceTable? table,
+    Iterable<ComponentWaitableResolver> waitableResolvers = const [],
+  }) : table = table ?? ComponentResourceTable(),
+       _waitableResolvers = <ComponentWaitableResolver>[...waitableResolvers] {
+    _waitableType = this.table.defineType<ComponentWaitable>(
       'waitable',
       onDrop: (waitable) => waitable.dispose(),
     );
-    _waitableSetType = this.table.defineType<WASIComponentWaitableSet>(
+    _waitableSetType = this.table.defineType<ComponentWaitableSet>(
       'waitable-set',
       onDrop: (set) => set.dispose(),
     );
   }
 
   /// Resource table used for waitables and waitable sets.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
-  late final WASIComponentResourceType<WASIComponentWaitable> _waitableType;
-  late final WASIComponentResourceType<WASIComponentWaitableSet>
-  _waitableSetType;
-  final List<WASIComponentWaitableResolver> _waitableResolvers;
-  final WASIComponentCurrent<Object> _currentTask =
-      WASIComponentCurrent<Object>();
-  final Map<Object, _WASIComponentTaskCancellationState>
-  _taskCancellationStates =
-      Map<Object, _WASIComponentTaskCancellationState>.identity();
-  final _WASIComponentTaskCancellationState _unscopedTaskCancellation =
-      _WASIComponentTaskCancellationState();
+  late final ComponentResourceType<ComponentWaitable> _waitableType;
+  late final ComponentResourceType<ComponentWaitableSet> _waitableSetType;
+  final List<ComponentWaitableResolver> _waitableResolvers;
+  final ComponentCurrent<Object> _currentTask = ComponentCurrent<Object>();
+  final Map<Object, _ComponentTaskCancellationState> _taskCancellationStates =
+      Map<Object, _ComponentTaskCancellationState>.identity();
+  final _ComponentTaskCancellationState _unscopedTaskCancellation =
+      _ComponentTaskCancellationState();
 
   /// Whether a cancellable wait or poll can observe task cancellation.
   bool get hasPendingTaskCancellation =>
@@ -534,30 +521,30 @@ final class WASIComponentWaitableHost {
   }
 
   /// Adds a resolver for waitables owned by another component host layer.
-  void addWaitableResolver(WASIComponentWaitableResolver resolver) {
+  void addWaitableResolver(ComponentWaitableResolver resolver) {
     _waitableResolvers.add(resolver);
   }
 
   /// Inserts a waitable and returns its component table handle.
-  int insertWaitable(WASIComponentWaitable waitable) {
-    return table.insert<WASIComponentWaitable>(_waitableType, waitable);
+  int insertWaitable(ComponentWaitable waitable) {
+    return table.insert<ComponentWaitable>(_waitableType, waitable);
   }
 
   /// Creates a waitable handle with a debug [name].
   int createWaitable(String name) {
-    return insertWaitable(WASIComponentWaitable(name));
+    return insertWaitable(ComponentWaitable(name));
   }
 
   /// Binds a decoded canonical waitable-set definition.
-  WASIComponentCanonicalWaitableOperation bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalWaitableOperation bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition,
   ) {
     if (!_isWaitableCanonicalKind(definition.kind)) {
       throw UnsupportedError(
         'Wasm component canonical ${definition.kind.name} is not a waitable-set operation.',
       );
     }
-    return WASIComponentCanonicalWaitableOperation._(
+    return ComponentCanonicalWaitableOperation._(
       kind: definition.kind,
       cancellable: definition.isCancellable,
       host: this,
@@ -565,11 +552,11 @@ final class WASIComponentWaitableHost {
   }
 
   /// Binds all decoded canonical waitable-set definitions in [component].
-  WASIComponentCanonicalWaitableProgram bindCanonicalDefinitions(
-    WasmComponent component,
+  ComponentCanonicalWaitableProgram bindCanonicalDefinitions(
+    Component component,
   ) {
-    return WASIComponentCanonicalWaitableProgram(
-      operations: List<WASIComponentCanonicalWaitableOperation>.unmodifiable([
+    return ComponentCanonicalWaitableProgram(
+      operations: List<ComponentCanonicalWaitableOperation>.unmodifiable([
         for (final definition in component.canonicalDefinitions)
           bindCanonicalDefinition(definition),
       ]),
@@ -578,9 +565,9 @@ final class WASIComponentWaitableHost {
 
   /// Executes `waitable-set.new`.
   int waitableSetNew() {
-    return table.insert<WASIComponentWaitableSet>(
+    return table.insert<ComponentWaitableSet>(
       _waitableSetType,
-      WASIComponentWaitableSet('waitable-set'),
+      ComponentWaitableSet('waitable-set'),
     );
   }
 
@@ -588,9 +575,9 @@ final class WASIComponentWaitableHost {
   void waitableJoin(int waitable, int waitableSet) {
     final value = _waitableForHandle(waitable);
     if (value == null) {
-      throw StateError('Unknown WASI component waitable handle: $waitable.');
+      throw StateError('Unknown component waitable handle: $waitable.');
     }
-    void join(WASIComponentWaitableSet? set) {
+    void join(ComponentWaitableSet? set) {
       if (waitableSet == 0) {
         value.join(null);
         return;
@@ -601,7 +588,7 @@ final class WASIComponentWaitableHost {
     if (waitableSet == 0) {
       join(null);
     } else {
-      table.borrow<WASIComponentWaitableSet, void>(
+      table.borrow<ComponentWaitableSet, void>(
         _waitableSetType,
         waitableSet,
         join,
@@ -616,26 +603,24 @@ final class WASIComponentWaitableHost {
     int pointer, {
     bool cancellable = false,
   }) {
-    final event = table
-        .borrow<WASIComponentWaitableSet, WASIComponentWaitableEvent>(
-          _waitableSetType,
-          waitableSet,
-          (set) => _pollWaitableSet(set, cancellable: cancellable),
-        );
+    final event = table.borrow<ComponentWaitableSet, ComponentWaitableEvent>(
+      _waitableSetType,
+      waitableSet,
+      (set) => _pollWaitableSet(set, cancellable: cancellable),
+    );
     return _writeEventToMemory(event, memory, pointer);
   }
 
   /// Executes `waitable-set.wait`.
-  Future<WASIComponentWaitableEvent> waitableSetWait(
+  Future<ComponentWaitableEvent> waitableSetWait(
     int waitableSet, {
     bool cancellable = false,
   }) {
-    return table
-        .borrowAsync<WASIComponentWaitableSet, WASIComponentWaitableEvent>(
-          _waitableSetType,
-          waitableSet,
-          (set) => _waitForWaitableSet(set, cancellable: cancellable),
-        );
+    return table.borrowAsync<ComponentWaitableSet, ComponentWaitableEvent>(
+      _waitableSetType,
+      waitableSet,
+      (set) => _waitForWaitableSet(set, cancellable: cancellable),
+    );
   }
 
   /// Executes `waitable-set.wait` and writes its payload to memory.
@@ -651,23 +636,20 @@ final class WASIComponentWaitableHost {
 
   /// Executes `waitable-set.drop`.
   void waitableSetDrop(int waitableSet) {
-    final set = table.get<WASIComponentWaitableSet>(
-      _waitableSetType,
-      waitableSet,
-    );
+    final set = table.get<ComponentWaitableSet>(_waitableSetType, waitableSet);
     set.requireDroppable();
-    table.drop<WASIComponentWaitableSet>(_waitableSetType, waitableSet);
+    table.drop<ComponentWaitableSet>(_waitableSetType, waitableSet);
   }
 
   /// Drops a host-created waitable handle.
   void dropWaitable(int waitable) {
-    final value = table.get<WASIComponentWaitable>(_waitableType, waitable);
+    final value = table.get<ComponentWaitable>(_waitableType, waitable);
     value.drop();
-    table.drop<WASIComponentWaitable>(_waitableType, waitable);
+    table.drop<ComponentWaitable>(_waitableType, waitable);
   }
 
   int _writeEventToMemory(
-    WASIComponentWaitableEvent event,
+    ComponentWaitableEvent event,
     wasm.Memory memory,
     int pointer,
   ) {
@@ -675,23 +657,23 @@ final class WASIComponentWaitableHost {
     return event.code.value;
   }
 
-  WASIComponentWaitableEvent _pollWaitableSet(
-    WASIComponentWaitableSet set, {
+  ComponentWaitableEvent _pollWaitableSet(
+    ComponentWaitableSet set, {
     required bool cancellable,
   }) {
     if (cancellable && deliverTaskCancellation()) {
-      return WASIComponentWaitableEvent.taskCancelled;
+      return ComponentWaitableEvent.taskCancelled;
     }
     return set.poll();
   }
 
-  Future<WASIComponentWaitableEvent> _waitForWaitableSet(
-    WASIComponentWaitableSet set, {
+  Future<ComponentWaitableEvent> _waitForWaitableSet(
+    ComponentWaitableSet set, {
     required bool cancellable,
   }) {
     final immediate = _pollWaitableSet(set, cancellable: cancellable);
     if (!immediate.isNone) {
-      return Future<WASIComponentWaitableEvent>.value(immediate);
+      return Future<ComponentWaitableEvent>.value(immediate);
     }
     if (!cancellable) {
       return set.wait();
@@ -699,7 +681,7 @@ final class WASIComponentWaitableHost {
     final cancellationState = _taskCancellationState;
     if (cancellationState.waiter != null) {
       throw StateError(
-        'WASI component task cancellation already has a cancellable waiter.',
+        'Component task cancellation already has a cancellable waiter.',
       );
     }
 
@@ -707,12 +689,12 @@ final class WASIComponentWaitableHost {
     cancellationState.waiter = waiter;
     return set
         .waitUntil(
-          waiter.future.then<WASIComponentWaitableEvent>(
-            (_) => WASIComponentWaitableEvent.taskCancelled,
+          waiter.future.then<ComponentWaitableEvent>(
+            (_) => ComponentWaitableEvent.taskCancelled,
           ),
         )
         .then((event) {
-          if (event.code == WASIComponentWaitableEventCode.taskCancelled) {
+          if (event.code == ComponentWaitableEventCode.taskCancelled) {
             _consumeTaskCancellation();
           }
           return event;
@@ -730,36 +712,36 @@ final class WASIComponentWaitableHost {
       return false;
     }
     final task = _currentTask.current;
-    if (task is WASIComponentCancellationDelivery) {
+    if (task is ComponentCancellationDelivery) {
       task.deliverCancellation();
     }
     state.pending = false;
     return true;
   }
 
-  _WASIComponentTaskCancellationState? get _existingTaskCancellationState {
+  _ComponentTaskCancellationState? get _existingTaskCancellationState {
     final task = _currentTask.current;
     return task == null
         ? _unscopedTaskCancellation
         : _taskCancellationStates[task];
   }
 
-  _WASIComponentTaskCancellationState get _taskCancellationState =>
+  _ComponentTaskCancellationState get _taskCancellationState =>
       _taskCancellationStateFor(_currentTask.current);
 
-  _WASIComponentTaskCancellationState _taskCancellationStateFor(Object? task) {
+  _ComponentTaskCancellationState _taskCancellationStateFor(Object? task) {
     if (task == null) {
       return _unscopedTaskCancellation;
     }
     return _taskCancellationStates.putIfAbsent(
       task,
-      _WASIComponentTaskCancellationState.new,
+      _ComponentTaskCancellationState.new,
     );
   }
 
-  WASIComponentWaitable? _waitableForHandle(int handle) {
-    if (table.containsType<WASIComponentWaitable>(_waitableType, handle)) {
-      return table.get<WASIComponentWaitable>(_waitableType, handle);
+  ComponentWaitable? _waitableForHandle(int handle) {
+    if (table.containsType<ComponentWaitable>(_waitableType, handle)) {
+      return table.get<ComponentWaitable>(_waitableType, handle);
     }
     for (final resolver in _waitableResolvers) {
       final waitable = resolver(handle);
@@ -771,31 +753,31 @@ final class WASIComponentWaitableHost {
   }
 }
 
-final class _WASIComponentTaskCancellationState {
+final class _ComponentTaskCancellationState {
   bool pending = false;
   Completer<void>? waiter;
 }
 
 /// Executable waitable-set canonical program for a decoded component.
-final class WASIComponentCanonicalWaitableProgram {
+final class ComponentCanonicalWaitableProgram {
   /// Creates a canonical waitable program from ordered [operations].
-  const WASIComponentCanonicalWaitableProgram({required this.operations});
+  const ComponentCanonicalWaitableProgram({required this.operations});
 
   /// Waitable operations in component canonical definition order.
-  final List<WASIComponentCanonicalWaitableOperation> operations;
+  final List<ComponentCanonicalWaitableOperation> operations;
 
   /// Invokes a non-memory waitable operation.
   Object? invoke(int canonicalIndex, List<Object?> args) {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.waitableSetNew:
+      case ComponentCanonicalKind.waitableSetNew:
         _expectArity(canonicalIndex, args, 0);
         return operation.waitableSetNew();
-      case WasmComponentCanonicalKind.waitableSetDrop:
+      case ComponentCanonicalKind.waitableSetDrop:
         _expectArity(canonicalIndex, args, 1);
         operation.waitableSetDrop(_expectHandle(canonicalIndex, args[0]));
         return null;
-      case WasmComponentCanonicalKind.waitableJoin:
+      case ComponentCanonicalKind.waitableJoin:
         _expectArity(canonicalIndex, args, 2);
         operation.waitableJoin(
           _expectHandle(canonicalIndex, args[0]),
@@ -804,7 +786,7 @@ final class WASIComponentCanonicalWaitableProgram {
         return null;
       default:
         throw StateError(
-          'WASI component canonical ${operation.kind.name} requires memory invocation.',
+          'Component canonical ${operation.kind.name} requires memory invocation.',
         );
     }
   }
@@ -817,7 +799,7 @@ final class WASIComponentCanonicalWaitableProgram {
   ) {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.waitableSetPoll:
+      case ComponentCanonicalKind.waitableSetPoll:
         _expectArity(canonicalIndex, args, 2);
         return operation.waitableSetPollToMemory(
           _expectHandle(canonicalIndex, args[0]),
@@ -837,7 +819,7 @@ final class WASIComponentCanonicalWaitableProgram {
   ) async {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.waitableSetWait:
+      case ComponentCanonicalKind.waitableSetWait:
         _expectArity(canonicalIndex, args, 2);
         return operation.waitableSetWaitToMemory(
           _expectHandle(canonicalIndex, args[0]),
@@ -849,10 +831,10 @@ final class WASIComponentCanonicalWaitableProgram {
     }
   }
 
-  WASIComponentCanonicalWaitableOperation _operationAt(int canonicalIndex) {
+  ComponentCanonicalWaitableOperation _operationAt(int canonicalIndex) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical waitable index: $canonicalIndex.',
+        'Unknown component canonical waitable index: $canonicalIndex.',
       );
     }
     return operations[canonicalIndex];
@@ -860,24 +842,24 @@ final class WASIComponentCanonicalWaitableProgram {
 }
 
 /// Executable form of a canonical waitable-set operation.
-final class WASIComponentCanonicalWaitableOperation {
-  const WASIComponentCanonicalWaitableOperation._({
+final class ComponentCanonicalWaitableOperation {
+  const ComponentCanonicalWaitableOperation._({
     required this.kind,
     required this.cancellable,
-    required WASIComponentWaitableHost host,
+    required ComponentWaitableHost host,
   }) : _host = host;
 
   /// Canonical waitable-set operation kind.
-  final WasmComponentCanonicalKind kind;
+  final ComponentCanonicalKind kind;
 
   /// Whether this wait or poll definition was decoded with cancellability.
   final bool cancellable;
 
-  final WASIComponentWaitableHost _host;
+  final ComponentWaitableHost _host;
 
   /// Executes `waitable-set.new`.
   int waitableSetNew() {
-    _requireKind(WasmComponentCanonicalKind.waitableSetNew);
+    _requireKind(ComponentCanonicalKind.waitableSetNew);
     return _host.waitableSetNew();
   }
 
@@ -887,7 +869,7 @@ final class WASIComponentCanonicalWaitableOperation {
     wasm.Memory memory,
     int pointer,
   ) {
-    _requireKind(WasmComponentCanonicalKind.waitableSetPoll);
+    _requireKind(ComponentCanonicalKind.waitableSetPoll);
     return _host.waitableSetPollToMemory(
       waitableSet,
       memory,
@@ -902,7 +884,7 @@ final class WASIComponentCanonicalWaitableOperation {
     wasm.Memory memory,
     int pointer,
   ) {
-    _requireKind(WasmComponentCanonicalKind.waitableSetWait);
+    _requireKind(ComponentCanonicalKind.waitableSetWait);
     return _host.waitableSetWaitToMemory(
       waitableSet,
       memory,
@@ -913,37 +895,37 @@ final class WASIComponentCanonicalWaitableOperation {
 
   /// Executes `waitable-set.drop`.
   void waitableSetDrop(int waitableSet) {
-    _requireKind(WasmComponentCanonicalKind.waitableSetDrop);
+    _requireKind(ComponentCanonicalKind.waitableSetDrop);
     _host.waitableSetDrop(waitableSet);
   }
 
   /// Executes `waitable.join`.
   void waitableJoin(int waitable, int waitableSet) {
-    _requireKind(WasmComponentCanonicalKind.waitableJoin);
+    _requireKind(ComponentCanonicalKind.waitableJoin);
     _host.waitableJoin(waitable, waitableSet);
   }
 
-  void _requireKind(WasmComponentCanonicalKind expected) {
+  void _requireKind(ComponentCanonicalKind expected) {
     if (kind != expected) {
       throw StateError(
-        'WASI component canonical ${kind.name} cannot execute ${expected.name}.',
+        'Component canonical ${kind.name} cannot execute ${expected.name}.',
       );
     }
   }
 }
 
-bool _isWaitableCanonicalKind(WasmComponentCanonicalKind kind) {
-  return kind == WasmComponentCanonicalKind.waitableSetNew ||
-      kind == WasmComponentCanonicalKind.waitableSetWait ||
-      kind == WasmComponentCanonicalKind.waitableSetPoll ||
-      kind == WasmComponentCanonicalKind.waitableSetDrop ||
-      kind == WasmComponentCanonicalKind.waitableJoin;
+bool _isWaitableCanonicalKind(ComponentCanonicalKind kind) {
+  return kind == ComponentCanonicalKind.waitableSetNew ||
+      kind == ComponentCanonicalKind.waitableSetWait ||
+      kind == ComponentCanonicalKind.waitableSetPoll ||
+      kind == ComponentCanonicalKind.waitableSetDrop ||
+      kind == ComponentCanonicalKind.waitableJoin;
 }
 
 void _expectArity(int canonicalIndex, List<Object?> args, int expected) {
   if (args.length != expected) {
     throw StateError(
-      'WASI component canonical waitable index $canonicalIndex expected '
+      'Component canonical waitable index $canonicalIndex expected '
       '$expected arguments, got ${args.length}.',
     );
   }
@@ -956,7 +938,7 @@ int _expectHandle(int canonicalIndex, Object? value) {
 int _expectNonNegativeInt(int canonicalIndex, Object? value, String name) {
   if (value is! int || value < 0) {
     throw StateError(
-      'WASI component canonical waitable index $canonicalIndex expected '
+      'Component canonical waitable index $canonicalIndex expected '
       '$name to be a non-negative int.',
     );
   }
@@ -968,24 +950,24 @@ int _expectPointer(int canonicalIndex, Object? value) {
     return value.toUnsigned(32);
   }
   throw StateError(
-    'WASI component canonical waitable index $canonicalIndex expected pointer.',
+    'Component canonical waitable index $canonicalIndex expected pointer.',
   );
 }
 
 const int _maxU32 = 0xffffffff;
 
 /// Runtime copy status evaluated when a pending event is delivered.
-extension WASIComponentCanonicalWaitableCopyState on WASIComponentWaitable {
+extension ComponentCanonicalWaitableCopyState on ComponentWaitable {
   /// Whether cancellation must take precedence when a pending event is delivered.
   bool get isCopyCancellationRequested =>
-      _copyState == _WASIComponentWaitableCopyState.cancellingCopy;
+      _copyState == _ComponentWaitableCopyState.cancellingCopy;
 }
 
 /// Runtime delivery always polls in the resumed guest's turn.
-extension ComponentCallbackWait on WASIComponentWaitableHost {
+extension ComponentCallbackWait on ComponentWaitableHost {
   /// Parks a callback until its exclusive lock and an event are available.
-  Future<WASIComponentWaitableEvent> callbackEvent(
-    WASIComponentGuestCall call,
+  Future<ComponentWaitableEvent> callbackEvent(
+    ComponentGuestCall call,
     int? handle,
     bool Function() cancelled,
   ) async {
@@ -1000,9 +982,9 @@ extension ComponentCallbackWait on WASIComponentWaitableHost {
         set?._callbacks.remove(call);
       }
       if (!deliverTaskCancellation()) {
-        return set?.poll() ?? WASIComponentWaitableEvent.none;
+        return set?.poll() ?? ComponentWaitableEvent.none;
       }
     }
-    return WASIComponentWaitableEvent.taskCancelled;
+    return ComponentWaitableEvent.taskCancelled;
   }
 }

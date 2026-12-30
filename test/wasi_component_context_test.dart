@@ -5,24 +5,24 @@ import 'package:wasd/src/component/context.dart';
 import 'package:wasd/src/component/model.dart';
 
 void main() {
-  group('WASIComponentContextHost', () {
+  group('ComponentContextHost', () {
     test('gets zero-initialized slots and sets i32 bit patterns', () {
-      final host = WASIComponentContextHost();
+      final host = ComponentContextHost();
       final get0 = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextGet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextGet,
           contextIndex: 0,
         ),
       );
       final set0 = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextSet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextSet,
           contextIndex: 0,
         ),
       );
       final get1 = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextGet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextGet,
           contextIndex: 1,
         ),
       );
@@ -37,18 +37,18 @@ void main() {
     });
 
     test('invokes context programs by canonical definition order', () {
-      final host = WASIComponentContextHost();
-      final program = WASIComponentCanonicalContextProgram(
+      final host = ComponentContextHost();
+      final program = ComponentCanonicalContextProgram(
         operations: [
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.contextSet,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.contextSet,
               contextIndex: 0,
             ),
           ),
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.contextGet,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.contextGet,
               contextIndex: 0,
             ),
           ),
@@ -60,20 +60,20 @@ void main() {
     });
 
     test('scopes current context synchronously and asynchronously', () async {
-      final host = WASIComponentContextHost();
+      final host = ComponentContextHost();
       final outerSet = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextSet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextSet,
           contextIndex: 0,
         ),
       );
       final outerGet = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextGet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextGet,
           contextIndex: 0,
         ),
       );
-      final nested = WASIComponentContext(name: 'nested', initialSlots: [77]);
+      final nested = ComponentContext(name: 'nested', initialSlots: [77]);
 
       outerSet.contextSet(11);
 
@@ -99,15 +99,15 @@ void main() {
     });
 
     test('keeps overlapping async contexts isolated', () async {
-      final host = WASIComponentContextHost();
+      final host = ComponentContextHost();
       final contextGet = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextGet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextGet,
           contextIndex: 0,
         ),
       );
-      final left = WASIComponentContext(name: 'left', initialSlots: [10]);
-      final right = WASIComponentContext(name: 'right', initialSlots: [20]);
+      final left = ComponentContext(name: 'left', initialSlots: [10]);
+      final right = ComponentContext(name: 'right', initialSlots: [20]);
       final leftEntered = Completer<void>();
       final releaseLeft = Completer<void>();
       final rightEntered = Completer<void>();
@@ -142,22 +142,22 @@ void main() {
     });
 
     test('validates context indexes, values, and invocation arity', () {
-      final host = WASIComponentContextHost();
+      final host = ComponentContextHost();
       final set0 = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.contextSet,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.contextSet,
           contextIndex: 0,
         ),
       );
-      final program = WASIComponentCanonicalContextProgram(operations: [set0]);
+      final program = ComponentCanonicalContextProgram(operations: [set0]);
 
       expect(() => set0.contextSet(-1), throwsRangeError);
       expect(() => set0.contextSet(0x100000000), throwsRangeError);
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.contextGet,
-            contextIndex: wasiComponentContextSlotCount,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.contextGet,
+            contextIndex: componentContextSlotCount,
           ),
         ),
         throwsStateError,
@@ -168,12 +168,12 @@ void main() {
     });
 
     test('rejects non-context canonical definitions', () {
-      final host = WASIComponentContextHost();
+      final host = ComponentContextHost();
 
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.waitableSetNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.waitableSetNew,
           ),
         ),
         throwsUnsupportedError,

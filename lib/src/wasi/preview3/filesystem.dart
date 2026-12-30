@@ -14,22 +14,22 @@ base class WASIPreview3FilesystemHost {
   WASIPreview3FilesystemHost({
     Map<String, WASIFilesystemDirectory> preopens =
         const <String, WASIFilesystemDirectory>{},
-    WASIComponentResourceTable? table,
+    ComponentResourceTable? table,
   }) : _bindings = FilesystemBindings.preview3(
-         table ?? WASIComponentResourceTable(),
+         table ?? ComponentResourceTable(),
          preopens,
        );
 
   final FilesystemBindings _bindings;
 
   /// Resource table that owns the descriptor handles.
-  WASIComponentResourceTable get table => _bindings.table;
+  ComponentResourceTable get table => _bindings.table;
 
   final _appendTails = <Object, Future<void>>{};
 
   /// Import callbacks keyed by canonical WIT adapter names.
-  late final Map<String, WASIComponentWitAdapterCallback> imports =
-      Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback> imports =
+      Map<String, WitAdapterCallback>.unmodifiable({
         ..._bindings.imports,
         'wasi:filesystem/types@0.3.0.descriptor.read-via-stream': (args) =>
             _readViaStream(handle(args[0]), u64(args[1])),
@@ -42,11 +42,11 @@ base class WASIPreview3FilesystemHost {
       });
 
   List<Object?> _readViaStream(int handle, BigInt offset) {
-    final stream = WASIComponentStream<int>(
+    final stream = ComponentStream<int>(
       'filesystem-read-$handle',
       maxBufferedElements: _fileStreamBufferSize,
     );
-    final result = WASIComponentFuture<WasmComponentValueData>(
+    final result = ComponentFuture<ComponentValueData>(
       'filesystem-read-result-$handle',
     );
     if (offset < BigInt.zero) {
@@ -76,8 +76,8 @@ base class WASIPreview3FilesystemHost {
   Future<void> _produceFileRead(
     FilesystemDescriptor descriptor,
     BigInt initialOffset,
-    WASIComponentStream<int> stream,
-    WASIComponentFuture<WasmComponentValueData> result,
+    ComponentStream<int> stream,
+    ComponentFuture<ComponentValueData> result,
   ) async {
     var offset = initialOffset;
     try {
@@ -115,12 +115,12 @@ base class WASIPreview3FilesystemHost {
     }
   }
 
-  WASIComponentFuture<WasmComponentValueData> _writeViaStream(
+  ComponentFuture<ComponentValueData> _writeViaStream(
     int handle,
     Object? streamValue,
     BigInt offset,
   ) {
-    final result = WASIComponentFuture<WasmComponentValueData>(
+    final result = ComponentFuture<ComponentValueData>(
       'filesystem-write-result-$handle',
     );
     final stream = _streamArgument(streamValue);
@@ -152,11 +152,11 @@ base class WASIPreview3FilesystemHost {
     return result;
   }
 
-  WASIComponentFuture<WasmComponentValueData> _appendViaStream(
+  ComponentFuture<ComponentValueData> _appendViaStream(
     int handle,
     Object? streamValue,
   ) {
-    final result = WASIComponentFuture<WasmComponentValueData>(
+    final result = ComponentFuture<ComponentValueData>(
       'filesystem-append-result-$handle',
     );
     final stream = _streamArgument(streamValue);
@@ -184,8 +184,8 @@ base class WASIPreview3FilesystemHost {
 
   Future<void> _drainAppendStream(
     FilesystemDescriptor descriptor,
-    WASIComponentStream<int> stream,
-    WASIComponentFuture<WasmComponentValueData> result,
+    ComponentStream<int> stream,
+    ComponentFuture<ComponentValueData> result,
   ) async {
     final key = descriptor.identity;
     final previous = _appendTails[key];
@@ -212,9 +212,9 @@ base class WASIPreview3FilesystemHost {
 
   Future<void> _drainWriteStream(
     FilesystemDescriptor descriptor,
-    WASIComponentStream<int> stream,
+    ComponentStream<int> stream,
     BigInt initialOffset,
-    WASIComponentFuture<WasmComponentValueData> result,
+    ComponentFuture<ComponentValueData> result,
   ) async {
     var offset = initialOffset;
     try {
@@ -234,10 +234,10 @@ base class WASIPreview3FilesystemHost {
         offset += BigInt.from(chunk.length);
       }
       _completeWriteResult(result, ok());
-    } on WASIComponentAsyncEndpointStateError catch (error) {
+    } on ComponentAsyncEndpointStateError catch (error) {
       _completeWriteResult(
         result,
-        error.failure == WASIComponentAsyncEndpointFailure.dropped
+        error.failure == ComponentAsyncEndpointFailure.dropped
             ? ok()
             : _bindings.errorResult(WASIFilesystemError.io),
       );
@@ -250,27 +250,27 @@ base class WASIPreview3FilesystemHost {
   }
 
   void _completeWriteResult(
-    WASIComponentFuture<WasmComponentValueData> result,
-    WasmComponentValueData value,
+    ComponentFuture<ComponentValueData> result,
+    ComponentValueData value,
   ) {
     if (result.writable.canComplete) {
       result.writable.complete(value);
     }
   }
 
-  WASIComponentStream<int>? _streamArgument(Object? value) {
-    if (value is WASIComponentStream<int>) {
+  ComponentStream<int>? _streamArgument(Object? value) {
+    if (value is ComponentStream<int>) {
       return value;
     }
     return null;
   }
 
   List<Object?> _readDirectory(int handle) {
-    final stream = WASIComponentStream<WasmComponentValueData>(
+    final stream = ComponentStream<ComponentValueData>(
       'filesystem-directory-$handle',
       maxBufferedElements: _directoryStreamBufferSize,
     );
-    final result = WASIComponentFuture<WasmComponentValueData>(
+    final result = ComponentFuture<ComponentValueData>(
       'filesystem-directory-result-$handle',
     );
     final descriptor = _bindings.lookup(handle);
@@ -321,15 +321,13 @@ base class WASIPreview3FilesystemHost {
 
   Future<void> _produceDirectoryRead(
     Iterator<WASIFilesystemDirectoryEntry> entries,
-    WASIComponentStream<WasmComponentValueData> stream,
-    WASIComponentFuture<WasmComponentValueData> result,
+    ComponentStream<ComponentValueData> stream,
+    ComponentFuture<ComponentValueData> result,
   ) async {
     try {
       while (entries.moveNext()) {
         final count = await stream.writable.writeWhenAvailable(
-          <WasmComponentValueData>[
-            _bindings.directoryEntryData(entries.current),
-          ],
+          <ComponentValueData>[_bindings.directoryEntryData(entries.current)],
         );
         if (count != 1) {
           throw StateError('filesystem directory stream made no progress');
@@ -360,10 +358,9 @@ const int _directoryStreamBufferSize = 64;
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview3FilesystemResourceTypes on WASIPreview3FilesystemHost {
   /// Returns the actual nominal type owned by this host.
-  WASIComponentResourceType<Object>? canonicalResourceType(
-    String resourceName,
-  ) => switch (resourceName) {
-    'descriptor' => _bindings.descriptorType,
-    _ => null,
-  };
+  ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
+      switch (resourceName) {
+        'descriptor' => _bindings.descriptorType,
+        _ => null,
+      };
 }

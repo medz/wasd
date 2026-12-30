@@ -5,7 +5,7 @@ import 'support/fixture.dart';
 
 void main() {
   for (final version in ['0.3.0', '0.3.1', '0.3.2']) {
-    Future<WasmComponent> load(String name) async => WasmComponent.decode(
+    Future<Component> load(String name) async => Component.decode(
       await readFixture('test/fixtures/wasi_preview3/$name-$version.wasm'),
     );
 

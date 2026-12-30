@@ -39,17 +39,17 @@ final class CanonicalLayout {
       : 4;
 
   /// Layout of a primitive in a 64-bit address space.
-  static CanonicalLayout scalar(WasmComponentPrimitiveValueType type) =>
+  static CanonicalLayout scalar(ComponentPrimitiveValueType type) =>
       switch (type) {
-        WasmComponentPrimitiveValueType.boolean ||
-        WasmComponentPrimitiveValueType.s8 ||
-        WasmComponentPrimitiveValueType.u8 => const CanonicalLayout._word(1),
-        WasmComponentPrimitiveValueType.s16 ||
-        WasmComponentPrimitiveValueType.u16 => const CanonicalLayout._word(2),
-        WasmComponentPrimitiveValueType.s64 ||
-        WasmComponentPrimitiveValueType.u64 ||
-        WasmComponentPrimitiveValueType.f64 => const CanonicalLayout._word(8),
-        WasmComponentPrimitiveValueType.string => const CanonicalLayout(16, 8),
+        ComponentPrimitiveValueType.boolean ||
+        ComponentPrimitiveValueType.s8 ||
+        ComponentPrimitiveValueType.u8 => const CanonicalLayout._word(1),
+        ComponentPrimitiveValueType.s16 ||
+        ComponentPrimitiveValueType.u16 => const CanonicalLayout._word(2),
+        ComponentPrimitiveValueType.s64 ||
+        ComponentPrimitiveValueType.u64 ||
+        ComponentPrimitiveValueType.f64 => const CanonicalLayout._word(8),
+        ComponentPrimitiveValueType.string => const CanonicalLayout(16, 8),
         _ => const CanonicalLayout._word(4),
       };
 
@@ -85,61 +85,58 @@ final class _ElementSizes {
   static const _empty = CanonicalLayout(0, 1);
   static const _indirect = CanonicalLayout(16, 8);
   static const maxSize = 1 << 28;
-  final _layouts =
-      Map<WasmComponentDefinedValueType, CanonicalLayout>.identity();
+  final _layouts = Map<ComponentDefinedValueType, CanonicalLayout>.identity();
 
   CanonicalLayout define(
-    WasmComponentDefinedValueType type,
-    List<WasmComponentTypeDefinition> definitions,
+    ComponentDefinedValueType type,
+    List<ComponentTypeDefinition> definitions,
   ) {
-    CanonicalLayout layout(WasmComponentValueType value) {
+    CanonicalLayout layout(ComponentValueType value) {
       final primitive = value.primitive;
       if (primitive != null) return CanonicalLayout.scalar(primitive);
       final child = _entryAt(definitions, value.typeIndex)?.definedValue;
       return _layouts[child] ?? _empty;
     }
 
-    CanonicalLayout? payload(WasmComponentValueType? value) =>
+    CanonicalLayout? payload(ComponentValueType? value) =>
         value == null ? null : layout(value);
     final size = switch (type.kind) {
-      WasmComponentDefinedValueTypeKind.primitive => CanonicalLayout.scalar(
+      ComponentDefinedValueTypeKind.primitive => CanonicalLayout.scalar(
         type.primitive!,
       ),
-      WasmComponentDefinedValueTypeKind.record => CanonicalLayout.record(
+      ComponentDefinedValueTypeKind.record => CanonicalLayout.record(
         type.fields.map((f) => layout(f.type)),
       ),
-      WasmComponentDefinedValueTypeKind.tuple => CanonicalLayout.record(
+      ComponentDefinedValueTypeKind.tuple => CanonicalLayout.record(
         type.types.map(layout),
       ),
-      WasmComponentDefinedValueTypeKind.variant => CanonicalLayout.variant(
+      ComponentDefinedValueTypeKind.variant => CanonicalLayout.variant(
         type.cases.length,
         type.cases.map((c) => payload(c.type)),
       ),
-      WasmComponentDefinedValueTypeKind.enumeration => CanonicalLayout._word(
+      ComponentDefinedValueTypeKind.enumeration => CanonicalLayout._word(
         CanonicalLayout.tagWidth(type.labels.length),
       ),
-      WasmComponentDefinedValueTypeKind.flags => CanonicalLayout._word(
+      ComponentDefinedValueTypeKind.flags => CanonicalLayout._word(
         CanonicalLayout.flagsWidth(type.labels.length),
       ),
-      WasmComponentDefinedValueTypeKind.option => CanonicalLayout.variant(2, [
+      ComponentDefinedValueTypeKind.option => CanonicalLayout.variant(2, [
         payload(type.elementType),
       ]),
-      WasmComponentDefinedValueTypeKind.result => CanonicalLayout.variant(2, [
+      ComponentDefinedValueTypeKind.result => CanonicalLayout.variant(2, [
         payload(type.okType),
         payload(type.errorType),
       ]),
-      WasmComponentDefinedValueTypeKind.fixedList => _fixed(
+      ComponentDefinedValueTypeKind.fixedList => _fixed(
         layout(type.elementType!),
         type.fixedLength!,
       ),
-      WasmComponentDefinedValueTypeKind.list ||
-      WasmComponentDefinedValueTypeKind.map => _indirect,
-      WasmComponentDefinedValueTypeKind.own ||
-      WasmComponentDefinedValueTypeKind.borrow ||
-      WasmComponentDefinedValueTypeKind.stream ||
-      WasmComponentDefinedValueTypeKind.future => const CanonicalLayout._word(
-        4,
-      ),
+      ComponentDefinedValueTypeKind.list ||
+      ComponentDefinedValueTypeKind.map => _indirect,
+      ComponentDefinedValueTypeKind.own ||
+      ComponentDefinedValueTypeKind.borrow ||
+      ComponentDefinedValueTypeKind.stream ||
+      ComponentDefinedValueTypeKind.future => const CanonicalLayout._word(4),
     };
     _layouts[type] = size.byteLength < maxSize ? size : _empty;
     return size;

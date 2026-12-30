@@ -4,6 +4,7 @@ library;
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/src/wasm/features.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/imports.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart';
@@ -13,7 +14,6 @@ import 'package:wasd/src/wasm/backend/native/interpreter/runtime_global.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/table.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/value.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart' show WasmComponent;
 import 'package:wasd/wasm.dart' as public_api;
 
 final _features = WasmFeatureSet.layeredDefaults(
@@ -153,7 +153,7 @@ void main() {
     test(
       'Component Core $side connections preserve import identities',
       () async {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           File(
             'test/fixtures/import_keys/core_names_$side.component.wasm',
           ).readAsBytesSync(),

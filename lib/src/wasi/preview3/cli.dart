@@ -42,18 +42,18 @@ final class WASIPreview3Exit implements ComponentCommandExit {
 final class WASIPreview3CliHost {
   /// Creates a CLI host import provider.
   WASIPreview3CliHost({
-    WASIComponentResourceTable? table,
+    ComponentResourceTable? table,
     List<String> args = const <String>[],
     Map<String, String> env = const <String, String>{},
     this.initialCwd,
     List<int> stdinData = const <int>[],
-    WASIComponentReadableStream<int>? stdin,
+    ComponentReadableStream<int>? stdin,
     WASIPreview3CliOutputHandler? stdout,
     WASIPreview3CliOutputHandler? stderr,
     bool terminalStdin = false,
     bool terminalStdout = false,
     bool terminalStderr = false,
-  }) : table = table ?? WASIComponentResourceTable(),
+  }) : table = table ?? ComponentResourceTable(),
        args = List<String>.unmodifiable(args),
        env = Map<String, String>.unmodifiable(env),
        stdinData = Uint8List.fromList(stdinData),
@@ -65,7 +65,7 @@ final class WASIPreview3CliHost {
        _terminalStderr = terminalStderr;
 
   /// Shared component resource table backing terminal handles.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
   /// Program arguments returned by `get-arguments`.
   final List<String> args;
@@ -79,7 +79,7 @@ final class WASIPreview3CliHost {
   /// Bytes served by `stdin.read-via-stream`.
   final Uint8List stdinData;
 
-  final WASIComponentReadableStream<int>? _stdin;
+  final ComponentReadableStream<int>? _stdin;
   final WASIPreview3CliOutputHandler? _stdoutHandler;
   final WASIPreview3CliOutputHandler? _stderrHandler;
   final bool _terminalStdin;
@@ -103,8 +103,8 @@ final class WASIPreview3CliHost {
   Uint8List get stderrBytes => _stderrBytes.toBytes();
 
   /// Import callbacks keyed by canonical WIT adapter names.
-  late final Map<String, WASIComponentWitAdapterCallback> imports =
-      Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback> imports =
+      Map<String, WitAdapterCallback>.unmodifiable({
         'wasi:cli/environment@0.3.0.get-environment': (_) => _environmentData(),
         'wasi:cli/environment@0.3.0.get-arguments': (_) => _argumentsData(),
         'wasi:cli/environment@0.3.0.get-initial-cwd': (_) => _initialCwdData(),
@@ -150,14 +150,14 @@ final class WASIPreview3CliHost {
           );
   }
 
-  WasmComponentValueData _environmentData() {
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.list,
+  ComponentValueData _environmentData() {
+    return ComponentValueData(
+      kind: ComponentValueDataKind.list,
       rawBytes: Uint8List(0),
       items: [
         for (final entry in env.entries)
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.tuple,
+          ComponentValueData(
+            kind: ComponentValueDataKind.tuple,
             rawBytes: Uint8List(0),
             items: [_stringData(entry.key), _stringData(entry.value)],
           ),
@@ -165,21 +165,21 @@ final class WASIPreview3CliHost {
     );
   }
 
-  WasmComponentValueData _argumentsData() {
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.list,
+  ComponentValueData _argumentsData() {
+    return ComponentValueData(
+      kind: ComponentValueDataKind.list,
       rawBytes: Uint8List(0),
       items: [for (final arg in args) _stringData(arg)],
     );
   }
 
-  WasmComponentValueData _initialCwdData() {
+  ComponentValueData _initialCwdData() {
     final cwd = initialCwd;
     if (cwd == null) {
       return _none();
     }
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.option,
+    return ComponentValueData(
+      kind: ComponentValueDataKind.option,
       rawBytes: Uint8List(0),
       index: 1,
       label: 'some',
@@ -189,8 +189,8 @@ final class WASIPreview3CliHost {
   }
 
   Never _exit(Object? status) {
-    if (status is WasmComponentValueData &&
-        status.kind == WasmComponentValueDataKind.result &&
+    if (status is ComponentValueData &&
+        status.kind == ComponentValueDataKind.result &&
         _isResultOk(status)) {
       throw const WASIPreview3Exit(0);
     }
@@ -208,46 +208,46 @@ final class WASIPreview3CliHost {
 
   List<Object?> _readStdinViaStream() {
     final provided = _stdinTaken ? null : _stdin;
-    late final WASIComponentReadableStream<int> readable;
+    late final ComponentReadableStream<int> readable;
     if (provided != null) {
       _stdinTaken = true;
       readable = provided;
     } else {
-      final stream = WASIComponentStream<int>('stdin');
+      final stream = ComponentStream<int>('stdin');
       if (_stdin == null && stdinData.isNotEmpty) {
         stream.writable.writeAll(stdinData);
       }
       stream.writable.close();
       readable = stream.readable;
     }
-    final result = WASIComponentFuture<WasmComponentValueData>('stdin-result');
+    final result = ComponentFuture<ComponentValueData>('stdin-result');
     result.writable.complete(_unitOk());
     return <Object?>[readable, result];
   }
 
-  WASIComponentFuture<WasmComponentValueData> _writeViaStream(
+  ComponentFuture<ComponentValueData> _writeViaStream(
     Object? streamValue, {
     required String name,
     required BytesBuilder output,
     required WASIPreview3CliOutputHandler? handler,
   }) {
     final stream = switch (streamValue) {
-      WASIComponentReadableStream<Object?>() => streamValue,
-      WASIComponentStream<Object?>() => streamValue.readable,
+      ComponentReadableStream<Object?>() => streamValue,
+      ComponentStream<Object?>() => streamValue.readable,
       _ => throw StateError(
         'Expected a readable WASI component byte stream, got $streamValue.',
       ),
     };
-    final result = WASIComponentFuture<WasmComponentValueData>('$name-result');
+    final result = ComponentFuture<ComponentValueData>('$name-result');
     unawaited(_drainOutput(stream, output, handler, result));
     return result;
   }
 
   Future<void> _drainOutput(
-    WASIComponentReadableStream<Object?> stream,
+    ComponentReadableStream<Object?> stream,
     BytesBuilder output,
     WASIPreview3CliOutputHandler? handler,
-    WASIComponentFuture<WasmComponentValueData> result,
+    ComponentFuture<ComponentValueData> result,
   ) async {
     try {
       try {
@@ -260,8 +260,8 @@ final class WASIPreview3CliHost {
           output.add(bytes);
           handler?.call(bytes);
         }
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        if (error.failure != WASIComponentAsyncEndpointFailure.dropped) {
+      } on ComponentAsyncEndpointStateError catch (error) {
+        if (error.failure != ComponentAsyncEndpointFailure.dropped) {
           rethrow;
         }
       }
@@ -276,7 +276,7 @@ final class WASIPreview3CliHost {
   }
 }
 
-bool _isResultOk(WasmComponentValueData value) {
+bool _isResultOk(ComponentValueData value) {
   bool? selected;
   void select(bool next, String source) {
     if (selected != null && selected != next) {
@@ -312,17 +312,17 @@ bool _isResultOk(WasmComponentValueData value) {
   return selected ?? false;
 }
 
-WasmComponentValueData _stringData(String value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.string,
+ComponentValueData _stringData(String value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.string,
     rawBytes: Uint8List(0),
     string: value,
   );
 }
 
-WasmComponentValueData _none() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
@@ -330,27 +330,27 @@ WasmComponentValueData _none() {
   );
 }
 
-WasmComponentValueData _optionalHandle(int? handle) {
+ComponentValueData _optionalHandle(int? handle) {
   if (handle == null) {
     return _none();
   }
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
     isSome: true,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.integer,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.integer,
       rawBytes: Uint8List(0),
       integer: handle,
     ),
   );
 }
 
-WasmComponentValueData _unitOk() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _unitOk() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
@@ -358,15 +358,15 @@ WasmComponentValueData _unitOk() {
   );
 }
 
-WasmComponentValueData _errorCode(String label) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _errorCode(String label) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'error',
     isOk: false,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.enumeration,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.enumeration,
       rawBytes: Uint8List(0),
       index: switch (label) {
         'illegal-byte-sequence' => 1,
@@ -381,11 +381,10 @@ WasmComponentValueData _errorCode(String label) {
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview3CliResourceTypes on WASIPreview3CliHost {
   /// Returns the actual nominal type owned by this host.
-  WASIComponentResourceType<Object>? canonicalResourceType(
-    String resourceName,
-  ) => switch (resourceName) {
-    'terminal-input' => _terminalInputType,
-    'terminal-output' => _terminalOutputType,
-    _ => null,
-  };
+  ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
+      switch (resourceName) {
+        'terminal-input' => _terminalInputType,
+        'terminal-output' => _terminalOutputType,
+        _ => null,
+      };
 }

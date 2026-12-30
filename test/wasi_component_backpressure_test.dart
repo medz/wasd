@@ -4,9 +4,9 @@ import 'package:test/test.dart';
 import 'package:wasd/src/component/backpressure.dart';
 
 void main() {
-  group('WASIComponentBackpressure', () {
+  group('ComponentBackpressure', () {
     test('tracks active counter state and waiters', () async {
-      final backpressure = WASIComponentBackpressure();
+      final backpressure = ComponentBackpressure();
       var released = false;
 
       expect(backpressure.count, 0);
@@ -28,17 +28,17 @@ void main() {
     });
 
     test('rejects counter underflow and overflow', () {
-      final backpressure = WASIComponentBackpressure();
+      final backpressure = ComponentBackpressure();
 
       expect(backpressure.decrement, throwsStateError);
-      backpressure.setCount(WASIComponentBackpressure.maxCount);
+      backpressure.setCount(ComponentBackpressure.maxCount);
 
       expect(backpressure.increment, throwsStateError);
-      expect(backpressure.count, WASIComponentBackpressure.maxCount);
+      expect(backpressure.count, ComponentBackpressure.maxCount);
     });
 
     test('sets boolean active state', () async {
-      final backpressure = WASIComponentBackpressure();
+      final backpressure = ComponentBackpressure();
 
       expect(backpressure.setActive(true), 1);
       expect(backpressure.isActive, isTrue);
@@ -51,7 +51,7 @@ void main() {
     });
 
     test('admits released entries before newcomers', () async {
-      final backpressure = WASIComponentBackpressure()..increment();
+      final backpressure = ComponentBackpressure()..increment();
       final order = <String>[];
       final first = backpressure.enter().then((admitted) {
         expect(admitted, isTrue);
@@ -76,7 +76,7 @@ void main() {
     test(
       'cancels a blocked entry without retaining its queue position',
       () async {
-        final backpressure = WASIComponentBackpressure()..increment();
+        final backpressure = ComponentBackpressure()..increment();
         final cancellation = Completer<void>();
         final blocked = backpressure.enter(cancellation: cancellation.future);
 

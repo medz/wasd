@@ -3,8 +3,8 @@ import 'dart:io';
 // Fixture provenance is verified by SHA-256 before execution.
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 const _fixtureDirectory = 'test/fixtures/wasi_preview2';
 const _successFixture =
@@ -70,7 +70,7 @@ void main() {
         );
         if (artifact.path.endsWith('.component.wasm')) {
           expect(
-            WasmComponent.decode(bytes).validate(),
+            Component.decode(bytes).validate(),
             isEmpty,
             reason: artifact.path,
           );
@@ -128,7 +128,7 @@ Future<WASIPreview2HttpResponseOutparam> _handle(
   String fixturePath, {
   WASIPreview2ComponentHost? host,
 }) async {
-  final component = WasmComponent.decode(await File(fixturePath).readAsBytes());
+  final component = Component.decode(await File(fixturePath).readAsBytes());
   return WASIPreview2ProxyRunner(host ?? WASIPreview2ComponentHost()).handle(
     component,
     WASIPreview2HttpIncomingRequest(

@@ -7,13 +7,13 @@ import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
 void main() {
-  group('WASIComponentWaitableHost', () {
+  group('ComponentWaitableHost', () {
     test('polls pending waitable events into canonical memory', () {
-      final host = WASIComponentWaitableHost();
+      final host = ComponentWaitableHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       final set = host.waitableSetNew();
-      final waitable = WASIComponentWaitable('stream-read');
+      final waitable = ComponentWaitable('stream-read');
       final waitableHandle = host.insertWaitable(waitable);
       host.waitableJoin(waitableHandle, set);
 
@@ -22,8 +22,8 @@ void main() {
       expect(data.getUint32(20, Endian.little), 0);
 
       waitable.setPendingEvent(
-        () => const WASIComponentWaitableEvent(
-          code: WASIComponentWaitableEventCode.streamRead,
+        () => const ComponentWaitableEvent(
+          code: ComponentWaitableEventCode.streamRead,
           payload1: 7,
           payload2: 2 << 4,
         ),
@@ -41,11 +41,11 @@ void main() {
     });
 
     test('waits for pending waitable events', () async {
-      final host = WASIComponentWaitableHost();
+      final host = ComponentWaitableHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       final set = host.waitableSetNew();
-      final waitable = WASIComponentWaitable('future-write');
+      final waitable = ComponentWaitable('future-write');
       final waitableHandle = host.insertWaitable(waitable);
       host.waitableJoin(waitableHandle, set);
       var completed = false;
@@ -60,8 +60,8 @@ void main() {
       expect(() => host.waitableSetDrop(set), throwsStateError);
 
       waitable.setPendingEvent(
-        () => const WASIComponentWaitableEvent(
-          code: WASIComponentWaitableEventCode.futureWrite,
+        () => const ComponentWaitableEvent(
+          code: ComponentWaitableEventCode.futureWrite,
           payload1: 11,
           payload2: 0,
         ),
@@ -82,9 +82,9 @@ void main() {
       test(
         'wait rechecks readiness after another poll interruptible=$interruptible',
         () async {
-          final set = WASIComponentWaitableSet('readiness');
-          final waitable = WASIComponentWaitable('event')..join(set);
-          final interrupt = Completer<WASIComponentWaitableEvent>();
+          final set = ComponentWaitableSet('readiness');
+          final waitable = ComponentWaitable('event')..join(set);
+          final interrupt = Completer<ComponentWaitableEvent>();
           var completed = false;
           final pending =
               (interruptible ? set.waitUntil(interrupt.future) : set.wait())
@@ -92,8 +92,8 @@ void main() {
                   completed = true;
                 });
           waitable.setPendingEvent(
-            () => const WASIComponentWaitableEvent(
-              code: WASIComponentWaitableEventCode.futureWrite,
+            () => const ComponentWaitableEvent(
+              code: ComponentWaitableEventCode.futureWrite,
               payload1: 41,
               payload2: 0,
             ),
@@ -104,8 +104,8 @@ void main() {
             expect(completed, isFalse);
           } finally {
             waitable.setPendingEvent(
-              () => const WASIComponentWaitableEvent(
-                code: WASIComponentWaitableEventCode.futureWrite,
+              () => const ComponentWaitableEvent(
+                code: ComponentWaitableEventCode.futureWrite,
                 payload1: 42,
                 payload2: 0,
               ),
@@ -122,9 +122,9 @@ void main() {
     }
 
     test('propagates pending event failures and removes the waiter', () async {
-      final host = WASIComponentWaitableHost();
+      final host = ComponentWaitableHost();
       final set = host.waitableSetNew();
-      final waitable = WASIComponentWaitable('failing-event');
+      final waitable = ComponentWaitable('failing-event');
       final waitableHandle = host.insertWaitable(waitable);
       host.waitableJoin(waitableHandle, set);
       final pending = host.waitableSetWait(set);
@@ -143,18 +143,18 @@ void main() {
     });
 
     test('transfers waitables between sets and removes them with zero', () {
-      final host = WASIComponentWaitableHost();
+      final host = ComponentWaitableHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final firstSet = host.waitableSetNew();
       final secondSet = host.waitableSetNew();
-      final waitable = WASIComponentWaitable('subtask');
+      final waitable = ComponentWaitable('subtask');
       final waitableHandle = host.insertWaitable(waitable);
 
       host.waitableJoin(waitableHandle, firstSet);
       host.waitableJoin(waitableHandle, secondSet);
       waitable.setPendingEvent(
-        () => const WASIComponentWaitableEvent(
-          code: WASIComponentWaitableEventCode.subtask,
+        () => const ComponentWaitableEvent(
+          code: ComponentWaitableEventCode.subtask,
           payload1: 3,
           payload2: 4,
         ),
@@ -171,10 +171,10 @@ void main() {
     });
 
     test('rejects dropping non-empty sets or pending waitables', () {
-      final host = WASIComponentWaitableHost();
+      final host = ComponentWaitableHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final set = host.waitableSetNew();
-      final waitable = WASIComponentWaitable('stream-write');
+      final waitable = ComponentWaitable('stream-write');
       final waitableHandle = host.insertWaitable(waitable);
       host.waitableJoin(waitableHandle, set);
 
@@ -182,8 +182,8 @@ void main() {
 
       host.waitableJoin(waitableHandle, 0);
       waitable.setPendingEvent(
-        () => const WASIComponentWaitableEvent(
-          code: WASIComponentWaitableEventCode.streamWrite,
+        () => const ComponentWaitableEvent(
+          code: ComponentWaitableEventCode.streamWrite,
           payload1: 5,
           payload2: 1 << 4,
         ),
@@ -199,11 +199,11 @@ void main() {
     });
 
     test('resource scopes force-detach leaked waitable set members', () async {
-      final host = WASIComponentWaitableHost();
-      late WASIComponentWaitable waitable;
+      final host = ComponentWaitableHost();
+      late ComponentWaitable waitable;
 
       await host.table.runScoped(() {
-        waitable = WASIComponentWaitable('scoped-waitable');
+        waitable = ComponentWaitable('scoped-waitable');
         final waitableHandle = host.insertWaitable(waitable);
         final set = host.waitableSetNew();
         host.waitableJoin(waitableHandle, set);
@@ -217,9 +217,9 @@ void main() {
     });
 
     test('rejects joining a synchronously waited waitable', () async {
-      final host = WASIComponentWaitableHost();
+      final host = ComponentWaitableHost();
       final set = host.waitableSetNew();
-      final waitable = WASIComponentWaitable('future-read');
+      final waitable = ComponentWaitable('future-read');
       final waitableHandle = host.insertWaitable(waitable);
       final started = Completer<void>();
       final release = Completer<void>();
@@ -240,7 +240,7 @@ void main() {
     });
 
     test('reports pending task cancellation to cancellable poll once', () {
-      final host = WASIComponentWaitableHost();
+      final host = ComponentWaitableHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       final set = host.waitableSetNew();
@@ -268,8 +268,8 @@ void main() {
     test('validates the complete aligned event output before writing', () {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      const event = WASIComponentWaitableEvent(
-        code: WASIComponentWaitableEventCode.subtask,
+      const event = ComponentWaitableEvent(
+        code: ComponentWaitableEventCode.subtask,
         payload1: 7,
         payload2: 9,
       );
@@ -288,7 +288,7 @@ void main() {
     test(
       'completes cancellable waits when task cancellation is requested',
       () async {
-        final host = WASIComponentWaitableHost();
+        final host = ComponentWaitableHost();
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
         final set = host.waitableSetNew();
@@ -316,20 +316,20 @@ void main() {
     );
   });
 
-  group('WASIComponentCanonicalWaitableProgram', () {
+  group('ComponentCanonicalWaitableProgram', () {
     test('invokes canonical waitable definitions by index', () async {
-      final host = WASIComponentWaitableHost();
+      final host = ComponentWaitableHost();
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      final component = WasmComponent.decode(_waitableProgramBytes());
+      final component = Component.decode(_waitableProgramBytes());
       expect(
         component.canonicalDefinitions.map((definition) => definition.kind),
-        <WasmComponentCanonicalKind>[
-          WasmComponentCanonicalKind.waitableSetNew,
-          WasmComponentCanonicalKind.waitableSetWait,
-          WasmComponentCanonicalKind.waitableSetPoll,
-          WasmComponentCanonicalKind.waitableSetDrop,
-          WasmComponentCanonicalKind.waitableJoin,
+        <ComponentCanonicalKind>[
+          ComponentCanonicalKind.waitableSetNew,
+          ComponentCanonicalKind.waitableSetWait,
+          ComponentCanonicalKind.waitableSetPoll,
+          ComponentCanonicalKind.waitableSetDrop,
+          ComponentCanonicalKind.waitableJoin,
         ],
       );
       final program = host.bindCanonicalDefinitions(component);
@@ -337,7 +337,7 @@ void main() {
       final set = program.invoke(0, const <Object?>[]);
       expect(set, isA<int>());
       final setHandle = set! as int;
-      final waitable = WASIComponentWaitable('future-read');
+      final waitable = ComponentWaitable('future-read');
       final waitableHandle = host.insertWaitable(waitable);
 
       expect(program.invoke(4, <Object?>[waitableHandle, setHandle]), isNull);
@@ -349,8 +349,8 @@ void main() {
       ]);
       await Future<void>.delayed(Duration.zero);
       waitable.setPendingEvent(
-        () => const WASIComponentWaitableEvent(
-          code: WASIComponentWaitableEventCode.futureRead,
+        () => const ComponentWaitableEvent(
+          code: ComponentWaitableEventCode.futureRead,
           payload1: 9,
           payload2: 0,
         ),
@@ -368,31 +368,31 @@ void main() {
     test(
       'passes cancellable flags to waitable poll and wait operations',
       () async {
-        final host = WASIComponentWaitableHost();
+        final host = ComponentWaitableHost();
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
-        final program = WASIComponentCanonicalWaitableProgram(
+        final program = ComponentCanonicalWaitableProgram(
           operations: [
             host.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.waitableSetNew,
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.waitableSetNew,
               ),
             ),
             host.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.waitableSetPoll,
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.waitableSetPoll,
                 isCancellable: true,
               ),
             ),
             host.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.waitableSetWait,
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.waitableSetWait,
                 isCancellable: true,
               ),
             ),
             host.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.waitableSetDrop,
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.waitableSetDrop,
               ),
             ),
           ],
@@ -420,12 +420,12 @@ void main() {
     );
 
     test('rejects non-waitable canonical definitions', () {
-      final host = WASIComponentWaitableHost();
+      final host = ComponentWaitableHost();
 
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.streamNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.streamNew,
             typeIndex: 0,
           ),
         ),

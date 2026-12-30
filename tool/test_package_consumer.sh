@@ -8,7 +8,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/wasd" "$work/app/example" "$work/app/test/support" "$work/app/test/fixtures"
 cp -R lib pubspec.yaml "$work/wasd/"
 cp example/wasm_cli.dart "$work/app/example/"
-cp test/{readme_snippets,wasm_core_features,wasm_store,wasi_component_public_api,wasi_preview2_conformance,wasi_preview2_http_proxy_conformance,wasi_preview3_worlds}_test.dart "$work/app/test/"
+cp test/{readme_snippets,wasm_core_features,wasm_store,component_public_api,wasi_component_public_api,wasi_preview2_conformance,wasi_preview2_http_proxy_conformance,wasi_preview3_worlds}_test.dart "$work/app/test/"
 cp test/support/{core_multi_memory_fixtures,host_tag_fixtures,public_api_sentinels,wasm_fixtures,fixture*,host_fs*,node_host_fs*,runtime_environment*}.dart "$work/app/test/support/"
 cp -R test/fixtures/wasi_preview{2,3} "$work/app/test/fixtures/"
 

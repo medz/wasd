@@ -63,9 +63,9 @@ compiled module with an independent budget.
   Initial allocations over budget throw `WasmLimitError`. Denied guest
   growth returns -1. Previously allocated capacity stays charged, including
   after a failed start or when a Dart object becomes unreachable.
-- `WASIComponentResourceTable(maxHandles: ...)` caps live handles across
+- `ComponentResourceTable(maxHandles: ...)` caps live handles across
   allocation scopes, including borrow aliases. Dropping a handle restores
-  capacity. A `WasmComponentRuntime` or Preview2/3 runner supplied with a
+  capacity. A `ComponentRuntime` or Preview2/3 runner supplied with a
   `store` shares it with nested Core modules.
 
 These limits exclude compilation, guest GC objects, runtime overhead, host

@@ -14,18 +14,18 @@ export 'canonical_trap.dart';
 /// It implements the Canonical ABI `alignment`/`elem_size`/`load`/`store` path
 /// used by stream/future copy buffers. Dynamic string/list values are
 /// represented by their canonical `(ptr, len)` record and use
-/// [WASIComponentCanonicalRealloc] when storing payloads.
+/// [ComponentCanonicalRealloc] when storing payloads.
 /// Resource handle-table semantics and borrow tracking are reported as
 /// unsupported instead of being approximated. Resource and error-context
 /// handles can be represented as plain canonical `u32` values when the caller
 /// supplies a handle-aware adapter plan. Owned resource handles can also use
 /// that same canonical `u32` memory representation for stream/future element
 /// copy buffers.
-final class WASIComponentCanonicalValueMemoryCodec {
-  const WASIComponentCanonicalValueMemoryCodec._(this._layout);
+final class ComponentCanonicalValueMemoryCodec {
+  const ComponentCanonicalValueMemoryCodec._(this._layout);
 
   /// Canonical memory codec for handle values represented as `u32`.
-  static const canonicalU32Handle = WASIComponentCanonicalValueMemoryCodec._(
+  static const canonicalU32Handle = ComponentCanonicalValueMemoryCodec._(
     _canonicalU32HandleLayout,
   );
 
@@ -33,18 +33,16 @@ final class WASIComponentCanonicalValueMemoryCodec {
   ///
   /// Returns `null` when [type] contains component resource handles, borrows,
   /// nested stream/future values, or an invalid type index.
-  static WASIComponentCanonicalValueMemoryCodec? fromValueType(
-    WasmComponentValueType type,
-    List<WasmComponentTypeDefinition> definitions, {
-    WasmComponentTypeScope? typeScope,
+  static ComponentCanonicalValueMemoryCodec? fromValueType(
+    ComponentValueType type,
+    List<ComponentTypeDefinition> definitions, {
+    ComponentTypeScope? typeScope,
   }) {
     final layout = _LayoutResolver(
       definitions,
       typeScope: typeScope,
     ).resolveValueType(type);
-    return layout == null
-        ? null
-        : WASIComponentCanonicalValueMemoryCodec._(layout);
+    return layout == null ? null : ComponentCanonicalValueMemoryCodec._(layout);
   }
 
   /// Builds a Canonical ABI memory codec for adapter value boundaries.
@@ -54,10 +52,10 @@ final class WASIComponentCanonicalValueMemoryCodec {
   /// stream/future endpoints. It does not validate handle ownership, transfer,
   /// drop, or borrow lifetime semantics; adapter hosts must apply those while
   /// converting the raw handles.
-  static WASIComponentCanonicalValueMemoryCodec? fromAdapterValueType(
-    WasmComponentValueType type,
-    List<WasmComponentTypeDefinition> definitions, {
-    WasmComponentTypeScope? typeScope,
+  static ComponentCanonicalValueMemoryCodec? fromAdapterValueType(
+    ComponentValueType type,
+    List<ComponentTypeDefinition> definitions, {
+    ComponentTypeScope? typeScope,
   }) {
     final layout = _LayoutResolver(
       definitions,
@@ -65,9 +63,7 @@ final class WASIComponentCanonicalValueMemoryCodec {
       allowAsyncHandles: true,
       typeScope: typeScope,
     ).resolveValueType(type);
-    return layout == null
-        ? null
-        : WASIComponentCanonicalValueMemoryCodec._(layout);
+    return layout == null ? null : ComponentCanonicalValueMemoryCodec._(layout);
   }
 
   /// Builds a Canonical ABI memory codec for stream/future element buffers.
@@ -75,19 +71,17 @@ final class WASIComponentCanonicalValueMemoryCodec {
   /// This treats owned resource handles as canonical `u32` values. Borrowed
   /// handles remain unsupported here because stream/future payload storage
   /// cannot extend a borrow lifetime through the byte codec.
-  static WASIComponentCanonicalValueMemoryCodec? fromAsyncElementType(
-    WasmComponentValueType type,
-    List<WasmComponentTypeDefinition> definitions, {
-    WasmComponentTypeScope? typeScope,
+  static ComponentCanonicalValueMemoryCodec? fromAsyncElementType(
+    ComponentValueType type,
+    List<ComponentTypeDefinition> definitions, {
+    ComponentTypeScope? typeScope,
   }) {
     final layout = _LayoutResolver(
       definitions,
       handleMode: _ResourceHandleMemoryMode.ownOnly,
       typeScope: typeScope,
     ).resolveValueType(type);
-    return layout == null
-        ? null
-        : WASIComponentCanonicalValueMemoryCodec._(layout);
+    return layout == null ? null : ComponentCanonicalValueMemoryCodec._(layout);
   }
 
   final _CanonicalValueLayout _layout;
@@ -99,7 +93,7 @@ final class WASIComponentCanonicalValueMemoryCodec {
   int get alignment => _layout.alignment;
 
   /// Primitive type for primitive layouts; otherwise `null`.
-  WasmComponentPrimitiveValueType? get primitive => _layout.primitive;
+  ComponentPrimitiveValueType? get primitive => _layout.primitive;
 
   /// Whether storing this value may need a canonical realloc callback.
   bool get requiresRealloc => _layout.requiresRealloc;
@@ -108,8 +102,8 @@ final class WASIComponentCanonicalValueMemoryCodec {
   Object? load(
     wasm.Memory memory,
     int pointer, {
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   }) {
     final bytes = Uint8List.view(memory.buffer);
     _checkMemoryRange(bytes, pointer, _layout.byteLength, _layout.alignment);
@@ -127,8 +121,8 @@ final class WASIComponentCanonicalValueMemoryCodec {
     wasm.Memory memory,
     int pointer,
     String name, {
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   }) {
     final bytes = Uint8List.view(memory.buffer);
     _checkMemoryRange(bytes, pointer, _layout.byteLength, _layout.alignment);
@@ -147,8 +141,8 @@ final class WASIComponentCanonicalValueMemoryCodec {
     wasm.Memory memory,
     int pointer,
     int elementCount, {
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   }) {
     RangeError.checkNotNegative(elementCount, 'elementCount');
     final bytes = Uint8List.view(memory.buffer);
@@ -178,8 +172,8 @@ final class WASIComponentCanonicalValueMemoryCodec {
     int pointer,
     int elementCount,
     String name, {
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   }) {
     RangeError.checkNotNegative(elementCount, 'elementCount');
     final bytes = Uint8List.view(memory.buffer);
@@ -209,9 +203,9 @@ final class WASIComponentCanonicalValueMemoryCodec {
     wasm.Memory memory,
     int pointer,
     Object? value, {
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   }) {
     final bytes = Uint8List.view(memory.buffer);
     _checkMemoryRange(bytes, pointer, _layout.byteLength, _layout.alignment);
@@ -230,9 +224,9 @@ final class WASIComponentCanonicalValueMemoryCodec {
     wasm.Memory memory,
     int pointer,
     List<Object?> values, {
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   }) {
     final bytes = Uint8List.view(memory.buffer);
     _checkMemoryRange(
@@ -258,16 +252,16 @@ final class WASIComponentCanonicalValueMemoryCodec {
   }
 
   /// Loads a list or despecialized map from a flat `(ptr, len)` pair.
-  WasmComponentValueData loadFlatList(
+  ComponentValueData loadFlatList(
     wasm.Memory memory,
     int pointer,
     int length, {
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   }) {
     final layout = _layout;
     if (layout is! _ListLayout) {
-      throw StateError('WASI component canonical value expected list layout.');
+      throw StateError('Component canonical value expected list layout.');
     }
     final bytes = Uint8List.view(memory.buffer);
     return layout.loadFlat(
@@ -284,17 +278,17 @@ final class WASIComponentCanonicalValueMemoryCodec {
   ({int pointer, int length}) storeFlatList(
     wasm.Memory memory,
     Object? value, {
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   }) {
     final layout = _layout;
     if (layout is! _ListLayout) {
-      throw StateError('WASI component canonical value expected list layout.');
+      throw StateError('Component canonical value expected list layout.');
     }
-    if (value is! WasmComponentValueData || value.kind != layout.kind) {
+    if (value is! ComponentValueData || value.kind != layout.kind) {
       throw StateError(
-        'WASI component canonical value expected ${layout.kind.name} data.',
+        'Component canonical value expected ${layout.kind.name} data.',
       );
     }
     validate('list', value);
@@ -318,14 +312,14 @@ final class WASIComponentCanonicalValueMemoryCodec {
     Uint8List bytes,
     int pointer,
     String name,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     final value = _layout.load(memory, data, bytes, pointer, stringEncoding);
     // Layout loads either produce the canonical shape or throw while decoding.
     if (value is T) {
       return value;
     }
-    throw StateError('WASI component canonical value $name expected $T.');
+    throw StateError('Component canonical value $name expected $T.');
   }
 }
 
@@ -337,26 +331,26 @@ final class _LayoutResolver {
     this.typeScope,
   });
 
-  final List<WasmComponentTypeDefinition> definitions;
+  final List<ComponentTypeDefinition> definitions;
   final _ResourceHandleMemoryMode handleMode;
   final bool allowAsyncHandles;
-  final WasmComponentTypeScope? typeScope;
+  final ComponentTypeScope? typeScope;
   final Map<Object, _CanonicalValueLayout?> _cache =
       <Object, _CanonicalValueLayout?>{};
   final Set<Object> _visiting = <Object>{};
 
-  _CanonicalValueLayout? resolveValueType(WasmComponentValueType type) =>
+  _CanonicalValueLayout? resolveValueType(ComponentValueType type) =>
       _resolveValueType(type, typeScope);
 
   _CanonicalValueLayout? _resolveValueType(
-    WasmComponentValueType type,
-    WasmComponentTypeScope? scope,
+    ComponentValueType type,
+    ComponentTypeScope? scope,
   ) {
     switch (type.kind) {
-      case WasmComponentValueTypeKind.primitive:
+      case ComponentValueTypeKind.primitive:
         final primitive = type.primitive;
         return primitive == null ? null : _primitiveLayout(primitive);
-      case WasmComponentValueTypeKind.typeIndex:
+      case ComponentValueTypeKind.typeIndex:
         final typeIndex = type.typeIndex;
         final definitionContext = scope?.definitionContextAt(typeIndex);
         if (typeIndex == null ||
@@ -376,7 +370,7 @@ final class _LayoutResolver {
             definitionContext?.definition ?? definitions[typeIndex];
         final definedValue = definition.definedValue;
         final layout =
-            definition.kind == WasmComponentTypeKind.definedValue &&
+            definition.kind == ComponentTypeKind.definedValue &&
                 definedValue != null
             ? _resolveDefinedValue(
                 definedValue,
@@ -390,14 +384,14 @@ final class _LayoutResolver {
   }
 
   _CanonicalValueLayout? _resolveDefinedValue(
-    WasmComponentDefinedValueType type,
-    WasmComponentTypeScope? scope,
+    ComponentDefinedValueType type,
+    ComponentTypeScope? scope,
   ) {
     switch (type.kind) {
-      case WasmComponentDefinedValueTypeKind.primitive:
+      case ComponentDefinedValueTypeKind.primitive:
         final primitive = type.primitive;
         return primitive == null ? null : _primitiveLayout(primitive);
-      case WasmComponentDefinedValueTypeKind.record:
+      case ComponentDefinedValueTypeKind.record:
         final fields = <_FieldLayout>[];
         for (final field in type.fields) {
           final layout = _resolveValueType(field.type, scope);
@@ -406,8 +400,8 @@ final class _LayoutResolver {
           }
           fields.add(_FieldLayout(field.label, layout));
         }
-        return _RecordLayout(WasmComponentValueDataKind.record, fields);
-      case WasmComponentDefinedValueTypeKind.tuple:
+        return _RecordLayout(ComponentValueDataKind.record, fields);
+      case ComponentDefinedValueTypeKind.tuple:
         final fields = <_FieldLayout>[];
         for (var i = 0; i < type.types.length; i++) {
           final layout = _resolveValueType(type.types[i], scope);
@@ -416,8 +410,8 @@ final class _LayoutResolver {
           }
           fields.add(_FieldLayout('$i', layout));
         }
-        return _RecordLayout(WasmComponentValueDataKind.tuple, fields);
-      case WasmComponentDefinedValueTypeKind.fixedList:
+        return _RecordLayout(ComponentValueDataKind.tuple, fields);
+      case ComponentDefinedValueTypeKind.fixedList:
         final elementType = type.elementType;
         final fixedLength = type.fixedLength;
         if (elementType == null || fixedLength == null) {
@@ -427,14 +421,14 @@ final class _LayoutResolver {
         return elementLayout == null
             ? null
             : _FixedListLayout(elementLayout, fixedLength);
-      case WasmComponentDefinedValueTypeKind.list:
+      case ComponentDefinedValueTypeKind.list:
         final elementType = type.elementType;
         if (elementType == null) {
           return null;
         }
         final elementLayout = _resolveValueType(elementType, scope);
         return elementLayout == null ? null : _ListLayout(elementLayout);
-      case WasmComponentDefinedValueTypeKind.map:
+      case ComponentDefinedValueTypeKind.map:
         final keyType = type.keyType;
         final valueType = type.valueType;
         if (keyType == null || valueType == null) {
@@ -456,49 +450,46 @@ final class _LayoutResolver {
         if (keyLayout == null ||
             valueLayout == null ||
             keyPrimitive == null ||
-            keyPrimitive == WasmComponentPrimitiveValueType.f32 ||
-            keyPrimitive == WasmComponentPrimitiveValueType.f64 ||
-            keyPrimitive == WasmComponentPrimitiveValueType.errorContext) {
+            keyPrimitive == ComponentPrimitiveValueType.f32 ||
+            keyPrimitive == ComponentPrimitiveValueType.f64 ||
+            keyPrimitive == ComponentPrimitiveValueType.errorContext) {
           return null;
         }
         return _ListLayout(
-          _RecordLayout(WasmComponentValueDataKind.tuple, [
+          _RecordLayout(ComponentValueDataKind.tuple, [
             _FieldLayout('0', keyLayout),
             _FieldLayout('1', valueLayout),
           ]),
-          kind: WasmComponentValueDataKind.map,
+          kind: ComponentValueDataKind.map,
         );
-      case WasmComponentDefinedValueTypeKind.flags:
+      case ComponentDefinedValueTypeKind.flags:
         return _FlagsLayout(type.labels);
-      case WasmComponentDefinedValueTypeKind.variant:
+      case ComponentDefinedValueTypeKind.variant:
         return _variantLayout(
           type.cases,
-          WasmComponentValueDataKind.variant,
+          ComponentValueDataKind.variant,
           scope,
         );
-      case WasmComponentDefinedValueTypeKind.enumeration:
+      case ComponentDefinedValueTypeKind.enumeration:
         return _variantLayout(
-          [
-            for (final label in type.labels)
-              WasmComponentVariantCase(label: label),
-          ],
-          WasmComponentValueDataKind.enumeration,
+          [for (final label in type.labels) ComponentVariantCase(label: label)],
+          ComponentValueDataKind.enumeration,
           scope,
         );
-      case WasmComponentDefinedValueTypeKind.option:
-        final cases = <WasmComponentVariantCase>[
-          const WasmComponentVariantCase(label: 'none'),
-          WasmComponentVariantCase(label: 'some', type: type.elementType),
+      case ComponentDefinedValueTypeKind.option:
+        final cases = <ComponentVariantCase>[
+          const ComponentVariantCase(label: 'none'),
+          ComponentVariantCase(label: 'some', type: type.elementType),
         ];
-        return _variantLayout(cases, WasmComponentValueDataKind.option, scope);
-      case WasmComponentDefinedValueTypeKind.result:
-        final cases = <WasmComponentVariantCase>[
-          WasmComponentVariantCase(label: 'ok', type: type.okType),
-          WasmComponentVariantCase(label: 'error', type: type.errorType),
+        return _variantLayout(cases, ComponentValueDataKind.option, scope);
+      case ComponentDefinedValueTypeKind.result:
+        final cases = <ComponentVariantCase>[
+          ComponentVariantCase(label: 'ok', type: type.okType),
+          ComponentVariantCase(label: 'error', type: type.errorType),
         ];
-        return _variantLayout(cases, WasmComponentValueDataKind.result, scope);
-      case WasmComponentDefinedValueTypeKind.own:
-      case WasmComponentDefinedValueTypeKind.borrow:
+        return _variantLayout(cases, ComponentValueDataKind.result, scope);
+      case ComponentDefinedValueTypeKind.own:
+      case ComponentDefinedValueTypeKind.borrow:
         final typeIndex = type.typeIndex;
         final resourceDefinition =
             scope?.definitionAt(typeIndex) ??
@@ -508,31 +499,31 @@ final class _LayoutResolver {
                 ? definitions[typeIndex]
                 : null);
         if (!_allowsResourceHandle(type.kind) ||
-            resourceDefinition?.kind != WasmComponentTypeKind.resource) {
+            resourceDefinition?.kind != ComponentTypeKind.resource) {
           return null;
         }
         return _canonicalU32HandleLayout;
-      case WasmComponentDefinedValueTypeKind.stream:
-      case WasmComponentDefinedValueTypeKind.future:
+      case ComponentDefinedValueTypeKind.stream:
+      case ComponentDefinedValueTypeKind.future:
         return allowAsyncHandles ? _canonicalU32HandleLayout : null;
     }
   }
 
-  bool _allowsResourceHandle(WasmComponentDefinedValueTypeKind kind) {
+  bool _allowsResourceHandle(ComponentDefinedValueTypeKind kind) {
     return switch (handleMode) {
       _ResourceHandleMemoryMode.none => false,
       _ResourceHandleMemoryMode.ownOnly =>
-        kind == WasmComponentDefinedValueTypeKind.own,
+        kind == ComponentDefinedValueTypeKind.own,
       _ResourceHandleMemoryMode.ownAndBorrow =>
-        kind == WasmComponentDefinedValueTypeKind.own ||
-            kind == WasmComponentDefinedValueTypeKind.borrow,
+        kind == ComponentDefinedValueTypeKind.own ||
+            kind == ComponentDefinedValueTypeKind.borrow,
     };
   }
 
   _CanonicalValueLayout? _variantLayout(
-    List<WasmComponentVariantCase> cases,
-    WasmComponentValueDataKind kind,
-    WasmComponentTypeScope? scope,
+    List<ComponentVariantCase> cases,
+    ComponentValueDataKind kind,
+    ComponentTypeScope? scope,
   ) {
     final caseLayouts = <_CaseLayout>[];
     for (final case_ in cases) {
@@ -552,7 +543,7 @@ final class _LayoutResolver {
 enum _ResourceHandleMemoryMode { none, ownOnly, ownAndBorrow }
 
 const _canonicalU32HandleLayout = _PrimitiveLayout(
-  WasmComponentPrimitiveValueType.u32,
+  ComponentPrimitiveValueType.u32,
   4,
   4,
 );
@@ -563,7 +554,7 @@ abstract final class _CanonicalValueLayout {
   int get byteLength;
   int get alignment;
   CanonicalLayout get size => CanonicalLayout(byteLength, alignment);
-  WasmComponentPrimitiveValueType? get primitive => null;
+  ComponentPrimitiveValueType? get primitive => null;
   bool get requiresRealloc => false;
 
   Object? load(
@@ -571,30 +562,30 @@ abstract final class _CanonicalValueLayout {
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   );
-  WasmComponentValueData loadData(
+  ComponentValueData loadData(
     wasm.Memory memory,
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   );
   void store(
     wasm.Memory memory,
     ByteData data,
     int pointer,
     Object? value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   );
   void storeData(
     wasm.Memory memory,
     ByteData data,
     int pointer,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   );
   void validate(String name, Object? value);
 }
@@ -603,7 +594,7 @@ final class _PrimitiveLayout extends _CanonicalValueLayout {
   const _PrimitiveLayout(this.primitive, this.byteLength, this.alignment);
 
   @override
-  final WasmComponentPrimitiveValueType primitive;
+  final ComponentPrimitiveValueType primitive;
 
   @override
   final int byteLength;
@@ -617,18 +608,18 @@ final class _PrimitiveLayout extends _CanonicalValueLayout {
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     return _readPrimitive(data, pointer, primitive);
   }
 
   @override
-  WasmComponentValueData loadData(
+  ComponentValueData loadData(
     wasm.Memory memory,
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     final value = load(memory, data, bytes, pointer, stringEncoding);
     return _primitiveData(
@@ -644,8 +635,8 @@ final class _PrimitiveLayout extends _CanonicalValueLayout {
     ByteData data,
     int pointer,
     Object? value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     _writePrimitive(
       data,
@@ -660,9 +651,9 @@ final class _PrimitiveLayout extends _CanonicalValueLayout {
     wasm.Memory memory,
     ByteData data,
     int pointer,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     store(
       memory,
@@ -677,7 +668,7 @@ final class _PrimitiveLayout extends _CanonicalValueLayout {
   @override
   void validate(String name, Object? value) {
     var candidate = value;
-    if (value is WasmComponentValueData) {
+    if (value is ComponentValueData) {
       try {
         candidate = _primitiveValueFromData(primitive, value);
       } on StateError {
@@ -688,7 +679,7 @@ final class _PrimitiveLayout extends _CanonicalValueLayout {
       return;
     }
     throw StateError(
-      'WASI component canonical value $name expected ${primitive.name}.',
+      'Component canonical value $name expected ${primitive.name}.',
     );
   }
 }
@@ -703,8 +694,8 @@ final class _StringLayout extends _CanonicalValueLayout {
   int get alignment => 4;
 
   @override
-  WasmComponentPrimitiveValueType get primitive =>
-      WasmComponentPrimitiveValueType.string;
+  ComponentPrimitiveValueType get primitive =>
+      ComponentPrimitiveValueType.string;
 
   @override
   bool get requiresRealloc => true;
@@ -715,25 +706,21 @@ final class _StringLayout extends _CanonicalValueLayout {
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    return readWASIComponentCanonicalStringRecord(
-      memory,
-      pointer,
-      stringEncoding,
-    );
+    return readComponentCanonicalStringRecord(memory, pointer, stringEncoding);
   }
 
   @override
-  WasmComponentValueData loadData(
+  ComponentValueData loadData(
     wasm.Memory memory,
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.string,
+    return ComponentValueData(
+      kind: ComponentValueDataKind.string,
       rawBytes: _copyRawBytes(bytes, pointer, byteLength),
       string: load(memory, data, bytes, pointer, stringEncoding),
     );
@@ -745,17 +732,17 @@ final class _StringLayout extends _CanonicalValueLayout {
     ByteData data,
     int pointer,
     Object? value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     final string = _stringValue(value);
-    final memoryString = writeWASIComponentCanonicalString(
+    final memoryString = writeComponentCanonicalString(
       memory,
       _requireRealloc(realloc, 'string'),
       string,
       stringEncoding,
     );
-    writeWASIComponentMemoryStringRecord(memory, pointer, memoryString);
+    writeComponentMemoryStringRecord(memory, pointer, memoryString);
   }
 
   @override
@@ -763,9 +750,9 @@ final class _StringLayout extends _CanonicalValueLayout {
     wasm.Memory memory,
     ByteData data,
     int pointer,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     store(memory, data, pointer, value, realloc, stringEncoding);
   }
@@ -775,26 +762,24 @@ final class _StringLayout extends _CanonicalValueLayout {
     if (value is String) {
       return;
     }
-    if (value is WasmComponentValueData &&
-        value.kind == WasmComponentValueDataKind.string &&
+    if (value is ComponentValueData &&
+        value.kind == ComponentValueDataKind.string &&
         value.string != null) {
       return;
     }
-    throw StateError(
-      'WASI component canonical value $name expected string data.',
-    );
+    throw StateError('Component canonical value $name expected string data.');
   }
 
   String _stringValue(Object? value) {
     if (value is String) {
       return value;
     }
-    if (value is WasmComponentValueData &&
-        value.kind == WasmComponentValueDataKind.string &&
+    if (value is ComponentValueData &&
+        value.kind == ComponentValueDataKind.string &&
         value.string != null) {
       return value.string!;
     }
-    throw StateError('WASI component canonical value expected string data.');
+    throw StateError('Component canonical value expected string data.');
   }
 }
 
@@ -809,7 +794,7 @@ final class _RecordLayout extends _CanonicalValueLayout {
   _RecordLayout(this.kind, this.fields)
     : _size = CanonicalLayout.record(fields.map((field) => field.layout.size));
 
-  final WasmComponentValueDataKind kind;
+  final ComponentValueDataKind kind;
   final List<_FieldLayout> fields;
   final CanonicalLayout _size;
 
@@ -829,21 +814,21 @@ final class _RecordLayout extends _CanonicalValueLayout {
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     return loadData(memory, data, bytes, pointer, stringEncoding);
   }
 
   @override
-  WasmComponentValueData loadData(
+  ComponentValueData loadData(
     wasm.Memory memory,
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     var cursor = pointer;
-    final items = List<WasmComponentValueData>.generate(fields.length, (index) {
+    final items = List<ComponentValueData>.generate(fields.length, (index) {
       final field = fields[index];
       cursor = CanonicalLayout.align(cursor, field.layout.alignment);
       final item = field.layout.loadData(
@@ -856,10 +841,10 @@ final class _RecordLayout extends _CanonicalValueLayout {
       cursor += field.layout.byteLength;
       return item;
     }, growable: false);
-    return WasmComponentValueData(
+    return ComponentValueData(
       kind: kind,
       rawBytes: _copyRawBytes(bytes, pointer, byteLength),
-      items: List<WasmComponentValueData>.unmodifiable(items),
+      items: List<ComponentValueData>.unmodifiable(items),
     );
   }
 
@@ -869,13 +854,11 @@ final class _RecordLayout extends _CanonicalValueLayout {
     ByteData data,
     int pointer,
     Object? value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    if (value is! WasmComponentValueData || value.kind != kind) {
-      throw StateError(
-        'WASI component canonical value expected ${kind.name} data.',
-      );
+    if (value is! ComponentValueData || value.kind != kind) {
+      throw StateError('Component canonical value expected ${kind.name} data.');
     }
     storeData(memory, data, pointer, value, realloc, stringEncoding);
   }
@@ -885,14 +868,14 @@ final class _RecordLayout extends _CanonicalValueLayout {
     wasm.Memory memory,
     ByteData data,
     int pointer,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     final items = value.itemValues;
     if (value.kind != kind || items.length != fields.length) {
       throw StateError(
-        'WASI component canonical value expected ${kind.name} with '
+        'Component canonical value expected ${kind.name} with '
         '${fields.length} items.',
       );
     }
@@ -917,7 +900,7 @@ final class _RecordLayout extends _CanonicalValueLayout {
 
   @override
   void validate(String name, Object? value) {
-    if (value is WasmComponentValueData &&
+    if (value is ComponentValueData &&
         value.kind == kind &&
         value.itemValues.length == fields.length) {
       for (var i = 0; i < fields.length; i++) {
@@ -929,7 +912,7 @@ final class _RecordLayout extends _CanonicalValueLayout {
       return;
     }
     throw StateError(
-      'WASI component canonical value $name expected ${kind.name} data.',
+      'Component canonical value $name expected ${kind.name} data.',
     );
   }
 }
@@ -955,20 +938,20 @@ final class _FixedListLayout extends _CanonicalValueLayout {
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     return loadData(memory, data, bytes, pointer, stringEncoding);
   }
 
   @override
-  WasmComponentValueData loadData(
+  ComponentValueData loadData(
     wasm.Memory memory,
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    final items = List<WasmComponentValueData>.generate(
+    final items = List<ComponentValueData>.generate(
       length,
       (index) => elementLayout.loadData(
         memory,
@@ -979,10 +962,10 @@ final class _FixedListLayout extends _CanonicalValueLayout {
       ),
       growable: false,
     );
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.fixedList,
+    return ComponentValueData(
+      kind: ComponentValueDataKind.fixedList,
       rawBytes: _copyRawBytes(bytes, pointer, byteLength),
-      items: List<WasmComponentValueData>.unmodifiable(items),
+      items: List<ComponentValueData>.unmodifiable(items),
     );
   }
 
@@ -992,14 +975,12 @@ final class _FixedListLayout extends _CanonicalValueLayout {
     ByteData data,
     int pointer,
     Object? value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    if (value is! WasmComponentValueData ||
-        value.kind != WasmComponentValueDataKind.fixedList) {
-      throw StateError(
-        'WASI component canonical value expected fixedList data.',
-      );
+    if (value is! ComponentValueData ||
+        value.kind != ComponentValueDataKind.fixedList) {
+      throw StateError('Component canonical value expected fixedList data.');
     }
     storeData(memory, data, pointer, value, realloc, stringEncoding);
   }
@@ -1009,14 +990,14 @@ final class _FixedListLayout extends _CanonicalValueLayout {
     wasm.Memory memory,
     ByteData data,
     int pointer,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    if (value.kind != WasmComponentValueDataKind.fixedList ||
+    if (value.kind != ComponentValueDataKind.fixedList ||
         value.items.length != length) {
       throw StateError(
-        'WASI component canonical value expected fixedList with $length items.',
+        'Component canonical value expected fixedList with $length items.',
       );
     }
     for (var i = 0; i < length; i++) {
@@ -1036,8 +1017,8 @@ final class _FixedListLayout extends _CanonicalValueLayout {
 
   @override
   void validate(String name, Object? value) {
-    if (value is WasmComponentValueData &&
-        value.kind == WasmComponentValueDataKind.fixedList &&
+    if (value is ComponentValueData &&
+        value.kind == ComponentValueDataKind.fixedList &&
         value.items.length == length) {
       for (var i = 0; i < length; i++) {
         elementLayout.validate('$name[$i]', value.items[i]);
@@ -1045,7 +1026,7 @@ final class _FixedListLayout extends _CanonicalValueLayout {
       return;
     }
     throw StateError(
-      'WASI component canonical value $name expected fixedList data.',
+      'Component canonical value $name expected fixedList data.',
     );
   }
 }
@@ -1053,11 +1034,11 @@ final class _FixedListLayout extends _CanonicalValueLayout {
 final class _ListLayout extends _CanonicalValueLayout {
   const _ListLayout(
     this.elementLayout, {
-    this.kind = WasmComponentValueDataKind.list,
+    this.kind = ComponentValueDataKind.list,
   });
 
   final _CanonicalValueLayout elementLayout;
-  final WasmComponentValueDataKind kind;
+  final ComponentValueDataKind kind;
 
   @override
   int get byteLength => 8;
@@ -1074,18 +1055,18 @@ final class _ListLayout extends _CanonicalValueLayout {
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     return loadData(memory, data, bytes, pointer, stringEncoding);
   }
 
   @override
-  WasmComponentValueData loadData(
+  ComponentValueData loadData(
     wasm.Memory memory,
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     final payloadPointer = data.getUint32(pointer, Endian.little);
     final length = data.getUint32(pointer + 4, Endian.little);
@@ -1100,13 +1081,13 @@ final class _ListLayout extends _CanonicalValueLayout {
     );
   }
 
-  WasmComponentValueData loadFlat(
+  ComponentValueData loadFlat(
     wasm.Memory memory,
     ByteData data,
     Uint8List bytes,
     int payloadPointer,
     int length,
-    WASIComponentCanonicalStringEncoding stringEncoding, {
+    ComponentCanonicalStringEncoding stringEncoding, {
     Uint8List? rawBytes,
   }) {
     _checkU32(length, 'list length');
@@ -1119,7 +1100,7 @@ final class _ListLayout extends _CanonicalValueLayout {
         elementLayout.alignment,
       );
     }
-    final items = List<WasmComponentValueData>.generate(
+    final items = List<ComponentValueData>.generate(
       length,
       (index) => elementLayout.loadData(
         memory,
@@ -1130,10 +1111,10 @@ final class _ListLayout extends _CanonicalValueLayout {
       ),
       growable: false,
     );
-    return WasmComponentValueData(
+    return ComponentValueData(
       kind: kind,
       rawBytes: rawBytes ?? Uint8List(0),
-      items: List<WasmComponentValueData>.unmodifiable(items),
+      items: List<ComponentValueData>.unmodifiable(items),
     );
   }
 
@@ -1143,13 +1124,11 @@ final class _ListLayout extends _CanonicalValueLayout {
     ByteData data,
     int pointer,
     Object? value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    if (value is! WasmComponentValueData || value.kind != kind) {
-      throw StateError(
-        'WASI component canonical value expected ${kind.name} data.',
-      );
+    if (value is! ComponentValueData || value.kind != kind) {
+      throw StateError('Component canonical value expected ${kind.name} data.');
     }
     storeData(memory, data, pointer, value, realloc, stringEncoding);
   }
@@ -1159,14 +1138,12 @@ final class _ListLayout extends _CanonicalValueLayout {
     wasm.Memory memory,
     ByteData data,
     int pointer,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     if (value.kind != kind) {
-      throw StateError(
-        'WASI component canonical value expected ${kind.name} data.',
-      );
+      throw StateError('Component canonical value expected ${kind.name} data.');
     }
     final payloadPointer = _storeListPayload(
       memory,
@@ -1183,14 +1160,12 @@ final class _ListLayout extends _CanonicalValueLayout {
   ({int pointer, int length}) storeFlat(
     wasm.Memory memory,
     ByteData data,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     if (value.kind != kind) {
-      throw StateError(
-        'WASI component canonical value expected ${kind.name} data.',
-      );
+      throw StateError('Component canonical value expected ${kind.name} data.');
     }
     return (
       pointer: _storeListPayload(memory, data, value, realloc, stringEncoding),
@@ -1200,23 +1175,23 @@ final class _ListLayout extends _CanonicalValueLayout {
 
   @override
   void validate(String name, Object? value) {
-    if (value is WasmComponentValueData && value.kind == kind) {
+    if (value is ComponentValueData && value.kind == kind) {
       for (var i = 0; i < value.itemValues.length; i++) {
         elementLayout.validate('$name[$i]', value.itemValues[i]);
       }
       return;
     }
     throw StateError(
-      'WASI component canonical value $name expected ${kind.name} data.',
+      'Component canonical value $name expected ${kind.name} data.',
     );
   }
 
   int _storeListPayload(
     wasm.Memory memory,
     ByteData data,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     final items = value.itemValues;
     _checkU32(items.length, 'list length');
@@ -1259,7 +1234,7 @@ int _listPayloadByteLength(_CanonicalValueLayout elementLayout, int length) {
   _checkU32(length, 'list length');
   final byteLength = elementLayout.byteLength * length;
   if (length > 0 && byteLength ~/ length != elementLayout.byteLength) {
-    throw RangeError('WASI component list payload byte length overflow.');
+    throw RangeError('component list payload byte length overflow.');
   }
   return byteLength;
 }
@@ -1282,18 +1257,18 @@ final class _FlagsLayout extends _CanonicalValueLayout {
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     return loadData(memory, data, bytes, pointer, stringEncoding);
   }
 
   @override
-  WasmComponentValueData loadData(
+  ComponentValueData loadData(
     wasm.Memory memory,
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     final bits = _readUnsigned(data, pointer, byteLength);
     final activeLabels = <String>[];
@@ -1302,8 +1277,8 @@ final class _FlagsLayout extends _CanonicalValueLayout {
         activeLabels.add(labels[i]);
       }
     }
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.flags,
+    return ComponentValueData(
+      kind: ComponentValueDataKind.flags,
       rawBytes: _copyRawBytes(bytes, pointer, byteLength),
       labels: List<String>.unmodifiable(activeLabels),
     );
@@ -1315,12 +1290,12 @@ final class _FlagsLayout extends _CanonicalValueLayout {
     ByteData data,
     int pointer,
     Object? value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    if (value is! WasmComponentValueData ||
-        value.kind != WasmComponentValueDataKind.flags) {
-      throw StateError('WASI component canonical value expected flags data.');
+    if (value is! ComponentValueData ||
+        value.kind != ComponentValueDataKind.flags) {
+      throw StateError('Component canonical value expected flags data.');
     }
     storeData(memory, data, pointer, value, realloc, stringEncoding);
   }
@@ -1330,9 +1305,9 @@ final class _FlagsLayout extends _CanonicalValueLayout {
     wasm.Memory memory,
     ByteData data,
     int pointer,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     validate('flags', value);
     var bits = 0;
@@ -1344,26 +1319,24 @@ final class _FlagsLayout extends _CanonicalValueLayout {
 
   @override
   void validate(String name, Object? value) {
-    if (value is WasmComponentValueData &&
-        value.kind == WasmComponentValueDataKind.flags) {
+    if (value is ComponentValueData &&
+        value.kind == ComponentValueDataKind.flags) {
       final seen = <String>{};
       for (final label in value.labels) {
         if (!labels.contains(label)) {
           throw StateError(
-            'WASI component canonical value $name has unknown flag $label.',
+            'Component canonical value $name has unknown flag $label.',
           );
         }
         if (!seen.add(label)) {
           throw StateError(
-            'WASI component canonical value $name has duplicate flag $label.',
+            'Component canonical value $name has duplicate flag $label.',
           );
         }
       }
       return;
     }
-    throw StateError(
-      'WASI component canonical value $name expected flags data.',
-    );
+    throw StateError('Component canonical value $name expected flags data.');
   }
 }
 
@@ -1382,7 +1355,7 @@ final class _VariantLayout extends _CanonicalValueLayout {
         cases.map((c) => c.layout?.size),
       );
 
-  final WasmComponentValueDataKind kind;
+  final ComponentValueDataKind kind;
   final List<_CaseLayout> cases;
   final int _discriminantByteLength;
   final CanonicalLayout _size;
@@ -1403,23 +1376,23 @@ final class _VariantLayout extends _CanonicalValueLayout {
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     return loadData(memory, data, bytes, pointer, stringEncoding);
   }
 
   @override
-  WasmComponentValueData loadData(
+  ComponentValueData loadData(
     wasm.Memory memory,
     ByteData data,
     Uint8List bytes,
     int pointer,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     final index = _readUnsigned(data, pointer, _discriminantByteLength);
     if (index >= cases.length) {
       throw ComponentInvalidDiscriminant(
-        'Invalid WASI component variant case index: $index.',
+        'Invalid component variant case index: $index.',
       );
     }
     final case_ = cases[index];
@@ -1431,14 +1404,14 @@ final class _VariantLayout extends _CanonicalValueLayout {
       payloadOffset,
       stringEncoding,
     );
-    return WasmComponentValueData(
+    return ComponentValueData(
       kind: kind,
       rawBytes: _copyRawBytes(bytes, pointer, byteLength),
       index: index,
       label: case_.label,
       associatedValue: associated,
-      isSome: kind == WasmComponentValueDataKind.option ? index == 1 : null,
-      isOk: kind == WasmComponentValueDataKind.result ? index == 0 : null,
+      isSome: kind == ComponentValueDataKind.option ? index == 1 : null,
+      isOk: kind == ComponentValueDataKind.result ? index == 0 : null,
     );
   }
 
@@ -1448,13 +1421,11 @@ final class _VariantLayout extends _CanonicalValueLayout {
     ByteData data,
     int pointer,
     Object? value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    if (value is! WasmComponentValueData || value.kind != kind) {
-      throw StateError(
-        'WASI component canonical value expected ${kind.name} data.',
-      );
+    if (value is! ComponentValueData || value.kind != kind) {
+      throw StateError('Component canonical value expected ${kind.name} data.');
     }
     storeData(memory, data, pointer, value, realloc, stringEncoding);
   }
@@ -1464,14 +1435,12 @@ final class _VariantLayout extends _CanonicalValueLayout {
     wasm.Memory memory,
     ByteData data,
     int pointer,
-    WasmComponentValueData value,
-    WASIComponentCanonicalRealloc? realloc,
-    WASIComponentCanonicalStringEncoding stringEncoding,
+    ComponentValueData value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
   ) {
     if (value.kind != kind) {
-      throw StateError(
-        'WASI component canonical value expected ${kind.name} data.',
-      );
+      throw StateError('Component canonical value expected ${kind.name} data.');
     }
     final index = _caseIndex(value);
     final layout = cases[index].layout;
@@ -1479,7 +1448,7 @@ final class _VariantLayout extends _CanonicalValueLayout {
     if (layout == null) {
       if (associated != null) {
         throw StateError(
-          'WASI component canonical value ${cases[index].label} must not have '
+          'Component canonical value ${cases[index].label} must not have '
           'payload.',
         );
       }
@@ -1490,7 +1459,7 @@ final class _VariantLayout extends _CanonicalValueLayout {
     final payload = associated;
     if (payload == null) {
       throw StateError(
-        'WASI component canonical value ${cases[index].label} needs payload.',
+        'Component canonical value ${cases[index].label} needs payload.',
       );
     }
     layout.validate('${kind.name}.${cases[index].label}', payload);
@@ -1508,7 +1477,7 @@ final class _VariantLayout extends _CanonicalValueLayout {
 
   @override
   void validate(String name, Object? value) {
-    if (value is WasmComponentValueData && value.kind == kind) {
+    if (value is ComponentValueData && value.kind == kind) {
       final index = _caseIndex(value);
       final layout = cases[index].layout;
       final associated = value.associatedValue;
@@ -1521,18 +1490,16 @@ final class _VariantLayout extends _CanonicalValueLayout {
       }
     }
     throw StateError(
-      'WASI component canonical value $name expected ${kind.name} data.',
+      'Component canonical value $name expected ${kind.name} data.',
     );
   }
 
-  int _caseIndex(WasmComponentValueData value) {
+  int _caseIndex(ComponentValueData value) {
     int? selectedIndex;
 
     void selectIndex(int index) {
       if (selectedIndex != null && selectedIndex != index) {
-        throw StateError(
-          'Conflicting WASI component ${kind.name} case selectors.',
-        );
+        throw StateError('Conflicting component ${kind.name} case selectors.');
       }
       selectedIndex = index;
     }
@@ -1540,7 +1507,7 @@ final class _VariantLayout extends _CanonicalValueLayout {
     final index = value.index;
     if (index != null) {
       if (index < 0 || index >= cases.length) {
-        throw StateError('Invalid WASI component variant case index: $index.');
+        throw StateError('Invalid component variant case index: $index.');
       }
       selectIndex(index);
     }
@@ -1548,30 +1515,26 @@ final class _VariantLayout extends _CanonicalValueLayout {
     if (label != null) {
       final index = cases.indexWhere((case_) => case_.label == label);
       if (index < 0) {
-        throw StateError(
-          'Unknown WASI component ${kind.name} case label: $label.',
-        );
+        throw StateError('Unknown component ${kind.name} case label: $label.');
       }
       selectIndex(index);
     }
-    if (kind == WasmComponentValueDataKind.option && value.isSome != null) {
+    if (kind == ComponentValueDataKind.option && value.isSome != null) {
       selectIndex(value.isSome! ? 1 : 0);
     }
-    if (kind == WasmComponentValueDataKind.result && value.isOk != null) {
+    if (kind == ComponentValueDataKind.result && value.isOk != null) {
       selectIndex(value.isOk! ? 0 : 1);
     }
     final resolvedIndex = selectedIndex;
     if (resolvedIndex != null) {
       return resolvedIndex;
     }
-    throw StateError('WASI component canonical variant value needs a case.');
+    throw StateError('Component canonical variant value needs a case.');
   }
 }
 
-_CanonicalValueLayout _primitiveLayout(
-  WasmComponentPrimitiveValueType primitive,
-) {
-  if (primitive == WasmComponentPrimitiveValueType.string) {
+_CanonicalValueLayout _primitiveLayout(ComponentPrimitiveValueType primitive) {
+  if (primitive == ComponentPrimitiveValueType.string) {
     return const _StringLayout();
   }
   final size = CanonicalLayout.scalar(primitive);
@@ -1591,42 +1554,26 @@ Object _readI64(ByteData data, int offset, {required bool signed}) {
 Object _readPrimitive(
   ByteData data,
   int offset,
-  WasmComponentPrimitiveValueType primitive,
+  ComponentPrimitiveValueType primitive,
 ) {
   return switch (primitive) {
-    WasmComponentPrimitiveValueType.boolean => _readCanonicalBool(data, offset),
-    WasmComponentPrimitiveValueType.s8 => data.getInt8(offset),
-    WasmComponentPrimitiveValueType.u8 => data.getUint8(offset),
-    WasmComponentPrimitiveValueType.s16 => data.getInt16(offset, Endian.little),
-    WasmComponentPrimitiveValueType.u16 => data.getUint16(
+    ComponentPrimitiveValueType.boolean => _readCanonicalBool(data, offset),
+    ComponentPrimitiveValueType.s8 => data.getInt8(offset),
+    ComponentPrimitiveValueType.u8 => data.getUint8(offset),
+    ComponentPrimitiveValueType.s16 => data.getInt16(offset, Endian.little),
+    ComponentPrimitiveValueType.u16 => data.getUint16(offset, Endian.little),
+    ComponentPrimitiveValueType.s32 => data.getInt32(offset, Endian.little),
+    ComponentPrimitiveValueType.u32 => data.getUint32(offset, Endian.little),
+    ComponentPrimitiveValueType.errorContext => data.getUint32(
       offset,
       Endian.little,
     ),
-    WasmComponentPrimitiveValueType.s32 => data.getInt32(offset, Endian.little),
-    WasmComponentPrimitiveValueType.u32 => data.getUint32(
-      offset,
-      Endian.little,
-    ),
-    WasmComponentPrimitiveValueType.errorContext => data.getUint32(
-      offset,
-      Endian.little,
-    ),
-    WasmComponentPrimitiveValueType.s64 => _readI64(data, offset, signed: true),
-    WasmComponentPrimitiveValueType.u64 => _readI64(
-      data,
-      offset,
-      signed: false,
-    ),
-    WasmComponentPrimitiveValueType.f32 => data.getFloat32(
-      offset,
-      Endian.little,
-    ),
-    WasmComponentPrimitiveValueType.f64 => data.getFloat64(
-      offset,
-      Endian.little,
-    ),
-    WasmComponentPrimitiveValueType.char => _readCanonicalChar(data, offset),
-    WasmComponentPrimitiveValueType.string => throw StateError(
+    ComponentPrimitiveValueType.s64 => _readI64(data, offset, signed: true),
+    ComponentPrimitiveValueType.u64 => _readI64(data, offset, signed: false),
+    ComponentPrimitiveValueType.f32 => data.getFloat32(offset, Endian.little),
+    ComponentPrimitiveValueType.f64 => data.getFloat64(offset, Endian.little),
+    ComponentPrimitiveValueType.char => _readCanonicalChar(data, offset),
+    ComponentPrimitiveValueType.string => throw StateError(
       'Unsupported canonical primitive read: ${primitive.name}.',
     ),
   };
@@ -1635,28 +1582,28 @@ Object _readPrimitive(
 void _writePrimitive(
   ByteData data,
   int offset,
-  WasmComponentPrimitiveValueType primitive,
+  ComponentPrimitiveValueType primitive,
   Object? value,
 ) {
   switch (primitive) {
-    case WasmComponentPrimitiveValueType.boolean:
+    case ComponentPrimitiveValueType.boolean:
       data.setUint8(offset, (value as bool) ? 1 : 0);
-    case WasmComponentPrimitiveValueType.s8:
+    case ComponentPrimitiveValueType.s8:
       data.setInt8(offset, value as int);
-    case WasmComponentPrimitiveValueType.u8:
+    case ComponentPrimitiveValueType.u8:
       data.setUint8(offset, value as int);
-    case WasmComponentPrimitiveValueType.s16:
+    case ComponentPrimitiveValueType.s16:
       data.setInt16(offset, value as int, Endian.little);
-    case WasmComponentPrimitiveValueType.u16:
+    case ComponentPrimitiveValueType.u16:
       data.setUint16(offset, value as int, Endian.little);
-    case WasmComponentPrimitiveValueType.s32:
+    case ComponentPrimitiveValueType.s32:
       data.setInt32(offset, value as int, Endian.little);
-    case WasmComponentPrimitiveValueType.u32:
+    case ComponentPrimitiveValueType.u32:
       data.setUint32(offset, value as int, Endian.little);
-    case WasmComponentPrimitiveValueType.errorContext:
+    case ComponentPrimitiveValueType.errorContext:
       data.setUint32(offset, value as int, Endian.little);
-    case WasmComponentPrimitiveValueType.s64:
-    case WasmComponentPrimitiveValueType.u64:
+    case ComponentPrimitiveValueType.s64:
+    case ComponentPrimitiveValueType.u64:
       final bits = value is BigInt ? value : BigInt.from(value as int);
       data.setUint32(offset, bits.toUnsigned(32).toInt(), Endian.little);
       data.setUint32(
@@ -1664,65 +1611,65 @@ void _writePrimitive(
         (bits >> 32).toUnsigned(32).toInt(),
         Endian.little,
       );
-    case WasmComponentPrimitiveValueType.f32:
+    case ComponentPrimitiveValueType.f32:
       data.setFloat32(offset, (value as num).toDouble(), Endian.little);
-    case WasmComponentPrimitiveValueType.f64:
+    case ComponentPrimitiveValueType.f64:
       data.setFloat64(offset, (value as num).toDouble(), Endian.little);
-    case WasmComponentPrimitiveValueType.char:
-      final scalar = singleWASIComponentUnicodeScalar(value);
+    case ComponentPrimitiveValueType.char:
+      final scalar = singleComponentUnicodeScalar(value);
       if (scalar == null) {
         throw StateError(
-          'WASI component canonical value expected Unicode scalar char.',
+          'Component canonical value expected Unicode scalar char.',
         );
       }
       data.setUint32(offset, scalar, Endian.little);
-    case WasmComponentPrimitiveValueType.string:
+    case ComponentPrimitiveValueType.string:
       throw StateError(
         'Unsupported canonical primitive write: ${primitive.name}.',
       );
   }
 }
 
-WasmComponentValueData _primitiveData(
-  WasmComponentPrimitiveValueType primitive,
+ComponentValueData _primitiveData(
+  ComponentPrimitiveValueType primitive,
   Object? value,
   Uint8List rawBytes,
 ) {
   switch (primitive) {
-    case WasmComponentPrimitiveValueType.boolean:
-      return WasmComponentValueData(
-        kind: WasmComponentValueDataKind.boolean,
+    case ComponentPrimitiveValueType.boolean:
+      return ComponentValueData(
+        kind: ComponentValueDataKind.boolean,
         rawBytes: rawBytes,
         boolean: value as bool,
       );
-    case WasmComponentPrimitiveValueType.s8:
-    case WasmComponentPrimitiveValueType.u8:
-    case WasmComponentPrimitiveValueType.s16:
-    case WasmComponentPrimitiveValueType.u16:
-    case WasmComponentPrimitiveValueType.s32:
-    case WasmComponentPrimitiveValueType.u32:
-    case WasmComponentPrimitiveValueType.s64:
-    case WasmComponentPrimitiveValueType.u64:
-    case WasmComponentPrimitiveValueType.errorContext:
-      return WasmComponentValueData(
-        kind: WasmComponentValueDataKind.integer,
+    case ComponentPrimitiveValueType.s8:
+    case ComponentPrimitiveValueType.u8:
+    case ComponentPrimitiveValueType.s16:
+    case ComponentPrimitiveValueType.u16:
+    case ComponentPrimitiveValueType.s32:
+    case ComponentPrimitiveValueType.u32:
+    case ComponentPrimitiveValueType.s64:
+    case ComponentPrimitiveValueType.u64:
+    case ComponentPrimitiveValueType.errorContext:
+      return ComponentValueData(
+        kind: ComponentValueDataKind.integer,
         rawBytes: rawBytes,
         integer: value,
       );
-    case WasmComponentPrimitiveValueType.f32:
-    case WasmComponentPrimitiveValueType.f64:
-      return WasmComponentValueData(
-        kind: WasmComponentValueDataKind.floatingPoint,
+    case ComponentPrimitiveValueType.f32:
+    case ComponentPrimitiveValueType.f64:
+      return ComponentValueData(
+        kind: ComponentValueDataKind.floatingPoint,
         rawBytes: rawBytes,
         floatingPoint: (value as num).toDouble(),
       );
-    case WasmComponentPrimitiveValueType.char:
-      return WasmComponentValueData(
-        kind: WasmComponentValueDataKind.string,
+    case ComponentPrimitiveValueType.char:
+      return ComponentValueData(
+        kind: ComponentValueDataKind.string,
         rawBytes: rawBytes,
         string: value as String,
       );
-    case WasmComponentPrimitiveValueType.string:
+    case ComponentPrimitiveValueType.string:
       throw StateError(
         'Unsupported canonical primitive data: ${primitive.name}.',
       );
@@ -1730,88 +1677,82 @@ WasmComponentValueData _primitiveData(
 }
 
 Object? _primitiveValueFromData(
-  WasmComponentPrimitiveValueType primitive,
-  WasmComponentValueData value,
+  ComponentPrimitiveValueType primitive,
+  ComponentValueData value,
 ) {
   switch (primitive) {
-    case WasmComponentPrimitiveValueType.boolean:
-      if (value.kind == WasmComponentValueDataKind.boolean &&
+    case ComponentPrimitiveValueType.boolean:
+      if (value.kind == ComponentValueDataKind.boolean &&
           value.boolean != null) {
         return value.boolean;
       }
-    case WasmComponentPrimitiveValueType.s8:
-    case WasmComponentPrimitiveValueType.u8:
-    case WasmComponentPrimitiveValueType.s16:
-    case WasmComponentPrimitiveValueType.u16:
-    case WasmComponentPrimitiveValueType.s32:
-    case WasmComponentPrimitiveValueType.u32:
-    case WasmComponentPrimitiveValueType.s64:
-    case WasmComponentPrimitiveValueType.u64:
-    case WasmComponentPrimitiveValueType.errorContext:
-      if (value.kind == WasmComponentValueDataKind.integer &&
+    case ComponentPrimitiveValueType.s8:
+    case ComponentPrimitiveValueType.u8:
+    case ComponentPrimitiveValueType.s16:
+    case ComponentPrimitiveValueType.u16:
+    case ComponentPrimitiveValueType.s32:
+    case ComponentPrimitiveValueType.u32:
+    case ComponentPrimitiveValueType.s64:
+    case ComponentPrimitiveValueType.u64:
+    case ComponentPrimitiveValueType.errorContext:
+      if (value.kind == ComponentValueDataKind.integer &&
           (value.integer is int || value.integer is BigInt)) {
         return value.integer;
       }
-    case WasmComponentPrimitiveValueType.f32:
-    case WasmComponentPrimitiveValueType.f64:
-      if (value.kind == WasmComponentValueDataKind.floatingPoint &&
+    case ComponentPrimitiveValueType.f32:
+    case ComponentPrimitiveValueType.f64:
+      if (value.kind == ComponentValueDataKind.floatingPoint &&
           value.floatingPoint != null) {
         return value.floatingPoint;
       }
-    case WasmComponentPrimitiveValueType.char:
-      if (value.kind == WasmComponentValueDataKind.string &&
-          value.string != null) {
+    case ComponentPrimitiveValueType.char:
+      if (value.kind == ComponentValueDataKind.string && value.string != null) {
         return value.string;
       }
-    case WasmComponentPrimitiveValueType.string:
+    case ComponentPrimitiveValueType.string:
       break;
   }
   throw StateError(
-    'WASI component canonical value data does not match ${primitive.name}.',
+    'Component canonical value data does not match ${primitive.name}.',
   );
 }
 
-Object? _primitiveValue(
-  WasmComponentPrimitiveValueType primitive,
-  Object? value,
-) {
-  final candidate = value is WasmComponentValueData
+Object? _primitiveValue(ComponentPrimitiveValueType primitive, Object? value) {
+  final candidate = value is ComponentValueData
       ? _primitiveValueFromData(primitive, value)
       : value;
   if (_primitiveValueMatches(primitive, candidate)) {
     return candidate;
   }
-  throw StateError(
-    'WASI component canonical value expected ${primitive.name}.',
-  );
+  throw StateError('Component canonical value expected ${primitive.name}.');
 }
 
 bool _primitiveValueMatches(
-  WasmComponentPrimitiveValueType primitive,
+  ComponentPrimitiveValueType primitive,
   Object? value,
 ) {
   return switch (primitive) {
-    WasmComponentPrimitiveValueType.boolean => value is bool,
-    WasmComponentPrimitiveValueType.s8 =>
+    ComponentPrimitiveValueType.boolean => value is bool,
+    ComponentPrimitiveValueType.s8 =>
       value is int && value >= -0x80 && value <= 0x7f,
-    WasmComponentPrimitiveValueType.u8 =>
+    ComponentPrimitiveValueType.u8 =>
       value is int && value >= 0 && value <= 0xff,
-    WasmComponentPrimitiveValueType.s16 =>
+    ComponentPrimitiveValueType.s16 =>
       value is int && value >= -0x8000 && value <= 0x7fff,
-    WasmComponentPrimitiveValueType.u16 =>
+    ComponentPrimitiveValueType.u16 =>
       value is int && value >= 0 && value <= 0xffff,
-    WasmComponentPrimitiveValueType.s32 =>
+    ComponentPrimitiveValueType.s32 =>
       value is int && value >= -0x80000000 && value <= 0x7fffffff,
-    WasmComponentPrimitiveValueType.u32 =>
+    ComponentPrimitiveValueType.u32 =>
       value is int && value >= 0 && value <= 0xffffffff,
-    WasmComponentPrimitiveValueType.s64 => wasiComponentIsI64Int(value),
-    WasmComponentPrimitiveValueType.u64 => wasiComponentIsU64Int(value),
-    WasmComponentPrimitiveValueType.f32 ||
-    WasmComponentPrimitiveValueType.f64 => value is num,
-    WasmComponentPrimitiveValueType.char =>
-      singleWASIComponentUnicodeScalar(value) != null,
-    WasmComponentPrimitiveValueType.string => value is String,
-    WasmComponentPrimitiveValueType.errorContext =>
+    ComponentPrimitiveValueType.s64 => componentIsI64Int(value),
+    ComponentPrimitiveValueType.u64 => componentIsU64Int(value),
+    ComponentPrimitiveValueType.f32 ||
+    ComponentPrimitiveValueType.f64 => value is num,
+    ComponentPrimitiveValueType.char =>
+      singleComponentUnicodeScalar(value) != null,
+    ComponentPrimitiveValueType.string => value is String,
+    ComponentPrimitiveValueType.errorContext =>
       value is int && value >= 0 && value <= 0xffffffff,
   };
 }
@@ -1826,7 +1767,7 @@ bool _readCanonicalBool(ByteData data, int offset) {
 
 String _readCanonicalChar(ByteData data, int offset) {
   final value = data.getUint32(offset, Endian.little);
-  if (isWASIComponentUnicodeScalar(value)) {
+  if (isComponentUnicodeScalar(value)) {
     return String.fromCharCode(value);
   }
   throw StateError('Canonical char memory value is not a Unicode scalar.');
@@ -1881,10 +1822,10 @@ void _checkDataRange(
   int alignment,
 ) {
   if (alignment > 1 && pointer % alignment != 0) {
-    throw WASIComponentMemoryAlignmentException(alignment);
+    throw ComponentMemoryAlignmentException(alignment);
   }
   if (pointer < 0) {
-    throw WASIComponentMemoryBoundsException(
+    throw ComponentMemoryBoundsException(
       pointer,
       data.lengthInBytes,
       'pointer',
@@ -1892,7 +1833,7 @@ void _checkDataRange(
   }
   if (pointer > data.lengthInBytes ||
       byteLength > data.lengthInBytes - pointer) {
-    throw WASIComponentMemoryBoundsException(
+    throw ComponentMemoryBoundsException(
       pointer + byteLength,
       data.lengthInBytes,
       'pointer + byteLength',
@@ -1904,15 +1845,15 @@ void _checkU32(int value, String name) {
   RangeError.checkValueInInterval(value, 0, 0xffffffff, name);
 }
 
-WASIComponentCanonicalRealloc _requireRealloc(
-  WASIComponentCanonicalRealloc? realloc,
+ComponentCanonicalRealloc _requireRealloc(
+  ComponentCanonicalRealloc? realloc,
   String name,
 ) {
   if (realloc != null) {
     return realloc;
   }
   throw UnsupportedError(
-    'WASI component canonical value $name requires a realloc callback.',
+    'Component canonical value $name requires a realloc callback.',
   );
 }
 

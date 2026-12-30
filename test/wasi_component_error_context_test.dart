@@ -7,9 +7,9 @@ import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
 void main() {
-  group('WASIComponentErrorContextHost', () {
+  group('ComponentErrorContextHost', () {
     test('creates, reads, and drops debug messages', () {
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
 
       final handle = host.create('network unreachable');
 
@@ -24,16 +24,16 @@ void main() {
     });
 
     test('binds decoded canonical new and drop definitions as a program', () {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         _canonicalErrorContextNewDropProgramBytes(),
       );
       expect(component.validate(), isEmpty);
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final program = host.bindCanonicalDefinitions(component);
 
       expect(program.operations.map((operation) => operation.kind), [
-        WasmComponentCanonicalKind.errorContextNew,
-        WasmComponentCanonicalKind.errorContextDrop,
+        ComponentCanonicalKind.errorContextNew,
+        ComponentCanonicalKind.errorContextDrop,
       ]);
 
       final handle = program.invoke(0, <Object?>['bad descriptor']);
@@ -45,36 +45,36 @@ void main() {
     });
 
     test('binds debug-message canonical definitions', () {
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final newOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
         ),
       );
       final debugOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDebugMessage,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.realloc,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.realloc,
               index: 0,
             ),
           ],
         ),
       );
       final dropOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDrop,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDrop,
         ),
       );
 
@@ -90,16 +90,16 @@ void main() {
       final bytes = Uint8List.view(memory.buffer);
       final messageBytes = utf8.encode('héllo component');
       bytes.setRange(32, 32 + messageBytes.length, messageBytes);
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final operation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.stringEncodingUtf8,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.stringEncodingUtf8,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
@@ -117,25 +117,25 @@ void main() {
 
     test('writes debug-message results to canonical UTF-8 memory', () {
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final newOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
         ),
       );
       final debugOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDebugMessage,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.stringEncodingUtf8,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.stringEncodingUtf8,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.realloc,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.realloc,
               index: 0,
             ),
           ],
@@ -176,16 +176,16 @@ void main() {
       final message = 'component \u2603 failed';
       final messageBytes = _utf16Le(message);
       bytes.setRange(32, 32 + messageBytes.length, messageBytes);
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final operation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.stringEncodingUtf16,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.stringEncodingUtf16,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
@@ -212,17 +212,16 @@ void main() {
         final utf16Message = 'component \u2603 failed';
         final utf16Bytes = _utf16Le(utf16Message);
         bytes.setRange(96, 96 + utf16Bytes.length, utf16Bytes);
-        final host = WASIComponentErrorContextHost();
+        final host = ComponentErrorContextHost();
         final operation = host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.errorContextNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.errorContextNew,
             options: [
-              WasmComponentCanonicalOption(
-                kind:
-                    WasmComponentCanonicalOptionKind.stringEncodingLatin1Utf16,
+              ComponentCanonicalOption(
+                kind: ComponentCanonicalOptionKind.stringEncodingLatin1Utf16,
               ),
-              WasmComponentCanonicalOption(
-                kind: WasmComponentCanonicalOptionKind.memory,
+              ComponentCanonicalOption(
+                kind: ComponentCanonicalOptionKind.memory,
                 index: 0,
               ),
             ],
@@ -247,25 +246,25 @@ void main() {
 
     test('writes debug-message results to canonical UTF-16 memory', () {
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final newOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
         ),
       );
       final debugOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDebugMessage,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.stringEncodingUtf16,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.stringEncodingUtf16,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.realloc,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.realloc,
               index: 0,
             ),
           ],
@@ -305,25 +304,25 @@ void main() {
 
     test('writes latin1+utf16 debug-message results in compact form', () {
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final newOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
         ),
       );
       final debugOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDebugMessage,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.stringEncodingLatin1Utf16,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.stringEncodingLatin1Utf16,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.realloc,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.realloc,
               index: 0,
             ),
           ],
@@ -379,25 +378,25 @@ void main() {
 
     test('writes debug-message result records to canonical memory', () {
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final newOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
         ),
       );
       final debugOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDebugMessage,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.stringEncodingUtf8,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.stringEncodingUtf8,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.realloc,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.realloc,
               index: 0,
             ),
           ],
@@ -418,15 +417,15 @@ void main() {
 
     test('rejects out-of-bounds canonical string memory ranges', () {
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final newOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
         ),
       );
       final debugOperation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextDebugMessage,
         ),
       );
       final handle = newOperation.create('too large');
@@ -452,16 +451,16 @@ void main() {
 
     test('rejects unaligned UTF-16 canonical string pointers', () {
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final operation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.stringEncodingUtf16,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.stringEncodingUtf16,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
@@ -476,16 +475,16 @@ void main() {
       final bytes = Uint8List.view(memory.buffer);
       bytes[32] = 0x00;
       bytes[33] = 0xd8;
-      final host = WASIComponentErrorContextHost();
+      final host = ComponentErrorContextHost();
       final operation = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.errorContextNew,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.errorContextNew,
           options: [
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.stringEncodingUtf16,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.stringEncodingUtf16,
             ),
-            WasmComponentCanonicalOption(
-              kind: WasmComponentCanonicalOptionKind.memory,
+            ComponentCanonicalOption(
+              kind: ComponentCanonicalOptionKind.memory,
               index: 0,
             ),
           ],
@@ -499,22 +498,22 @@ void main() {
     });
 
     test('invokes manual canonical debug-message programs', () {
-      final host = WASIComponentErrorContextHost();
-      final program = WASIComponentCanonicalErrorContextProgram(
+      final host = ComponentErrorContextHost();
+      final program = ComponentCanonicalErrorContextProgram(
         operations: [
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.errorContextNew,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.errorContextNew,
             ),
           ),
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.errorContextDebugMessage,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.errorContextDebugMessage,
             ),
           ),
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.errorContextDrop,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.errorContextDrop,
             ),
           ),
         ],
@@ -528,17 +527,17 @@ void main() {
     });
 
     test('rejects invalid messages, handles, and canonical kinds', () {
-      final host = WASIComponentErrorContextHost();
-      final program = WASIComponentCanonicalErrorContextProgram(
+      final host = ComponentErrorContextHost();
+      final program = ComponentCanonicalErrorContextProgram(
         operations: [
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.errorContextNew,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.errorContextNew,
             ),
           ),
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.errorContextDrop,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.errorContextDrop,
             ),
           ),
         ],
@@ -549,8 +548,8 @@ void main() {
       expect(() => program.invoke(3, const <Object?>[]), throwsStateError);
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.resourceNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.resourceNew,
             typeIndex: 0,
           ),
         ),

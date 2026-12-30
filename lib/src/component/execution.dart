@@ -54,11 +54,11 @@ final class ComponentDeadlock implements Exception {
 }
 
 /// A store ticks only when the complete nested guest activation has blocked.
-final class WASIComponentGuestStore {
-  final _running = <WASIComponentGuestCall>[];
-  final _ready = Queue<WASIComponentGuestCall>();
-  final _live = <WASIComponentGuestCall>{};
-  final _exclusive = <Object, WASIComponentGuestCall>{};
+final class ComponentGuestStore {
+  final _running = <ComponentGuestCall>[];
+  final _ready = Queue<ComponentGuestCall>();
+  final _live = <ComponentGuestCall>{};
+  final _exclusive = <Object, ComponentGuestCall>{};
   final _deliveries = <void Function(), Object?>{};
   final _pendingCopies = <Future<void> Function(), Object?>{};
   final _aborting = <Future<void>>[];
@@ -115,7 +115,7 @@ final class WASIComponentGuestStore {
       runZoned(body, zoneValues: {_ownerKey: owner});
 
   Object? get _currentOwner =>
-      WASIComponentGuestCall.current?._owner ?? Zone.current[_ownerKey];
+      ComponentGuestCall.current?._owner ?? Zone.current[_ownerKey];
   Object? get failure => _failure?.error;
   Object? get failureOwner => _failure?.owner ?? _controlFlow?.owner;
   bool get stopped => _disposed || _failure != null || _controlFlow != null;
@@ -139,10 +139,10 @@ final class WASIComponentGuestStore {
     }
   }
 
-  WASIComponentGuestCall start({
+  ComponentGuestCall start({
     required Object instance,
-    required Future<void> Function(WASIComponentGuestCall call) body,
-    WASIComponentBackpressure? backpressure,
+    required Future<void> Function(ComponentGuestCall call) body,
+    ComponentBackpressure? backpressure,
     bool exclusive = false,
     bool synchronous = false,
     bool suspended = false,
@@ -153,7 +153,7 @@ final class WASIComponentGuestStore {
   }) {
     check();
     if (_disposed) throw const _Disposed();
-    final call = WASIComponentGuestCall._(
+    final call = ComponentGuestCall._(
       this,
       instance,
       exclusive,
@@ -172,8 +172,8 @@ final class WASIComponentGuestStore {
   }
 
   Future<void> _execute(
-    WASIComponentGuestCall call,
-    Future<void> Function(WASIComponentGuestCall call) body,
+    ComponentGuestCall call,
+    Future<void> Function(ComponentGuestCall call) body,
   ) async {
     try {
       final entry = _enter(call);
@@ -204,14 +204,14 @@ final class WASIComponentGuestStore {
     }
   }
 
-  Future<void>? _enter(WASIComponentGuestCall call) {
+  Future<void>? _enter(ComponentGuestCall call) {
     if (call._suspended) {
       call._blocked = true;
       call._turn = null;
       call._permit = Completer<void>();
       return call._permit!.future;
     }
-    final parent = WASIComponentGuestCall.current;
+    final parent = ComponentGuestCall.current;
     if ((_running.isEmpty ||
             parent != null && identical(_running.last, parent)) &&
         _eligible(call)) {
@@ -230,7 +230,7 @@ final class WASIComponentGuestStore {
     return permitted;
   }
 
-  bool _eligible(WASIComponentGuestCall call) =>
+  bool _eligible(ComponentGuestCall call) =>
       call._cancelledBeforeStart ||
       ((call._readyWhen?.call() ?? true) &&
           (!call._exclusive ||
@@ -238,7 +238,7 @@ final class WASIComponentGuestStore {
               identical(_exclusive[call._instance], call)) &&
           (call._entered || !(call._backpressure?.isActive ?? false)));
 
-  void _activate(WASIComponentGuestCall call) {
+  void _activate(ComponentGuestCall call) {
     if (call._exclusive && !call._cancelledBeforeStart) {
       _exclusive[call._instance] = call;
     }
@@ -250,7 +250,7 @@ final class WASIComponentGuestStore {
     _running.add(call);
   }
 
-  void _leave(WASIComponentGuestCall call) {
+  void _leave(ComponentGuestCall call) {
     if (_running.isEmpty || !identical(_running.last, call)) {
       throw StateError('Component guest activation lost its execution turn.');
     }
@@ -258,7 +258,7 @@ final class WASIComponentGuestStore {
     call._blocked = true;
   }
 
-  void _resume(WASIComponentGuestCall call, {WASIComponentGuestCall? from}) {
+  void _resume(ComponentGuestCall call, {ComponentGuestCall? from}) {
     _ready.remove(call);
     if (from != null && from != call) {
       call._turn = from._turn;
@@ -274,10 +274,7 @@ final class WASIComponentGuestStore {
 
   // A direct switch transfers the return path as well as the execution turn.
   // A blocking synchronous call can only run ready threads in its own instance.
-  void _dispatch(
-    WASIComponentGuestCall call, [
-    WASIComponentGuestCall? target,
-  ]) {
+  void _dispatch(ComponentGuestCall call, [ComponentGuestCall? target]) {
     if (stopped) {
       call._handoff();
       return;
@@ -329,13 +326,13 @@ final class WASIComponentGuestStore {
     });
   }
 
-  void _releaseExclusive(WASIComponentGuestCall call) {
+  void _releaseExclusive(ComponentGuestCall call) {
     if (identical(_exclusive[call._instance], call)) {
       _exclusive.remove(call._instance);
     }
   }
 
-  void _finish(WASIComponentGuestCall call) {
+  void _finish(ComponentGuestCall call) {
     try {
       call._onExit?.call();
     } catch (error, stack) {
@@ -400,7 +397,7 @@ final class WASIComponentGuestStore {
   // A closed script does not independently pump the host event loop between
   // commands. Drain unfinished calls, but do not create extra host turns for
   // detached workers or callbacks left parked by a completed task.
-  bool _active(WASIComponentGuestCall call) =>
+  bool _active(ComponentGuestCall call) =>
       stopped ||
       !(_draining &&
           _script &&
@@ -456,8 +453,8 @@ final class WASIComponentGuestStore {
 }
 
 /// Result resolution, first guest handoff, and body exit are independent.
-final class WASIComponentGuestCall {
-  WASIComponentGuestCall._(
+final class ComponentGuestCall {
+  ComponentGuestCall._(
     this.store,
     this._instance,
     this._exclusive,
@@ -470,12 +467,12 @@ final class WASIComponentGuestCall {
     _turn = _initialHandoff;
   }
   final Object? _owner;
-  final WASIComponentGuestStore store;
+  final ComponentGuestStore store;
   final Object _instance;
   final bool _exclusive;
   final bool _lockOnFailure;
   final bool _guest;
-  final WASIComponentBackpressure? _backpressure;
+  final ComponentBackpressure? _backpressure;
   final void Function()? _cancelBeforeStart;
   final void Function()? _onExit;
   final _result = Completer<_Outcome<Object?>>();
@@ -483,7 +480,7 @@ final class WASIComponentGuestCall {
   final _done = Completer<void>();
   Completer<void>? _permit;
   Completer<void>? _turn;
-  WASIComponentGuestCall? _syncRoot;
+  ComponentGuestCall? _syncRoot;
   bool _suspended = false;
   bool _worker = false;
   bool _callback = false;
@@ -496,8 +493,8 @@ final class WASIComponentGuestCall {
   bool _blocked = false;
   bool _cancelledBeforeStart = false;
 
-  static WASIComponentGuestCall? get current =>
-      Zone.current[_executionKey] as WASIComponentGuestCall?;
+  static ComponentGuestCall? get current =>
+      Zone.current[_executionKey] as ComponentGuestCall?;
 
   Future<void> get initialHandoff => _initialHandoff.future;
   Future<void> get bodyDone => _done.future;
@@ -603,7 +600,7 @@ final class WASIComponentGuestCall {
   Future<void> switchThread({
     bool yielding = false,
     bool promote = false,
-    WASIComponentGuestCall? target,
+    ComponentGuestCall? target,
     bool Function()? readyWhen,
   }) async {
     store.check();

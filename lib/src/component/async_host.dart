@@ -19,7 +19,7 @@ part 'endpoint.dart';
 final _canonicalCopyModeKey = Object();
 
 /// Endpoint transfer operations used by canonical value adapters.
-abstract interface class WASIComponentAsyncEndpointBindings {
+abstract interface class ComponentAsyncEndpointBindings {
   /// Validates a readable transfer without consuming its table entry.
   Object peekReadableEndpoint(int componentTypeIndex, int handle);
 
@@ -34,10 +34,10 @@ abstract interface class WASIComponentAsyncEndpointBindings {
 }
 
 /// Internal typed handle boundary used by an executing component instance.
-abstract interface class WASIComponentCanonicalHandleBindings
-    implements WASIComponentAsyncEndpointBindings {
+abstract interface class ComponentCanonicalHandleBindings
+    implements ComponentAsyncEndpointBindings {
   /// Binds local type indexes to the actual provider of this adapter.
-  WASIComponentCanonicalHandleBindings forCanonicalAdapter(int canonicalIndex);
+  ComponentCanonicalHandleBindings forCanonicalAdapter(int canonicalIndex);
 
   /// Moves an owner or creates a call-scoped loan from a guest index.
   int liftResourceHandle(
@@ -75,21 +75,21 @@ abstract interface class WASIComponentCanonicalHandleBindings
 }
 
 /// One component instance's async type indexes, sharing its host's backing state.
-final class WASIComponentAsyncValueBindingSet
-    implements WASIComponentAsyncEndpointBindings {
-  const WASIComponentAsyncValueBindingSet._(this._host, this._valueTypes);
+final class ComponentAsyncValueBindingSet
+    implements ComponentAsyncEndpointBindings {
+  const ComponentAsyncValueBindingSet._(this._host, this._valueTypes);
 
-  final WASIComponentAsyncHost _host;
+  final ComponentAsyncHost _host;
   final Map<int, _RegisteredAsyncValueType> _valueTypes;
 
   /// Binds a canonical operation against this instance's type indexes.
-  WASIComponentCanonicalAsyncOperation bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalAsyncOperation bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition,
   ) => _host._bindCanonicalDefinition(definition, _valueTypes);
 
   _RegisteredAsyncValueType _type(int index) =>
       _valueTypes[index] ??
-      (throw StateError('Unknown WASI component async type index: $index.'));
+      (throw StateError('Unknown component async type index: $index.'));
 
   @override
   int lowerReadableEndpoint(int componentTypeIndex, Object value) =>
@@ -109,8 +109,8 @@ final class WASIComponentAsyncValueBindingSet
 }
 
 /// Internal typed value conversion over the existing instance binding registry.
-extension WASIComponentCanonicalAsyncValueBindings
-    on WASIComponentAsyncValueBindingSet {
+extension ComponentCanonicalAsyncValueBindings
+    on ComponentAsyncValueBindingSet {
   /// Checks an embedding argument without binding or transferring its endpoint.
   void checkReadableEndpoint(int typeIndex, Object endpoint) =>
       _type(typeIndex).checkReadableEndpoint(endpoint);
@@ -119,22 +119,19 @@ extension WASIComponentCanonicalAsyncValueBindings
   void bindCanonicalValues({
     required Object owner,
     required int Function(int) guestIndex,
-    required Object Function(WASIComponentAsyncValueBinding binding) typeKey,
+    required Object Function(ComponentAsyncValueBinding binding) typeKey,
     required List<Object?> Function(
-      WASIComponentAsyncValueBinding binding,
+      ComponentAsyncValueBinding binding,
       List<Object?> values,
     )
     lift,
     required void Function(
-      WASIComponentAsyncValueBinding binding,
+      ComponentAsyncValueBinding binding,
       List<Object?> values,
       void Function(List<Object?> values) store,
     )
     lower,
-    required void Function(
-      WASIComponentAsyncValueBinding binding,
-      Object? value,
-    )
+    required void Function(ComponentAsyncValueBinding binding, Object? value)
     discard,
   }) {
     final preceding = <_RegisteredAsyncValueType>[];
@@ -168,22 +165,21 @@ extension WASIComponentCanonicalAsyncValueBindings
 /// This host layer binds validated `stream.*` and `future.*` definitions to
 /// typed Dart endpoint primitives, including primitive, owned-resource-handle,
 /// composite, and dynamic string/list stream/future memory copies.
-final class WASIComponentAsyncHost
-    implements WASIComponentAsyncEndpointBindings {
+final class ComponentAsyncHost implements ComponentAsyncEndpointBindings {
   /// Creates an async host backed by [table] or a new resource table.
-  WASIComponentAsyncHost({
-    WASIComponentResourceTable? table,
-    WASIComponentBackpressure? backpressure,
-  }) : table = table ?? WASIComponentResourceTable(),
-       backpressure = backpressure ?? WASIComponentBackpressure();
+  ComponentAsyncHost({
+    ComponentResourceTable? table,
+    ComponentBackpressure? backpressure,
+  }) : table = table ?? ComponentResourceTable(),
+       backpressure = backpressure ?? ComponentBackpressure();
 
   /// Resource table used for handle-backed stream/future endpoints.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
   /// Shared Component Model async backpressure state.
-  final WASIComponentBackpressure backpressure;
-  final _WASIComponentEndpointWaitables _endpointWaitables =
-      _WASIComponentEndpointWaitables();
+  final ComponentBackpressure backpressure;
+  final _ComponentEndpointWaitables _endpointWaitables =
+      _ComponentEndpointWaitables();
 
   final Map<int, _RegisteredAsyncValueType> _valueTypes =
       <int, _RegisteredAsyncValueType>{};
@@ -199,8 +195,8 @@ final class WASIComponentAsyncHost
     _defineType<T>(
       componentTypeIndex,
       name,
-      kind: _WASIComponentAsyncValueKind.stream,
-      valueValidator: _WASIComponentAsyncValueValidator.unconstrained,
+      kind: _ComponentAsyncValueKind.stream,
+      valueValidator: _ComponentAsyncValueValidator.unconstrained,
       maxBufferedElements: maxBufferedElements,
       onDrop: onDrop,
       onDiscard: onDiscard,
@@ -209,7 +205,7 @@ final class WASIComponentAsyncHost
 
   /// Defines a component `stream<T>` type from a decoded component type.
   void defineStreamTypeFromComponent<T>(
-    WasmComponent component,
+    Component component,
     int componentTypeIndex,
     String name, {
     int? maxBufferedElements,
@@ -219,12 +215,12 @@ final class WASIComponentAsyncHost
     final valueValidator = _expectDecodedAsyncType(
       component,
       componentTypeIndex,
-      WasmComponentDefinedValueTypeKind.stream,
+      ComponentDefinedValueTypeKind.stream,
     );
     _defineType<T>(
       componentTypeIndex,
       name,
-      kind: _WASIComponentAsyncValueKind.stream,
+      kind: _ComponentAsyncValueKind.stream,
       valueValidator: valueValidator,
       maxBufferedElements: maxBufferedElements,
       onDrop: onDrop,
@@ -233,7 +229,7 @@ final class WASIComponentAsyncHost
   }
 
   /// Resolves a handle-backed async endpoint to its waitable state.
-  WASIComponentWaitable? waitableForHandle(int handle) {
+  ComponentWaitable? waitableForHandle(int handle) {
     if (!table.contains(handle)) return null;
     final registered = _endpointWaitables.find(handle);
     if (registered != null) return registered;
@@ -252,7 +248,7 @@ final class WASIComponentAsyncHost
     final valueType = _valueTypes[componentTypeIndex];
     if (valueType == null) {
       throw StateError(
-        'Unknown WASI component async type index: $componentTypeIndex.',
+        'Unknown component async type index: $componentTypeIndex.',
       );
     }
     return valueType.lowerReadableEndpoint(value);
@@ -265,7 +261,7 @@ final class WASIComponentAsyncHost
     final valueType = _valueTypes[componentTypeIndex];
     if (valueType == null) {
       throw StateError(
-        'Unknown WASI component async type index: $componentTypeIndex.',
+        'Unknown component async type index: $componentTypeIndex.',
       );
     }
     return valueType.liftReadableEndpoint(handle);
@@ -277,7 +273,7 @@ final class WASIComponentAsyncHost
     final valueType = _valueTypes[componentTypeIndex];
     if (valueType == null) {
       throw StateError(
-        'Unknown WASI component async type index: $componentTypeIndex.',
+        'Unknown component async type index: $componentTypeIndex.',
       );
     }
     return valueType.peekReadableEndpoint(handle);
@@ -287,8 +283,8 @@ final class WASIComponentAsyncHost
   @override
   void rollbackReadableEndpoint(int handle) {
     final value = table.canonicalValueOf(handle);
-    if (value is! WASIComponentReadableStream &&
-        value is! WASIComponentReadableFuture) {
+    if (value is! ComponentReadableStream &&
+        value is! ComponentReadableFuture) {
       throw StateError('Expected a readable endpoint registration.');
     }
     table.take(table.canonicalTypeOf(handle), handle);
@@ -305,8 +301,8 @@ final class WASIComponentAsyncHost
     _defineType<T>(
       componentTypeIndex,
       name,
-      kind: _WASIComponentAsyncValueKind.future,
-      valueValidator: _WASIComponentAsyncValueValidator.unconstrained,
+      kind: _ComponentAsyncValueKind.future,
+      valueValidator: _ComponentAsyncValueValidator.unconstrained,
       maxBufferedElements: null,
       onDrop: onDrop,
       onDiscard: onDiscard,
@@ -315,7 +311,7 @@ final class WASIComponentAsyncHost
 
   /// Defines a component `future<T>` type from a decoded component type.
   void defineFutureTypeFromComponent<T>(
-    WasmComponent component,
+    Component component,
     int componentTypeIndex,
     String name, {
     void Function()? onDrop,
@@ -324,12 +320,12 @@ final class WASIComponentAsyncHost
     final valueValidator = _expectDecodedAsyncType(
       component,
       componentTypeIndex,
-      WasmComponentDefinedValueTypeKind.future,
+      ComponentDefinedValueTypeKind.future,
     );
     _defineType<T>(
       componentTypeIndex,
       name,
-      kind: _WASIComponentAsyncValueKind.future,
+      kind: _ComponentAsyncValueKind.future,
       valueValidator: valueValidator,
       maxBufferedElements: null,
       onDrop: onDrop,
@@ -338,10 +334,10 @@ final class WASIComponentAsyncHost
   }
 
   /// Returns supported component stream/future bindings in type-index order.
-  List<WASIComponentAsyncValueBinding> componentAsyncValueBindings(
-    WasmComponent component,
+  List<ComponentAsyncValueBinding> componentAsyncValueBindings(
+    Component component,
   ) {
-    final bindings = <WASIComponentAsyncValueBinding>[];
+    final bindings = <ComponentAsyncValueBinding>[];
     final definitions = component.componentTypeIndexDefinitions;
     for (
       var componentTypeIndex = 0;
@@ -354,15 +350,15 @@ final class WASIComponentAsyncHost
           definitionContext?.definition ?? definitions[componentTypeIndex];
       final typeScope = definitionContext?.typeScope;
       final definedValue = definition.definedValue;
-      if (definition.kind != WasmComponentTypeKind.definedValue ||
+      if (definition.kind != ComponentTypeKind.definedValue ||
           definedValue == null) {
         continue;
       }
       final kind = switch (definedValue.kind) {
-        WasmComponentDefinedValueTypeKind.stream =>
-          WASIComponentAsyncValueBindingKind.stream,
-        WasmComponentDefinedValueTypeKind.future =>
-          WASIComponentAsyncValueBindingKind.future,
+        ComponentDefinedValueTypeKind.stream =>
+          ComponentAsyncValueBindingKind.stream,
+        ComponentDefinedValueTypeKind.future =>
+          ComponentAsyncValueBindingKind.future,
         _ => null,
       };
       if (kind == null) {
@@ -382,7 +378,7 @@ final class WASIComponentAsyncHost
         continue;
       }
       bindings.add(
-        WASIComponentAsyncValueBinding._(
+        ComponentAsyncValueBinding._(
           componentTypeIndex: componentTypeIndex,
           name: '${kind.name}[$componentTypeIndex]',
           kind: kind,
@@ -403,7 +399,7 @@ final class WASIComponentAsyncHost
         continue;
       }
       bindings.add(
-        WASIComponentAsyncValueBinding._(
+        ComponentAsyncValueBinding._(
           componentTypeIndex: scopedType.componentTypeIndex,
           name: '${scopedType.kind.name}[${scopedType.componentTypeIndex}]',
           kind: scopedType.kind,
@@ -414,17 +410,17 @@ final class WASIComponentAsyncHost
         ),
       );
     }
-    return List<WASIComponentAsyncValueBinding>.unmodifiable(bindings);
+    return List<ComponentAsyncValueBinding>.unmodifiable(bindings);
   }
 
   /// Creates an instance-local registry backed by this host's shared state.
-  WASIComponentAsyncValueBindingSet createAsyncValueBindingSet<T>(
-    Iterable<WASIComponentAsyncValueBinding> bindings, {
-    String Function(WASIComponentAsyncValueBinding binding)? nameForBinding,
-    int? Function(WASIComponentAsyncValueBinding binding)?
+  ComponentAsyncValueBindingSet createAsyncValueBindingSet<T>(
+    Iterable<ComponentAsyncValueBinding> bindings, {
+    String Function(ComponentAsyncValueBinding binding)? nameForBinding,
+    int? Function(ComponentAsyncValueBinding binding)?
     maxBufferedElementsForStream,
-    void Function(WASIComponentAsyncValueBinding binding)? onDrop,
-    void Function(WASIComponentAsyncValueBinding binding, T value)? onDiscard,
+    void Function(ComponentAsyncValueBinding binding)? onDrop,
+    void Function(ComponentAsyncValueBinding binding, T value)? onDiscard,
   }) {
     final bindingList = bindings.toList(growable: false);
     final seen = <int>{};
@@ -432,7 +428,7 @@ final class WASIComponentAsyncHost
       final index = binding.componentTypeIndex;
       if (index < 0 || !seen.add(index)) {
         throw StateError(
-          'Invalid or duplicate WASI component async type index: $index.',
+          'Invalid or duplicate component async type index: $index.',
         );
       }
     }
@@ -443,14 +439,14 @@ final class WASIComponentAsyncHost
           binding: binding,
           shareable:
               binding._elementType == null ||
-              WASIComponentCanonicalValueMemoryCodec.fromValueType(
+              ComponentCanonicalValueMemoryCodec.fromValueType(
                     binding._elementType,
                     binding._referenceDefinitions,
                     typeScope: binding._typeScope,
                   ) !=
                   null,
           name: nameForBinding?.call(binding) ?? binding.name,
-          max: binding.kind == WASIComponentAsyncValueBindingKind.stream
+          max: binding.kind == ComponentAsyncValueBindingKind.stream
               ? maxBufferedElementsForStream?.call(binding)
               : null,
         ),
@@ -485,10 +481,10 @@ final class WASIComponentAsyncHost
         table: table,
         name: entry.name,
         kind: switch (binding.kind) {
-          WASIComponentAsyncValueBindingKind.stream =>
-            _WASIComponentAsyncValueKind.stream,
-          WASIComponentAsyncValueBindingKind.future =>
-            _WASIComponentAsyncValueKind.future,
+          ComponentAsyncValueBindingKind.stream =>
+            _ComponentAsyncValueKind.stream,
+          ComponentAsyncValueBindingKind.future =>
+            _ComponentAsyncValueKind.future,
         },
         valueValidator: binding._valueValidator,
         maxBufferedElements: entry.max,
@@ -499,22 +495,19 @@ final class WASIComponentAsyncHost
         endpointWaitables: _endpointWaitables,
       );
     }
-    return WASIComponentAsyncValueBindingSet._(
-      this,
-      Map.unmodifiable(valueTypes),
-    );
+    return ComponentAsyncValueBindingSet._(this, Map.unmodifiable(valueTypes));
   }
 
   /// Defines async value types from a prepared component async binding list.
   void defineAsyncValueBindings<T>(
-    Iterable<WASIComponentAsyncValueBinding> bindings, {
-    String Function(WASIComponentAsyncValueBinding binding)? nameForBinding,
-    int? Function(WASIComponentAsyncValueBinding binding)?
+    Iterable<ComponentAsyncValueBinding> bindings, {
+    String Function(ComponentAsyncValueBinding binding)? nameForBinding,
+    int? Function(ComponentAsyncValueBinding binding)?
     maxBufferedElementsForStream,
-    void Function(WASIComponentAsyncValueBinding binding)? onDrop,
-    void Function(WASIComponentAsyncValueBinding binding, T value)? onDiscard,
+    void Function(ComponentAsyncValueBinding binding)? onDrop,
+    void Function(ComponentAsyncValueBinding binding, T value)? onDiscard,
   }) {
-    final bindingList = bindings is List<WASIComponentAsyncValueBinding>
+    final bindingList = bindings is List<ComponentAsyncValueBinding>
         ? bindings
         : bindings.toList(growable: false);
     checkAsyncValueBindingsAvailable(bindingList);
@@ -523,14 +516,14 @@ final class WASIComponentAsyncHost
         binding.componentTypeIndex,
         nameForBinding?.call(binding) ?? binding.name,
         kind: switch (binding.kind) {
-          WASIComponentAsyncValueBindingKind.stream =>
-            _WASIComponentAsyncValueKind.stream,
-          WASIComponentAsyncValueBindingKind.future =>
-            _WASIComponentAsyncValueKind.future,
+          ComponentAsyncValueBindingKind.stream =>
+            _ComponentAsyncValueKind.stream,
+          ComponentAsyncValueBindingKind.future =>
+            _ComponentAsyncValueKind.future,
         },
         valueValidator: binding._valueValidator,
         maxBufferedElements:
-            binding.kind == WASIComponentAsyncValueBindingKind.stream
+            binding.kind == ComponentAsyncValueBindingKind.stream
             ? maxBufferedElementsForStream?.call(binding)
             : null,
         onDrop: onDrop == null ? null : () => onDrop(binding),
@@ -543,24 +536,24 @@ final class WASIComponentAsyncHost
 
   /// Throws if [bindings] cannot be defined without mutating this host.
   void checkAsyncValueBindingsAvailable(
-    Iterable<WASIComponentAsyncValueBinding> bindings,
+    Iterable<ComponentAsyncValueBinding> bindings,
   ) {
     final seen = <int>{};
     for (final binding in bindings) {
       final componentTypeIndex = binding.componentTypeIndex;
       if (componentTypeIndex < 0) {
         throw StateError(
-          'WASI component async type index $componentTypeIndex is invalid.',
+          'Component async type index $componentTypeIndex is invalid.',
         );
       }
       if (!seen.add(componentTypeIndex)) {
         throw StateError(
-          'WASI component async type index $componentTypeIndex is bound more than once.',
+          'Component async type index $componentTypeIndex is bound more than once.',
         );
       }
       if (_valueTypes.containsKey(componentTypeIndex)) {
         throw StateError(
-          'WASI component async type index $componentTypeIndex is already bound.',
+          'Component async type index $componentTypeIndex is already bound.',
         );
       }
     }
@@ -569,15 +562,15 @@ final class WASIComponentAsyncHost
   void _defineType<T>(
     int componentTypeIndex,
     String name, {
-    required _WASIComponentAsyncValueKind kind,
-    required _WASIComponentAsyncValueValidator valueValidator,
+    required _ComponentAsyncValueKind kind,
+    required _ComponentAsyncValueValidator valueValidator,
     int? maxBufferedElements,
     void Function()? onDrop,
     void Function(T value)? onDiscard,
   }) {
     if (_valueTypes.containsKey(componentTypeIndex)) {
       throw StateError(
-        'WASI component async type index $componentTypeIndex is already bound.',
+        'Component async type index $componentTypeIndex is already bound.',
       );
     }
     _valueTypes[componentTypeIndex] = _RegisteredAsyncValueType<T>(
@@ -593,12 +586,12 @@ final class WASIComponentAsyncHost
   }
 
   /// Binds a decoded canonical stream/future definition.
-  WASIComponentCanonicalAsyncOperation bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalAsyncOperation bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition,
   ) => _bindCanonicalDefinition(definition, _valueTypes);
 
-  WASIComponentCanonicalAsyncOperation _bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalAsyncOperation _bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition,
     Map<int, _RegisteredAsyncValueType> valueTypes,
   ) {
     if (_canonicalDefinitionUsesBackpressure(definition.kind)) {
@@ -607,7 +600,7 @@ final class WASIComponentAsyncHost
           'Wasm component canonical ${definition.kind.name} does not use a type index.',
         );
       }
-      return WASIComponentCanonicalAsyncOperation._backpressure(
+      return ComponentCanonicalAsyncOperation._backpressure(
         kind: definition.kind,
         backpressure: backpressure,
       );
@@ -623,20 +616,20 @@ final class WASIComponentAsyncHost
     final typeIndex = definition.typeIndex;
     final valueType = typeIndex == null ? null : valueTypes[typeIndex];
     if (typeIndex == null || valueType == null) {
-      throw StateError('Unknown WASI component async type index: $typeIndex.');
+      throw StateError('Unknown component async type index: $typeIndex.');
     }
     if (valueType.kind != expectedKind) {
       throw StateError(
-        'WASI component async type index $typeIndex is ${valueType.kind.name}, '
+        'Component async type index $typeIndex is ${valueType.kind.name}, '
         'but canonical ${definition.kind.name} requires ${expectedKind.name}.',
       );
     }
 
-    return WASIComponentCanonicalAsyncOperation._(
+    return ComponentCanonicalAsyncOperation._(
       kind: definition.kind,
       componentTypeIndex: typeIndex,
       isAsync: definition.isAsync,
-      stringEncoding: WASIComponentCanonicalStringEncoding.fromCanonicalOptions(
+      stringEncoding: ComponentCanonicalStringEncoding.fromCanonicalOptions(
         definition.options,
       ),
       valueType: valueType,
@@ -644,11 +637,9 @@ final class WASIComponentAsyncHost
   }
 
   /// Binds all decoded canonical stream/future definitions in [component].
-  WASIComponentCanonicalAsyncProgram bindCanonicalDefinitions(
-    WasmComponent component,
-  ) {
-    return WASIComponentCanonicalAsyncProgram(
-      operations: List<WASIComponentCanonicalAsyncOperation>.unmodifiable([
+  ComponentCanonicalAsyncProgram bindCanonicalDefinitions(Component component) {
+    return ComponentCanonicalAsyncProgram(
+      operations: List<ComponentCanonicalAsyncOperation>.unmodifiable([
         for (final definition in component.canonicalDefinitions)
           bindCanonicalDefinition(definition),
       ]),
@@ -656,11 +647,11 @@ final class WASIComponentAsyncHost
   }
 
   /// Binds all decoded canonical stream/future definitions to integer handles.
-  WASIComponentCanonicalAsyncHandleProgram bindCanonicalDefinitionsToHandles(
-    WasmComponent component,
+  ComponentCanonicalAsyncHandleProgram bindCanonicalDefinitionsToHandles(
+    Component component,
   ) {
-    return WASIComponentCanonicalAsyncHandleProgram(
-      operations: List<WASIComponentCanonicalAsyncOperation>.unmodifiable([
+    return ComponentCanonicalAsyncHandleProgram(
+      operations: List<ComponentCanonicalAsyncOperation>.unmodifiable([
         for (final definition in component.canonicalDefinitions)
           bindCanonicalDefinition(definition),
       ]),
@@ -670,11 +661,11 @@ final class WASIComponentAsyncHost
 
 /// Resolves a stream/future type from a function-local type scope to the
 /// matching component type index used by canonical async builtins.
-int? wasiComponentAsyncValueTypeIndex(
-  WasmComponent component,
+int? componentAsyncValueTypeIndex(
+  Component component,
   int sourceTypeIndex,
-  List<WasmComponentTypeDefinition> sourceDefinitions, {
-  WasmComponentTypeScope? sourceTypeScope,
+  List<ComponentTypeDefinition> sourceDefinitions, {
+  ComponentTypeScope? sourceTypeScope,
 }) {
   if (sourceTypeIndex < 0 || sourceTypeIndex >= sourceDefinitions.length) {
     return null;
@@ -683,10 +674,10 @@ int? wasiComponentAsyncValueTypeIndex(
   final source =
       sourceContext?.definition ?? sourceDefinitions[sourceTypeIndex];
   final sourceValue = source.definedValue;
-  if (source.kind != WasmComponentTypeKind.definedValue ||
+  if (source.kind != ComponentTypeKind.definedValue ||
       sourceValue == null ||
-      (sourceValue.kind != WasmComponentDefinedValueTypeKind.stream &&
-          sourceValue.kind != WasmComponentDefinedValueTypeKind.future)) {
+      (sourceValue.kind != ComponentDefinedValueTypeKind.stream &&
+          sourceValue.kind != ComponentDefinedValueTypeKind.future)) {
     return null;
   }
   if (identical(sourceTypeScope, component.componentTypeIndexScope)) {
@@ -713,11 +704,11 @@ int? wasiComponentAsyncValueTypeIndex(
 }
 
 int? _topLevelAsyncValueTypeIndex(
-  WasmComponent component,
-  WasmComponentTypeDefinition source,
-  WasmComponentDefinedValueType sourceValue,
-  List<WasmComponentTypeDefinition> sourceDefinitions, {
-  WasmComponentTypeScope? sourceTypeScope,
+  Component component,
+  ComponentTypeDefinition source,
+  ComponentDefinedValueType sourceValue,
+  List<ComponentTypeDefinition> sourceDefinitions, {
+  ComponentTypeScope? sourceTypeScope,
 }) {
   final componentDefinitions = component.componentTypeIndexDefinitions;
   final identityMatches = <int>[];
@@ -733,7 +724,7 @@ int? _topLevelAsyncValueTypeIndex(
   for (var index = 0; index < componentDefinitions.length; index++) {
     final candidate = componentDefinitions[index];
     final candidateValue = candidate.definedValue;
-    if (candidate.kind == WasmComponentTypeKind.definedValue &&
+    if (candidate.kind == ComponentTypeKind.definedValue &&
         candidateValue != null &&
         candidateValue.kind == sourceValue.kind &&
         _asyncBindingValueTypesEquivalent(
@@ -741,7 +732,7 @@ int? _topLevelAsyncValueTypeIndex(
           sourceDefinitions,
           candidateValue.elementType,
           componentDefinitions,
-          <(WasmComponentTypeDefinition, WasmComponentTypeDefinition)>{},
+          <(ComponentTypeDefinition, ComponentTypeDefinition)>{},
           leftScope: sourceTypeScope,
           rightScope: component.componentTypeIndexScope
               .definitionContextAt(index)
@@ -753,21 +744,21 @@ int? _topLevelAsyncValueTypeIndex(
   return matches.length == 1 ? matches.single : null;
 }
 
-final Expando<List<_WASIComponentScopedAsyncValueType>>
+final Expando<List<_ComponentScopedAsyncValueType>>
 _scopedAsyncValueTypesByComponent =
-    Expando<List<_WASIComponentScopedAsyncValueType>>();
+    Expando<List<_ComponentScopedAsyncValueType>>();
 
-List<_WASIComponentScopedAsyncValueType> _componentScopedAsyncValueTypes(
-  WasmComponent component,
+List<_ComponentScopedAsyncValueType> _componentScopedAsyncValueTypes(
+  Component component,
 ) {
   final cached = _scopedAsyncValueTypesByComponent[component];
   if (cached != null) {
     return cached;
   }
   final componentDefinitions = component.componentTypeIndexDefinitions;
-  final knownDefinitions = HashSet<WasmComponentTypeDefinition>.identity()
+  final knownDefinitions = HashSet<ComponentTypeDefinition>.identity()
     ..addAll(componentDefinitions);
-  final scopedTypes = <_WASIComponentScopedAsyncValueType>[];
+  final scopedTypes = <_ComponentScopedAsyncValueType>[];
   for (final context in component.componentFunctionIndexTypeContexts) {
     if (context == null) {
       continue;
@@ -782,10 +773,10 @@ List<_WASIComponentScopedAsyncValueType> _componentScopedAsyncValueTypes(
       }
       final value = definition.definedValue;
       final kind = switch (value?.kind) {
-        WasmComponentDefinedValueTypeKind.stream =>
-          WASIComponentAsyncValueBindingKind.stream,
-        WasmComponentDefinedValueTypeKind.future =>
-          WASIComponentAsyncValueBindingKind.future,
+        ComponentDefinedValueTypeKind.stream =>
+          ComponentAsyncValueBindingKind.stream,
+        ComponentDefinedValueTypeKind.future =>
+          ComponentAsyncValueBindingKind.future,
         _ => null,
       };
       if (value == null || kind == null) {
@@ -804,7 +795,7 @@ List<_WASIComponentScopedAsyncValueType> _componentScopedAsyncValueTypes(
         continue;
       }
       scopedTypes.add(
-        _WASIComponentScopedAsyncValueType(
+        _ComponentScopedAsyncValueType(
           componentTypeIndex: componentDefinitions.length + scopedTypes.length,
           definition: definition,
           definedValue: value,
@@ -815,15 +806,13 @@ List<_WASIComponentScopedAsyncValueType> _componentScopedAsyncValueTypes(
       );
     }
   }
-  final result = List<_WASIComponentScopedAsyncValueType>.unmodifiable(
-    scopedTypes,
-  );
+  final result = List<_ComponentScopedAsyncValueType>.unmodifiable(scopedTypes);
   _scopedAsyncValueTypesByComponent[component] = result;
   return result;
 }
 
-final class _WASIComponentScopedAsyncValueType {
-  const _WASIComponentScopedAsyncValueType({
+final class _ComponentScopedAsyncValueType {
+  const _ComponentScopedAsyncValueType({
     required this.componentTypeIndex,
     required this.definition,
     required this.definedValue,
@@ -833,20 +822,20 @@ final class _WASIComponentScopedAsyncValueType {
   });
 
   final int componentTypeIndex;
-  final WasmComponentTypeDefinition definition;
-  final WasmComponentDefinedValueType definedValue;
-  final List<WasmComponentTypeDefinition> referenceDefinitions;
-  final WasmComponentTypeScope? typeScope;
-  final WASIComponentAsyncValueBindingKind kind;
+  final ComponentTypeDefinition definition;
+  final ComponentDefinedValueType definedValue;
+  final List<ComponentTypeDefinition> referenceDefinitions;
+  final ComponentTypeScope? typeScope;
+  final ComponentAsyncValueBindingKind kind;
 }
 
-_WASIComponentAsyncValueValidator?
+_ComponentAsyncValueValidator?
 _supportedAsyncValueValidatorFromFunctionContexts(
-  WasmComponent component,
+  Component component,
   int componentTypeIndex,
 ) {
   final visitedContexts =
-      <(List<WasmComponentTypeDefinition>, WasmComponentTypeScope?)>{};
+      <(List<ComponentTypeDefinition>, ComponentTypeScope?)>{};
   for (final context in component.componentFunctionIndexTypeContexts) {
     final definitions = context?.typeDefinitions;
     final typeScope = context?.typeScope;
@@ -854,7 +843,7 @@ _supportedAsyncValueValidatorFromFunctionContexts(
       continue;
     }
     for (var index = 0; index < definitions.length; index++) {
-      if (wasiComponentAsyncValueTypeIndex(
+      if (componentAsyncValueTypeIndex(
             component,
             index,
             definitions,
@@ -883,13 +872,13 @@ _supportedAsyncValueValidatorFromFunctionContexts(
 }
 
 bool _asyncBindingValueTypesEquivalent(
-  WasmComponentValueType? left,
-  List<WasmComponentTypeDefinition> leftDefinitions,
-  WasmComponentValueType? right,
-  List<WasmComponentTypeDefinition> rightDefinitions,
-  Set<(WasmComponentTypeDefinition, WasmComponentTypeDefinition)> visiting, {
-  WasmComponentTypeScope? leftScope,
-  WasmComponentTypeScope? rightScope,
+  ComponentValueType? left,
+  List<ComponentTypeDefinition> leftDefinitions,
+  ComponentValueType? right,
+  List<ComponentTypeDefinition> rightDefinitions,
+  Set<(ComponentTypeDefinition, ComponentTypeDefinition)> visiting, {
+  ComponentTypeScope? leftScope,
+  ComponentTypeScope? rightScope,
 }) {
   if (left == null || right == null) {
     return left == null && right == null;
@@ -897,7 +886,7 @@ bool _asyncBindingValueTypesEquivalent(
   if (left.kind != right.kind) {
     return false;
   }
-  if (left.kind == WasmComponentValueTypeKind.primitive) {
+  if (left.kind == ComponentValueTypeKind.primitive) {
     return left.primitive == right.primitive;
   }
   final leftIndex = left.typeIndex;
@@ -924,19 +913,18 @@ bool _asyncBindingValueTypesEquivalent(
 }
 
 bool _asyncBindingTypeDefinitionsEquivalent(
-  WasmComponentTypeDefinition left,
-  List<WasmComponentTypeDefinition> leftDefinitions,
-  WasmComponentTypeDefinition right,
-  List<WasmComponentTypeDefinition> rightDefinitions,
-  Set<(WasmComponentTypeDefinition, WasmComponentTypeDefinition)> visiting, {
-  WasmComponentTypeScope? leftScope,
-  WasmComponentTypeScope? rightScope,
+  ComponentTypeDefinition left,
+  List<ComponentTypeDefinition> leftDefinitions,
+  ComponentTypeDefinition right,
+  List<ComponentTypeDefinition> rightDefinitions,
+  Set<(ComponentTypeDefinition, ComponentTypeDefinition)> visiting, {
+  ComponentTypeScope? leftScope,
+  ComponentTypeScope? rightScope,
 }) {
   if (identical(left, right)) {
     return true;
   }
-  if (left.kind != right.kind ||
-      left.kind != WasmComponentTypeKind.definedValue) {
+  if (left.kind != right.kind || left.kind != ComponentTypeKind.definedValue) {
     return false;
   }
   final pair = (left, right);
@@ -963,13 +951,13 @@ bool _asyncBindingTypeDefinitionsEquivalent(
 }
 
 bool _asyncBindingDefinedValuesEquivalent(
-  WasmComponentDefinedValueType left,
-  List<WasmComponentTypeDefinition> leftDefinitions,
-  WasmComponentDefinedValueType right,
-  List<WasmComponentTypeDefinition> rightDefinitions,
-  Set<(WasmComponentTypeDefinition, WasmComponentTypeDefinition)> visiting, {
-  WasmComponentTypeScope? leftScope,
-  WasmComponentTypeScope? rightScope,
+  ComponentDefinedValueType left,
+  List<ComponentTypeDefinition> leftDefinitions,
+  ComponentDefinedValueType right,
+  List<ComponentTypeDefinition> rightDefinitions,
+  Set<(ComponentTypeDefinition, ComponentTypeDefinition)> visiting, {
+  ComponentTypeScope? leftScope,
+  ComponentTypeScope? rightScope,
 }) {
   if (left.kind != right.kind ||
       left.primitive != right.primitive ||
@@ -978,8 +966,8 @@ bool _asyncBindingDefinedValuesEquivalent(
     return false;
   }
   bool valueTypesEquivalent(
-    WasmComponentValueType? leftType,
-    WasmComponentValueType? rightType,
+    ComponentValueType? leftType,
+    ComponentValueType? rightType,
   ) => _asyncBindingValueTypesEquivalent(
     leftType,
     leftDefinitions,
@@ -996,8 +984,8 @@ bool _asyncBindingDefinedValuesEquivalent(
       !valueTypesEquivalent(left.errorType, right.errorType)) {
     return false;
   }
-  if (left.kind == WasmComponentDefinedValueTypeKind.own ||
-      left.kind == WasmComponentDefinedValueTypeKind.borrow) {
+  if (left.kind == ComponentDefinedValueTypeKind.own ||
+      left.kind == ComponentDefinedValueTypeKind.borrow) {
     return _asyncBindingTypeIndexesEquivalent(
       left.typeIndex,
       leftDefinitions,
@@ -1039,12 +1027,12 @@ bool _asyncBindingDefinedValuesEquivalent(
 
 bool _asyncBindingTypeIndexesEquivalent(
   int? leftIndex,
-  List<WasmComponentTypeDefinition> leftDefinitions,
+  List<ComponentTypeDefinition> leftDefinitions,
   int? rightIndex,
-  List<WasmComponentTypeDefinition> rightDefinitions,
-  Set<(WasmComponentTypeDefinition, WasmComponentTypeDefinition)> visiting, {
-  WasmComponentTypeScope? leftScope,
-  WasmComponentTypeScope? rightScope,
+  List<ComponentTypeDefinition> rightDefinitions,
+  Set<(ComponentTypeDefinition, ComponentTypeDefinition)> visiting, {
+  ComponentTypeScope? leftScope,
+  ComponentTypeScope? rightScope,
 }) {
   final leftContext = leftScope?.definitionContextAt(leftIndex);
   final rightContext = rightScope?.definitionContextAt(rightIndex);
@@ -1080,7 +1068,7 @@ bool _asyncBindingStringsEqual(List<String> left, List<String> right) {
 }
 
 /// Supported async value binding kind.
-enum WASIComponentAsyncValueBindingKind {
+enum ComponentAsyncValueBindingKind {
   /// Component `stream<T>`.
   stream,
 
@@ -1089,38 +1077,38 @@ enum WASIComponentAsyncValueBindingKind {
 }
 
 /// A decoded component stream/future type that can be bound to the async host.
-final class WASIComponentAsyncValueBinding {
-  WASIComponentAsyncValueBinding._({
+final class ComponentAsyncValueBinding {
+  ComponentAsyncValueBinding._({
     required this.componentTypeIndex,
     required this.name,
     required this.kind,
-    required _WASIComponentAsyncValueValidator valueValidator,
-    required WasmComponentValueType? elementType,
-    required List<WasmComponentTypeDefinition> referenceDefinitions,
-    required WasmComponentTypeScope? typeScope,
+    required _ComponentAsyncValueValidator valueValidator,
+    required ComponentValueType? elementType,
+    required List<ComponentTypeDefinition> referenceDefinitions,
+    required ComponentTypeScope? typeScope,
   }) : _elementType = elementType,
        _typeScope = typeScope,
        _referenceDefinitions = referenceDefinitions,
        _valueValidator = valueValidator,
        memoryLayout = _memoryLayoutFor(valueValidator);
 
-  final WasmComponentValueType? _elementType;
-  final WasmComponentTypeScope? _typeScope;
-  final List<WasmComponentTypeDefinition> _referenceDefinitions;
+  final ComponentValueType? _elementType;
+  final ComponentTypeScope? _typeScope;
+  final List<ComponentTypeDefinition> _referenceDefinitions;
 
-  bool _equivalentTo(WASIComponentAsyncValueBinding other) =>
+  bool _equivalentTo(ComponentAsyncValueBinding other) =>
       kind == other.kind &&
       _asyncBindingValueTypesEquivalent(
         _elementType,
         _referenceDefinitions,
         other._elementType,
         other._referenceDefinitions,
-        <(WasmComponentTypeDefinition, WasmComponentTypeDefinition)>{},
+        <(ComponentTypeDefinition, ComponentTypeDefinition)>{},
         leftScope: _typeScope,
         rightScope: other._typeScope,
       );
 
-  final _WASIComponentAsyncValueValidator _valueValidator;
+  final _ComponentAsyncValueValidator _valueValidator;
 
   /// Component type index of the stream/future value.
   final int componentTypeIndex;
@@ -1129,25 +1117,25 @@ final class WASIComponentAsyncValueBinding {
   final String name;
 
   /// Stream/future binding kind.
-  final WASIComponentAsyncValueBindingKind kind;
+  final ComponentAsyncValueBindingKind kind;
 
   /// Whether this stream/future carries unit values.
-  bool get isUnit => _valueValidator.kind == _WASIComponentAsyncValueShape.unit;
+  bool get isUnit => _valueValidator.kind == _ComponentAsyncValueShape.unit;
 
   /// Primitive element type when this binding carries primitive values.
-  WasmComponentPrimitiveValueType? get primitive =>
+  ComponentPrimitiveValueType? get primitive =>
       _valueValidator.primitive ?? _valueValidator.memoryCodec?.primitive;
 
   /// Canonical ABI memory-copy layout for this payload.
   ///
   /// Returns `null` for unit payloads and unsupported shapes such as borrows,
   /// nested streams/futures, and error contexts.
-  final WASIComponentAsyncValueMemoryLayout? memoryLayout;
+  final ComponentAsyncValueMemoryLayout? memoryLayout;
 }
 
 /// Canonical ABI memory-copy layout for an async value payload.
-final class WASIComponentAsyncValueMemoryLayout {
-  const WASIComponentAsyncValueMemoryLayout._({
+final class ComponentAsyncValueMemoryLayout {
+  const ComponentAsyncValueMemoryLayout._({
     required this.byteLength,
     required this.alignment,
   });
@@ -1160,80 +1148,80 @@ final class WASIComponentAsyncValueMemoryLayout {
 }
 
 /// Executable stream/future-only canonical program for a decoded component.
-final class WASIComponentCanonicalAsyncProgram {
+final class ComponentCanonicalAsyncProgram {
   /// Creates a canonical async program from ordered [operations].
-  const WASIComponentCanonicalAsyncProgram({required this.operations});
+  const ComponentCanonicalAsyncProgram({required this.operations});
 
   /// Stream/future operations in component canonical definition order.
-  final List<WASIComponentCanonicalAsyncOperation> operations;
+  final List<ComponentCanonicalAsyncOperation> operations;
 
   /// Invokes the canonical async operation at [canonicalIndex].
   Object? invoke(int canonicalIndex, List<Object?> args) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical async index: $canonicalIndex.',
+        'Unknown component canonical async index: $canonicalIndex.',
       );
     }
 
     final operation = operations[canonicalIndex];
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.streamNew:
+      case ComponentCanonicalKind.streamNew:
         _expectArity(canonicalIndex, args, 0);
         return operation.streamNew();
-      case WasmComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 2);
         return operation.streamRead(
           args[0],
           _expectNonNegativeInt(canonicalIndex, args[1], 'maxElements'),
         );
-      case WasmComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamWrite:
         _expectArity(canonicalIndex, args, 2);
         return operation.streamWrite(args[0], args[1]);
-      case WasmComponentCanonicalKind.streamCancelRead:
+      case ComponentCanonicalKind.streamCancelRead:
         _expectArity(canonicalIndex, args, 1);
         operation.streamCancelRead(args.single);
         return null;
-      case WasmComponentCanonicalKind.streamCancelWrite:
+      case ComponentCanonicalKind.streamCancelWrite:
         _expectArity(canonicalIndex, args, 1);
         operation.streamCancelWrite(args.single);
         return null;
-      case WasmComponentCanonicalKind.streamDropReadable:
+      case ComponentCanonicalKind.streamDropReadable:
         _expectArity(canonicalIndex, args, 1);
         operation.streamDropReadable(args.single);
         return null;
-      case WasmComponentCanonicalKind.streamDropWritable:
+      case ComponentCanonicalKind.streamDropWritable:
         _expectArity(canonicalIndex, args, 1);
         operation.streamDropWritable(args.single);
         return null;
-      case WasmComponentCanonicalKind.futureNew:
+      case ComponentCanonicalKind.futureNew:
         _expectArity(canonicalIndex, args, 0);
         return operation.futureNew();
-      case WasmComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureRead:
         _expectArity(canonicalIndex, args, 1);
         return operation.futureRead(args.single);
-      case WasmComponentCanonicalKind.futureWrite:
+      case ComponentCanonicalKind.futureWrite:
         _expectArity(canonicalIndex, args, 2);
         return operation.futureWrite(args[0], args[1]);
-      case WasmComponentCanonicalKind.futureCancelRead:
+      case ComponentCanonicalKind.futureCancelRead:
         _expectArity(canonicalIndex, args, 1);
         operation.futureCancelRead(args.single);
         return null;
-      case WasmComponentCanonicalKind.futureCancelWrite:
+      case ComponentCanonicalKind.futureCancelWrite:
         _expectArity(canonicalIndex, args, 1);
         operation.futureCancelWrite(args.single);
         return null;
-      case WasmComponentCanonicalKind.futureDropReadable:
+      case ComponentCanonicalKind.futureDropReadable:
         _expectArity(canonicalIndex, args, 1);
         operation.futureDropReadable(args.single);
         return null;
-      case WasmComponentCanonicalKind.futureDropWritable:
+      case ComponentCanonicalKind.futureDropWritable:
         _expectArity(canonicalIndex, args, 1);
         operation.futureDropWritable(args.single);
         return null;
-      case WasmComponentCanonicalKind.backpressureInc:
+      case ComponentCanonicalKind.backpressureInc:
         _expectArity(canonicalIndex, args, 0);
         return operation.backpressureIncrement();
-      case WasmComponentCanonicalKind.backpressureDec:
+      case ComponentCanonicalKind.backpressureDec:
         _expectArity(canonicalIndex, args, 0);
         return operation.backpressureDecrement();
       default:
@@ -1247,22 +1235,22 @@ final class WASIComponentCanonicalAsyncProgram {
   Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args) async {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical async index: $canonicalIndex.',
+        'Unknown component canonical async index: $canonicalIndex.',
       );
     }
 
     final operation = operations[canonicalIndex];
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 2);
         return operation.streamReadWhenAvailable(
           args[0],
           _expectNonNegativeInt(canonicalIndex, args[1], 'maxElements'),
         );
-      case WasmComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureRead:
         _expectArity(canonicalIndex, args, 1);
         return operation.futureReadWhenReady(args.single);
-      case WasmComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamWrite:
         _expectArity(canonicalIndex, args, 2);
         return operation.streamWriteWhenAvailable(args[0], args[1]);
       default:
@@ -1272,9 +1260,9 @@ final class WASIComponentCanonicalAsyncProgram {
 }
 
 /// Pair of canonical readable and writable endpoint handles.
-final class WASIComponentAsyncEndpointHandles {
+final class ComponentAsyncEndpointHandles {
   /// Creates an endpoint handle pair.
-  WASIComponentAsyncEndpointHandles({
+  ComponentAsyncEndpointHandles({
     required this.readable,
     required this.writable,
   }) {
@@ -1283,11 +1271,11 @@ final class WASIComponentAsyncEndpointHandles {
   }
 
   /// Unpacks the canonical `i64` handle pair used by stream/future.new.
-  factory WASIComponentAsyncEndpointHandles.unpack(int packed) {
+  factory ComponentAsyncEndpointHandles.unpack(int packed) {
     _checkI64Bits(packed, 'packed');
     final signedHigh = _floorDivideByU32Base(packed);
     final writable = signedHigh < 0 ? signedHigh + _u32Base : signedHigh;
-    return WASIComponentAsyncEndpointHandles(
+    return ComponentAsyncEndpointHandles(
       readable: packed - signedHigh * _u32Base,
       writable: writable,
     );
@@ -1312,7 +1300,7 @@ const int _i64Min = -0x8000000000000000;
 const int _i64SignBit = 0x8000000000000000;
 
 /// Status returned by canonical async stream memory copy operations.
-enum WASIComponentAsyncCopyStatus {
+enum ComponentAsyncCopyStatus {
   /// The copy completed synchronously.
   completed(0),
 
@@ -1322,52 +1310,52 @@ enum WASIComponentAsyncCopyStatus {
   /// The stream endpoint was cancelled.
   cancelled(2);
 
-  const WASIComponentAsyncCopyStatus(this.code);
+  const ComponentAsyncCopyStatus(this.code);
 
   /// Low-bit status code used by the Component Model copy result.
   final int code;
 }
 
 /// Canonical return value used when an async copy has not produced an event yet.
-const int wasiComponentAsyncBlocked = 0xffffffff;
+const int componentAsyncBlocked = 0xffffffff;
 
 /// Result of a canonical async stream memory copy operation.
-final class WASIComponentAsyncCopyResult {
+final class ComponentAsyncCopyResult {
   /// Creates a copy result.
-  const WASIComponentAsyncCopyResult._({
+  const ComponentAsyncCopyResult._({
     required this.status,
     required this.copiedElements,
   });
 
   /// Completed copy result for [copiedElements].
-  factory WASIComponentAsyncCopyResult.completed(int copiedElements) {
+  factory ComponentAsyncCopyResult.completed(int copiedElements) {
     _checkCopyElementCount(copiedElements);
-    return WASIComponentAsyncCopyResult._(
-      status: WASIComponentAsyncCopyStatus.completed,
+    return ComponentAsyncCopyResult._(
+      status: ComponentAsyncCopyStatus.completed,
       copiedElements: copiedElements,
     );
   }
 
   /// Dropped copy result for [copiedElements].
-  factory WASIComponentAsyncCopyResult.dropped([int copiedElements = 0]) {
+  factory ComponentAsyncCopyResult.dropped([int copiedElements = 0]) {
     _checkCopyElementCount(copiedElements);
-    return WASIComponentAsyncCopyResult._(
-      status: WASIComponentAsyncCopyStatus.dropped,
+    return ComponentAsyncCopyResult._(
+      status: ComponentAsyncCopyStatus.dropped,
       copiedElements: copiedElements,
     );
   }
 
   /// Cancelled copy result for [copiedElements].
-  factory WASIComponentAsyncCopyResult.cancelled([int copiedElements = 0]) {
+  factory ComponentAsyncCopyResult.cancelled([int copiedElements = 0]) {
     _checkCopyElementCount(copiedElements);
-    return WASIComponentAsyncCopyResult._(
-      status: WASIComponentAsyncCopyStatus.cancelled,
+    return ComponentAsyncCopyResult._(
+      status: ComponentAsyncCopyStatus.cancelled,
       copiedElements: copiedElements,
     );
   }
 
   /// Copy status.
-  final WASIComponentAsyncCopyStatus status;
+  final ComponentAsyncCopyStatus status;
 
   /// Number of elements copied before [status] was observed.
   final int copiedElements;
@@ -1376,110 +1364,109 @@ final class WASIComponentAsyncCopyResult {
   int get packedResult => (copiedElements << 4) | status.code;
 }
 
-WASIComponentAsyncCopyResult _endpointFailureCopyResult(
-  WASIComponentAsyncEndpointStateError error,
+ComponentAsyncCopyResult _endpointFailureCopyResult(
+  ComponentAsyncEndpointStateError error,
 ) => switch (error.failure) {
-  WASIComponentAsyncEndpointFailure.dropped =>
-    WASIComponentAsyncCopyResult.dropped(),
-  WASIComponentAsyncEndpointFailure.cancelled =>
-    WASIComponentAsyncCopyResult.cancelled(),
+  ComponentAsyncEndpointFailure.dropped => ComponentAsyncCopyResult.dropped(),
+  ComponentAsyncEndpointFailure.cancelled =>
+    ComponentAsyncCopyResult.cancelled(),
 };
 
 /// Handle-backed stream/future-only canonical program for a decoded component.
-final class WASIComponentCanonicalAsyncHandleProgram {
+final class ComponentCanonicalAsyncHandleProgram {
   /// Creates a canonical async handle program from ordered [operations].
-  const WASIComponentCanonicalAsyncHandleProgram({required this.operations});
+  const ComponentCanonicalAsyncHandleProgram({required this.operations});
 
   /// Stream/future operations in component canonical definition order.
-  final List<WASIComponentCanonicalAsyncOperation> operations;
+  final List<ComponentCanonicalAsyncOperation> operations;
 
   /// Invokes the canonical async operation at [canonicalIndex] with handles.
   Object? invoke(int canonicalIndex, List<Object?> args) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical async index: $canonicalIndex.',
+        'Unknown component canonical async index: $canonicalIndex.',
       );
     }
 
     final operation = operations[canonicalIndex];
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.streamNew:
+      case ComponentCanonicalKind.streamNew:
         _expectArity(canonicalIndex, args, 0);
         return operation.streamNewPackedHandles();
-      case WasmComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 2);
         return operation.streamReadHandle(
           _expectHandle(canonicalIndex, args[0], 'readable'),
           _expectNonNegativeInt(canonicalIndex, args[1], 'maxElements'),
         );
-      case WasmComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamWrite:
         _expectArity(canonicalIndex, args, 2);
         return operation.streamWriteHandle(
           _expectHandle(canonicalIndex, args[0], 'writable'),
           args[1],
         );
-      case WasmComponentCanonicalKind.streamCancelRead:
+      case ComponentCanonicalKind.streamCancelRead:
         _expectArity(canonicalIndex, args, 1);
         return operation.streamCancelReadHandle(
           _expectHandle(canonicalIndex, args.single, 'readable'),
         );
-      case WasmComponentCanonicalKind.streamCancelWrite:
+      case ComponentCanonicalKind.streamCancelWrite:
         _expectArity(canonicalIndex, args, 1);
         return operation.streamCancelWriteHandle(
           _expectHandle(canonicalIndex, args.single, 'writable'),
         );
-      case WasmComponentCanonicalKind.streamDropReadable:
+      case ComponentCanonicalKind.streamDropReadable:
         _expectArity(canonicalIndex, args, 1);
         operation.streamDropReadableHandle(
           _expectHandle(canonicalIndex, args.single, 'readable'),
         );
         return null;
-      case WasmComponentCanonicalKind.streamDropWritable:
+      case ComponentCanonicalKind.streamDropWritable:
         _expectArity(canonicalIndex, args, 1);
         operation.streamDropWritableHandle(
           _expectHandle(canonicalIndex, args.single, 'writable'),
         );
         return null;
-      case WasmComponentCanonicalKind.futureNew:
+      case ComponentCanonicalKind.futureNew:
         _expectArity(canonicalIndex, args, 0);
         return operation.futureNewPackedHandles();
-      case WasmComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureRead:
         _expectArity(canonicalIndex, args, 1);
         return operation.futureReadHandle(
           _expectHandle(canonicalIndex, args.single, 'readable'),
         );
-      case WasmComponentCanonicalKind.futureWrite:
+      case ComponentCanonicalKind.futureWrite:
         _expectArity(canonicalIndex, args, 2);
         return operation.futureWriteHandle(
           _expectHandle(canonicalIndex, args[0], 'writable'),
           args[1],
         );
-      case WasmComponentCanonicalKind.futureCancelRead:
+      case ComponentCanonicalKind.futureCancelRead:
         _expectArity(canonicalIndex, args, 1);
         return operation.futureCancelReadHandle(
           _expectHandle(canonicalIndex, args.single, 'readable'),
         );
-      case WasmComponentCanonicalKind.futureCancelWrite:
+      case ComponentCanonicalKind.futureCancelWrite:
         _expectArity(canonicalIndex, args, 1);
         return operation.futureCancelWriteHandle(
           _expectHandle(canonicalIndex, args.single, 'writable'),
         );
-      case WasmComponentCanonicalKind.futureDropReadable:
+      case ComponentCanonicalKind.futureDropReadable:
         _expectArity(canonicalIndex, args, 1);
         operation.futureDropReadableHandle(
           _expectHandle(canonicalIndex, args.single, 'readable'),
         );
         return null;
-      case WasmComponentCanonicalKind.futureDropWritable:
+      case ComponentCanonicalKind.futureDropWritable:
         _expectArity(canonicalIndex, args, 1);
         operation.futureDropWritableHandle(
           _expectHandle(canonicalIndex, args.single, 'writable'),
         );
         return null;
-      case WasmComponentCanonicalKind.backpressureInc:
+      case ComponentCanonicalKind.backpressureInc:
         _expectArity(canonicalIndex, args, 0);
         return operation.backpressureIncrement();
-      case WasmComponentCanonicalKind.backpressureDec:
+      case ComponentCanonicalKind.backpressureDec:
         _expectArity(canonicalIndex, args, 0);
         return operation.backpressureDecrement();
       default:
@@ -1494,45 +1481,45 @@ final class WASIComponentCanonicalAsyncHandleProgram {
   Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args) async {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical async index: $canonicalIndex.',
+        'Unknown component canonical async index: $canonicalIndex.',
       );
     }
 
     final operation = operations[canonicalIndex];
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 2);
         return operation.streamReadHandleWhenAvailable(
           _expectHandle(canonicalIndex, args[0], 'readable'),
           _expectNonNegativeInt(canonicalIndex, args[1], 'maxElements'),
         );
-      case WasmComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureRead:
         _expectArity(canonicalIndex, args, 1);
         return operation.futureReadHandleWhenReady(
           _expectHandle(canonicalIndex, args.single, 'readable'),
         );
-      case WasmComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamWrite:
         _expectArity(canonicalIndex, args, 2);
         return operation.streamWriteHandleWhenAvailable(
           _expectHandle(canonicalIndex, args[0], 'writable'),
           args[1],
         );
-      case WasmComponentCanonicalKind.streamCancelRead:
+      case ComponentCanonicalKind.streamCancelRead:
         _expectArity(canonicalIndex, args, 1);
         return operation.streamCancelReadHandleWhenReady(
           _expectHandle(canonicalIndex, args.single, 'readable'),
         );
-      case WasmComponentCanonicalKind.streamCancelWrite:
+      case ComponentCanonicalKind.streamCancelWrite:
         _expectArity(canonicalIndex, args, 1);
         return operation.streamCancelWriteHandleWhenReady(
           _expectHandle(canonicalIndex, args.single, 'writable'),
         );
-      case WasmComponentCanonicalKind.futureCancelRead:
+      case ComponentCanonicalKind.futureCancelRead:
         _expectArity(canonicalIndex, args, 1);
         return operation.futureCancelReadHandleWhenReady(
           _expectHandle(canonicalIndex, args.single, 'readable'),
         );
-      case WasmComponentCanonicalKind.futureCancelWrite:
+      case ComponentCanonicalKind.futureCancelWrite:
         _expectArity(canonicalIndex, args, 1);
         return operation.futureCancelWriteHandleWhenReady(
           _expectHandle(canonicalIndex, args.single, 'writable'),
@@ -1550,34 +1537,34 @@ final class WASIComponentCanonicalAsyncHandleProgram {
   Object? invokeWithoutMemoryEvent(int canonicalIndex, List<Object?> args) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical async index: $canonicalIndex.',
+        'Unknown component canonical async index: $canonicalIndex.',
       );
     }
     final operation = operations[canonicalIndex];
     final copy = operation._guestOperation(args, null, null);
     if (copy != null) return copy.result;
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 3);
         _expectNonNegativeInt(canonicalIndex, args[1], 'pointer');
         return operation.streamReadHandleWithoutMemoryEvent(
           _expectHandle(canonicalIndex, args[0], 'readable'),
           _expectNonNegativeInt(canonicalIndex, args[2], 'maxElements'),
         );
-      case WasmComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamWrite:
         _expectArity(canonicalIndex, args, 3);
         _expectNonNegativeInt(canonicalIndex, args[1], 'pointer');
         return operation.streamWriteHandleWithoutMemoryEvent(
           _expectHandle(canonicalIndex, args[0], 'writable'),
           _expectNonNegativeInt(canonicalIndex, args[2], 'elementCount'),
         );
-      case WasmComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureRead:
         _expectArity(canonicalIndex, args, 2);
         _expectNonNegativeInt(canonicalIndex, args[1], 'pointer');
         return operation.futureReadHandleWithoutMemoryEvent(
           _expectHandle(canonicalIndex, args[0], 'readable'),
         );
-      case WasmComponentCanonicalKind.futureWrite:
+      case ComponentCanonicalKind.futureWrite:
         _expectArity(canonicalIndex, args, 2);
         _expectNonNegativeInt(canonicalIndex, args[1], 'pointer');
         return operation.futureWriteHandleWithoutMemoryEvent(
@@ -1595,14 +1582,14 @@ final class WASIComponentCanonicalAsyncHandleProgram {
   ) async {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical async index: $canonicalIndex.',
+        'Unknown component canonical async index: $canonicalIndex.',
       );
     }
     final operation = operations[canonicalIndex];
     final copy = operation._guestOperation(args, null, null);
     if (copy != null) return copy.result;
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 3);
         _expectNonNegativeInt(canonicalIndex, args[1], 'pointer');
         final result = await operation
@@ -1611,7 +1598,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
               _expectNonNegativeInt(canonicalIndex, args[2], 'maxElements'),
             );
         return result.packedResult;
-      case WasmComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamWrite:
         _expectArity(canonicalIndex, args, 3);
         _expectNonNegativeInt(canonicalIndex, args[1], 'pointer');
         final result = await operation
@@ -1620,14 +1607,14 @@ final class WASIComponentCanonicalAsyncHandleProgram {
               _expectNonNegativeInt(canonicalIndex, args[2], 'elementCount'),
             );
         return result.packedResult;
-      case WasmComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureRead:
         _expectArity(canonicalIndex, args, 2);
         _expectNonNegativeInt(canonicalIndex, args[1], 'pointer');
         final result = await operation.futureReadHandleWithoutMemoryWhenReady(
           _expectHandle(canonicalIndex, args[0], 'readable'),
         );
         return result.packedResult;
-      case WasmComponentCanonicalKind.futureWrite:
+      case ComponentCanonicalKind.futureWrite:
         _expectArity(canonicalIndex, args, 2);
         _expectNonNegativeInt(canonicalIndex, args[1], 'pointer');
         final result = await operation.futureWriteHandleWithoutMemoryWhenRead(
@@ -1650,17 +1637,17 @@ final class WASIComponentCanonicalAsyncHandleProgram {
     int canonicalIndex,
     wasm.Memory memory,
     List<Object?> args, {
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical async index: $canonicalIndex.',
+        'Unknown component canonical async index: $canonicalIndex.',
       );
     }
 
     final operation = operations[canonicalIndex];
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 3);
         return operation
             .streamReadHandleToMemory(
@@ -1671,7 +1658,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
               realloc,
             )
             .packedResult;
-      case WasmComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamWrite:
         _expectArity(canonicalIndex, args, 3);
         return operation
             .streamWriteHandleFromMemory(
@@ -1681,7 +1668,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
               _expectNonNegativeInt(canonicalIndex, args[2], 'elementCount'),
             )
             .packedResult;
-      case WasmComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureRead:
         _expectArity(canonicalIndex, args, 2);
         return operation
             .futureReadHandleToMemory(
@@ -1691,7 +1678,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
               realloc,
             )
             .packedResult;
-      case WasmComponentCanonicalKind.futureWrite:
+      case ComponentCanonicalKind.futureWrite:
         _expectArity(canonicalIndex, args, 2);
         return operation
             .futureWriteHandleFromMemory(
@@ -1709,17 +1696,17 @@ final class WASIComponentCanonicalAsyncHandleProgram {
   ///
   /// When the copy can complete immediately, the canonical packed copy payload
   /// is returned. When it must wait for stream/future progress, this returns
-  /// [wasiComponentAsyncBlocked] and later publishes a waitable event on the
+  /// [componentAsyncBlocked] and later publishes a waitable event on the
   /// endpoint handle.
   Object? invokeWithMemoryEvent(
     int canonicalIndex,
     wasm.Memory memory,
     List<Object?> args, {
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical async index: $canonicalIndex.',
+        'Unknown component canonical async index: $canonicalIndex.',
       );
     }
 
@@ -1727,7 +1714,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
     final copy = operation._guestOperation(args, memory, realloc);
     if (copy != null) return copy.result;
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 3);
         return operation.streamReadHandleToMemoryEvent(
           _expectHandle(canonicalIndex, args[0], 'readable'),
@@ -1736,7 +1723,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
           _expectNonNegativeInt(canonicalIndex, args[2], 'maxElements'),
           realloc,
         );
-      case WasmComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamWrite:
         _expectArity(canonicalIndex, args, 3);
         return operation.streamWriteHandleFromMemoryEvent(
           _expectHandle(canonicalIndex, args[0], 'writable'),
@@ -1744,7 +1731,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
           _expectNonNegativeInt(canonicalIndex, args[1], 'pointer'),
           _expectNonNegativeInt(canonicalIndex, args[2], 'elementCount'),
         );
-      case WasmComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureRead:
         _expectArity(canonicalIndex, args, 2);
         return operation.futureReadHandleToMemoryEvent(
           _expectHandle(canonicalIndex, args[0], 'readable'),
@@ -1752,7 +1739,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
           _expectNonNegativeInt(canonicalIndex, args[1], 'pointer'),
           realloc,
         );
-      case WasmComponentCanonicalKind.futureWrite:
+      case ComponentCanonicalKind.futureWrite:
         _expectArity(canonicalIndex, args, 2);
         return operation.futureWriteHandleFromMemoryEvent(
           _expectHandle(canonicalIndex, args[0], 'writable'),
@@ -1770,11 +1757,11 @@ final class WASIComponentCanonicalAsyncHandleProgram {
     int canonicalIndex,
     wasm.Memory memory,
     List<Object?> args, {
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   }) async {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical async index: $canonicalIndex.',
+        'Unknown component canonical async index: $canonicalIndex.',
       );
     }
 
@@ -1782,7 +1769,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
     final copy = operation._guestOperation(args, memory, realloc);
     if (copy != null) return copy.result;
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamRead:
         _expectArity(canonicalIndex, args, 3);
         final result = await operation.streamReadHandleToMemoryWhenAvailable(
           _expectHandle(canonicalIndex, args[0], 'readable'),
@@ -1792,7 +1779,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
           realloc,
         );
         return result.packedResult;
-      case WasmComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamWrite:
         _expectArity(canonicalIndex, args, 3);
         final result = await operation.streamWriteHandleFromMemoryWhenAvailable(
           _expectHandle(canonicalIndex, args[0], 'writable'),
@@ -1801,7 +1788,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
           _expectNonNegativeInt(canonicalIndex, args[2], 'elementCount'),
         );
         return result.packedResult;
-      case WasmComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureRead:
         _expectArity(canonicalIndex, args, 2);
         final result = await operation.futureReadHandleToMemoryWhenReady(
           _expectHandle(canonicalIndex, args[0], 'readable'),
@@ -1810,7 +1797,7 @@ final class WASIComponentCanonicalAsyncHandleProgram {
           realloc,
         );
         return result.packedResult;
-      case WasmComponentCanonicalKind.futureWrite:
+      case ComponentCanonicalKind.futureWrite:
         _expectArity(canonicalIndex, args, 2);
         final result = await operation.futureWriteHandleFromMemoryWhenRead(
           _expectHandle(canonicalIndex, args[0], 'writable'),
@@ -1825,8 +1812,8 @@ final class WASIComponentCanonicalAsyncHandleProgram {
 }
 
 /// Executable form of a canonical stream/future operation.
-final class WASIComponentCanonicalAsyncOperation {
-  const WASIComponentCanonicalAsyncOperation._({
+final class ComponentCanonicalAsyncOperation {
+  const ComponentCanonicalAsyncOperation._({
     required this.kind,
     required this.componentTypeIndex,
     required this.isAsync,
@@ -1835,17 +1822,17 @@ final class WASIComponentCanonicalAsyncOperation {
   }) : _valueType = valueType,
        _backpressure = null;
 
-  const WASIComponentCanonicalAsyncOperation._backpressure({
+  const ComponentCanonicalAsyncOperation._backpressure({
     required this.kind,
-    required WASIComponentBackpressure backpressure,
+    required ComponentBackpressure backpressure,
   }) : componentTypeIndex = null,
        isAsync = false,
-       stringEncoding = WASIComponentCanonicalStringEncoding.utf8,
+       stringEncoding = ComponentCanonicalStringEncoding.utf8,
        _valueType = null,
        _backpressure = backpressure;
 
   /// Canonical async operation kind.
-  final WasmComponentCanonicalKind kind;
+  final ComponentCanonicalKind kind;
 
   /// Component type index the operation targets.
   final int? componentTypeIndex;
@@ -1854,20 +1841,20 @@ final class WASIComponentCanonicalAsyncOperation {
   final bool isAsync;
 
   /// Canonical string encoding configured by decoded operation options.
-  final WASIComponentCanonicalStringEncoding stringEncoding;
+  final ComponentCanonicalStringEncoding stringEncoding;
 
   final _RegisteredAsyncValueType? _valueType;
-  final WASIComponentBackpressure? _backpressure;
+  final ComponentBackpressure? _backpressure;
 
   /// Executes `stream.new`.
   Object streamNew() {
-    _requireKind(WasmComponentCanonicalKind.streamNew);
+    _requireKind(ComponentCanonicalKind.streamNew);
     return _requireValueType().streamNew();
   }
 
   /// Executes `stream.new` and returns endpoint handles.
-  WASIComponentAsyncEndpointHandles streamNewHandles() {
-    _requireKind(WasmComponentCanonicalKind.streamNew);
+  ComponentAsyncEndpointHandles streamNewHandles() {
+    _requireKind(ComponentCanonicalKind.streamNew);
     return _requireValueType().streamNewHandles();
   }
 
@@ -1878,7 +1865,7 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Executes `stream.read`.
   List<Object?> streamRead(Object? readable, int maxElements) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamRead(readable, maxElements);
   }
 
@@ -1887,13 +1874,13 @@ final class WASIComponentCanonicalAsyncOperation {
     Object? readable,
     int maxElements,
   ) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamReadWhenAvailable(readable, maxElements);
   }
 
   /// Executes `stream.read` with a readable endpoint handle.
   List<Object?> streamReadHandle(int readable, int maxElements) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamReadHandle(readable, maxElements);
   }
 
@@ -1903,7 +1890,7 @@ final class WASIComponentCanonicalAsyncOperation {
     int readable,
     int maxElements,
   ) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamReadHandleWhenAvailable(
       readable,
       maxElements,
@@ -1912,24 +1899,24 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Executes `stream.write`.
   int streamWrite(Object? writable, Object? values) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWrite(writable, values);
   }
 
   /// Executes `stream.write` and waits if the stream has no write capacity.
   Future<int> streamWriteWhenAvailable(Object? writable, Object? values) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWriteWhenAvailable(writable, values);
   }
 
   /// Executes `stream.write` by reading elements from [memory].
-  WASIComponentAsyncCopyResult streamWriteFromMemory(
+  ComponentAsyncCopyResult streamWriteFromMemory(
     Object? writable,
     wasm.Memory memory,
     int pointer,
     int elementCount,
   ) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWriteFromMemory(
       writable,
       memory,
@@ -1941,25 +1928,25 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Executes `stream.write` with a writable endpoint handle.
   int streamWriteHandle(int writable, Object? values) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWriteHandle(writable, values);
   }
 
   /// Executes `stream.write` with a writable endpoint handle and waits if the
   /// stream has no write capacity.
   Future<int> streamWriteHandleWhenAvailable(int writable, Object? values) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWriteHandleWhenAvailable(writable, values);
   }
 
   /// Executes handle-backed `stream.write` from memory elements.
-  WASIComponentAsyncCopyResult streamWriteHandleFromMemory(
+  ComponentAsyncCopyResult streamWriteHandleFromMemory(
     int writable,
     wasm.Memory memory,
     int pointer,
     int elementCount,
   ) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWriteHandleFromMemory(
       writable,
       memory,
@@ -1970,13 +1957,13 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes handle-backed `stream.write` from memory when capacity exists.
-  Future<WASIComponentAsyncCopyResult> streamWriteHandleFromMemoryWhenAvailable(
+  Future<ComponentAsyncCopyResult> streamWriteHandleFromMemoryWhenAvailable(
     int writable,
     wasm.Memory memory,
     int pointer,
     int elementCount,
   ) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWriteHandleFromMemoryWhenAvailable(
       writable,
       memory,
@@ -1993,7 +1980,7 @@ final class WASIComponentCanonicalAsyncOperation {
     int pointer,
     int elementCount,
   ) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWriteHandleFromMemoryEvent(
       writable,
       memory,
@@ -2005,7 +1992,7 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Starts handle-backed unit `stream.write` without canonical memory.
   int streamWriteHandleWithoutMemoryEvent(int writable, int elementCount) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWriteHandleWithoutMemoryEvent(
       writable,
       elementCount,
@@ -2013,9 +2000,11 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes handle-backed unit `stream.write` without canonical memory.
-  Future<WASIComponentAsyncCopyResult>
-  streamWriteHandleWithoutMemoryWhenAvailable(int writable, int elementCount) {
-    _requireKind(WasmComponentCanonicalKind.streamWrite);
+  Future<ComponentAsyncCopyResult> streamWriteHandleWithoutMemoryWhenAvailable(
+    int writable,
+    int elementCount,
+  ) {
+    _requireKind(ComponentCanonicalKind.streamWrite);
     return _requireValueType().streamWriteHandleWithoutMemoryWhenAvailable(
       writable,
       elementCount,
@@ -2023,14 +2012,14 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes `stream.read` and writes elements to [memory].
-  WASIComponentAsyncCopyResult streamReadToMemory(
+  ComponentAsyncCopyResult streamReadToMemory(
     Object? readable,
     wasm.Memory memory,
     int pointer,
     int maxElements, [
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamReadToMemory(
       readable,
       memory,
@@ -2042,14 +2031,14 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes handle-backed `stream.read` into memory elements.
-  WASIComponentAsyncCopyResult streamReadHandleToMemory(
+  ComponentAsyncCopyResult streamReadHandleToMemory(
     int readable,
     wasm.Memory memory,
     int pointer,
     int maxElements, [
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamReadHandleToMemory(
       readable,
       memory,
@@ -2061,14 +2050,14 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes handle-backed `stream.read` into memory when values exist.
-  Future<WASIComponentAsyncCopyResult> streamReadHandleToMemoryWhenAvailable(
+  Future<ComponentAsyncCopyResult> streamReadHandleToMemoryWhenAvailable(
     int readable,
     wasm.Memory memory,
     int pointer,
     int maxElements, [
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamReadHandleToMemoryWhenAvailable(
       readable,
       memory,
@@ -2085,9 +2074,9 @@ final class WASIComponentCanonicalAsyncOperation {
     wasm.Memory memory,
     int pointer,
     int maxElements, [
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamReadHandleToMemoryEvent(
       readable,
       memory,
@@ -2100,7 +2089,7 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Starts handle-backed unit `stream.read` without canonical memory.
   int streamReadHandleWithoutMemoryEvent(int readable, int maxElements) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamReadHandleWithoutMemoryEvent(
       readable,
       maxElements,
@@ -2108,9 +2097,11 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes handle-backed unit `stream.read` without canonical memory.
-  Future<WASIComponentAsyncCopyResult>
-  streamReadHandleWithoutMemoryWhenAvailable(int readable, int maxElements) {
-    _requireKind(WasmComponentCanonicalKind.streamRead);
+  Future<ComponentAsyncCopyResult> streamReadHandleWithoutMemoryWhenAvailable(
+    int readable,
+    int maxElements,
+  ) {
+    _requireKind(ComponentCanonicalKind.streamRead);
     return _requireValueType().streamReadHandleWithoutMemoryWhenAvailable(
       readable,
       maxElements,
@@ -2119,13 +2110,13 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Executes `stream.cancel-read`.
   void streamCancelRead(Object? readable) {
-    _requireKind(WasmComponentCanonicalKind.streamCancelRead);
+    _requireKind(ComponentCanonicalKind.streamCancelRead);
     _requireValueType().streamCancelRead(readable);
   }
 
   /// Executes `stream.cancel-read` with a readable endpoint handle.
   int streamCancelReadHandle(int readable) {
-    _requireKind(WasmComponentCanonicalKind.streamCancelRead);
+    _requireKind(ComponentCanonicalKind.streamCancelRead);
     return _requireValueType().streamCancelReadHandle(
       readable,
       isAsync: isAsync,
@@ -2135,7 +2126,7 @@ final class WASIComponentCanonicalAsyncOperation {
   /// Executes `stream.cancel-read` with a readable endpoint handle, waiting
   /// for the copy event when the canonical operation is synchronous.
   Future<int> streamCancelReadHandleWhenReady(int readable) {
-    _requireKind(WasmComponentCanonicalKind.streamCancelRead);
+    _requireKind(ComponentCanonicalKind.streamCancelRead);
     return _requireValueType().streamCancelReadHandleWhenReady(
       readable,
       isAsync: isAsync,
@@ -2144,13 +2135,13 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Executes `stream.cancel-write`.
   void streamCancelWrite(Object? writable) {
-    _requireKind(WasmComponentCanonicalKind.streamCancelWrite);
+    _requireKind(ComponentCanonicalKind.streamCancelWrite);
     _requireValueType().streamCancelWrite(writable);
   }
 
   /// Executes `stream.cancel-write` with a writable endpoint handle.
   int streamCancelWriteHandle(int writable) {
-    _requireKind(WasmComponentCanonicalKind.streamCancelWrite);
+    _requireKind(ComponentCanonicalKind.streamCancelWrite);
     return _requireValueType().streamCancelWriteHandle(
       writable,
       isAsync: isAsync,
@@ -2160,7 +2151,7 @@ final class WASIComponentCanonicalAsyncOperation {
   /// Executes `stream.cancel-write` with a writable endpoint handle, waiting
   /// for the copy event when the canonical operation is synchronous.
   Future<int> streamCancelWriteHandleWhenReady(int writable) {
-    _requireKind(WasmComponentCanonicalKind.streamCancelWrite);
+    _requireKind(ComponentCanonicalKind.streamCancelWrite);
     return _requireValueType().streamCancelWriteHandleWhenReady(
       writable,
       isAsync: isAsync,
@@ -2169,37 +2160,37 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Executes `stream.drop-readable`.
   void streamDropReadable(Object? readable) {
-    _requireKind(WasmComponentCanonicalKind.streamDropReadable);
+    _requireKind(ComponentCanonicalKind.streamDropReadable);
     _requireValueType().streamDropReadable(readable);
   }
 
   /// Executes `stream.drop-readable` with a readable endpoint handle.
   void streamDropReadableHandle(int readable) {
-    _requireKind(WasmComponentCanonicalKind.streamDropReadable);
+    _requireKind(ComponentCanonicalKind.streamDropReadable);
     _requireValueType().streamDropReadableHandle(readable);
   }
 
   /// Executes `stream.drop-writable`.
   void streamDropWritable(Object? writable) {
-    _requireKind(WasmComponentCanonicalKind.streamDropWritable);
+    _requireKind(ComponentCanonicalKind.streamDropWritable);
     _requireValueType().streamDropWritable(writable);
   }
 
   /// Executes `stream.drop-writable` with a writable endpoint handle.
   void streamDropWritableHandle(int writable) {
-    _requireKind(WasmComponentCanonicalKind.streamDropWritable);
+    _requireKind(ComponentCanonicalKind.streamDropWritable);
     _requireValueType().streamDropWritableHandle(writable);
   }
 
   /// Executes `future.new`.
   Object futureNew() {
-    _requireKind(WasmComponentCanonicalKind.futureNew);
+    _requireKind(ComponentCanonicalKind.futureNew);
     return _requireValueType().futureNew();
   }
 
   /// Executes `future.new` and returns endpoint handles.
-  WASIComponentAsyncEndpointHandles futureNewHandles() {
-    _requireKind(WasmComponentCanonicalKind.futureNew);
+  ComponentAsyncEndpointHandles futureNewHandles() {
+    _requireKind(ComponentCanonicalKind.futureNew);
     return _requireValueType().futureNewHandles();
   }
 
@@ -2210,37 +2201,37 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Executes `future.read`.
   Object? futureRead(Object? readable) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureRead(readable);
   }
 
   /// Executes `future.read` and waits if the future is still pending.
   Future<Object?> futureReadWhenReady(Object? readable) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureReadWhenReady(readable);
   }
 
   /// Executes `future.read` with a readable endpoint handle.
   Object? futureReadHandle(int readable) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureReadHandle(readable);
   }
 
   /// Executes `future.read` with a readable endpoint handle and waits if
   /// pending.
   Future<Object?> futureReadHandleWhenReady(int readable) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureReadHandleWhenReady(readable);
   }
 
   /// Executes `future.read` and writes a value to [memory].
-  WASIComponentAsyncCopyResult futureReadToMemory(
+  ComponentAsyncCopyResult futureReadToMemory(
     Object? readable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureReadToMemory(
       readable,
       memory,
@@ -2251,13 +2242,13 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes handle-backed `future.read` into memory.
-  WASIComponentAsyncCopyResult futureReadHandleToMemory(
+  ComponentAsyncCopyResult futureReadHandleToMemory(
     int readable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureReadHandleToMemory(
       readable,
       memory,
@@ -2268,13 +2259,13 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes handle-backed `future.read` into memory when ready.
-  Future<WASIComponentAsyncCopyResult> futureReadHandleToMemoryWhenReady(
+  Future<ComponentAsyncCopyResult> futureReadHandleToMemoryWhenReady(
     int readable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureReadHandleToMemoryWhenReady(
       readable,
       memory,
@@ -2289,9 +2280,9 @@ final class WASIComponentCanonicalAsyncOperation {
     int readable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureReadHandleToMemoryEvent(
       readable,
       memory,
@@ -2303,31 +2294,31 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Starts handle-backed unit `future.read` without canonical memory.
   int futureReadHandleWithoutMemoryEvent(int readable) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureReadHandleWithoutMemoryEvent(readable);
   }
 
   /// Executes handle-backed unit `future.read` without canonical memory.
-  Future<WASIComponentAsyncCopyResult> futureReadHandleWithoutMemoryWhenReady(
+  Future<ComponentAsyncCopyResult> futureReadHandleWithoutMemoryWhenReady(
     int readable,
   ) {
-    _requireKind(WasmComponentCanonicalKind.futureRead);
+    _requireKind(ComponentCanonicalKind.futureRead);
     return _requireValueType().futureReadHandleWithoutMemoryWhenReady(readable);
   }
 
   /// Executes `future.write`.
-  WASIComponentAsyncCopyResult futureWrite(Object? writable, Object? value) {
-    _requireKind(WasmComponentCanonicalKind.futureWrite);
+  ComponentAsyncCopyResult futureWrite(Object? writable, Object? value) {
+    _requireKind(ComponentCanonicalKind.futureWrite);
     return _requireValueType().futureWrite(writable, value);
   }
 
   /// Executes `future.write` by reading a value from [memory].
-  WASIComponentAsyncCopyResult futureWriteFromMemory(
+  ComponentAsyncCopyResult futureWriteFromMemory(
     Object? writable,
     wasm.Memory memory,
     int pointer,
   ) {
-    _requireKind(WasmComponentCanonicalKind.futureWrite);
+    _requireKind(ComponentCanonicalKind.futureWrite);
     return _requireValueType().futureWriteFromMemory(
       writable,
       memory,
@@ -2337,18 +2328,18 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes `future.write` with a writable endpoint handle.
-  WASIComponentAsyncCopyResult futureWriteHandle(int writable, Object? value) {
-    _requireKind(WasmComponentCanonicalKind.futureWrite);
+  ComponentAsyncCopyResult futureWriteHandle(int writable, Object? value) {
+    _requireKind(ComponentCanonicalKind.futureWrite);
     return _requireValueType().futureWriteHandle(writable, value);
   }
 
   /// Executes handle-backed `future.write` from memory.
-  WASIComponentAsyncCopyResult futureWriteHandleFromMemory(
+  ComponentAsyncCopyResult futureWriteHandleFromMemory(
     int writable,
     wasm.Memory memory,
     int pointer,
   ) {
-    _requireKind(WasmComponentCanonicalKind.futureWrite);
+    _requireKind(ComponentCanonicalKind.futureWrite);
     return _requireValueType().futureWriteHandleFromMemory(
       writable,
       memory,
@@ -2358,12 +2349,12 @@ final class WASIComponentCanonicalAsyncOperation {
   }
 
   /// Executes handle-backed `future.write` and waits for value delivery.
-  Future<WASIComponentAsyncCopyResult> futureWriteHandleFromMemoryWhenRead(
+  Future<ComponentAsyncCopyResult> futureWriteHandleFromMemoryWhenRead(
     int writable,
     wasm.Memory memory,
     int pointer,
   ) {
-    _requireKind(WasmComponentCanonicalKind.futureWrite);
+    _requireKind(ComponentCanonicalKind.futureWrite);
     return _requireValueType().futureWriteHandleFromMemoryWhenRead(
       writable,
       memory,
@@ -2378,7 +2369,7 @@ final class WASIComponentCanonicalAsyncOperation {
     wasm.Memory memory,
     int pointer,
   ) {
-    _requireKind(WasmComponentCanonicalKind.futureWrite);
+    _requireKind(ComponentCanonicalKind.futureWrite);
     return _requireValueType().futureWriteHandleFromMemoryEvent(
       writable,
       memory,
@@ -2389,27 +2380,27 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Starts handle-backed unit `future.write` without canonical memory.
   int futureWriteHandleWithoutMemoryEvent(int writable) {
-    _requireKind(WasmComponentCanonicalKind.futureWrite);
+    _requireKind(ComponentCanonicalKind.futureWrite);
     return _requireValueType().futureWriteHandleWithoutMemoryEvent(writable);
   }
 
   /// Executes handle-backed unit `future.write` without canonical memory.
-  Future<WASIComponentAsyncCopyResult> futureWriteHandleWithoutMemoryWhenRead(
+  Future<ComponentAsyncCopyResult> futureWriteHandleWithoutMemoryWhenRead(
     int writable,
   ) {
-    _requireKind(WasmComponentCanonicalKind.futureWrite);
+    _requireKind(ComponentCanonicalKind.futureWrite);
     return _requireValueType().futureWriteHandleWithoutMemoryWhenRead(writable);
   }
 
   /// Executes `future.cancel-read`.
   void futureCancelRead(Object? readable) {
-    _requireKind(WasmComponentCanonicalKind.futureCancelRead);
+    _requireKind(ComponentCanonicalKind.futureCancelRead);
     _requireValueType().futureCancelRead(readable);
   }
 
   /// Executes `future.cancel-read` with a readable endpoint handle.
   int futureCancelReadHandle(int readable) {
-    _requireKind(WasmComponentCanonicalKind.futureCancelRead);
+    _requireKind(ComponentCanonicalKind.futureCancelRead);
     return _requireValueType().futureCancelReadHandle(
       readable,
       isAsync: isAsync,
@@ -2419,7 +2410,7 @@ final class WASIComponentCanonicalAsyncOperation {
   /// Executes `future.cancel-read` with a readable endpoint handle, waiting
   /// for the copy event when the canonical operation is synchronous.
   Future<int> futureCancelReadHandleWhenReady(int readable) {
-    _requireKind(WasmComponentCanonicalKind.futureCancelRead);
+    _requireKind(ComponentCanonicalKind.futureCancelRead);
     return _requireValueType().futureCancelReadHandleWhenReady(
       readable,
       isAsync: isAsync,
@@ -2428,13 +2419,13 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Executes `future.cancel-write`.
   void futureCancelWrite(Object? writable) {
-    _requireKind(WasmComponentCanonicalKind.futureCancelWrite);
+    _requireKind(ComponentCanonicalKind.futureCancelWrite);
     _requireValueType().futureCancelWrite(writable);
   }
 
   /// Executes `future.cancel-write` with a writable endpoint handle.
   int futureCancelWriteHandle(int writable) {
-    _requireKind(WasmComponentCanonicalKind.futureCancelWrite);
+    _requireKind(ComponentCanonicalKind.futureCancelWrite);
     return _requireValueType().futureCancelWriteHandle(
       writable,
       isAsync: isAsync,
@@ -2444,7 +2435,7 @@ final class WASIComponentCanonicalAsyncOperation {
   /// Executes `future.cancel-write` with a writable endpoint handle, waiting
   /// for the copy event when the canonical operation is synchronous.
   Future<int> futureCancelWriteHandleWhenReady(int writable) {
-    _requireKind(WasmComponentCanonicalKind.futureCancelWrite);
+    _requireKind(ComponentCanonicalKind.futureCancelWrite);
     return _requireValueType().futureCancelWriteHandleWhenReady(
       writable,
       isAsync: isAsync,
@@ -2453,37 +2444,37 @@ final class WASIComponentCanonicalAsyncOperation {
 
   /// Executes `future.drop-readable`.
   void futureDropReadable(Object? readable) {
-    _requireKind(WasmComponentCanonicalKind.futureDropReadable);
+    _requireKind(ComponentCanonicalKind.futureDropReadable);
     _requireValueType().futureDropReadable(readable);
   }
 
   /// Executes `future.drop-readable` with a readable endpoint handle.
   void futureDropReadableHandle(int readable) {
-    _requireKind(WasmComponentCanonicalKind.futureDropReadable);
+    _requireKind(ComponentCanonicalKind.futureDropReadable);
     _requireValueType().futureDropReadableHandle(readable);
   }
 
   /// Executes `future.drop-writable`.
   void futureDropWritable(Object? writable) {
-    _requireKind(WasmComponentCanonicalKind.futureDropWritable);
+    _requireKind(ComponentCanonicalKind.futureDropWritable);
     _requireValueType().futureDropWritable(writable);
   }
 
   /// Executes `future.drop-writable` with a writable endpoint handle.
   void futureDropWritableHandle(int writable) {
-    _requireKind(WasmComponentCanonicalKind.futureDropWritable);
+    _requireKind(ComponentCanonicalKind.futureDropWritable);
     _requireValueType().futureDropWritableHandle(writable);
   }
 
   /// Executes `backpressure.inc`.
   int backpressureIncrement() {
-    _requireKind(WasmComponentCanonicalKind.backpressureInc);
+    _requireKind(ComponentCanonicalKind.backpressureInc);
     return _requireBackpressure().increment();
   }
 
   /// Executes `backpressure.dec`.
   int backpressureDecrement() {
-    _requireKind(WasmComponentCanonicalKind.backpressureDec);
+    _requireKind(ComponentCanonicalKind.backpressureDec);
     return _requireBackpressure().decrement();
   }
 
@@ -2491,54 +2482,54 @@ final class WASIComponentCanonicalAsyncOperation {
     final valueType = _valueType;
     if (valueType == null) {
       throw StateError(
-        'WASI component canonical ${kind.name} does not target a stream or future type.',
+        'Component canonical ${kind.name} does not target a stream or future type.',
       );
     }
     return valueType;
   }
 
-  WASIComponentBackpressure _requireBackpressure() {
+  ComponentBackpressure _requireBackpressure() {
     final backpressure = _backpressure;
     if (backpressure == null) {
       throw StateError(
-        'WASI component canonical ${kind.name} does not target backpressure.',
+        'Component canonical ${kind.name} does not target backpressure.',
       );
     }
     return backpressure;
   }
 
-  void _requireKind(WasmComponentCanonicalKind expected) {
+  void _requireKind(ComponentCanonicalKind expected) {
     if (kind != expected) {
       throw StateError(
-        'WASI component canonical ${kind.name} cannot execute ${expected.name}.',
+        'Component canonical ${kind.name} cannot execute ${expected.name}.',
       );
     }
   }
 }
 
-enum _WASIComponentAsyncValueKind { stream, future }
+enum _ComponentAsyncValueKind { stream, future }
 
-final class _WASIComponentAsyncValueValidator {
-  const _WASIComponentAsyncValueValidator._({
+final class _ComponentAsyncValueValidator {
+  const _ComponentAsyncValueValidator._({
     required this.kind,
     this.primitive,
     this.memoryCodec,
   });
 
-  static const unconstrained = _WASIComponentAsyncValueValidator._(
-    kind: _WASIComponentAsyncValueShape.unconstrained,
+  static const unconstrained = _ComponentAsyncValueValidator._(
+    kind: _ComponentAsyncValueShape.unconstrained,
   );
 
-  static const unit = _WASIComponentAsyncValueValidator._(
-    kind: _WASIComponentAsyncValueShape.unit,
+  static const unit = _ComponentAsyncValueValidator._(
+    kind: _ComponentAsyncValueShape.unit,
   );
 
-  final _WASIComponentAsyncValueShape kind;
-  final WasmComponentPrimitiveValueType? primitive;
-  final WASIComponentCanonicalValueMemoryCodec? memoryCodec;
+  final _ComponentAsyncValueShape kind;
+  final ComponentPrimitiveValueType? primitive;
+  final ComponentCanonicalValueMemoryCodec? memoryCodec;
 
   void validateAll(String name, Iterable<Object?> values) {
-    if (kind == _WASIComponentAsyncValueShape.unconstrained) {
+    if (kind == _ComponentAsyncValueShape.unconstrained) {
       return;
     }
     for (final value in values) {
@@ -2548,16 +2539,14 @@ final class _WASIComponentAsyncValueValidator {
 
   void validate(String name, Object? value) {
     switch (kind) {
-      case _WASIComponentAsyncValueShape.unconstrained:
+      case _ComponentAsyncValueShape.unconstrained:
         return;
-      case _WASIComponentAsyncValueShape.unit:
+      case _ComponentAsyncValueShape.unit:
         if (value == null) {
           return;
         }
-        throw StateError(
-          'WASI component async type $name expected unit value.',
-        );
-      case _WASIComponentAsyncValueShape.primitive:
+        throw StateError('Component async type $name expected unit value.');
+      case _ComponentAsyncValueShape.primitive:
         final expected = primitive;
         if (expected != null &&
             value != null &&
@@ -2565,29 +2554,29 @@ final class _WASIComponentAsyncValueValidator {
           return;
         }
         throw StateError(
-          'WASI component async type $name expected ${expected?.name} element value.',
+          'Component async type $name expected ${expected?.name} element value.',
         );
-      case _WASIComponentAsyncValueShape.canonicalValue:
+      case _ComponentAsyncValueShape.canonicalValue:
         final codec = memoryCodec;
         if (codec != null) {
           codec.validate(name, value);
           return;
         }
         throw StateError(
-          'WASI component async type $name does not have a canonical value codec.',
+          'Component async type $name does not have a canonical value codec.',
         );
     }
   }
 }
 
-enum _WASIComponentAsyncValueShape {
+enum _ComponentAsyncValueShape {
   unconstrained,
   unit,
   primitive,
   canonicalValue,
 }
 
-final class _WASIComponentEndpointWaitables {
+final class _ComponentEndpointWaitables {
   // Weak endpoint provenance survives transfers between host registries.
   static final Expando<Object> _payloadTypes = Expando<Object>();
 
@@ -2606,15 +2595,14 @@ final class _WASIComponentEndpointWaitables {
     }
   }
 
-  final Map<int, WASIComponentWaitable> _waitables =
-      <int, WASIComponentWaitable>{};
+  final Map<int, ComponentWaitable> _waitables = <int, ComponentWaitable>{};
   final Map<int, ({Object endpoint, String name})> _endpoints = {};
   final Map<Object, Set<int>> _handlesByEndpoint =
       HashMap<Object, Set<int>>.identity();
 
-  WASIComponentWaitable? operator [](int handle) => _waitables[handle];
+  ComponentWaitable? operator [](int handle) => _waitables[handle];
 
-  WASIComponentWaitable? find(int handle) {
+  ComponentWaitable? find(int handle) {
     final entry = _endpoints[handle];
     return entry == null
         ? null
@@ -2625,7 +2613,7 @@ final class _WASIComponentEndpointWaitables {
     final existingEndpoint = _endpoints[handle]?.endpoint;
     if (existingEndpoint != null && !identical(existingEndpoint, endpoint)) {
       throw StateError(
-        'WASI component async endpoint handle $handle changed identity.',
+        'Component async endpoint handle $handle changed identity.',
       );
     }
     if (existingEndpoint != null) return;
@@ -2633,13 +2621,13 @@ final class _WASIComponentEndpointWaitables {
     (_handlesByEndpoint[endpoint] ??= <int>{}).add(handle);
     final end = _GuestEnd.of[endpoint];
     if (end != null) {
-      end.bind(handle, _waitables[handle] = WASIComponentWaitable(name));
+      end.bind(handle, _waitables[handle] = ComponentWaitable(name));
     }
   }
 
-  WASIComponentWaitable forEndpoint(int handle, Object endpoint, String name) {
+  ComponentWaitable forEndpoint(int handle, Object endpoint, String name) {
     register(handle, endpoint, name);
-    return _waitables.putIfAbsent(handle, () => WASIComponentWaitable(name));
+    return _waitables.putIfAbsent(handle, () => ComponentWaitable(name));
   }
 
   void dropHandle(int handle) {
@@ -2690,9 +2678,9 @@ final class _RegisteredAsyncValueType<T> {
     this.maxBufferedElements,
     this.onDrop,
     this.onDiscard,
-  }) : _readableStreamType = kind == _WASIComponentAsyncValueKind.stream
+  }) : _readableStreamType = kind == _ComponentAsyncValueKind.stream
            ? equivalentType?.readableStreamType ??
-                 table.defineType<WASIComponentReadableStream<T>>(
+                 table.defineType<ComponentReadableStream<T>>(
                    '$name.readable',
                    onDrop: (endpoint) {
                      endpointWaitables.disposeEndpoint(endpoint);
@@ -2700,9 +2688,9 @@ final class _RegisteredAsyncValueType<T> {
                    },
                  )
            : null,
-       _writableStreamType = kind == _WASIComponentAsyncValueKind.stream
+       _writableStreamType = kind == _ComponentAsyncValueKind.stream
            ? equivalentType?.writableStreamType ??
-                 table.defineType<WASIComponentWritableStream<T>>(
+                 table.defineType<ComponentWritableStream<T>>(
                    '$name.writable',
                    onDrop: (endpoint) {
                      endpointWaitables.disposeEndpoint(endpoint);
@@ -2710,9 +2698,9 @@ final class _RegisteredAsyncValueType<T> {
                    },
                  )
            : null,
-       _readableFutureType = kind == _WASIComponentAsyncValueKind.future
+       _readableFutureType = kind == _ComponentAsyncValueKind.future
            ? equivalentType?.readableFutureType ??
-                 table.defineType<WASIComponentReadableFuture<T>>(
+                 table.defineType<ComponentReadableFuture<T>>(
                    '$name.readable',
                    onDrop: (endpoint) {
                      endpointWaitables.disposeEndpoint(endpoint);
@@ -2720,9 +2708,9 @@ final class _RegisteredAsyncValueType<T> {
                    },
                  )
            : null,
-       _writableFutureType = kind == _WASIComponentAsyncValueKind.future
+       _writableFutureType = kind == _ComponentAsyncValueKind.future
            ? equivalentType?.writableFutureType ??
-                 table.defineType<WASIComponentWritableFuture<T>>(
+                 table.defineType<ComponentWritableFuture<T>>(
                    '$name.writable',
                    onDrop: (endpoint) {
                      endpointWaitables.disposeEndpoint(endpoint);
@@ -2731,24 +2719,20 @@ final class _RegisteredAsyncValueType<T> {
                  )
            : null;
 
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
   final String name;
-  final _WASIComponentAsyncValueKind kind;
-  final _WASIComponentAsyncValueValidator valueValidator;
-  final _WASIComponentEndpointWaitables endpointWaitables;
+  final _ComponentAsyncValueKind kind;
+  final _ComponentAsyncValueValidator valueValidator;
+  final _ComponentEndpointWaitables endpointWaitables;
   final int? maxBufferedElements;
   final void Function()? onDrop;
   final void Function(T value)? onDiscard;
-  final WASIComponentResourceType<WASIComponentReadableStream<T>>?
-  _readableStreamType;
-  final WASIComponentResourceType<WASIComponentWritableStream<T>>?
-  _writableStreamType;
-  final WASIComponentResourceType<WASIComponentReadableFuture<T>>?
-  _readableFutureType;
-  final WASIComponentResourceType<WASIComponentWritableFuture<T>>?
-  _writableFutureType;
+  final ComponentResourceType<ComponentReadableStream<T>>? _readableStreamType;
+  final ComponentResourceType<ComponentWritableStream<T>>? _writableStreamType;
+  final ComponentResourceType<ComponentReadableFuture<T>>? _readableFutureType;
+  final ComponentResourceType<ComponentWritableFuture<T>>? _writableFutureType;
 
-  final WASIComponentAsyncValueBinding? binding;
+  final ComponentAsyncValueBinding? binding;
   Object? canonicalOwner;
   int Function(int)? guestIndex;
   Object Function()? runtimeTypeKey;
@@ -2773,25 +2757,21 @@ final class _RegisteredAsyncValueType<T> {
   lowerMemoryValues;
   void Function(Object? value)? discardMemoryValue;
 
-  WASIComponentResourceType<WASIComponentReadableStream<T>>?
-  get readableStreamType =>
+  ComponentResourceType<ComponentReadableStream<T>>? get readableStreamType =>
       _runtimeEquivalent?.readableStreamType
-          as WASIComponentResourceType<WASIComponentReadableStream<T>>? ??
+          as ComponentResourceType<ComponentReadableStream<T>>? ??
       _readableStreamType;
-  WASIComponentResourceType<WASIComponentWritableStream<T>>?
-  get writableStreamType =>
+  ComponentResourceType<ComponentWritableStream<T>>? get writableStreamType =>
       _runtimeEquivalent?.writableStreamType
-          as WASIComponentResourceType<WASIComponentWritableStream<T>>? ??
+          as ComponentResourceType<ComponentWritableStream<T>>? ??
       _writableStreamType;
-  WASIComponentResourceType<WASIComponentReadableFuture<T>>?
-  get readableFutureType =>
+  ComponentResourceType<ComponentReadableFuture<T>>? get readableFutureType =>
       _runtimeEquivalent?.readableFutureType
-          as WASIComponentResourceType<WASIComponentReadableFuture<T>>? ??
+          as ComponentResourceType<ComponentReadableFuture<T>>? ??
       _readableFutureType;
-  WASIComponentResourceType<WASIComponentWritableFuture<T>>?
-  get writableFutureType =>
+  ComponentResourceType<ComponentWritableFuture<T>>? get writableFutureType =>
       _runtimeEquivalent?.writableFutureType
-          as WASIComponentResourceType<WASIComponentWritableFuture<T>>? ??
+          as ComponentResourceType<ComponentWritableFuture<T>>? ??
       _writableFutureType;
 
   void _discard(T value) {
@@ -2803,30 +2783,30 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   bool get _numericOrUnit =>
-      valueValidator.kind == _WASIComponentAsyncValueShape.unit ||
+      valueValidator.kind == _ComponentAsyncValueShape.unit ||
       switch (valueValidator.primitive) {
-        WasmComponentPrimitiveValueType.s8 ||
-        WasmComponentPrimitiveValueType.u8 ||
-        WasmComponentPrimitiveValueType.s16 ||
-        WasmComponentPrimitiveValueType.u16 ||
-        WasmComponentPrimitiveValueType.s32 ||
-        WasmComponentPrimitiveValueType.u32 ||
-        WasmComponentPrimitiveValueType.s64 ||
-        WasmComponentPrimitiveValueType.u64 ||
-        WasmComponentPrimitiveValueType.f32 ||
-        WasmComponentPrimitiveValueType.f64 => true,
+        ComponentPrimitiveValueType.s8 ||
+        ComponentPrimitiveValueType.u8 ||
+        ComponentPrimitiveValueType.s16 ||
+        ComponentPrimitiveValueType.u16 ||
+        ComponentPrimitiveValueType.s32 ||
+        ComponentPrimitiveValueType.u32 ||
+        ComponentPrimitiveValueType.s64 ||
+        ComponentPrimitiveValueType.u64 ||
+        ComponentPrimitiveValueType.f32 ||
+        ComponentPrimitiveValueType.f64 => true,
         _ => false,
       };
 
-  WASIComponentAsyncCopySource<T> _copySource(
+  ComponentAsyncCopySource<T> _copySource(
     wasm.Memory memory,
     int pointer,
     int count,
-    WASIComponentCanonicalStringEncoding encoding,
+    ComponentCanonicalStringEncoding encoding,
   ) {
     _checkReadToMemoryRange(valueValidator, name, memory, pointer, count);
     var offset = pointer;
-    return WASIComponentAsyncCopySource<T>(
+    return ComponentAsyncCopySource<T>(
       length: count,
       owner: canonicalOwner,
       checkSameOwner: !_numericOrUnit,
@@ -2845,15 +2825,15 @@ final class _RegisteredAsyncValueType<T> {
     );
   }
 
-  WASIComponentAsyncCopyTarget<T> _copyTarget(
+  ComponentAsyncCopyTarget<T> _copyTarget(
     wasm.Memory memory,
     int pointer,
     int count,
-    WASIComponentCanonicalStringEncoding encoding,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding encoding,
+    ComponentCanonicalRealloc? realloc,
   ) {
     var offset = pointer;
-    return WASIComponentAsyncCopyTarget<T>(
+    return ComponentAsyncCopyTarget<T>(
       length: count,
       owner: canonicalOwner,
       writePrefix: (values) {
@@ -2872,13 +2852,13 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   int _writeSource(
-    WASIComponentWritableStream<T> stream,
-    WASIComponentAsyncCopySource<T> source,
+    ComponentWritableStream<T> stream,
+    ComponentAsyncCopySource<T> source,
   ) => stream.writeSourceForCopy(source);
 
   Future<int> _writeSourceWhenAvailable(
-    WASIComponentWritableStream<T> stream,
-    WASIComponentAsyncCopySource<T> source, {
+    ComponentWritableStream<T> stream,
+    ComponentAsyncCopySource<T> source, {
     bool asynchronous = true,
     bool deferCompletion = false,
   }) => stream.writeSourceWhenAvailableForCopy(
@@ -2888,8 +2868,8 @@ final class _RegisteredAsyncValueType<T> {
   );
 
   void _completeSource(
-    WASIComponentWritableFuture<T> future,
-    WASIComponentAsyncCopySource<T> source,
+    ComponentWritableFuture<T> future,
+    ComponentAsyncCopySource<T> source,
   ) {
     if (liftMemoryValues == null) {
       future.completeForCopy(source.readPrefix(1).single);
@@ -2899,8 +2879,8 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   Future<void> _completeSourceWhenRead(
-    WASIComponentWritableFuture<T> future,
-    WASIComponentAsyncCopySource<T> source, {
+    ComponentWritableFuture<T> future,
+    ComponentAsyncCopySource<T> source, {
     bool asynchronous = true,
     bool deferCompletion = false,
   }) => liftMemoryValues == null
@@ -2916,12 +2896,12 @@ final class _RegisteredAsyncValueType<T> {
         );
 
   List<X> _readValuesFromMemory<X>(
-    _WASIComponentAsyncValueValidator validator,
+    _ComponentAsyncValueValidator validator,
     String name,
     wasm.Memory memory,
     int pointer,
     int count,
-    WASIComponentCanonicalStringEncoding encoding,
+    ComponentCanonicalStringEncoding encoding,
   ) {
     final raw = _readRawValuesFromMemory<Object?>(
       validator,
@@ -2935,13 +2915,13 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void _writeValuesToMemory(
-    _WASIComponentAsyncValueValidator validator,
+    _ComponentAsyncValueValidator validator,
     String name,
     wasm.Memory memory,
     int pointer,
     List<Object?> values,
-    WASIComponentCanonicalStringEncoding encoding,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding encoding,
+    ComponentCanonicalRealloc? realloc,
   ) {
     void store(List<Object?> raw) => _writeRawValuesToMemory(
       validator,
@@ -2961,13 +2941,13 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void _writeValueToMemory(
-    _WASIComponentAsyncValueValidator validator,
+    _ComponentAsyncValueValidator validator,
     String name,
     wasm.Memory memory,
     int pointer,
     Object? value,
-    WASIComponentCanonicalStringEncoding encoding,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding encoding,
+    ComponentCanonicalRealloc? realloc,
   ) => _writeValuesToMemory(
     validator,
     name,
@@ -2979,8 +2959,8 @@ final class _RegisteredAsyncValueType<T> {
   );
 
   Object streamNew() {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
-    return WASIComponentStream<T>(
+    _requireKind(_ComponentAsyncValueKind.stream);
+    return ComponentStream<T>(
       name,
       maxBufferedElements: maxBufferedElements,
       onDrop: onDrop,
@@ -2988,18 +2968,18 @@ final class _RegisteredAsyncValueType<T> {
     );
   }
 
-  WASIComponentAsyncEndpointHandles streamNewHandles({bool guest = false}) {
-    final stream = streamNew() as WASIComponentStream<T>;
+  ComponentAsyncEndpointHandles streamNewHandles({bool guest = false}) {
+    final stream = streamNew() as ComponentStream<T>;
     if (guest) {
       _GuestEnd.connect(stream.readable, stream.writable, future: false);
     }
     endpointWaitables.bindPayloadType(stream.readable, payloadTypeKey);
     endpointWaitables.bindPayloadType(stream.writable, payloadTypeKey);
-    final readable = table.insert<WASIComponentReadableStream<T>>(
+    final readable = table.insert<ComponentReadableStream<T>>(
       readableStreamType!,
       stream.readable,
     );
-    final writable = table.insert<WASIComponentWritableStream<T>>(
+    final writable = table.insert<ComponentWritableStream<T>>(
       writableStreamType!,
       stream.writable,
     );
@@ -3013,25 +2993,25 @@ final class _RegisteredAsyncValueType<T> {
       stream.writable,
       '$name.writable#$writable',
     );
-    return WASIComponentAsyncEndpointHandles(
+    return ComponentAsyncEndpointHandles(
       readable: readable,
       writable: writable,
     );
   }
 
   Object _readableEndpoint(Object value) => switch (kind) {
-    _WASIComponentAsyncValueKind.stream => switch (value) {
-      WASIComponentStream<T>() => value.readable,
-      WASIComponentReadableStream<T>() => value,
+    _ComponentAsyncValueKind.stream => switch (value) {
+      ComponentStream<T>() => value.readable,
+      ComponentReadableStream<T>() => value,
       _ => throw StateError(
-        'WASI component async type $name expected a readable stream.',
+        'Component async type $name expected a readable stream.',
       ),
     },
-    _WASIComponentAsyncValueKind.future => switch (value) {
-      WASIComponentFuture<T>() => value.readable,
-      WASIComponentReadableFuture<T>() => value,
+    _ComponentAsyncValueKind.future => switch (value) {
+      ComponentFuture<T>() => value.readable,
+      ComponentReadableFuture<T>() => value,
       _ => throw StateError(
-        'WASI component async type $name expected a readable future.',
+        'Component async type $name expected a readable future.',
       ),
     },
   };
@@ -3043,17 +3023,17 @@ final class _RegisteredAsyncValueType<T> {
     final endpoint = _readableEndpoint(value);
     endpointWaitables.bindPayloadType(endpoint, payloadTypeKey);
     switch (kind) {
-      case _WASIComponentAsyncValueKind.stream:
-        final handle = table.insert<WASIComponentReadableStream<T>>(
+      case _ComponentAsyncValueKind.stream:
+        final handle = table.insert<ComponentReadableStream<T>>(
           readableStreamType!,
-          endpoint as WASIComponentReadableStream<T>,
+          endpoint as ComponentReadableStream<T>,
         );
         endpointWaitables.register(handle, endpoint, '$name.readable#$handle');
         return handle;
-      case _WASIComponentAsyncValueKind.future:
-        final handle = table.insert<WASIComponentReadableFuture<T>>(
+      case _ComponentAsyncValueKind.future:
+        final handle = table.insert<ComponentReadableFuture<T>>(
           readableFutureType!,
-          endpoint as WASIComponentReadableFuture<T>,
+          endpoint as ComponentReadableFuture<T>,
         );
         endpointWaitables.register(handle, endpoint, '$name.readable#$handle');
         return handle;
@@ -3068,14 +3048,14 @@ final class _RegisteredAsyncValueType<T> {
       _requireEndpointTransferable(handle);
     }
     switch (kind) {
-      case _WASIComponentAsyncValueKind.stream:
-        table.borrow<WASIComponentReadableStream<T>, void>(
+      case _ComponentAsyncValueKind.stream:
+        table.borrow<ComponentReadableStream<T>, void>(
           readableStreamType!,
           handle,
           (endpoint) => endpoint.requireCopyIdle(),
         );
-      case _WASIComponentAsyncValueKind.future:
-        table.borrow<WASIComponentReadableFuture<T>, void>(
+      case _ComponentAsyncValueKind.future:
+        table.borrow<ComponentReadableFuture<T>, void>(
           readableFutureType!,
           handle,
           (endpoint) => endpoint.requireCopyIdle(),
@@ -3087,17 +3067,21 @@ final class _RegisteredAsyncValueType<T> {
   Object liftReadableEndpoint(int handle) {
     peekReadableEndpoint(handle);
     final endpoint = switch (kind) {
-      _WASIComponentAsyncValueKind.stream =>
-        table.take<WASIComponentReadableStream<T>>(readableStreamType!, handle),
-      _WASIComponentAsyncValueKind.future =>
-        table.take<WASIComponentReadableFuture<T>>(readableFutureType!, handle),
+      _ComponentAsyncValueKind.stream => table.take<ComponentReadableStream<T>>(
+        readableStreamType!,
+        handle,
+      ),
+      _ComponentAsyncValueKind.future => table.take<ComponentReadableFuture<T>>(
+        readableFutureType!,
+        handle,
+      ),
     };
     endpointWaitables.dropHandle(handle);
     return endpoint;
   }
 
   List<Object?> streamRead(Object? readable, int maxElements) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     final stream = _expectReadableStream(readable);
     return stream.readForCopy(maxElements);
   }
@@ -3106,14 +3090,14 @@ final class _RegisteredAsyncValueType<T> {
     Object? readable,
     int maxElements,
   ) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     return _expectReadableStream(readable)
         .readWhenAvailableForCopy(maxElements)
         .then<List<Object?>>((values) => values);
   }
 
   List<Object?> streamReadHandle(int readable, int maxElements) {
-    return table.borrow<WASIComponentReadableStream<T>, List<Object?>>(
+    return table.borrow<ComponentReadableStream<T>, List<Object?>>(
       readableStreamType!,
       readable,
       (stream) => stream.readForCopy(maxElements),
@@ -3124,7 +3108,7 @@ final class _RegisteredAsyncValueType<T> {
     int readable,
     int maxElements,
   ) {
-    return table.borrowAsync<WASIComponentReadableStream<T>, List<Object?>>(
+    return table.borrowAsync<ComponentReadableStream<T>, List<Object?>>(
       readableStreamType!,
       readable,
       (stream) => stream
@@ -3134,40 +3118,40 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   int streamWrite(Object? writable, Object? values) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     final stream = _expectWritableStream(writable);
     final typedValues = _expectIterableValues(values);
     return stream.writeAllForCopy(typedValues);
   }
 
   Future<int> streamWriteWhenAvailable(Object? writable, Object? values) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     final stream = _expectWritableStream(writable);
     final typedValues = _expectIterableValues(values);
     return stream.writeWhenAvailableForCopy(typedValues);
   }
 
-  WASIComponentAsyncCopyResult streamWriteFromMemory(
+  ComponentAsyncCopyResult streamWriteFromMemory(
     Object? writable,
     wasm.Memory memory,
     int pointer,
     int elementCount, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   ]) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     final stream = _expectWritableStream(writable);
     final values = _copySource(memory, pointer, elementCount, stringEncoding);
     try {
       final written = _writeSource(stream, values);
-      return WASIComponentAsyncCopyResult.completed(written);
-    } on WASIComponentAsyncEndpointStateError catch (error) {
+      return ComponentAsyncCopyResult.completed(written);
+    } on ComponentAsyncEndpointStateError catch (error) {
       return _endpointFailureCopyResult(error);
     }
   }
 
   int streamWriteHandle(int writable, Object? values) {
-    return table.borrow<WASIComponentWritableStream<T>, int>(
+    return table.borrow<ComponentWritableStream<T>, int>(
       writableStreamType!,
       writable,
       (stream) {
@@ -3177,37 +3161,43 @@ final class _RegisteredAsyncValueType<T> {
     );
   }
 
-  WASIComponentAsyncCopyResult streamWriteHandleFromMemory(
+  ComponentAsyncCopyResult streamWriteHandleFromMemory(
     int writable,
     wasm.Memory memory,
     int pointer,
     int elementCount, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   ]) {
-    return table.borrow<
-      WASIComponentWritableStream<T>,
-      WASIComponentAsyncCopyResult
-    >(writableStreamType!, writable, (stream) {
-      final values = _copySource(memory, pointer, elementCount, stringEncoding);
-      try {
-        final written = _writeSource(stream, values);
-        return WASIComponentAsyncCopyResult.completed(written);
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        return _endpointFailureCopyResult(error);
-      }
-    });
+    return table.borrow<ComponentWritableStream<T>, ComponentAsyncCopyResult>(
+      writableStreamType!,
+      writable,
+      (stream) {
+        final values = _copySource(
+          memory,
+          pointer,
+          elementCount,
+          stringEncoding,
+        );
+        try {
+          final written = _writeSource(stream, values);
+          return ComponentAsyncCopyResult.completed(written);
+        } on ComponentAsyncEndpointStateError catch (error) {
+          return _endpointFailureCopyResult(error);
+        }
+      },
+    );
   }
 
-  Future<WASIComponentAsyncCopyResult> streamWriteHandleFromMemoryWhenAvailable(
+  Future<ComponentAsyncCopyResult> streamWriteHandleFromMemoryWhenAvailable(
     int writable,
     wasm.Memory memory,
     int pointer,
     int elementCount, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   ]) {
-    if (WASIComponentGuestCall.current != null) {
+    if (ComponentGuestCall.current != null) {
       return _synchronousCopy(
         writable,
         () => streamWriteHandleFromMemoryEvent(
@@ -3220,8 +3210,8 @@ final class _RegisteredAsyncValueType<T> {
       );
     }
     return table.borrowAsync<
-      WASIComponentWritableStream<T>,
-      WASIComponentAsyncCopyResult
+      ComponentWritableStream<T>,
+      ComponentAsyncCopyResult
     >(writableStreamType!, writable, (stream) async {
       final values = _copySource(memory, pointer, elementCount, stringEncoding);
       try {
@@ -3230,8 +3220,8 @@ final class _RegisteredAsyncValueType<T> {
           values,
           asynchronous: false,
         );
-        return WASIComponentAsyncCopyResult.completed(written);
-      } on WASIComponentAsyncEndpointStateError catch (error) {
+        return ComponentAsyncCopyResult.completed(written);
+      } on ComponentAsyncEndpointStateError catch (error) {
         return _endpointFailureCopyResult(error);
       }
     });
@@ -3242,11 +3232,11 @@ final class _RegisteredAsyncValueType<T> {
     wasm.Memory memory,
     int pointer,
     int elementCount, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   ]) {
     final waitable = _existingEndpointWaitable(writable);
-    return table.borrow<WASIComponentWritableStream<T>, int>(
+    return table.borrow<ComponentWritableStream<T>, int>(
       writableStreamType!,
       writable,
       (stream) {
@@ -3259,8 +3249,8 @@ final class _RegisteredAsyncValueType<T> {
         if (stream.canWriteSourceImmediately(values.length)) {
           try {
             final written = _writeSource(stream, values);
-            return WASIComponentAsyncCopyResult.completed(written).packedResult;
-          } on WASIComponentAsyncEndpointStateError catch (error) {
+            return ComponentAsyncCopyResult.completed(written).packedResult;
+          } on ComponentAsyncEndpointStateError catch (error) {
             return _endpointFailureCopyResult(error).packedResult;
           }
         }
@@ -3268,80 +3258,85 @@ final class _RegisteredAsyncValueType<T> {
         stream.requireCopyIdle();
         waitable.beginCopy();
         final pending = table
-            .borrowAsync<
-              WASIComponentWritableStream<T>,
-              WASIComponentAsyncCopyResult
-            >(writableStreamType!, writable, (stream) async {
-              try {
-                final written = await _writeSourceWhenAvailable(
-                  stream,
-                  values,
-                  asynchronous: Zone.current[_canonicalCopyModeKey] != false,
-                  deferCompletion: true,
-                );
-                return WASIComponentAsyncCopyResult.completed(written);
-              } on WASIComponentAsyncEndpointStateError catch (error) {
-                return _endpointFailureCopyResult(error);
-              }
-            });
+            .borrowAsync<ComponentWritableStream<T>, ComponentAsyncCopyResult>(
+              writableStreamType!,
+              writable,
+              (stream) async {
+                try {
+                  final written = await _writeSourceWhenAvailable(
+                    stream,
+                    values,
+                    asynchronous: Zone.current[_canonicalCopyModeKey] != false,
+                    deferCompletion: true,
+                  );
+                  return ComponentAsyncCopyResult.completed(written);
+                } on ComponentAsyncEndpointStateError catch (error) {
+                  return _endpointFailureCopyResult(error);
+                }
+              },
+            );
         _publishCopyEvent(
           waitable,
-          WASIComponentWaitableEventCode.streamWrite,
+          ComponentWaitableEventCode.streamWrite,
           writable,
           pending,
           progress: () => stream.copyProgress,
           isDropped: () => stream.isClosed,
           onDelivered: (result) => stream.finishDeferredCopy(
-            dropped: result.status == WASIComponentAsyncCopyStatus.dropped,
+            dropped: result.status == ComponentAsyncCopyStatus.dropped,
           ),
         );
-        return wasiComponentAsyncBlocked;
+        return componentAsyncBlocked;
       },
     );
   }
 
-  Future<WASIComponentAsyncCopyResult>
-  streamWriteHandleWithoutMemoryWhenAvailable(int writable, int elementCount) {
-    if (WASIComponentGuestCall.current != null) {
+  Future<ComponentAsyncCopyResult> streamWriteHandleWithoutMemoryWhenAvailable(
+    int writable,
+    int elementCount,
+  ) {
+    if (ComponentGuestCall.current != null) {
       return _synchronousCopy(
         writable,
         () => streamWriteHandleWithoutMemoryEvent(writable, elementCount),
       );
     }
     final values = _unitValues(elementCount);
-    return table.borrowAsync<
-      WASIComponentWritableStream<T>,
-      WASIComponentAsyncCopyResult
-    >(writableStreamType!, writable, (stream) async {
-      try {
-        final written = await stream.writeWhenAvailableForCopy(
-          values,
-          asynchronous: false,
+    return table
+        .borrowAsync<ComponentWritableStream<T>, ComponentAsyncCopyResult>(
+          writableStreamType!,
+          writable,
+          (stream) async {
+            try {
+              final written = await stream.writeWhenAvailableForCopy(
+                values,
+                asynchronous: false,
+              );
+              return ComponentAsyncCopyResult.completed(written);
+            } on ComponentAsyncEndpointStateError catch (error) {
+              return _endpointFailureCopyResult(error);
+            }
+          },
         );
-        return WASIComponentAsyncCopyResult.completed(written);
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        return _endpointFailureCopyResult(error);
-      }
-    });
   }
 
   int streamWriteHandleWithoutMemoryEvent(int writable, int elementCount) {
     _unitValue();
     _checkCopyElementCount(elementCount);
-    final values = WASIComponentAsyncCopySource<T>(
+    final values = ComponentAsyncCopySource<T>(
       length: elementCount,
       readPrefix: _unitValues,
     );
     final waitable = _existingEndpointWaitable(writable);
-    return table.borrow<WASIComponentWritableStream<T>, int>(
+    return table.borrow<ComponentWritableStream<T>, int>(
       writableStreamType!,
       writable,
       (stream) {
         if (stream.canWriteSourceImmediately(values.length)) {
           try {
             final written = stream.writeSourceForCopy(values);
-            return WASIComponentAsyncCopyResult.completed(written).packedResult;
-          } on WASIComponentAsyncEndpointStateError catch (error) {
+            return ComponentAsyncCopyResult.completed(written).packedResult;
+          } on ComponentAsyncEndpointStateError catch (error) {
             return _endpointFailureCopyResult(error).packedResult;
           }
         }
@@ -3349,56 +3344,57 @@ final class _RegisteredAsyncValueType<T> {
         stream.requireCopyIdle();
         waitable.beginCopy();
         final pending = table
-            .borrowAsync<
-              WASIComponentWritableStream<T>,
-              WASIComponentAsyncCopyResult
-            >(writableStreamType!, writable, (stream) async {
-              try {
-                final written = await stream.writeSourceWhenAvailableForCopy(
-                  values,
-                  asynchronous: Zone.current[_canonicalCopyModeKey] != false,
-                  deferCompletion: true,
-                );
-                return WASIComponentAsyncCopyResult.completed(written);
-              } on WASIComponentAsyncEndpointStateError catch (error) {
-                return _endpointFailureCopyResult(error);
-              }
-            });
+            .borrowAsync<ComponentWritableStream<T>, ComponentAsyncCopyResult>(
+              writableStreamType!,
+              writable,
+              (stream) async {
+                try {
+                  final written = await stream.writeSourceWhenAvailableForCopy(
+                    values,
+                    asynchronous: Zone.current[_canonicalCopyModeKey] != false,
+                    deferCompletion: true,
+                  );
+                  return ComponentAsyncCopyResult.completed(written);
+                } on ComponentAsyncEndpointStateError catch (error) {
+                  return _endpointFailureCopyResult(error);
+                }
+              },
+            );
         _publishCopyEvent(
           waitable,
-          WASIComponentWaitableEventCode.streamWrite,
+          ComponentWaitableEventCode.streamWrite,
           writable,
           pending,
           progress: () => stream.copyProgress,
           isDropped: () => stream.isClosed,
           onDelivered: (result) => stream.finishDeferredCopy(
-            dropped: result.status == WASIComponentAsyncCopyStatus.dropped,
+            dropped: result.status == ComponentAsyncCopyStatus.dropped,
           ),
         );
-        return wasiComponentAsyncBlocked;
+        return componentAsyncBlocked;
       },
     );
   }
 
   Future<int> streamWriteHandleWhenAvailable(int writable, Object? values) {
     final typedValues = _expectIterableValues(values);
-    return table.borrowAsync<WASIComponentWritableStream<T>, int>(
+    return table.borrowAsync<ComponentWritableStream<T>, int>(
       writableStreamType!,
       writable,
       (stream) => stream.writeWhenAvailableForCopy(typedValues),
     );
   }
 
-  WASIComponentAsyncCopyResult streamReadToMemory(
+  ComponentAsyncCopyResult streamReadToMemory(
     Object? readable,
     wasm.Memory memory,
     int pointer,
     int maxElements, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     _requireReallocForReadToMemory(valueValidator, name, realloc, maxElements);
     final stream = _expectReadableStream(readable);
     _checkReadToMemoryRange(valueValidator, name, memory, pointer, maxElements);
@@ -3407,58 +3403,59 @@ final class _RegisteredAsyncValueType<T> {
         _copyTarget(memory, pointer, maxElements, stringEncoding, realloc),
       );
       return _streamReadCountResult(stream, count);
-    } on WASIComponentAsyncEndpointStateError catch (error) {
+    } on ComponentAsyncEndpointStateError catch (error) {
       return _endpointFailureCopyResult(error);
     }
   }
 
-  WASIComponentAsyncCopyResult streamReadHandleToMemory(
+  ComponentAsyncCopyResult streamReadHandleToMemory(
     int readable,
     wasm.Memory memory,
     int pointer,
     int maxElements, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    return table.borrow<
-      WASIComponentReadableStream<T>,
-      WASIComponentAsyncCopyResult
-    >(readableStreamType!, readable, (stream) {
-      _requireReallocForReadToMemory(
-        valueValidator,
-        name,
-        realloc,
-        maxElements,
-      );
-      _checkReadToMemoryRange(
-        valueValidator,
-        name,
-        memory,
-        pointer,
-        maxElements,
-      );
-      try {
-        final count = stream.readIntoForCopy(
-          _copyTarget(memory, pointer, maxElements, stringEncoding, realloc),
+    return table.borrow<ComponentReadableStream<T>, ComponentAsyncCopyResult>(
+      readableStreamType!,
+      readable,
+      (stream) {
+        _requireReallocForReadToMemory(
+          valueValidator,
+          name,
+          realloc,
+          maxElements,
         );
-        return _streamReadCountResult(stream, count);
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        return _endpointFailureCopyResult(error);
-      }
-    });
+        _checkReadToMemoryRange(
+          valueValidator,
+          name,
+          memory,
+          pointer,
+          maxElements,
+        );
+        try {
+          final count = stream.readIntoForCopy(
+            _copyTarget(memory, pointer, maxElements, stringEncoding, realloc),
+          );
+          return _streamReadCountResult(stream, count);
+        } on ComponentAsyncEndpointStateError catch (error) {
+          return _endpointFailureCopyResult(error);
+        }
+      },
+    );
   }
 
-  Future<WASIComponentAsyncCopyResult> streamReadHandleToMemoryWhenAvailable(
+  Future<ComponentAsyncCopyResult> streamReadHandleToMemoryWhenAvailable(
     int readable,
     wasm.Memory memory,
     int pointer,
     int maxElements, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    if (WASIComponentGuestCall.current != null) {
+    if (ComponentGuestCall.current != null) {
       return _synchronousCopy(
         readable,
         () => streamReadHandleToMemoryEvent(
@@ -3472,8 +3469,8 @@ final class _RegisteredAsyncValueType<T> {
       );
     }
     return table.borrowAsync<
-      WASIComponentReadableStream<T>,
-      WASIComponentAsyncCopyResult
+      ComponentReadableStream<T>,
+      ComponentAsyncCopyResult
     >(readableStreamType!, readable, (stream) {
       _requireReallocForReadToMemory(
         valueValidator,
@@ -3493,10 +3490,10 @@ final class _RegisteredAsyncValueType<T> {
             _copyTarget(memory, pointer, maxElements, stringEncoding, realloc),
             asynchronous: false,
           )
-          .then<WASIComponentAsyncCopyResult>(
+          .then<ComponentAsyncCopyResult>(
             (count) => _streamReadCountResult(stream, count),
             onError: (Object error, StackTrace stackTrace) {
-              if (error is WASIComponentAsyncEndpointStateError) {
+              if (error is ComponentAsyncEndpointStateError) {
                 return _endpointFailureCopyResult(error);
               }
               Error.throwWithStackTrace(error, stackTrace);
@@ -3510,12 +3507,12 @@ final class _RegisteredAsyncValueType<T> {
     wasm.Memory memory,
     int pointer,
     int maxElements, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
   ]) {
     final waitable = _existingEndpointWaitable(readable);
-    return table.borrow<WASIComponentReadableStream<T>, int>(
+    return table.borrow<ComponentReadableStream<T>, int>(
       readableStreamType!,
       readable,
       (stream) {
@@ -3542,69 +3539,75 @@ final class _RegisteredAsyncValueType<T> {
         stream.requireCopyIdle();
         waitable.beginCopy();
         final pending = table
-            .borrowAsync<
-              WASIComponentReadableStream<T>,
-              WASIComponentAsyncCopyResult
-            >(readableStreamType!, readable, (stream) {
-              return stream
-                  .readIntoWhenAvailableForCopy(
-                    _copyTarget(
-                      memory,
-                      pointer,
-                      maxElements,
-                      stringEncoding,
-                      realloc,
-                    ),
-                    asynchronous: Zone.current[_canonicalCopyModeKey] != false,
-                    deferCompletion: true,
-                  )
-                  .then((count) => _streamReadCountResult(stream, count));
-            });
+            .borrowAsync<ComponentReadableStream<T>, ComponentAsyncCopyResult>(
+              readableStreamType!,
+              readable,
+              (stream) {
+                return stream
+                    .readIntoWhenAvailableForCopy(
+                      _copyTarget(
+                        memory,
+                        pointer,
+                        maxElements,
+                        stringEncoding,
+                        realloc,
+                      ),
+                      asynchronous:
+                          Zone.current[_canonicalCopyModeKey] != false,
+                      deferCompletion: true,
+                    )
+                    .then((count) => _streamReadCountResult(stream, count));
+              },
+            );
         _publishCopyEvent(
           waitable,
-          WASIComponentWaitableEventCode.streamRead,
+          ComponentWaitableEventCode.streamRead,
           readable,
           pending,
           progress: () => stream.copyProgress,
           isDropped: () => stream.isEndOfStream,
           onDelivered: (result) => stream.finishDeferredCopy(
-            dropped: result.status == WASIComponentAsyncCopyStatus.dropped,
+            dropped: result.status == ComponentAsyncCopyStatus.dropped,
           ),
         );
-        return wasiComponentAsyncBlocked;
+        return componentAsyncBlocked;
       },
     );
   }
 
-  Future<WASIComponentAsyncCopyResult>
-  streamReadHandleWithoutMemoryWhenAvailable(int readable, int maxElements) {
-    if (WASIComponentGuestCall.current != null) {
+  Future<ComponentAsyncCopyResult> streamReadHandleWithoutMemoryWhenAvailable(
+    int readable,
+    int maxElements,
+  ) {
+    if (ComponentGuestCall.current != null) {
       return _synchronousCopy(
         readable,
         () => streamReadHandleWithoutMemoryEvent(readable, maxElements),
       );
     }
     _unitValue();
-    return table.borrowAsync<
-      WASIComponentReadableStream<T>,
-      WASIComponentAsyncCopyResult
-    >(readableStreamType!, readable, (stream) async {
-      try {
-        final values = await stream.readWhenAvailableForCopy(
-          maxElements,
-          asynchronous: false,
+    return table
+        .borrowAsync<ComponentReadableStream<T>, ComponentAsyncCopyResult>(
+          readableStreamType!,
+          readable,
+          (stream) async {
+            try {
+              final values = await stream.readWhenAvailableForCopy(
+                maxElements,
+                asynchronous: false,
+              );
+              return _streamReadResult(stream, values);
+            } on ComponentAsyncEndpointStateError catch (error) {
+              return _endpointFailureCopyResult(error);
+            }
+          },
         );
-        return _streamReadResult(stream, values);
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        return _endpointFailureCopyResult(error);
-      }
-    });
   }
 
   int streamReadHandleWithoutMemoryEvent(int readable, int maxElements) {
     _unitValue();
     final waitable = _existingEndpointWaitable(readable);
-    return table.borrow<WASIComponentReadableStream<T>, int>(
+    return table.borrow<ComponentReadableStream<T>, int>(
       readableStreamType!,
       readable,
       (stream) {
@@ -3616,70 +3619,72 @@ final class _RegisteredAsyncValueType<T> {
         stream.requireCopyIdle();
         waitable.beginCopy();
         final pending = table
-            .borrowAsync<
-              WASIComponentReadableStream<T>,
-              WASIComponentAsyncCopyResult
-            >(readableStreamType!, readable, (stream) {
-              return stream
-                  .readIntoWhenAvailableForCopy(
-                    WASIComponentAsyncCopyTarget<T>(
-                      length: maxElements,
-                      writePrefix: (_) {},
-                    ),
-                    asynchronous: Zone.current[_canonicalCopyModeKey] != false,
-                    deferCompletion: true,
-                  )
-                  .then((count) => _streamReadCountResult(stream, count));
-            });
+            .borrowAsync<ComponentReadableStream<T>, ComponentAsyncCopyResult>(
+              readableStreamType!,
+              readable,
+              (stream) {
+                return stream
+                    .readIntoWhenAvailableForCopy(
+                      ComponentAsyncCopyTarget<T>(
+                        length: maxElements,
+                        writePrefix: (_) {},
+                      ),
+                      asynchronous:
+                          Zone.current[_canonicalCopyModeKey] != false,
+                      deferCompletion: true,
+                    )
+                    .then((count) => _streamReadCountResult(stream, count));
+              },
+            );
         _publishCopyEvent(
           waitable,
-          WASIComponentWaitableEventCode.streamRead,
+          ComponentWaitableEventCode.streamRead,
           readable,
           pending,
           progress: () => stream.copyProgress,
           isDropped: () => stream.isEndOfStream,
           onDelivered: (result) => stream.finishDeferredCopy(
-            dropped: result.status == WASIComponentAsyncCopyStatus.dropped,
+            dropped: result.status == ComponentAsyncCopyStatus.dropped,
           ),
         );
-        return wasiComponentAsyncBlocked;
+        return componentAsyncBlocked;
       },
     );
   }
 
-  WASIComponentAsyncCopyResult _streamReadResult(
-    WASIComponentReadableStream<T> stream,
+  ComponentAsyncCopyResult _streamReadResult(
+    ComponentReadableStream<T> stream,
     List<T> values,
   ) {
     return _streamReadCountResult(stream, values.length);
   }
 
-  WASIComponentAsyncCopyResult _streamReadCountResult(
-    WASIComponentReadableStream<T> stream,
+  ComponentAsyncCopyResult _streamReadCountResult(
+    ComponentReadableStream<T> stream,
     int count,
   ) => count == 0 && stream.isEndOfStream
-      ? WASIComponentAsyncCopyResult.dropped()
-      : WASIComponentAsyncCopyResult.completed(count);
+      ? ComponentAsyncCopyResult.dropped()
+      : ComponentAsyncCopyResult.completed(count);
 
   void streamCancelRead(Object? readable) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     _expectReadableStream(readable).cancelPendingCopy();
   }
 
   int streamCancelReadHandle(int readable, {required bool isAsync}) {
     return _cancelCopy(
       handle: readable,
-      eventCode: WASIComponentWaitableEventCode.streamRead,
+      eventCode: ComponentWaitableEventCode.streamRead,
       isAsync: isAsync,
       requestCancel: () {
-        table.borrow<WASIComponentReadableStream<T>, void>(
+        table.borrow<ComponentReadableStream<T>, void>(
           readableStreamType!,
           readable,
           (stream) => stream.requestCopyCancellation(),
         );
       },
       cancel: () {
-        table.borrow<WASIComponentReadableStream<T>, void>(
+        table.borrow<ComponentReadableStream<T>, void>(
           readableStreamType!,
           readable,
           (stream) {
@@ -3696,17 +3701,17 @@ final class _RegisteredAsyncValueType<T> {
   }) {
     return _cancelCopyWhenReady(
       handle: readable,
-      eventCode: WASIComponentWaitableEventCode.streamRead,
+      eventCode: ComponentWaitableEventCode.streamRead,
       isAsync: isAsync,
       requestCancel: () {
-        table.borrow<WASIComponentReadableStream<T>, void>(
+        table.borrow<ComponentReadableStream<T>, void>(
           readableStreamType!,
           readable,
           (stream) => stream.requestCopyCancellation(),
         );
       },
       cancel: () {
-        table.borrow<WASIComponentReadableStream<T>, void>(
+        table.borrow<ComponentReadableStream<T>, void>(
           readableStreamType!,
           readable,
           (stream) {
@@ -3718,24 +3723,24 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void streamCancelWrite(Object? writable) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     _expectWritableStream(writable).cancelPendingCopy();
   }
 
   int streamCancelWriteHandle(int writable, {required bool isAsync}) {
     return _cancelCopy(
       handle: writable,
-      eventCode: WASIComponentWaitableEventCode.streamWrite,
+      eventCode: ComponentWaitableEventCode.streamWrite,
       isAsync: isAsync,
       requestCancel: () {
-        table.borrow<WASIComponentWritableStream<T>, void>(
+        table.borrow<ComponentWritableStream<T>, void>(
           writableStreamType!,
           writable,
           (stream) => stream.requestCopyCancellation(),
         );
       },
       cancel: () {
-        table.borrow<WASIComponentWritableStream<T>, void>(
+        table.borrow<ComponentWritableStream<T>, void>(
           writableStreamType!,
           writable,
           (stream) {
@@ -3752,17 +3757,17 @@ final class _RegisteredAsyncValueType<T> {
   }) {
     return _cancelCopyWhenReady(
       handle: writable,
-      eventCode: WASIComponentWaitableEventCode.streamWrite,
+      eventCode: ComponentWaitableEventCode.streamWrite,
       isAsync: isAsync,
       requestCancel: () {
-        table.borrow<WASIComponentWritableStream<T>, void>(
+        table.borrow<ComponentWritableStream<T>, void>(
           writableStreamType!,
           writable,
           (stream) => stream.requestCopyCancellation(),
         );
       },
       cancel: () {
-        table.borrow<WASIComponentWritableStream<T>, void>(
+        table.borrow<ComponentWritableStream<T>, void>(
           writableStreamType!,
           writable,
           (stream) {
@@ -3774,52 +3779,52 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void streamDropReadable(Object? readable) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     _expectReadableStream(readable).drop();
   }
 
   void streamDropReadableHandle(int readable) {
     _requireEndpointWaitableDroppable(readable);
-    table.borrow<WASIComponentReadableStream<T>, void>(
+    table.borrow<ComponentReadableStream<T>, void>(
       readableStreamType!,
       readable,
       (stream) => stream.requireDroppable(),
     );
-    table.drop<WASIComponentReadableStream<T>>(readableStreamType!, readable);
+    table.drop<ComponentReadableStream<T>>(readableStreamType!, readable);
   }
 
   void streamDropWritable(Object? writable) {
-    _requireKind(_WASIComponentAsyncValueKind.stream);
+    _requireKind(_ComponentAsyncValueKind.stream);
     _expectWritableStream(writable).drop();
   }
 
   void streamDropWritableHandle(int writable) {
     _requireEndpointWaitableDroppable(writable);
-    table.borrow<WASIComponentWritableStream<T>, void>(
+    table.borrow<ComponentWritableStream<T>, void>(
       writableStreamType!,
       writable,
       (stream) => stream.requireDroppable(),
     );
-    table.drop<WASIComponentWritableStream<T>>(writableStreamType!, writable);
+    table.drop<ComponentWritableStream<T>>(writableStreamType!, writable);
   }
 
   Object futureNew() {
-    _requireKind(_WASIComponentAsyncValueKind.future);
-    return WASIComponentFuture<T>(name, onDrop: onDrop, onDiscard: _discard);
+    _requireKind(_ComponentAsyncValueKind.future);
+    return ComponentFuture<T>(name, onDrop: onDrop, onDiscard: _discard);
   }
 
-  WASIComponentAsyncEndpointHandles futureNewHandles({bool guest = false}) {
-    final future = futureNew() as WASIComponentFuture<T>;
+  ComponentAsyncEndpointHandles futureNewHandles({bool guest = false}) {
+    final future = futureNew() as ComponentFuture<T>;
     if (guest) {
       _GuestEnd.connect(future.readable, future.writable, future: true);
     }
     endpointWaitables.bindPayloadType(future.readable, payloadTypeKey);
     endpointWaitables.bindPayloadType(future.writable, payloadTypeKey);
-    final readable = table.insert<WASIComponentReadableFuture<T>>(
+    final readable = table.insert<ComponentReadableFuture<T>>(
       readableFutureType!,
       future.readable,
     );
-    final writable = table.insert<WASIComponentWritableFuture<T>>(
+    final writable = table.insert<ComponentWritableFuture<T>>(
       writableFutureType!,
       future.writable,
     );
@@ -3833,24 +3838,24 @@ final class _RegisteredAsyncValueType<T> {
       future.writable,
       '$name.writable#$writable',
     );
-    return WASIComponentAsyncEndpointHandles(
+    return ComponentAsyncEndpointHandles(
       readable: readable,
       writable: writable,
     );
   }
 
   Object? futureRead(Object? readable) {
-    _requireKind(_WASIComponentAsyncValueKind.future);
+    _requireKind(_ComponentAsyncValueKind.future);
     return _expectReadableFuture(readable).readForCopy();
   }
 
   Future<Object?> futureReadWhenReady(Object? readable) {
-    _requireKind(_WASIComponentAsyncValueKind.future);
+    _requireKind(_ComponentAsyncValueKind.future);
     return _expectReadableFuture(readable).readWhenReadyForCopy();
   }
 
   Object? futureReadHandle(int readable) {
-    return table.borrow<WASIComponentReadableFuture<T>, Object?>(
+    return table.borrow<ComponentReadableFuture<T>, Object?>(
       readableFutureType!,
       readable,
       (future) => future.readForCopy(),
@@ -3858,22 +3863,22 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   Future<Object?> futureReadHandleWhenReady(int readable) {
-    return table.borrowAsync<WASIComponentReadableFuture<T>, Object?>(
+    return table.borrowAsync<ComponentReadableFuture<T>, Object?>(
       readableFutureType!,
       readable,
       (future) => future.readWhenReadyForCopy(),
     );
   }
 
-  WASIComponentAsyncCopyResult futureReadToMemory(
+  ComponentAsyncCopyResult futureReadToMemory(
     Object? readable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(_WASIComponentAsyncValueKind.future);
+    _requireKind(_ComponentAsyncValueKind.future);
     _requireReallocForReadToMemory(valueValidator, name, realloc, 1);
     final future = _expectReadableFuture(readable);
     _checkReadToMemoryRange(valueValidator, name, memory, pointer, 1);
@@ -3887,47 +3892,46 @@ final class _RegisteredAsyncValueType<T> {
       stringEncoding,
       realloc,
     );
-    return WASIComponentAsyncCopyResult.completed(0);
+    return ComponentAsyncCopyResult.completed(0);
   }
 
-  WASIComponentAsyncCopyResult futureReadHandleToMemory(
+  ComponentAsyncCopyResult futureReadHandleToMemory(
     int readable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    return table
-        .borrow<WASIComponentReadableFuture<T>, WASIComponentAsyncCopyResult>(
-          readableFutureType!,
-          readable,
-          (future) {
-            _requireReallocForReadToMemory(valueValidator, name, realloc, 1);
-            _checkReadToMemoryRange(valueValidator, name, memory, pointer, 1);
-            _writeValueToMemory(
-              valueValidator,
-              name,
-              memory,
-              pointer,
-              future.readForCanonicalCopy(owner: canonicalOwner),
-              stringEncoding,
-              realloc,
-            );
-            return WASIComponentAsyncCopyResult.completed(0);
-          },
+    return table.borrow<ComponentReadableFuture<T>, ComponentAsyncCopyResult>(
+      readableFutureType!,
+      readable,
+      (future) {
+        _requireReallocForReadToMemory(valueValidator, name, realloc, 1);
+        _checkReadToMemoryRange(valueValidator, name, memory, pointer, 1);
+        _writeValueToMemory(
+          valueValidator,
+          name,
+          memory,
+          pointer,
+          future.readForCanonicalCopy(owner: canonicalOwner),
+          stringEncoding,
+          realloc,
         );
+        return ComponentAsyncCopyResult.completed(0);
+      },
+    );
   }
 
-  Future<WASIComponentAsyncCopyResult> futureReadHandleToMemoryWhenReady(
+  Future<ComponentAsyncCopyResult> futureReadHandleToMemoryWhenReady(
     int readable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
   ]) {
-    if (WASIComponentGuestCall.current != null) {
+    if (ComponentGuestCall.current != null) {
       return _synchronousCopy(
         readable,
         () => futureReadHandleToMemoryEvent(
@@ -3939,42 +3943,44 @@ final class _RegisteredAsyncValueType<T> {
         ),
       );
     }
-    return table.borrowAsync<
-      WASIComponentReadableFuture<T>,
-      WASIComponentAsyncCopyResult
-    >(readableFutureType!, readable, (future) {
-      _requireReallocForReadToMemory(valueValidator, name, realloc, 1);
-      _checkReadToMemoryRange(valueValidator, name, memory, pointer, 1);
-      return future
-          .readWhenReadyForCanonicalCopy(
-            owner: canonicalOwner,
-            asynchronous: false,
-          )
-          .then<WASIComponentAsyncCopyResult>((value) {
-            _writeValueToMemory(
-              valueValidator,
-              name,
-              memory,
-              pointer,
-              value,
-              stringEncoding,
-              realloc,
-            );
-            return WASIComponentAsyncCopyResult.completed(0);
-          });
-    });
+    return table
+        .borrowAsync<ComponentReadableFuture<T>, ComponentAsyncCopyResult>(
+          readableFutureType!,
+          readable,
+          (future) {
+            _requireReallocForReadToMemory(valueValidator, name, realloc, 1);
+            _checkReadToMemoryRange(valueValidator, name, memory, pointer, 1);
+            return future
+                .readWhenReadyForCanonicalCopy(
+                  owner: canonicalOwner,
+                  asynchronous: false,
+                )
+                .then<ComponentAsyncCopyResult>((value) {
+                  _writeValueToMemory(
+                    valueValidator,
+                    name,
+                    memory,
+                    pointer,
+                    value,
+                    stringEncoding,
+                    realloc,
+                  );
+                  return ComponentAsyncCopyResult.completed(0);
+                });
+          },
+        );
   }
 
   int futureReadHandleToMemoryEvent(
     int readable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-    WASIComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalRealloc? realloc,
   ]) {
     final waitable = _existingEndpointWaitable(readable);
-    return table.borrow<WASIComponentReadableFuture<T>, int>(
+    return table.borrow<ComponentReadableFuture<T>, int>(
       readableFutureType!,
       readable,
       (future) {
@@ -3990,191 +3996,196 @@ final class _RegisteredAsyncValueType<T> {
             stringEncoding,
             realloc,
           );
-          return WASIComponentAsyncCopyResult.completed(0).packedResult;
+          return ComponentAsyncCopyResult.completed(0).packedResult;
         }
 
         future.requireCopyIdle();
         waitable.beginCopy();
         final pending = table
-            .borrowAsync<
-              WASIComponentReadableFuture<T>,
-              WASIComponentAsyncCopyResult
-            >(readableFutureType!, readable, (future) {
-              return future
-                  .readWhenReadyForCanonicalCopy(
-                    owner: canonicalOwner,
-                    asynchronous: Zone.current[_canonicalCopyModeKey] != false,
-                    deferCompletion: true,
-                  )
-                  .then<WASIComponentAsyncCopyResult>((value) {
-                    _writeValueToMemory(
-                      valueValidator,
-                      name,
-                      memory,
-                      pointer,
-                      value,
-                      stringEncoding,
-                      realloc,
-                    );
-                    return WASIComponentAsyncCopyResult.completed(0);
-                  });
-            });
+            .borrowAsync<ComponentReadableFuture<T>, ComponentAsyncCopyResult>(
+              readableFutureType!,
+              readable,
+              (future) {
+                return future
+                    .readWhenReadyForCanonicalCopy(
+                      owner: canonicalOwner,
+                      asynchronous:
+                          Zone.current[_canonicalCopyModeKey] != false,
+                      deferCompletion: true,
+                    )
+                    .then<ComponentAsyncCopyResult>((value) {
+                      _writeValueToMemory(
+                        valueValidator,
+                        name,
+                        memory,
+                        pointer,
+                        value,
+                        stringEncoding,
+                        realloc,
+                      );
+                      return ComponentAsyncCopyResult.completed(0);
+                    });
+              },
+            );
         _publishCopyEvent(
           waitable,
-          WASIComponentWaitableEventCode.futureRead,
+          ComponentWaitableEventCode.futureRead,
           readable,
           pending,
           onDelivered: (result) => future.finishDeferredCopy(
-            cancelled: result.status == WASIComponentAsyncCopyStatus.cancelled,
+            cancelled: result.status == ComponentAsyncCopyStatus.cancelled,
           ),
         );
-        return wasiComponentAsyncBlocked;
+        return componentAsyncBlocked;
       },
     );
   }
 
-  Future<WASIComponentAsyncCopyResult> futureReadHandleWithoutMemoryWhenReady(
+  Future<ComponentAsyncCopyResult> futureReadHandleWithoutMemoryWhenReady(
     int readable,
   ) {
-    if (WASIComponentGuestCall.current != null) {
+    if (ComponentGuestCall.current != null) {
       return _synchronousCopy(
         readable,
         () => futureReadHandleWithoutMemoryEvent(readable),
       );
     }
     _unitValue();
-    return table.borrowAsync<
-      WASIComponentReadableFuture<T>,
-      WASIComponentAsyncCopyResult
-    >(readableFutureType!, readable, (future) async {
-      try {
-        await future.readWhenReadyForCopy(asynchronous: false);
-        return WASIComponentAsyncCopyResult.completed(0);
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        return _endpointFailureCopyResult(error);
-      }
-    });
-  }
-
-  int futureReadHandleWithoutMemoryEvent(int readable) {
-    _unitValue();
-    final waitable = _existingEndpointWaitable(readable);
-    return table.borrow<WASIComponentReadableFuture<T>, int>(
-      readableFutureType!,
-      readable,
-      (future) {
-        if (future.isReady) {
-          future.readForCopy();
-          return WASIComponentAsyncCopyResult.completed(0).packedResult;
-        }
-
-        future.requireCopyIdle();
-        waitable.beginCopy();
-        final pending = table
-            .borrowAsync<
-              WASIComponentReadableFuture<T>,
-              WASIComponentAsyncCopyResult
-            >(readableFutureType!, readable, (future) async {
-              await future.readWhenReadyForCopy(
-                asynchronous: Zone.current[_canonicalCopyModeKey] != false,
-                deferCompletion: true,
-              );
-              return WASIComponentAsyncCopyResult.completed(0);
-            });
-        _publishCopyEvent(
-          waitable,
-          WASIComponentWaitableEventCode.futureRead,
-          readable,
-          pending,
-          onDelivered: (result) => future.finishDeferredCopy(
-            cancelled: result.status == WASIComponentAsyncCopyStatus.cancelled,
-          ),
-        );
-        return wasiComponentAsyncBlocked;
-      },
-    );
-  }
-
-  WASIComponentAsyncCopyResult futureWrite(Object? writable, Object? value) {
-    _requireKind(_WASIComponentAsyncValueKind.future);
-    if (value is! T) {
-      throw StateError('WASI component async type $name expected $T value.');
-    }
-    valueValidator.validate(name, value);
-    try {
-      _expectWritableFuture(writable).completeForCopy(value);
-      return WASIComponentAsyncCopyResult.completed(0);
-    } on WASIComponentAsyncEndpointStateError catch (error) {
-      return _endpointFailureCopyResult(error);
-    }
-  }
-
-  WASIComponentAsyncCopyResult futureWriteFromMemory(
-    Object? writable,
-    wasm.Memory memory,
-    int pointer, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-  ]) {
-    _requireKind(_WASIComponentAsyncValueKind.future);
-    final value = _copySource(memory, pointer, 1, stringEncoding);
-    try {
-      _completeSource(_expectWritableFuture(writable), value);
-      return WASIComponentAsyncCopyResult.completed(0);
-    } on WASIComponentAsyncEndpointStateError catch (error) {
-      return _endpointFailureCopyResult(error);
-    }
-  }
-
-  WASIComponentAsyncCopyResult futureWriteHandle(int writable, Object? value) {
-    return table.borrow<
-      WASIComponentWritableFuture<T>,
-      WASIComponentAsyncCopyResult
-    >(writableFutureType!, writable, (future) {
-      if (value is! T) {
-        throw StateError('WASI component async type $name expected $T value.');
-      }
-      valueValidator.validate(name, value);
-      try {
-        future.completeForCopy(value);
-        return WASIComponentAsyncCopyResult.completed(0);
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        return _endpointFailureCopyResult(error);
-      }
-    });
-  }
-
-  WASIComponentAsyncCopyResult futureWriteHandleFromMemory(
-    int writable,
-    wasm.Memory memory,
-    int pointer, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
-  ]) {
     return table
-        .borrow<WASIComponentWritableFuture<T>, WASIComponentAsyncCopyResult>(
-          writableFutureType!,
-          writable,
-          (future) {
-            final value = _copySource(memory, pointer, 1, stringEncoding);
+        .borrowAsync<ComponentReadableFuture<T>, ComponentAsyncCopyResult>(
+          readableFutureType!,
+          readable,
+          (future) async {
             try {
-              _completeSource(future, value);
-              return WASIComponentAsyncCopyResult.completed(0);
-            } on WASIComponentAsyncEndpointStateError catch (error) {
+              await future.readWhenReadyForCopy(asynchronous: false);
+              return ComponentAsyncCopyResult.completed(0);
+            } on ComponentAsyncEndpointStateError catch (error) {
               return _endpointFailureCopyResult(error);
             }
           },
         );
   }
 
-  Future<WASIComponentAsyncCopyResult> futureWriteHandleFromMemoryWhenRead(
+  int futureReadHandleWithoutMemoryEvent(int readable) {
+    _unitValue();
+    final waitable = _existingEndpointWaitable(readable);
+    return table.borrow<ComponentReadableFuture<T>, int>(
+      readableFutureType!,
+      readable,
+      (future) {
+        if (future.isReady) {
+          future.readForCopy();
+          return ComponentAsyncCopyResult.completed(0).packedResult;
+        }
+
+        future.requireCopyIdle();
+        waitable.beginCopy();
+        final pending = table
+            .borrowAsync<ComponentReadableFuture<T>, ComponentAsyncCopyResult>(
+              readableFutureType!,
+              readable,
+              (future) async {
+                await future.readWhenReadyForCopy(
+                  asynchronous: Zone.current[_canonicalCopyModeKey] != false,
+                  deferCompletion: true,
+                );
+                return ComponentAsyncCopyResult.completed(0);
+              },
+            );
+        _publishCopyEvent(
+          waitable,
+          ComponentWaitableEventCode.futureRead,
+          readable,
+          pending,
+          onDelivered: (result) => future.finishDeferredCopy(
+            cancelled: result.status == ComponentAsyncCopyStatus.cancelled,
+          ),
+        );
+        return componentAsyncBlocked;
+      },
+    );
+  }
+
+  ComponentAsyncCopyResult futureWrite(Object? writable, Object? value) {
+    _requireKind(_ComponentAsyncValueKind.future);
+    if (value is! T) {
+      throw StateError('Component async type $name expected $T value.');
+    }
+    valueValidator.validate(name, value);
+    try {
+      _expectWritableFuture(writable).completeForCopy(value);
+      return ComponentAsyncCopyResult.completed(0);
+    } on ComponentAsyncEndpointStateError catch (error) {
+      return _endpointFailureCopyResult(error);
+    }
+  }
+
+  ComponentAsyncCopyResult futureWriteFromMemory(
+    Object? writable,
+    wasm.Memory memory,
+    int pointer, [
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+  ]) {
+    _requireKind(_ComponentAsyncValueKind.future);
+    final value = _copySource(memory, pointer, 1, stringEncoding);
+    try {
+      _completeSource(_expectWritableFuture(writable), value);
+      return ComponentAsyncCopyResult.completed(0);
+    } on ComponentAsyncEndpointStateError catch (error) {
+      return _endpointFailureCopyResult(error);
+    }
+  }
+
+  ComponentAsyncCopyResult futureWriteHandle(int writable, Object? value) {
+    return table.borrow<ComponentWritableFuture<T>, ComponentAsyncCopyResult>(
+      writableFutureType!,
+      writable,
+      (future) {
+        if (value is! T) {
+          throw StateError('Component async type $name expected $T value.');
+        }
+        valueValidator.validate(name, value);
+        try {
+          future.completeForCopy(value);
+          return ComponentAsyncCopyResult.completed(0);
+        } on ComponentAsyncEndpointStateError catch (error) {
+          return _endpointFailureCopyResult(error);
+        }
+      },
+    );
+  }
+
+  ComponentAsyncCopyResult futureWriteHandleFromMemory(
     int writable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   ]) {
-    if (WASIComponentGuestCall.current != null) {
+    return table.borrow<ComponentWritableFuture<T>, ComponentAsyncCopyResult>(
+      writableFutureType!,
+      writable,
+      (future) {
+        final value = _copySource(memory, pointer, 1, stringEncoding);
+        try {
+          _completeSource(future, value);
+          return ComponentAsyncCopyResult.completed(0);
+        } on ComponentAsyncEndpointStateError catch (error) {
+          return _endpointFailureCopyResult(error);
+        }
+      },
+    );
+  }
+
+  Future<ComponentAsyncCopyResult> futureWriteHandleFromMemoryWhenRead(
+    int writable,
+    wasm.Memory memory,
+    int pointer, [
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
+  ]) {
+    if (ComponentGuestCall.current != null) {
       return _synchronousCopy(
         writable,
         () => futureWriteHandleFromMemoryEvent(
@@ -4185,29 +4196,31 @@ final class _RegisteredAsyncValueType<T> {
         ),
       );
     }
-    return table.borrowAsync<
-      WASIComponentWritableFuture<T>,
-      WASIComponentAsyncCopyResult
-    >(writableFutureType!, writable, (future) async {
-      final value = _copySource(memory, pointer, 1, stringEncoding);
-      try {
-        await _completeSourceWhenRead(future, value, asynchronous: false);
-        return WASIComponentAsyncCopyResult.completed(0);
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        return _endpointFailureCopyResult(error);
-      }
-    });
+    return table
+        .borrowAsync<ComponentWritableFuture<T>, ComponentAsyncCopyResult>(
+          writableFutureType!,
+          writable,
+          (future) async {
+            final value = _copySource(memory, pointer, 1, stringEncoding);
+            try {
+              await _completeSourceWhenRead(future, value, asynchronous: false);
+              return ComponentAsyncCopyResult.completed(0);
+            } on ComponentAsyncEndpointStateError catch (error) {
+              return _endpointFailureCopyResult(error);
+            }
+          },
+        );
   }
 
   int futureWriteHandleFromMemoryEvent(
     int writable,
     wasm.Memory memory,
     int pointer, [
-    WASIComponentCanonicalStringEncoding stringEncoding =
-        WASIComponentCanonicalStringEncoding.utf8,
+    ComponentCanonicalStringEncoding stringEncoding =
+        ComponentCanonicalStringEncoding.utf8,
   ]) {
     final waitable = _existingEndpointWaitable(writable);
-    return table.borrow<WASIComponentWritableFuture<T>, int>(
+    return table.borrow<ComponentWritableFuture<T>, int>(
       writableFutureType!,
       writable,
       (future) {
@@ -4215,8 +4228,8 @@ final class _RegisteredAsyncValueType<T> {
         if (!future.canComplete || future.hasPendingReader) {
           try {
             _completeSource(future, value);
-            return WASIComponentAsyncCopyResult.completed(0).packedResult;
-          } on WASIComponentAsyncEndpointStateError catch (error) {
+            return ComponentAsyncCopyResult.completed(0).packedResult;
+          } on ComponentAsyncEndpointStateError catch (error) {
             return _endpointFailureCopyResult(error).packedResult;
           }
         }
@@ -4224,68 +4237,71 @@ final class _RegisteredAsyncValueType<T> {
         future.requireCopyIdle();
         waitable.beginCopy();
         final pending = table
-            .borrowAsync<
-              WASIComponentWritableFuture<T>,
-              WASIComponentAsyncCopyResult
-            >(writableFutureType!, writable, (future) {
-              return _completeSourceWhenRead(
-                future,
-                value,
-                asynchronous: Zone.current[_canonicalCopyModeKey] != false,
-                deferCompletion: true,
-              ).then((_) {
-                return WASIComponentAsyncCopyResult.completed(0);
-              });
-            });
+            .borrowAsync<ComponentWritableFuture<T>, ComponentAsyncCopyResult>(
+              writableFutureType!,
+              writable,
+              (future) {
+                return _completeSourceWhenRead(
+                  future,
+                  value,
+                  asynchronous: Zone.current[_canonicalCopyModeKey] != false,
+                  deferCompletion: true,
+                ).then((_) {
+                  return ComponentAsyncCopyResult.completed(0);
+                });
+              },
+            );
         _publishCopyEvent(
           waitable,
-          WASIComponentWaitableEventCode.futureWrite,
+          ComponentWaitableEventCode.futureWrite,
           writable,
           pending,
           onDelivered: (result) => future.finishDeferredCopy(
-            cancelled: result.status == WASIComponentAsyncCopyStatus.cancelled,
+            cancelled: result.status == ComponentAsyncCopyStatus.cancelled,
           ),
         );
-        return wasiComponentAsyncBlocked;
+        return componentAsyncBlocked;
       },
     );
   }
 
-  Future<WASIComponentAsyncCopyResult> futureWriteHandleWithoutMemoryWhenRead(
+  Future<ComponentAsyncCopyResult> futureWriteHandleWithoutMemoryWhenRead(
     int writable,
   ) {
-    if (WASIComponentGuestCall.current != null) {
+    if (ComponentGuestCall.current != null) {
       return _synchronousCopy(
         writable,
         () => futureWriteHandleWithoutMemoryEvent(writable),
       );
     }
     final value = _unitValue();
-    return table.borrowAsync<
-      WASIComponentWritableFuture<T>,
-      WASIComponentAsyncCopyResult
-    >(writableFutureType!, writable, (future) async {
-      try {
-        await future.completeWhenReadForCopy(value, asynchronous: false);
-        return WASIComponentAsyncCopyResult.completed(0);
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        return _endpointFailureCopyResult(error);
-      }
-    });
+    return table
+        .borrowAsync<ComponentWritableFuture<T>, ComponentAsyncCopyResult>(
+          writableFutureType!,
+          writable,
+          (future) async {
+            try {
+              await future.completeWhenReadForCopy(value, asynchronous: false);
+              return ComponentAsyncCopyResult.completed(0);
+            } on ComponentAsyncEndpointStateError catch (error) {
+              return _endpointFailureCopyResult(error);
+            }
+          },
+        );
   }
 
   int futureWriteHandleWithoutMemoryEvent(int writable) {
     final value = _unitValue();
     final waitable = _existingEndpointWaitable(writable);
-    return table.borrow<WASIComponentWritableFuture<T>, int>(
+    return table.borrow<ComponentWritableFuture<T>, int>(
       writableFutureType!,
       writable,
       (future) {
         if (!future.canComplete || future.hasPendingReader) {
           try {
             future.completeForCopy(value);
-            return WASIComponentAsyncCopyResult.completed(0).packedResult;
-          } on WASIComponentAsyncEndpointStateError catch (error) {
+            return ComponentAsyncCopyResult.completed(0).packedResult;
+          } on ComponentAsyncEndpointStateError catch (error) {
             return _endpointFailureCopyResult(error).packedResult;
           }
         }
@@ -4293,50 +4309,51 @@ final class _RegisteredAsyncValueType<T> {
         future.requireCopyIdle();
         waitable.beginCopy();
         final pending = table
-            .borrowAsync<
-              WASIComponentWritableFuture<T>,
-              WASIComponentAsyncCopyResult
-            >(writableFutureType!, writable, (future) async {
-              await future.completeWhenReadForCopy(
-                value,
-                asynchronous: Zone.current[_canonicalCopyModeKey] != false,
-                deferCompletion: true,
-              );
-              return WASIComponentAsyncCopyResult.completed(0);
-            });
+            .borrowAsync<ComponentWritableFuture<T>, ComponentAsyncCopyResult>(
+              writableFutureType!,
+              writable,
+              (future) async {
+                await future.completeWhenReadForCopy(
+                  value,
+                  asynchronous: Zone.current[_canonicalCopyModeKey] != false,
+                  deferCompletion: true,
+                );
+                return ComponentAsyncCopyResult.completed(0);
+              },
+            );
         _publishCopyEvent(
           waitable,
-          WASIComponentWaitableEventCode.futureWrite,
+          ComponentWaitableEventCode.futureWrite,
           writable,
           pending,
           onDelivered: (result) => future.finishDeferredCopy(
-            cancelled: result.status == WASIComponentAsyncCopyStatus.cancelled,
+            cancelled: result.status == ComponentAsyncCopyStatus.cancelled,
           ),
         );
-        return wasiComponentAsyncBlocked;
+        return componentAsyncBlocked;
       },
     );
   }
 
   void futureCancelRead(Object? readable) {
-    _requireKind(_WASIComponentAsyncValueKind.future);
+    _requireKind(_ComponentAsyncValueKind.future);
     _expectReadableFuture(readable).cancelPendingCopy();
   }
 
   int futureCancelReadHandle(int readable, {required bool isAsync}) {
     return _cancelCopy(
       handle: readable,
-      eventCode: WASIComponentWaitableEventCode.futureRead,
+      eventCode: ComponentWaitableEventCode.futureRead,
       isAsync: isAsync,
       requestCancel: () {
-        table.borrow<WASIComponentReadableFuture<T>, void>(
+        table.borrow<ComponentReadableFuture<T>, void>(
           readableFutureType!,
           readable,
           (future) => future.requestCopyCancellation(),
         );
       },
       cancel: () {
-        table.borrow<WASIComponentReadableFuture<T>, void>(
+        table.borrow<ComponentReadableFuture<T>, void>(
           readableFutureType!,
           readable,
           (future) {
@@ -4353,17 +4370,17 @@ final class _RegisteredAsyncValueType<T> {
   }) {
     return _cancelCopyWhenReady(
       handle: readable,
-      eventCode: WASIComponentWaitableEventCode.futureRead,
+      eventCode: ComponentWaitableEventCode.futureRead,
       isAsync: isAsync,
       requestCancel: () {
-        table.borrow<WASIComponentReadableFuture<T>, void>(
+        table.borrow<ComponentReadableFuture<T>, void>(
           readableFutureType!,
           readable,
           (future) => future.requestCopyCancellation(),
         );
       },
       cancel: () {
-        table.borrow<WASIComponentReadableFuture<T>, void>(
+        table.borrow<ComponentReadableFuture<T>, void>(
           readableFutureType!,
           readable,
           (future) {
@@ -4375,24 +4392,24 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void futureCancelWrite(Object? writable) {
-    _requireKind(_WASIComponentAsyncValueKind.future);
+    _requireKind(_ComponentAsyncValueKind.future);
     _expectWritableFuture(writable).cancelPendingCopy();
   }
 
   int futureCancelWriteHandle(int writable, {required bool isAsync}) {
     return _cancelCopy(
       handle: writable,
-      eventCode: WASIComponentWaitableEventCode.futureWrite,
+      eventCode: ComponentWaitableEventCode.futureWrite,
       isAsync: isAsync,
       requestCancel: () {
-        table.borrow<WASIComponentWritableFuture<T>, void>(
+        table.borrow<ComponentWritableFuture<T>, void>(
           writableFutureType!,
           writable,
           (future) => future.requestCopyCancellation(),
         );
       },
       cancel: () {
-        table.borrow<WASIComponentWritableFuture<T>, void>(
+        table.borrow<ComponentWritableFuture<T>, void>(
           writableFutureType!,
           writable,
           (future) {
@@ -4409,17 +4426,17 @@ final class _RegisteredAsyncValueType<T> {
   }) {
     return _cancelCopyWhenReady(
       handle: writable,
-      eventCode: WASIComponentWaitableEventCode.futureWrite,
+      eventCode: ComponentWaitableEventCode.futureWrite,
       isAsync: isAsync,
       requestCancel: () {
-        table.borrow<WASIComponentWritableFuture<T>, void>(
+        table.borrow<ComponentWritableFuture<T>, void>(
           writableFutureType!,
           writable,
           (future) => future.requestCopyCancellation(),
         );
       },
       cancel: () {
-        table.borrow<WASIComponentWritableFuture<T>, void>(
+        table.borrow<ComponentWritableFuture<T>, void>(
           writableFutureType!,
           writable,
           (future) {
@@ -4431,84 +4448,84 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void futureDropReadable(Object? readable) {
-    _requireKind(_WASIComponentAsyncValueKind.future);
+    _requireKind(_ComponentAsyncValueKind.future);
     _expectReadableFuture(readable).drop();
   }
 
   void futureDropReadableHandle(int readable) {
     _requireEndpointWaitableDroppable(readable);
-    table.borrow<WASIComponentReadableFuture<T>, void>(
+    table.borrow<ComponentReadableFuture<T>, void>(
       readableFutureType!,
       readable,
       (future) => future.requireDroppable(),
     );
-    table.drop<WASIComponentReadableFuture<T>>(readableFutureType!, readable);
+    table.drop<ComponentReadableFuture<T>>(readableFutureType!, readable);
   }
 
   void futureDropWritable(Object? writable) {
-    _requireKind(_WASIComponentAsyncValueKind.future);
+    _requireKind(_ComponentAsyncValueKind.future);
     _expectWritableFuture(writable).drop();
   }
 
   void futureDropWritableHandle(int writable) {
     _requireEndpointWaitableDroppable(writable);
-    table.borrow<WASIComponentWritableFuture<T>, void>(
+    table.borrow<ComponentWritableFuture<T>, void>(
       writableFutureType!,
       writable,
       (future) => future.requireDroppable(),
     );
-    table.drop<WASIComponentWritableFuture<T>>(writableFutureType!, writable);
+    table.drop<ComponentWritableFuture<T>>(writableFutureType!, writable);
   }
 
-  WASIComponentWaitable? waitableForHandle(int handle) {
+  ComponentWaitable? waitableForHandle(int handle) {
     if (readableStreamType != null &&
-        table.containsType<WASIComponentReadableStream<T>>(
+        table.containsType<ComponentReadableStream<T>>(
           readableStreamType!,
           handle,
         )) {
       return _endpointWaitable(
         handle,
-        table.get<WASIComponentReadableStream<T>>(readableStreamType!, handle),
+        table.get<ComponentReadableStream<T>>(readableStreamType!, handle),
         '$name.readable',
       );
     }
     if (writableStreamType != null &&
-        table.containsType<WASIComponentWritableStream<T>>(
+        table.containsType<ComponentWritableStream<T>>(
           writableStreamType!,
           handle,
         )) {
       return _endpointWaitable(
         handle,
-        table.get<WASIComponentWritableStream<T>>(writableStreamType!, handle),
+        table.get<ComponentWritableStream<T>>(writableStreamType!, handle),
         '$name.writable',
       );
     }
     if (readableFutureType != null &&
-        table.containsType<WASIComponentReadableFuture<T>>(
+        table.containsType<ComponentReadableFuture<T>>(
           readableFutureType!,
           handle,
         )) {
       return _endpointWaitable(
         handle,
-        table.get<WASIComponentReadableFuture<T>>(readableFutureType!, handle),
+        table.get<ComponentReadableFuture<T>>(readableFutureType!, handle),
         '$name.readable',
       );
     }
     if (writableFutureType != null &&
-        table.containsType<WASIComponentWritableFuture<T>>(
+        table.containsType<ComponentWritableFuture<T>>(
           writableFutureType!,
           handle,
         )) {
       return _endpointWaitable(
         handle,
-        table.get<WASIComponentWritableFuture<T>>(writableFutureType!, handle),
+        table.get<ComponentWritableFuture<T>>(writableFutureType!, handle),
         '$name.writable',
       );
     }
     return null;
   }
 
-  WASIComponentWaitable _endpointWaitable(
+  ComponentWaitable _endpointWaitable(
     int handle,
     Object endpoint,
     String name,
@@ -4516,12 +4533,12 @@ final class _RegisteredAsyncValueType<T> {
     return endpointWaitables.forEndpoint(handle, endpoint, '$name#$handle');
   }
 
-  WASIComponentWaitable _existingEndpointWaitable(int handle) {
+  ComponentWaitable _existingEndpointWaitable(int handle) {
     final waitable = waitableForHandle(handle);
     if (waitable != null) {
       return waitable;
     }
-    throw StateError('Unknown WASI component async endpoint handle: $handle.');
+    throw StateError('Unknown component async endpoint handle: $handle.');
   }
 
   void _requireEndpointWaitableDroppable(int handle) {
@@ -4532,7 +4549,7 @@ final class _RegisteredAsyncValueType<T> {
     final waitable = endpointWaitables[handle];
     if (waitable?.inWaitableSet ?? false) {
       throw StateError(
-        'WASI component async endpoint $handle is joined to a waitable set.',
+        'Component async endpoint $handle is joined to a waitable set.',
       );
     }
     waitable?.requireDroppable();
@@ -4540,7 +4557,7 @@ final class _RegisteredAsyncValueType<T> {
 
   int _cancelCopy({
     required int handle,
-    required WASIComponentWaitableEventCode eventCode,
+    required ComponentWaitableEventCode eventCode,
     required bool isAsync,
     required void Function() requestCancel,
     required void Function() cancel,
@@ -4552,7 +4569,7 @@ final class _RegisteredAsyncValueType<T> {
       cancel: cancel,
     );
     if (event == null) {
-      return wasiComponentAsyncBlocked;
+      return componentAsyncBlocked;
     }
     return _expectCopyEventPayload(
       waitable: waitable,
@@ -4564,7 +4581,7 @@ final class _RegisteredAsyncValueType<T> {
 
   Future<int> _cancelCopyWhenReady({
     required int handle,
-    required WASIComponentWaitableEventCode eventCode,
+    required ComponentWaitableEventCode eventCode,
     required bool isAsync,
     required void Function() requestCancel,
     required void Function() cancel,
@@ -4592,14 +4609,14 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   int _expectCopyEventPayload({
-    required WASIComponentWaitable waitable,
-    required WASIComponentWaitableEvent event,
-    required WASIComponentWaitableEventCode eventCode,
+    required ComponentWaitable waitable,
+    required ComponentWaitableEvent event,
+    required ComponentWaitableEventCode eventCode,
     required int handle,
   }) {
     if (event.code != eventCode || event.payload1 != handle) {
       throw StateError(
-        'WASI component waitable ${waitable.name} produced ${event.code.name} '
+        'Component waitable ${waitable.name} produced ${event.code.name} '
         'for handle ${event.payload1}, expected ${eventCode.name} for '
         'handle $handle.',
       );
@@ -4607,13 +4624,13 @@ final class _RegisteredAsyncValueType<T> {
     return event.payload2;
   }
 
-  Future<WASIComponentAsyncCopyResult> _synchronousCopy(
+  Future<ComponentAsyncCopyResult> _synchronousCopy(
     int handle,
     int Function() start,
   ) async {
     final packed = runZoned(start, zoneValues: {_canonicalCopyModeKey: false});
     int delivered = packed;
-    if (packed == wasiComponentAsyncBlocked) {
+    if (packed == componentAsyncBlocked) {
       final waitable = _existingEndpointWaitable(handle);
       try {
         final event = await waitable.withSyncWaiter(
@@ -4626,13 +4643,13 @@ final class _RegisteredAsyncValueType<T> {
         if (!waitable.hasPendingEvent) {
           final endpoint = table.canonicalValueOf(handle);
           switch (endpoint) {
-            case WASIComponentReadableStream<T>():
+            case ComponentReadableStream<T>():
               endpoint.cancelRequestedCopy();
-            case WASIComponentWritableStream<T>():
+            case ComponentWritableStream<T>():
               endpoint.cancelRequestedCopy();
-            case WASIComponentReadableFuture<T>():
+            case ComponentReadableFuture<T>():
               endpoint.cancelRequestedCopy();
-            case WASIComponentWritableFuture<T>():
+            case ComponentWritableFuture<T>():
               endpoint.cancelRequestedCopy();
           }
         }
@@ -4644,8 +4661,8 @@ final class _RegisteredAsyncValueType<T> {
         Error.throwWithStackTrace(error, stack);
       }
     }
-    return WASIComponentAsyncCopyResult._(
-      status: WASIComponentAsyncCopyStatus.values.firstWhere(
+    return ComponentAsyncCopyResult._(
+      status: ComponentAsyncCopyStatus.values.firstWhere(
         (status) => status.code == (delivered & 0xf),
       ),
       copiedElements: delivered >>> 4,
@@ -4653,16 +4670,16 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void _publishCopyEvent(
-    WASIComponentWaitable waitable,
-    WASIComponentWaitableEventCode code,
+    ComponentWaitable waitable,
+    ComponentWaitableEventCode code,
     int handle,
-    Future<WASIComponentAsyncCopyResult> result, {
-    required void Function(WASIComponentAsyncCopyResult result) onDelivered,
+    Future<ComponentAsyncCopyResult> result, {
+    required void Function(ComponentAsyncCopyResult result) onDelivered,
     int Function()? progress,
     bool Function()? isDropped,
   }) {
     void Function()? releaseBuffer;
-    final execution = WASIComponentGuestCall.current;
+    final execution = ComponentGuestCall.current;
     if (execution != null && Zone.current[_canonicalCopyModeKey] != false) {
       final lease = table.retainCanonicalScope();
       final zone = Zone.current;
@@ -4672,13 +4689,13 @@ final class _RegisteredAsyncValueType<T> {
           if (!waitable.hasPendingEvent) {
             final endpoint = table.canonicalValueOf(handle);
             switch (endpoint) {
-              case WASIComponentReadableStream<T>():
+              case ComponentReadableStream<T>():
                 endpoint.cancelRequestedCopy();
-              case WASIComponentWritableStream<T>():
+              case ComponentWritableStream<T>():
                 endpoint.cancelRequestedCopy();
-              case WASIComponentReadableFuture<T>():
+              case ComponentReadableFuture<T>():
                 endpoint.cancelRequestedCopy();
-              case WASIComponentWritableFuture<T>():
+              case ComponentWritableFuture<T>():
                 endpoint.cancelRequestedCopy();
             }
           }
@@ -4698,22 +4715,22 @@ final class _RegisteredAsyncValueType<T> {
         lease?.release();
       };
     }
-    void publish(WASIComponentAsyncCopyResult copyResult) {
+    void publish(ComponentAsyncCopyResult copyResult) {
       waitable.setPendingEvent(() {
         final count = progress?.call() ?? copyResult.copiedElements;
         final delivered = isDropped?.call() == true
-            ? WASIComponentAsyncCopyResult.dropped(count)
+            ? ComponentAsyncCopyResult.dropped(count)
             : progress != null && waitable.isCopyCancellationRequested
-            ? WASIComponentAsyncCopyResult.cancelled(count)
-            : WASIComponentAsyncCopyResult._(
+            ? ComponentAsyncCopyResult.cancelled(count)
+            : ComponentAsyncCopyResult._(
                 status: copyResult.status,
                 copiedElements: count,
               );
         onDelivered(delivered);
         waitable.finishCopy(
-          dropped: delivered.status == WASIComponentAsyncCopyStatus.dropped,
+          dropped: delivered.status == ComponentAsyncCopyStatus.dropped,
         );
-        return WASIComponentWaitableEvent(
+        return ComponentWaitableEvent(
           code: code,
           payload1: handle,
           payload2: delivered.packedResult,
@@ -4726,7 +4743,7 @@ final class _RegisteredAsyncValueType<T> {
 
     void publishFailure(Object error, StackTrace stackTrace) {
       waitable.setPendingEvent(() {
-        onDelivered(WASIComponentAsyncCopyResult.completed(0));
+        onDelivered(ComponentAsyncCopyResult.completed(0));
         waitable.finishCopy(dropped: false);
         Error.throwWithStackTrace(error, stackTrace);
       });
@@ -4736,7 +4753,7 @@ final class _RegisteredAsyncValueType<T> {
     final completion = result.then<void>(
       publish,
       onError: (Object error, StackTrace stackTrace) {
-        if (error is WASIComponentAsyncEndpointStateError) {
+        if (error is ComponentAsyncEndpointStateError) {
           publish(_endpointFailureCopyResult(error));
           return;
         }
@@ -4754,39 +4771,39 @@ final class _RegisteredAsyncValueType<T> {
     );
   }
 
-  WASIComponentReadableStream<T> _expectReadableStream(Object? value) {
-    if (value is WASIComponentReadableStream<T>) {
+  ComponentReadableStream<T> _expectReadableStream(Object? value) {
+    if (value is ComponentReadableStream<T>) {
       return value;
     }
     throw StateError(
-      'WASI component async type $name expected readable stream endpoint.',
+      'Component async type $name expected readable stream endpoint.',
     );
   }
 
-  WASIComponentWritableStream<T> _expectWritableStream(Object? value) {
-    if (value is WASIComponentWritableStream<T>) {
+  ComponentWritableStream<T> _expectWritableStream(Object? value) {
+    if (value is ComponentWritableStream<T>) {
       return value;
     }
     throw StateError(
-      'WASI component async type $name expected writable stream endpoint.',
+      'Component async type $name expected writable stream endpoint.',
     );
   }
 
-  WASIComponentReadableFuture<T> _expectReadableFuture(Object? value) {
-    if (value is WASIComponentReadableFuture<T>) {
+  ComponentReadableFuture<T> _expectReadableFuture(Object? value) {
+    if (value is ComponentReadableFuture<T>) {
       return value;
     }
     throw StateError(
-      'WASI component async type $name expected readable future endpoint.',
+      'Component async type $name expected readable future endpoint.',
     );
   }
 
-  WASIComponentWritableFuture<T> _expectWritableFuture(Object? value) {
-    if (value is WASIComponentWritableFuture<T>) {
+  ComponentWritableFuture<T> _expectWritableFuture(Object? value) {
+    if (value is ComponentWritableFuture<T>) {
       return value;
     }
     throw StateError(
-      'WASI component async type $name expected writable future endpoint.',
+      'Component async type $name expected writable future endpoint.',
     );
   }
 
@@ -4797,14 +4814,14 @@ final class _RegisteredAsyncValueType<T> {
     }
     if (values is! Iterable) {
       throw StateError(
-        'WASI component async type $name expected iterable stream values.',
+        'Component async type $name expected iterable stream values.',
       );
     }
 
     final typedValues = <T>[];
     for (final value in values) {
       if (value is! T) {
-        throw StateError('WASI component async type $name expected $T value.');
+        throw StateError('Component async type $name expected $T value.');
       }
       valueValidator.validate(name, value);
       typedValues.add(value);
@@ -4813,10 +4830,9 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   T _unitValue() {
-    if (valueValidator.kind != _WASIComponentAsyncValueShape.unit ||
-        null is! T) {
+    if (valueValidator.kind != _ComponentAsyncValueShape.unit || null is! T) {
       throw StateError(
-        'WASI component async type $name requires canonical memory for its payload.',
+        'Component async type $name requires canonical memory for its payload.',
       );
     }
     return null as T;
@@ -4828,65 +4844,65 @@ final class _RegisteredAsyncValueType<T> {
     return List<T>.filled(elementCount, value, growable: false);
   }
 
-  void _requireKind(_WASIComponentAsyncValueKind expected) {
+  void _requireKind(_ComponentAsyncValueKind expected) {
     if (kind != expected) {
       throw StateError(
-        'WASI component async type $name is ${kind.name}, expected ${expected.name}.',
+        'Component async type $name is ${kind.name}, expected ${expected.name}.',
       );
     }
   }
 }
 
-_WASIComponentAsyncValueKind? _asyncValueKindForCanonicalKind(
-  WasmComponentCanonicalKind kind,
+_ComponentAsyncValueKind? _asyncValueKindForCanonicalKind(
+  ComponentCanonicalKind kind,
 ) {
   return switch (kind) {
-    WasmComponentCanonicalKind.streamNew ||
-    WasmComponentCanonicalKind.streamRead ||
-    WasmComponentCanonicalKind.streamWrite ||
-    WasmComponentCanonicalKind.streamCancelRead ||
-    WasmComponentCanonicalKind.streamCancelWrite ||
-    WasmComponentCanonicalKind.streamDropReadable ||
-    WasmComponentCanonicalKind.streamForward ||
-    WasmComponentCanonicalKind.streamDropWritable =>
-      _WASIComponentAsyncValueKind.stream,
-    WasmComponentCanonicalKind.futureNew ||
-    WasmComponentCanonicalKind.futureRead ||
-    WasmComponentCanonicalKind.futureWrite ||
-    WasmComponentCanonicalKind.futureCancelRead ||
-    WasmComponentCanonicalKind.futureCancelWrite ||
-    WasmComponentCanonicalKind.futureDropReadable ||
-    WasmComponentCanonicalKind.futureForward ||
-    WasmComponentCanonicalKind.futureDropWritable =>
-      _WASIComponentAsyncValueKind.future,
+    ComponentCanonicalKind.streamNew ||
+    ComponentCanonicalKind.streamRead ||
+    ComponentCanonicalKind.streamWrite ||
+    ComponentCanonicalKind.streamCancelRead ||
+    ComponentCanonicalKind.streamCancelWrite ||
+    ComponentCanonicalKind.streamDropReadable ||
+    ComponentCanonicalKind.streamForward ||
+    ComponentCanonicalKind.streamDropWritable =>
+      _ComponentAsyncValueKind.stream,
+    ComponentCanonicalKind.futureNew ||
+    ComponentCanonicalKind.futureRead ||
+    ComponentCanonicalKind.futureWrite ||
+    ComponentCanonicalKind.futureCancelRead ||
+    ComponentCanonicalKind.futureCancelWrite ||
+    ComponentCanonicalKind.futureDropReadable ||
+    ComponentCanonicalKind.futureForward ||
+    ComponentCanonicalKind.futureDropWritable =>
+      _ComponentAsyncValueKind.future,
     _ => null,
   };
 }
 
-bool _canonicalDefinitionUsesBackpressure(WasmComponentCanonicalKind kind) {
-  return kind == WasmComponentCanonicalKind.backpressureInc ||
-      kind == WasmComponentCanonicalKind.backpressureDec;
+bool _canonicalDefinitionUsesBackpressure(ComponentCanonicalKind kind) {
+  return kind == ComponentCanonicalKind.backpressureInc ||
+      kind == ComponentCanonicalKind.backpressureDec;
 }
 
-_WASIComponentAsyncValueValidator _expectDecodedAsyncType(
-  WasmComponent component,
+_ComponentAsyncValueValidator _expectDecodedAsyncType(
+  Component component,
   int componentTypeIndex,
-  WasmComponentDefinedValueTypeKind expected,
+  ComponentDefinedValueTypeKind expected,
 ) {
   if (componentTypeIndex < 0 ||
       componentTypeIndex >= component.componentTypeIndexDefinitions.length) {
     throw StateError(
-      'Unknown WASI component async type index: $componentTypeIndex.',
+      'Unknown component async type index: $componentTypeIndex.',
     );
   }
   final definition =
       component.componentTypeIndexDefinitions[componentTypeIndex];
   final definedValue = definition.definedValue;
-  if (definition.kind != WasmComponentTypeKind.definedValue ||
+  if (definition.kind != ComponentTypeKind.definedValue ||
       definedValue == null ||
       definedValue.kind != expected) {
     throw StateError(
-      'WASI component type index $componentTypeIndex is not a ${expected.name} type.',
+      'component type index $componentTypeIndex is not a ${expected.name} type.',
     );
   }
   return _asyncValueValidatorForElementType(
@@ -4898,13 +4914,13 @@ _WASIComponentAsyncValueValidator _expectDecodedAsyncType(
   );
 }
 
-_WASIComponentAsyncValueValidator _asyncValueValidatorForElementType(
-  WasmComponentValueType? elementType,
-  List<WasmComponentTypeDefinition> definitions, {
-  WasmComponentTypeScope? typeScope,
+_ComponentAsyncValueValidator _asyncValueValidatorForElementType(
+  ComponentValueType? elementType,
+  List<ComponentTypeDefinition> definitions, {
+  ComponentTypeScope? typeScope,
 }) {
   if (elementType == null) {
-    return _WASIComponentAsyncValueValidator.unit;
+    return _ComponentAsyncValueValidator.unit;
   }
   final primitive = _primitiveElementType(
     elementType,
@@ -4912,38 +4928,37 @@ _WASIComponentAsyncValueValidator _asyncValueValidatorForElementType(
     typeScope: typeScope,
   );
   if (primitive != null) {
-    return _WASIComponentAsyncValueValidator._(
-      kind: _WASIComponentAsyncValueShape.primitive,
+    return _ComponentAsyncValueValidator._(
+      kind: _ComponentAsyncValueShape.primitive,
       primitive: primitive,
-      memoryCodec: WASIComponentCanonicalValueMemoryCodec.fromValueType(
+      memoryCodec: ComponentCanonicalValueMemoryCodec.fromValueType(
         elementType,
         definitions,
         typeScope: typeScope,
       ),
     );
   }
-  final memoryCodec =
-      WASIComponentCanonicalValueMemoryCodec.fromAsyncElementType(
-        elementType,
-        definitions,
-        typeScope: typeScope,
-      );
+  final memoryCodec = ComponentCanonicalValueMemoryCodec.fromAsyncElementType(
+    elementType,
+    definitions,
+    typeScope: typeScope,
+  );
   if (memoryCodec == null) {
     throw UnsupportedError(
-      'WASI component async host currently supports only stream/future element '
+      'Component async host currently supports only stream/future element '
       'types with a supported canonical memory layout.',
     );
   }
-  return _WASIComponentAsyncValueValidator._(
-    kind: _WASIComponentAsyncValueShape.canonicalValue,
+  return _ComponentAsyncValueValidator._(
+    kind: _ComponentAsyncValueShape.canonicalValue,
     memoryCodec: memoryCodec,
   );
 }
 
-_WASIComponentAsyncValueValidator? _supportedAsyncValueValidatorForElementType(
-  WasmComponentValueType? elementType,
-  List<WasmComponentTypeDefinition> definitions, {
-  WasmComponentTypeScope? typeScope,
+_ComponentAsyncValueValidator? _supportedAsyncValueValidatorForElementType(
+  ComponentValueType? elementType,
+  List<ComponentTypeDefinition> definitions, {
+  ComponentTypeScope? typeScope,
 }) {
   try {
     return _asyncValueValidatorForElementType(
@@ -4956,12 +4971,12 @@ _WASIComponentAsyncValueValidator? _supportedAsyncValueValidatorForElementType(
   }
 }
 
-WasmComponentPrimitiveValueType? _primitiveElementType(
-  WasmComponentValueType elementType,
-  List<WasmComponentTypeDefinition> definitions, {
-  WasmComponentTypeScope? typeScope,
+ComponentPrimitiveValueType? _primitiveElementType(
+  ComponentValueType elementType,
+  List<ComponentTypeDefinition> definitions, {
+  ComponentTypeScope? typeScope,
 }) {
-  if (elementType.kind == WasmComponentValueTypeKind.primitive) {
+  if (elementType.kind == ComponentValueTypeKind.primitive) {
     return elementType.primitive;
   }
 
@@ -4974,55 +4989,55 @@ WasmComponentPrimitiveValueType? _primitiveElementType(
   }
   final definition = context?.definition ?? definitions[typeIndex];
   final definedValue = definition.definedValue;
-  if (definition.kind != WasmComponentTypeKind.definedValue ||
+  if (definition.kind != ComponentTypeKind.definedValue ||
       definedValue == null ||
-      definedValue.kind != WasmComponentDefinedValueTypeKind.primitive) {
+      definedValue.kind != ComponentDefinedValueTypeKind.primitive) {
     return null;
   }
   return definedValue.primitive;
 }
 
 bool _primitiveValueMatches(
-  WasmComponentPrimitiveValueType primitive,
+  ComponentPrimitiveValueType primitive,
   Object value,
 ) {
   return switch (primitive) {
-    WasmComponentPrimitiveValueType.boolean => value is bool,
-    WasmComponentPrimitiveValueType.s8 =>
+    ComponentPrimitiveValueType.boolean => value is bool,
+    ComponentPrimitiveValueType.s8 =>
       value is int && value >= -0x80 && value <= 0x7f,
-    WasmComponentPrimitiveValueType.u8 =>
+    ComponentPrimitiveValueType.u8 =>
       value is int && value >= 0 && value <= 0xff,
-    WasmComponentPrimitiveValueType.s16 =>
+    ComponentPrimitiveValueType.s16 =>
       value is int && value >= -0x8000 && value <= 0x7fff,
-    WasmComponentPrimitiveValueType.u16 =>
+    ComponentPrimitiveValueType.u16 =>
       value is int && value >= 0 && value <= 0xffff,
-    WasmComponentPrimitiveValueType.s32 =>
+    ComponentPrimitiveValueType.s32 =>
       value is int && value >= -0x80000000 && value <= 0x7fffffff,
-    WasmComponentPrimitiveValueType.u32 =>
+    ComponentPrimitiveValueType.u32 =>
       value is int && value >= 0 && value <= 0xffffffff,
-    WasmComponentPrimitiveValueType.s64 => wasiComponentIsI64Int(value),
-    WasmComponentPrimitiveValueType.u64 => wasiComponentIsU64Int(value),
-    WasmComponentPrimitiveValueType.f32 ||
-    WasmComponentPrimitiveValueType.f64 => value is num,
-    WasmComponentPrimitiveValueType.char =>
-      singleWASIComponentUnicodeScalar(value) != null,
-    WasmComponentPrimitiveValueType.string => value is String,
-    WasmComponentPrimitiveValueType.errorContext =>
+    ComponentPrimitiveValueType.s64 => componentIsI64Int(value),
+    ComponentPrimitiveValueType.u64 => componentIsU64Int(value),
+    ComponentPrimitiveValueType.f32 ||
+    ComponentPrimitiveValueType.f64 => value is num,
+    ComponentPrimitiveValueType.char =>
+      singleComponentUnicodeScalar(value) != null,
+    ComponentPrimitiveValueType.string => value is String,
+    ComponentPrimitiveValueType.errorContext =>
       value is int && value >= 0 && value <= 0xffffffff,
   };
 }
 
 List<T> _readRawValuesFromMemory<T>(
-  _WASIComponentAsyncValueValidator validator,
+  _ComponentAsyncValueValidator validator,
   String name,
   wasm.Memory memory,
   int pointer,
   int elementCount,
-  WASIComponentCanonicalStringEncoding stringEncoding,
+  ComponentCanonicalStringEncoding stringEncoding,
 ) {
-  if (validator.primitive == WasmComponentPrimitiveValueType.string) {
+  if (validator.primitive == ComponentPrimitiveValueType.string) {
     _checkCopyElementCount(elementCount);
-    checkWASIComponentCanonicalStringRecordRange(memory, pointer, elementCount);
+    checkComponentCanonicalStringRecordRange(memory, pointer, elementCount);
     return List<T>.generate(
       elementCount,
       (index) => _readStringValueFromMemory<T>(
@@ -5048,9 +5063,9 @@ T _readStringValueFromMemory<T>(
   String name,
   wasm.Memory memory,
   int pointer,
-  WASIComponentCanonicalStringEncoding stringEncoding,
+  ComponentCanonicalStringEncoding stringEncoding,
 ) {
-  final value = readWASIComponentCanonicalStringRecord(
+  final value = readComponentCanonicalStringRecord(
     memory,
     pointer,
     stringEncoding,
@@ -5058,38 +5073,34 @@ T _readStringValueFromMemory<T>(
   if (value is T) {
     return value as T;
   }
-  throw StateError('WASI component async type $name expected $T value.');
+  throw StateError('Component async type $name expected $T value.');
 }
 
 void _writeRawValuesToMemory(
-  _WASIComponentAsyncValueValidator validator,
+  _ComponentAsyncValueValidator validator,
   String name,
   wasm.Memory memory,
   int pointer,
   List<Object?> values,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentCanonicalRealloc? realloc,
 ) {
-  if (validator.primitive == WasmComponentPrimitiveValueType.string) {
+  if (validator.primitive == ComponentPrimitiveValueType.string) {
     _checkCopyElementCount(values.length);
     validator.validateAll(name, values);
-    checkWASIComponentCanonicalStringRecordRange(
-      memory,
-      pointer,
-      values.length,
-    );
+    checkComponentCanonicalStringRecordRange(memory, pointer, values.length);
     if (values.isEmpty) {
       return;
     }
     final canonicalRealloc = _requireRealloc(name, realloc);
     for (var index = 0; index < values.length; index++) {
-      final memoryString = writeWASIComponentCanonicalString(
+      final memoryString = writeComponentCanonicalString(
         memory,
         canonicalRealloc,
         values[index] as String,
         stringEncoding,
       );
-      writeWASIComponentMemoryStringRecord(
+      writeComponentMemoryStringRecord(
         memory,
         pointer + index * 8,
         memoryString,
@@ -5108,50 +5119,49 @@ void _writeRawValuesToMemory(
   );
 }
 
-WASIComponentCanonicalRealloc _requireRealloc(
+ComponentCanonicalRealloc _requireRealloc(
   String name,
-  WASIComponentCanonicalRealloc? realloc,
+  ComponentCanonicalRealloc? realloc,
 ) {
   if (realloc != null) {
     return realloc;
   }
   throw UnsupportedError(
-    'WASI component async type $name requires a canonical realloc callback '
+    'Component async type $name requires a canonical realloc callback '
     'to write dynamic values to memory.',
   );
 }
 
 void _requireReallocForReadToMemory(
-  _WASIComponentAsyncValueValidator validator,
+  _ComponentAsyncValueValidator validator,
   String name,
-  WASIComponentCanonicalRealloc? realloc,
+  ComponentCanonicalRealloc? realloc,
   int maxElements,
 ) {
   if (maxElements <= 0) {
     return;
   }
-  if (validator.primitive == WasmComponentPrimitiveValueType.string ||
+  if (validator.primitive == ComponentPrimitiveValueType.string ||
       (validator.memoryCodec?.requiresRealloc ?? false)) {
     _requireRealloc(name, realloc);
   }
 }
 
 void _checkReadToMemoryRange(
-  _WASIComponentAsyncValueValidator validator,
+  _ComponentAsyncValueValidator validator,
   String name,
   wasm.Memory memory,
   int pointer,
   int elementCount,
 ) {
   _checkCopyElementCount(elementCount);
-  if (elementCount == 0 ||
-      validator.kind == _WASIComponentAsyncValueShape.unit) {
+  if (elementCount == 0 || validator.kind == _ComponentAsyncValueShape.unit) {
     return;
   }
   final codec = validator.memoryCodec;
   if (codec == null) {
     throw UnsupportedError(
-      'WASI component async type $name does not have a canonical memory element type.',
+      'Component async type $name does not have a canonical memory element type.',
     );
   }
   RangeError.checkNotNegative(pointer, 'pointer');
@@ -5171,24 +5181,24 @@ void _checkReadToMemoryRange(
 }
 
 List<T> _readCanonicalValuesFromMemory<T>(
-  _WASIComponentAsyncValueValidator validator,
+  _ComponentAsyncValueValidator validator,
   String name,
   wasm.Memory memory,
   int pointer,
   int elementCount,
-  WASIComponentCanonicalStringEncoding stringEncoding,
+  ComponentCanonicalStringEncoding stringEncoding,
 ) {
   _checkCopyElementCount(elementCount);
-  if (validator.kind == _WASIComponentAsyncValueShape.unit) {
+  if (validator.kind == _ComponentAsyncValueShape.unit) {
     if (null is! T) {
-      throw StateError('WASI component async type $name expected $T value.');
+      throw StateError('Component async type $name expected $T value.');
     }
     return List<T>.filled(elementCount, null as T);
   }
   final codec = validator.memoryCodec;
   if (codec == null) {
     throw UnsupportedError(
-      'WASI component async type $name does not have a canonical memory element type.',
+      'Component async type $name does not have a canonical memory element type.',
     );
   }
   return codec.loadManyAs<T>(
@@ -5201,23 +5211,23 @@ List<T> _readCanonicalValuesFromMemory<T>(
 }
 
 void _writeCanonicalValuesToMemory(
-  _WASIComponentAsyncValueValidator validator,
+  _ComponentAsyncValueValidator validator,
   String name,
   wasm.Memory memory,
   int pointer,
   List<Object?> values,
-  WASIComponentCanonicalStringEncoding stringEncoding,
-  WASIComponentCanonicalRealloc? realloc,
+  ComponentCanonicalStringEncoding stringEncoding,
+  ComponentCanonicalRealloc? realloc,
 ) {
   _checkCopyElementCount(values.length);
   validator.validateAll(name, values);
-  if (validator.kind == _WASIComponentAsyncValueShape.unit) {
+  if (validator.kind == _ComponentAsyncValueShape.unit) {
     return;
   }
   final codec = validator.memoryCodec;
   if (codec == null) {
     throw UnsupportedError(
-      'WASI component async type $name does not have a canonical memory element type.',
+      'Component async type $name does not have a canonical memory element type.',
     );
   }
   codec.storeMany(
@@ -5229,14 +5239,14 @@ void _writeCanonicalValuesToMemory(
   );
 }
 
-WASIComponentAsyncValueMemoryLayout? _memoryLayoutFor(
-  _WASIComponentAsyncValueValidator validator,
+ComponentAsyncValueMemoryLayout? _memoryLayoutFor(
+  _ComponentAsyncValueValidator validator,
 ) {
   final codec = validator.memoryCodec;
   if (codec == null) {
     return null;
   }
-  return WASIComponentAsyncValueMemoryLayout._(
+  return ComponentAsyncValueMemoryLayout._(
     byteLength: codec.byteLength,
     alignment: codec.alignment,
   );
@@ -5285,7 +5295,7 @@ int _floorDivideByU32Base(int value) {
 void _expectArity(int canonicalIndex, List<Object?> args, int expected) {
   if (args.length != expected) {
     throw StateError(
-      'WASI component canonical async index $canonicalIndex expected '
+      'Component canonical async index $canonicalIndex expected '
       '$expected arguments, got ${args.length}.',
     );
   }
@@ -5296,7 +5306,7 @@ int _expectNonNegativeInt(int canonicalIndex, Object? value, String name) {
     return value;
   }
   throw StateError(
-    'WASI component canonical async index $canonicalIndex expected non-negative $name.',
+    'Component canonical async index $canonicalIndex expected non-negative $name.',
   );
 }
 
@@ -5305,20 +5315,19 @@ int _expectHandle(int canonicalIndex, Object? value, String name) {
     return value;
   }
   throw StateError(
-    'WASI component canonical async index $canonicalIndex expected $name handle.',
+    'Component canonical async index $canonicalIndex expected $name handle.',
   );
 }
 
 /// Decoded async payload metadata used by the native canonical boundary.
-extension WASIComponentCanonicalAsyncValueAccess
-    on WASIComponentAsyncValueBinding {
+extension ComponentCanonicalAsyncValueAccess on ComponentAsyncValueBinding {
   /// Decoded element type before runtime nominal binding.
-  WasmComponentValueType? get canonicalElementType => _elementType;
+  ComponentValueType? get canonicalElementType => _elementType;
 
   /// Type definitions in the element type's original local index space.
-  List<WasmComponentTypeDefinition> get canonicalReferenceDefinitions =>
+  List<ComponentTypeDefinition> get canonicalReferenceDefinitions =>
       _referenceDefinitions;
 
   /// Original scope, including local and outer aliases used by child references.
-  WasmComponentTypeScope? get canonicalTypeScope => _typeScope;
+  ComponentTypeScope? get canonicalTypeScope => _typeScope;
 }

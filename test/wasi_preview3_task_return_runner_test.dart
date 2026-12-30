@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 void main() {
   group('WASI Preview3 command linking', () {
@@ -193,7 +193,7 @@ String _versionedCommandWat({
   return source;
 }
 
-Future<WasmComponent> _compileComponentWat(String name, String source) async {
+Future<Component> _compileComponentWat(String name, String source) async {
   final directory = await Directory.systemTemp.createTemp(
     'wasd_wasip3_task_return_',
   );
@@ -229,7 +229,7 @@ Future<WasmComponent> _compileComponentWat(String name, String source) async {
     0,
     reason: '${validation.stdout}\n${validation.stderr}',
   );
-  return WasmComponent.decode(await wasm.readAsBytes());
+  return Component.decode(await wasm.readAsBytes());
 }
 
 String _flatTaskReturnWat({required int payloadFields}) {

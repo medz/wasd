@@ -2,6 +2,15 @@
 
 ### Migration
 
+- Import `package:wasd/component.dart` for the Component Model or
+  `package:wasd/wasd.dart` for all three layers. The Core and WASI entrypoints
+  no longer re-export the component implementation. Use `Component` and
+  `ComponentRuntime` to decode and run components. Generic types use
+  `Component` or `Wit` in place of `WasmComponent`, `WASIComponent` or
+  `WASIComponentWit`. Use `ComponentResourceDefinition` for the binary
+  declaration, `ComponentResourceType<T>` for a host resource identity and
+  `ComponentSignature` for a component type. WASI version profiles stay in
+  `package:wasd/wasi.dart`.
 - Configure both Preview2 and Preview3 preopens with `WASIFilesystemDirectory`
   and `WASIFilesystemDirectoryEntry`. The two hosts keep separate resource
   handles and use the same file objects. Rename filesystem callbacks to
@@ -42,7 +51,7 @@
   browser JS. Use `WasmStore` to limit instruction fuel, call depth, linear
   memory and table elements. Support 64-bit memory and table descriptors,
   cooperative atomic waits and notification on shared memory.
-- Run custom components with `WasmComponentRuntime`. Validate composition,
+- Run custom components with `ComponentRuntime`. Validate composition,
   canonical memory and ownership, support cancellation and cooperative guest
   threads, and surface failures after `task.return` through `settle()`.
 

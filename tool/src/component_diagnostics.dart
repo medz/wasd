@@ -63,7 +63,7 @@ String? _malformedDiagnostic(Object error) {
 }
 
 bool? _matchesInvalidDiagnostic(
-  List<WasmComponentValidationError> errors,
+  List<ComponentValidationError> errors,
   String expected,
 ) {
   if (expected.isNotEmpty &&

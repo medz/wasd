@@ -20,13 +20,13 @@ import 'waitable_set.dart';
 final _errorCarrierKey = Object();
 
 /// Runtime resource provenance. Aliases forward this object; instances create it.
-final class WASIComponentCanonicalResourceIdentity {
-  WASIComponentCanonicalResourceIdentity(this.type, this.implementor);
-  WASIComponentResourceType<Object>? type;
-  final WASIComponentCanonicalHandles? implementor;
+final class ComponentCanonicalResourceIdentity {
+  ComponentCanonicalResourceIdentity(this.type, this.implementor);
+  ComponentResourceType<Object>? type;
+  final ComponentCanonicalHandles? implementor;
 }
 
-enum WASIComponentCanonicalHandleKind {
+enum ComponentCanonicalHandleKind {
   resource,
   streamReadable,
   streamWritable,
@@ -40,7 +40,7 @@ enum WASIComponentCanonicalHandleKind {
 final class _Handle {
   const _Handle(this.host, this.kind);
   final int host;
-  final WASIComponentCanonicalHandleKind kind;
+  final ComponentCanonicalHandleKind kind;
 }
 
 final class _HandleLifting {
@@ -50,7 +50,7 @@ final class _HandleLifting {
 }
 
 /// The normative reserved-zero/LIFO index space, independent of host handles.
-final class WASIComponentCanonicalIndexTable<T extends Object> {
+final class ComponentCanonicalIndexTable<T extends Object> {
   final List<T?> _entries = [null];
   final List<int> _free = [];
   void requireCapacity(int count) {
@@ -74,7 +74,7 @@ final class WASIComponentCanonicalIndexTable<T extends Object> {
 
   T get(int index) {
     if (index <= 0 || index >= _entries.length || _entries[index] == null) {
-      throw WASIComponentResourceTrap.unknownHandle(index);
+      throw ComponentResourceTrap.unknownHandle(index);
     }
     return _entries[index]!;
   }
@@ -88,11 +88,9 @@ final class WASIComponentCanonicalIndexTable<T extends Object> {
 }
 
 /// One executing instance's guest handles over its store's shared host table.
-final class WASIComponentCanonicalHandles
-    implements
-        WASIComponentCanonicalHandleBindings,
-        WASIComponentCanonicalHandleOwner {
-  WASIComponentCanonicalHandles({
+final class ComponentCanonicalHandles
+    implements ComponentCanonicalHandleBindings, ComponentCanonicalHandleOwner {
+  ComponentCanonicalHandles({
     required this.table,
     required this.errorContexts,
     required this.resourceIdentity,
@@ -100,27 +98,25 @@ final class WASIComponentCanonicalHandles
     required this.contextHost,
     this.collectErrorCarriers,
   });
-  final WASIComponentResourceTable table;
-  final WASIComponentErrorContextHost errorContexts;
-  final WASIComponentContextHost contextHost;
+  final ComponentResourceTable table;
+  final ComponentErrorContextHost errorContexts;
+  final ComponentContextHost contextHost;
   final bool Function(int canonicalIndex)? collectErrorCarriers;
-  final WASIComponentCanonicalResourceIdentity Function(int index)
-  resourceIdentity;
-  final WASIComponentCanonicalResourceIdentity Function(
+  final ComponentCanonicalResourceIdentity Function(int index) resourceIdentity;
+  final ComponentCanonicalResourceIdentity Function(
     int canonicalIndex,
     int typeIndex,
   )
   adapterResourceIdentity;
-  late WASIComponentAsyncEndpointBindings asyncBindings;
-  final _handles = WASIComponentCanonicalIndexTable<_Handle>();
+  late ComponentAsyncEndpointBindings asyncBindings;
+  final _handles = ComponentCanonicalIndexTable<_Handle>();
   final _hostToGuest = <int, int>{};
   final _endpointByHost = <int, Object>{};
   final _callKey = Object();
   final _liftKey = Object();
   final _lowerKey = Object();
-  final threads = WASIComponentCanonicalIndexTable<WASIComponentGuestCall>();
-  final _localThreads =
-      WASIComponentCanonicalIndexTable<WASIComponentContext>();
+  final threads = ComponentCanonicalIndexTable<ComponentGuestCall>();
+  final _localThreads = ComponentCanonicalIndexTable<ComponentContext>();
   final _threadKey = Object();
 
   void requireCapacity(int count) => _handles.requireCapacity(count);
@@ -130,8 +126,8 @@ final class WASIComponentCanonicalHandles
       (throw StateError('No active component implicit thread.'));
 
   T withThread<T>(T Function() callback) {
-    final context = WASIComponentContext();
-    final execution = WASIComponentGuestCall.current;
+    final context = ComponentContext();
+    final execution = ComponentGuestCall.current;
     final index = execution == null
         ? _localThreads.add(context)
         : threads.add(execution);
@@ -161,7 +157,7 @@ final class WASIComponentCanonicalHandles
   }
 
   Future<void> runWorker(int index, Future<void> Function() body) => runZoned(
-    () => contextHost.runWithCanonicalContext(WASIComponentContext(), body),
+    () => contextHost.runWithCanonicalContext(ComponentContext(), body),
     zoneValues: {_threadKey: index},
   );
 
@@ -221,10 +217,10 @@ final class WASIComponentCanonicalHandles
           remove(guest);
           if (!table.contains(entry.host)) continue;
           switch (entry.kind) {
-            case WASIComponentCanonicalHandleKind.streamReadable:
-            case WASIComponentCanonicalHandleKind.futureReadable:
+            case ComponentCanonicalHandleKind.streamReadable:
+            case ComponentCanonicalHandleKind.futureReadable:
               asyncBindings.rollbackReadableEndpoint(entry.host);
-            case WASIComponentCanonicalHandleKind.errorContext:
+            case ComponentCanonicalHandleKind.errorContext:
               errorContexts.drop(entry.host);
             default:
               break;
@@ -237,7 +233,7 @@ final class WASIComponentCanonicalHandles
     }
   }
 
-  int _installLowered(int backing, WASIComponentCanonicalHandleKind kind) {
+  int _installLowered(int backing, ComponentCanonicalHandleKind kind) {
     final guest = add(backing, kind);
     final created = Zone.current[_lowerKey] as List<(int, _Handle)>?;
     created?.add((guest, _handles.get(guest)));
@@ -246,7 +242,7 @@ final class WASIComponentCanonicalHandles
 
   void validateHostArguments(
     int canonicalIndex,
-    WASIComponentCanonicalAdapterPlan plan,
+    ComponentCanonicalAdapterPlan plan,
     List<Object?> args,
   ) {
     final check = _PayloadHandleBindings(
@@ -257,12 +253,10 @@ final class WASIComponentCanonicalHandles
     for (var index = 0; index < plan.params.length; index++) {
       final param = plan.params[index];
       if (param.resourceUses.isEmpty &&
-          !WASIComponentCanonicalLowerExecution.containsHandles(
-            param.flatLayout,
-          )) {
+          !ComponentCanonicalLowerExecution.containsHandles(param.flatLayout)) {
         continue;
       }
-      lowerWASIComponentCanonicalMemoryHandles(
+      lowerComponentCanonicalMemoryHandles(
         param.flatLayout!,
         args[index],
         check,
@@ -271,8 +265,7 @@ final class WASIComponentCanonicalHandles
   }
 
   void requireNoCallBorrows() {
-    final scope =
-        Zone.current[_callKey] as WASIComponentCanonicalBorrowCallScope?;
+    final scope = Zone.current[_callKey] as ComponentCanonicalBorrowCallScope?;
     if (scope != null && scope.activeBorrows != 0) {
       throw ComponentTrap(
         'borrow handles still remain at the end of the call',
@@ -289,7 +282,7 @@ final class WASIComponentCanonicalHandles
   }) {
     final scope = table.createBorrowCallScope();
     final errorCarriers = internalCall == true
-        ? <(WASIComponentErrorContextHost, int)>[]
+        ? <(ComponentErrorContextHost, int)>[]
         : null;
     var closed = false;
     void close() {
@@ -329,15 +322,15 @@ final class WASIComponentCanonicalHandles
 
   /// Installs typed copy conversion once for this instance's binding registry.
   void bindAsyncValues(
-    WASIComponentAsyncValueBindingSet bindings,
-    Iterable<WASIComponentAsyncValueBinding> descriptors,
-    WASIComponentCanonicalResourceIdentity Function(
-      WASIComponentAsyncValueBinding binding,
+    ComponentAsyncValueBindingSet bindings,
+    Iterable<ComponentAsyncValueBinding> descriptors,
+    ComponentCanonicalResourceIdentity Function(
+      ComponentAsyncValueBinding binding,
       int index,
     )
     identity,
   ) {
-    final layouts = <int, WASIComponentCanonicalAdapterFlatValuePlan?>{};
+    final layouts = <int, ComponentCanonicalAdapterFlatValuePlan?>{};
     final handleLayouts = <int>{};
     for (final descriptor in descriptors) {
       if (_payloadContainsHandle(
@@ -349,8 +342,8 @@ final class WASIComponentCanonicalHandles
         handleLayouts.add(descriptor.componentTypeIndex);
       }
     }
-    WASIComponentCanonicalAdapterFlatValuePlan? layoutFor(
-      WASIComponentAsyncValueBinding binding,
+    ComponentCanonicalAdapterFlatValuePlan? layoutFor(
+      ComponentAsyncValueBinding binding,
     ) => layouts.putIfAbsent(binding.componentTypeIndex, () {
       final element = binding.canonicalElementType;
       return element == null
@@ -362,12 +355,12 @@ final class WASIComponentCanonicalHandles
             );
     });
     _PayloadHandleBindings boundary(
-      WASIComponentAsyncValueBinding binding,
+      ComponentAsyncValueBinding binding,
       _PayloadMode mode,
     ) =>
         _PayloadHandleBindings(this, (index) => identity(binding, index), mode);
     Object? convert(
-      WASIComponentAsyncValueBinding binding,
+      ComponentAsyncValueBinding binding,
       Object? value,
       _PayloadHandleBindings converter, {
       required bool lift,
@@ -375,11 +368,11 @@ final class WASIComponentCanonicalHandles
       final layout = layoutFor(binding);
       if (layout == null) return value;
       return lift
-          ? liftWASIComponentCanonicalMemoryHandles(layout, value, converter)
-          : lowerWASIComponentCanonicalMemoryHandles(layout, value, converter);
+          ? liftComponentCanonicalMemoryHandles(layout, value, converter)
+          : lowerComponentCanonicalMemoryHandles(layout, value, converter);
     }
 
-    void discard(WASIComponentAsyncValueBinding binding, Object? value) {
+    void discard(ComponentAsyncValueBinding binding, Object? value) {
       if (!handleLayouts.contains(binding.componentTypeIndex)) return;
       final release = boundary(binding, _PayloadMode.discard);
       convert(binding, value, release, lift: false);
@@ -457,10 +450,10 @@ final class WASIComponentCanonicalHandles
     if (endpoint != null) canonicalReadableOwners[endpoint] = null;
   }
 
-  int add(int host, WASIComponentCanonicalHandleKind kind) {
+  int add(int host, ComponentCanonicalHandleKind kind) {
     final endpoint =
-        kind == WASIComponentCanonicalHandleKind.streamReadable ||
-            kind == WASIComponentCanonicalHandleKind.futureReadable
+        kind == ComponentCanonicalHandleKind.streamReadable ||
+            kind == ComponentCanonicalHandleKind.futureReadable
         ? table.canonicalValueOf(host)
         : null;
     if (endpoint != null && canonicalReadableOwners[endpoint] == true) {
@@ -483,13 +476,13 @@ final class WASIComponentCanonicalHandles
     }
   }
 
-  int host(int guest, {WASIComponentCanonicalHandleKind? kind}) {
+  int host(int guest, {ComponentCanonicalHandleKind? kind}) {
     final entry = _handles.get(guest);
     if (kind != null && entry.kind != kind) {
-      throw WASIComponentResourceTrap.wrongKind(guest);
+      throw ComponentResourceTrap.wrongKind(guest);
     }
     if (!table.contains(entry.host)) {
-      throw WASIComponentResourceTrap.unknownHandle(guest);
+      throw ComponentResourceTrap.unknownHandle(guest);
     }
     return entry.host;
   }
@@ -507,18 +500,17 @@ final class WASIComponentCanonicalHandles
   }
 
   @override
-  WASIComponentCanonicalHandleBindings forCanonicalAdapter(
-    int canonicalIndex,
-  ) => _AdapterHandleBindings(this, canonicalIndex);
+  ComponentCanonicalHandleBindings forCanonicalAdapter(int canonicalIndex) =>
+      _AdapterHandleBindings(this, canonicalIndex);
 
-  WASIComponentCanonicalResourceIdentity _identity(
+  ComponentCanonicalResourceIdentity _identity(
     int index,
     int? canonicalIndex,
   ) => canonicalIndex == null
       ? resourceIdentity(index)
       : adapterResourceIdentity(canonicalIndex, index);
 
-  WASIComponentResourceType<Object> _type(
+  ComponentResourceType<Object> _type(
     int index,
     int host, [
     int? canonicalIndex,
@@ -530,9 +522,9 @@ final class WASIComponentCanonicalHandles
     }
     if (!identical(table.canonicalTypeOf(host), expected)) {
       final guest = _hostToGuest[host];
-      if (guest != null) throw WASIComponentResourceTrap.wrongType(guest);
+      if (guest != null) throw ComponentResourceTrap.wrongType(guest);
       throw StateError(
-        'WASI component resource handle $host does not contain $expected.',
+        'Component resource handle $host does not contain $expected.',
       );
     }
     return expected;
@@ -546,7 +538,7 @@ final class WASIComponentCanonicalHandles
     }
     final backing = table.resourceNew(type, representation);
     try {
-      return add(backing, WASIComponentCanonicalHandleKind.resource);
+      return add(backing, ComponentCanonicalHandleKind.resource);
     } catch (_) {
       table.drop(type, backing);
       rethrow;
@@ -554,18 +546,12 @@ final class WASIComponentCanonicalHandles
   }
 
   Object resourceRep(int index, int guest) {
-    final backing = host(
-      guest,
-      kind: WASIComponentCanonicalHandleKind.resource,
-    );
+    final backing = host(guest, kind: ComponentCanonicalHandleKind.resource);
     return table.resourceRep(_type(index, backing), backing);
   }
 
   void resourceDrop(int index, int guest) {
-    final backing = host(
-      guest,
-      kind: WASIComponentCanonicalHandleKind.resource,
-    );
+    final backing = host(guest, kind: ComponentCanonicalHandleKind.resource);
     final type = _type(index, backing);
     table.canonicalRequireReleasable(backing);
     remove(guest);
@@ -586,10 +572,7 @@ final class WASIComponentCanonicalHandles
     required bool owned,
     int? canonicalIndex,
   }) {
-    final backing = host(
-      guest,
-      kind: WASIComponentCanonicalHandleKind.resource,
-    );
+    final backing = host(guest, kind: ComponentCanonicalHandleKind.resource);
     _type(index, backing, canonicalIndex);
     if (owned) {
       table.canonicalRequireOwned(backing);
@@ -603,8 +586,7 @@ final class WASIComponentCanonicalHandles
       }
       return backing;
     }
-    final scope =
-        Zone.current[_callKey] as WASIComponentCanonicalBorrowCallScope?;
+    final scope = Zone.current[_callKey] as ComponentCanonicalBorrowCallScope?;
     if (scope == null) throw StateError('No active canonical borrow call.');
     return scope.lowerHandle(backing);
   }
@@ -630,22 +612,22 @@ final class WASIComponentCanonicalHandles
     }
     if (!owned) {
       final scope =
-          Zone.current[_callKey] as WASIComponentCanonicalBorrowCallScope?;
+          Zone.current[_callKey] as ComponentCanonicalBorrowCallScope?;
       if (scope == null) throw StateError('No active canonical borrow call.');
       // The callee owns a distinct alias even when its caller supplied a loan.
       // Dropping it must neither consume nor resolve the caller's lender.
       backing = scope.lowerHandle(backing);
     }
     if (owned) table.canonicalRequireOwned(backing);
-    return _installLowered(backing, WASIComponentCanonicalHandleKind.resource);
+    return _installLowered(backing, ComponentCanonicalHandleKind.resource);
   }
 
   @override
   int lowerReadableEndpoint(int typeIndex, Object endpoint) {
     requireCapacity(1);
     final readable = switch (endpoint) {
-      WASIComponentStream() => endpoint.readable,
-      WASIComponentFuture() => endpoint.readable,
+      ComponentStream() => endpoint.readable,
+      ComponentFuture() => endpoint.readable,
       _ => endpoint,
     };
     if (canonicalReadableOwners[readable] == true) {
@@ -664,8 +646,8 @@ final class WASIComponentCanonicalHandles
   }
 
   /// Registers the kind of a local endpoint type without merging its identity.
-  final Map<int, WASIComponentCanonicalHandleKind> endpointKinds = {};
-  WASIComponentCanonicalHandleKind _endpointKind(int index) =>
+  final Map<int, ComponentCanonicalHandleKind> endpointKinds = {};
+  ComponentCanonicalHandleKind _endpointKind(int index) =>
       endpointKinds[index] ??
       (throw StateError('Unknown component endpoint type: $index.'));
 
@@ -698,12 +680,12 @@ final class WASIComponentCanonicalHandles
   @override
   int liftErrorContextHandle(int guest) {
     final backing = errorContexts.copyHandle(
-      host(guest, kind: WASIComponentCanonicalHandleKind.errorContext),
+      host(guest, kind: ComponentCanonicalHandleKind.errorContext),
     );
     (Zone.current[_liftKey] as _HandleLifting?)?.copiedErrors.add(backing);
     final temporaries =
         Zone.current[_errorCarrierKey]
-            as List<(WASIComponentErrorContextHost, int)>?;
+            as List<(ComponentErrorContextHost, int)>?;
     temporaries?.add((errorContexts, backing));
     return backing;
   }
@@ -713,20 +695,17 @@ final class WASIComponentCanonicalHandles
     requireCapacity(1);
     final copy = errorContexts.copyHandle(backing);
     try {
-      return _installLowered(
-        copy,
-        WASIComponentCanonicalHandleKind.errorContext,
-      );
+      return _installLowered(copy, ComponentCanonicalHandleKind.errorContext);
     } catch (_) {
       errorContexts.drop(copy);
       rethrow;
     }
   }
 
-  WASIComponentWaitableEvent event(WASIComponentWaitableEvent value) =>
-      value.isNone || value.code == WASIComponentWaitableEventCode.taskCancelled
+  ComponentWaitableEvent event(ComponentWaitableEvent value) =>
+      value.isNone || value.code == ComponentWaitableEventCode.taskCancelled
       ? value
-      : WASIComponentWaitableEvent(
+      : ComponentWaitableEvent(
           code: value.code,
           payload1: guest(value.payload1),
           payload2: value.payload2,
@@ -735,15 +714,15 @@ final class WASIComponentCanonicalHandles
 
 final class _AdapterHandleBindings
     implements
-        WASIComponentCanonicalHandleBindings,
-        WASIComponentCanonicalValueDiscard {
+        ComponentCanonicalHandleBindings,
+        ComponentCanonicalValueDiscard {
   _AdapterHandleBindings(this.owner, this.canonicalIndex);
-  final WASIComponentCanonicalHandles owner;
+  final ComponentCanonicalHandles owner;
   final int canonicalIndex;
   bool? _collectErrors;
   @override
   void discardCanonicalValue(
-    WASIComponentCanonicalAdapterFlatValuePlan layout,
+    ComponentCanonicalAdapterFlatValuePlan layout,
     Object? value,
   ) {
     final bindings = _PayloadHandleBindings(
@@ -751,12 +730,12 @@ final class _AdapterHandleBindings
       (index) => owner.adapterResourceIdentity(canonicalIndex, index),
       _PayloadMode.discard,
     );
-    lowerWASIComponentCanonicalMemoryHandles(layout, value, bindings);
+    lowerComponentCanonicalMemoryHandles(layout, value, bindings);
     bindings.finishDiscard();
   }
 
   @override
-  WASIComponentCanonicalHandleBindings forCanonicalAdapter(int index) =>
+  ComponentCanonicalHandleBindings forCanonicalAdapter(int index) =>
       owner.forCanonicalAdapter(index);
   @override
   int liftResourceHandle(
@@ -822,11 +801,10 @@ final class _AdapterHandleBindings
 
 enum _PayloadMode { checkLift, lift, checkLower, lower, discard }
 
-final class _PayloadHandleBindings
-    implements WASIComponentCanonicalHandleBindings {
+final class _PayloadHandleBindings implements ComponentCanonicalHandleBindings {
   _PayloadHandleBindings(this.owner, this.identity, this.mode);
-  final WASIComponentCanonicalHandles owner;
-  final WASIComponentCanonicalResourceIdentity Function(int index) identity;
+  final ComponentCanonicalHandles owner;
+  final ComponentCanonicalResourceIdentity Function(int index) identity;
   final _PayloadMode mode;
   final Set<int> seen = {};
   Set<Object>? _seenReadableEndpoints;
@@ -848,7 +826,7 @@ final class _PayloadHandleBindings
     if (error != null) Error.throwWithStackTrace(error, _discardStackTrace!);
   }
 
-  WASIComponentResourceType<Object> _type(int index, int backing) {
+  ComponentResourceType<Object> _type(int index, int backing) {
     final expected = identity(index).type;
     if (expected == null ||
         !identical(owner.table.canonicalTypeOf(backing), expected)) {
@@ -872,7 +850,7 @@ final class _PayloadHandleBindings
     }
     final backing = owner.host(
       handle,
-      kind: WASIComponentCanonicalHandleKind.resource,
+      kind: ComponentCanonicalHandleKind.resource,
     );
     _type(index, backing);
     owner.table.canonicalRequireOwned(backing);
@@ -913,13 +891,13 @@ final class _PayloadHandleBindings
       throw StateError('Canonical async copy repeats an owned resource.');
     }
     if (mode == _PayloadMode.checkLower) return backing;
-    final guest = owner.add(backing, WASIComponentCanonicalHandleKind.resource);
+    final guest = owner.add(backing, ComponentCanonicalHandleKind.resource);
     created.add(guest);
     return guest;
   }
 
   @override
-  WASIComponentCanonicalHandleBindings forCanonicalAdapter(int index) => this;
+  ComponentCanonicalHandleBindings forCanonicalAdapter(int index) => this;
   @override
   T withHandleLifting<T>(T Function() callback) => callback();
 
@@ -953,10 +931,9 @@ final class _PayloadHandleBindings
   int lowerReadableEndpoint(int index, Object endpoint) {
     if (mode == _PayloadMode.checkLower) {
       final readable = switch (endpoint) {
-        WASIComponentStream() => endpoint.readable,
-        WASIComponentFuture() => endpoint.readable,
-        WASIComponentReadableStream() ||
-        WASIComponentReadableFuture() => endpoint,
+        ComponentStream() => endpoint.readable,
+        ComponentFuture() => endpoint.readable,
+        ComponentReadableStream() || ComponentReadableFuture() => endpoint,
         _ => throw StateError('Expected an owned readable endpoint argument.'),
       };
       if (canonicalReadableOwners[readable] == true) {
@@ -965,7 +942,7 @@ final class _PayloadHandleBindings
         );
       }
       final bindings = owner.asyncBindings;
-      if (bindings is! WASIComponentAsyncValueBindingSet) {
+      if (bindings is! ComponentAsyncValueBindingSet) {
         throw StateError('Missing instance-local async argument bindings.');
       }
       bindings.checkReadableEndpoint(index, readable);
@@ -981,10 +958,9 @@ final class _PayloadHandleBindings
     }
     _discard(() {
       final readable = switch (endpoint) {
-        WASIComponentStream() => endpoint.readable,
-        WASIComponentFuture() => endpoint.readable,
-        WASIComponentReadableStream() ||
-        WASIComponentReadableFuture() => endpoint,
+        ComponentStream() => endpoint.readable,
+        ComponentFuture() => endpoint.readable,
+        ComponentReadableStream() || ComponentReadableFuture() => endpoint,
         _ => throw StateError('Expected an owned readable endpoint result.'),
       };
       if (canonicalReadableOwners[readable] == true) {
@@ -993,9 +969,9 @@ final class _PayloadHandleBindings
         );
       }
       switch (readable) {
-        case WASIComponentReadableStream():
+        case ComponentReadableStream():
           readable.dispose();
-        case WASIComponentReadableFuture():
+        case ComponentReadableFuture():
           readable.dispose();
       }
     });
@@ -1018,14 +994,14 @@ final class _PayloadHandleBindings
 // Fixed-list lengths describe values, not the size of their type metadata.
 // Walk each referenced definition once; build conversion layouts only on copy.
 bool _payloadContainsHandle(
-  WasmComponentValueType? type,
-  List<WasmComponentTypeDefinition> definitions,
+  ComponentValueType? type,
+  List<ComponentTypeDefinition> definitions,
   Map<Object, bool> cache,
-  WasmComponentTypeScope? scope,
+  ComponentTypeScope? scope,
 ) {
   if (type == null) return false;
-  if (type.kind == WasmComponentValueTypeKind.primitive) {
-    return type.primitive == WasmComponentPrimitiveValueType.errorContext;
+  if (type.kind == ComponentValueTypeKind.primitive) {
+    return type.primitive == ComponentPrimitiveValueType.errorContext;
   }
   final index = type.typeIndex!;
   final context = scope?.definitionContextAt(index);
@@ -1033,7 +1009,7 @@ bool _payloadContainsHandle(
   if (cache.containsKey(key)) return cache[key]!;
   final value = (context?.definition ?? definitions[index]).definedValue;
   if (value == null) throw StateError('Expected canonical payload value type.');
-  bool child(WasmComponentValueType? type) => _payloadContainsHandle(
+  bool child(ComponentValueType? type) => _payloadContainsHandle(
     type,
     definitions,
     cache,
@@ -1042,12 +1018,12 @@ bool _payloadContainsHandle(
   // Valid value types are acyclic. Mark before descending to bound bad input too.
   cache[key] = false;
   return cache[key] = switch (value.kind) {
-    WasmComponentDefinedValueTypeKind.own ||
-    WasmComponentDefinedValueTypeKind.borrow ||
-    WasmComponentDefinedValueTypeKind.stream ||
-    WasmComponentDefinedValueTypeKind.future => true,
-    WasmComponentDefinedValueTypeKind.primitive =>
-      value.primitive == WasmComponentPrimitiveValueType.errorContext,
+    ComponentDefinedValueTypeKind.own ||
+    ComponentDefinedValueTypeKind.borrow ||
+    ComponentDefinedValueTypeKind.stream ||
+    ComponentDefinedValueTypeKind.future => true,
+    ComponentDefinedValueTypeKind.primitive =>
+      value.primitive == ComponentPrimitiveValueType.errorContext,
     _ =>
       child(value.elementType) ||
           child(value.keyType) ||
@@ -1061,14 +1037,14 @@ bool _payloadContainsHandle(
 }
 
 Object? _payloadTypeKey(
-  WasmComponentValueType? type,
-  List<WasmComponentTypeDefinition> definitions,
-  WASIComponentCanonicalResourceIdentity Function(int index) identity,
+  ComponentValueType? type,
+  List<ComponentTypeDefinition> definitions,
+  ComponentCanonicalResourceIdentity Function(int index) identity,
   Map<Object, Object> cache,
-  WasmComponentTypeScope? scope,
+  ComponentTypeScope? scope,
 ) {
   if (type == null) return null;
-  if (type.kind == WasmComponentValueTypeKind.primitive) return type.primitive;
+  if (type.kind == ComponentValueTypeKind.primitive) return type.primitive;
   final index = type.typeIndex!;
   final context = scope?.definitionContextAt(index);
   final key = context ?? index;
@@ -1076,14 +1052,14 @@ Object? _payloadTypeKey(
   if (cached != null) return cached;
   final value = (context?.definition ?? definitions[index]).definedValue;
   if (value == null) throw StateError('Expected canonical payload value type.');
-  Object? child(WasmComponentValueType? type) => _payloadTypeKey(
+  Object? child(ComponentValueType? type) => _payloadTypeKey(
     type,
     definitions,
     identity,
     cache,
     context?.typeScope ?? scope,
   );
-  if (value.kind == WasmComponentDefinedValueTypeKind.primitive) {
+  if (value.kind == ComponentDefinedValueTypeKind.primitive) {
     return cache[key] = value.primitive!;
   }
   Object resource() {
@@ -1097,26 +1073,26 @@ Object? _payloadTypeKey(
   return cache[key] = _PayloadTypeKey([
     value.kind,
     ...switch (value.kind) {
-      WasmComponentDefinedValueTypeKind.own ||
-      WasmComponentDefinedValueTypeKind.borrow => [resource()],
-      WasmComponentDefinedValueTypeKind.record => [
+      ComponentDefinedValueTypeKind.own ||
+      ComponentDefinedValueTypeKind.borrow => [resource()],
+      ComponentDefinedValueTypeKind.record => [
         for (final field in value.fields)
           _PayloadTypeKey([field.label, child(field.type)]),
       ],
-      WasmComponentDefinedValueTypeKind.variant => [
+      ComponentDefinedValueTypeKind.variant => [
         for (final item in value.cases)
           _PayloadTypeKey([item.label, child(item.type)]),
       ],
-      WasmComponentDefinedValueTypeKind.tuple => [
+      ComponentDefinedValueTypeKind.tuple => [
         for (final type in value.types) child(type),
       ],
-      WasmComponentDefinedValueTypeKind.flags ||
-      WasmComponentDefinedValueTypeKind.enumeration => value.labels,
-      WasmComponentDefinedValueTypeKind.map => [
+      ComponentDefinedValueTypeKind.flags ||
+      ComponentDefinedValueTypeKind.enumeration => value.labels,
+      ComponentDefinedValueTypeKind.map => [
         child(value.keyType),
         child(value.valueType),
       ],
-      WasmComponentDefinedValueTypeKind.result => [
+      ComponentDefinedValueTypeKind.result => [
         child(value.okType),
         child(value.errorType),
       ],

@@ -251,7 +251,7 @@ WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
   final done = Completer<WASIPreview3SocketResult<void>>();
   var receiveClosed = false;
   var sendClosed = false;
-  late final WASIComponentStream<int> incoming;
+  late final ComponentStream<int> incoming;
 
   void finishIncoming(WASIPreview3SocketResult<void> result) {
     if (!incoming.writable.isClosed) incoming.writable.close();
@@ -266,7 +266,7 @@ WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
     finishIncoming(const WASIPreview3SocketResult.ok());
   }
 
-  incoming = WASIComponentStream<int>(
+  incoming = ComponentStream<int>(
     'native-tcp-fd-${endpoint.fd}',
     maxBufferedElements: 65536,
     onDrop: closeReceive,

@@ -22,15 +22,15 @@ abstract interface class ComponentGuestInput<T> {
 /// Associates a guest-owned producer with its host-facing readable.
 void attachComponentInput<T>(Object endpoint, ComponentGuestInput<T> input) {
   switch (endpoint) {
-    case WASIComponentReadableStream<T>():
+    case ComponentReadableStream<T>():
       endpoint._state.input = input;
-    case WASIComponentReadableFuture<T>():
+    case ComponentReadableFuture<T>():
       endpoint._state.input = input;
   }
 }
 
 /// Async endpoint failure category used by canonical copy event mapping.
-enum WASIComponentAsyncEndpointFailure {
+enum ComponentAsyncEndpointFailure {
   /// A dropped endpoint ended the copy, so no more progress is possible.
   dropped,
 
@@ -39,13 +39,13 @@ enum WASIComponentAsyncEndpointFailure {
 }
 
 /// State error carrying the canonical async endpoint failure kind.
-final class WASIComponentAsyncEndpointStateError extends StateError {
+final class ComponentAsyncEndpointStateError extends StateError {
   /// Creates an endpoint state error with a canonical [failure].
-  WASIComponentAsyncEndpointStateError(this.failure, String message)
+  ComponentAsyncEndpointStateError(this.failure, String message)
     : super(message);
 
   /// Canonical async endpoint failure kind.
-  final WASIComponentAsyncEndpointFailure failure;
+  final ComponentAsyncEndpointFailure failure;
 }
 
 /// A guest buffer whose values are loaded only when a copy accepts them.
@@ -53,9 +53,9 @@ final class WASIComponentAsyncEndpointStateError extends StateError {
 /// [readPrefix] must return exactly the requested number of values, or throw
 /// before transferring their ownership. Each call reads the next accepted prefix.
 /// This intentionally does not implement [Iterable].
-final class WASIComponentAsyncCopySource<T> {
+final class ComponentAsyncCopySource<T> {
   /// Creates a source offering [length] values for one canonical copy.
-  WASIComponentAsyncCopySource({
+  ComponentAsyncCopySource({
     required this.length,
     required this.readPrefix,
     this.owner,
@@ -78,9 +78,9 @@ final class WASIComponentAsyncCopySource<T> {
 }
 
 /// A guest buffer that receives only values actually accepted by a copy.
-final class WASIComponentAsyncCopyTarget<T> {
+final class ComponentAsyncCopyTarget<T> {
   /// Creates a target accepting [length] values, one prefix at a time.
-  WASIComponentAsyncCopyTarget({
+  ComponentAsyncCopyTarget({
     required this.length,
     required void Function(List<T> values) writePrefix,
     this.owner,
@@ -101,7 +101,7 @@ final class WASIComponentAsyncCopyTarget<T> {
 }
 
 void _requireCopyOwners(
-  WASIComponentAsyncCopySource<Object?>? source,
+  ComponentAsyncCopySource<Object?>? source,
   Object? targetOwner,
   int count,
 ) {
@@ -111,7 +111,7 @@ void _requireCopyOwners(
       source.owner != null &&
       identical(source.owner, targetOwner)) {
     throw StateError(
-      'WASI component non-numeric values cannot be copied within the same instance.',
+      'component non-numeric values cannot be copied within the same instance.',
     );
   }
 }
@@ -119,19 +119,17 @@ void _requireCopyOwners(
 // A registry can view a host endpoint covariantly (for example int as Object?).
 // Check the accepted prefix before mutation; preserve the typed-list fast path.
 List<T> _readCopyPrefix<T>(
-  WASIComponentAsyncCopySource<Object?> source,
+  ComponentAsyncCopySource<Object?> source,
   int count,
 ) {
   final values = source.readPrefix(count);
   if (values.length != count) {
-    throw StateError(
-      'WASI component copy source returned a wrong prefix length.',
-    );
+    throw StateError('component copy source returned a wrong prefix length.');
   }
   if (values is List<T>) return values;
   for (final value in values) {
     if (value is! T) {
-      throw StateError('WASI component copy source expected $T values.');
+      throw StateError('component copy source expected $T values.');
     }
   }
   return values.cast<T>();
@@ -143,32 +141,32 @@ List<T> _readCopyPrefix<T>(
 /// so canonical `stream.new`, `stream.read`, `stream.write`, cancellation, and
 /// drop operations can be layered on top without mixing ownership rules into
 /// the queue implementation.
-final class WASIComponentStream<T> {
+final class ComponentStream<T> {
   /// Creates a stream with a debug [name].
-  WASIComponentStream(
+  ComponentStream(
     String name, {
     int? maxBufferedElements,
     void Function()? onDrop,
     void Function()? onReadableDrop,
     void Function(T value)? onDiscard,
-  }) : _state = _WASIComponentStreamState<T>(
+  }) : _state = _ComponentStreamState<T>(
          name,
          onDrop,
          onReadableDrop,
          onDiscard,
          maxBufferedElements: maxBufferedElements,
        ) {
-    readable = WASIComponentReadableStream<T>._(_state);
-    writable = WASIComponentWritableStream<T>._(_state);
+    readable = ComponentReadableStream<T>._(_state);
+    writable = ComponentWritableStream<T>._(_state);
   }
 
-  final _WASIComponentStreamState<T> _state;
+  final _ComponentStreamState<T> _state;
 
   /// Readable endpoint.
-  late final WASIComponentReadableStream<T> readable;
+  late final ComponentReadableStream<T> readable;
 
   /// Writable endpoint.
-  late final WASIComponentWritableStream<T> writable;
+  late final ComponentWritableStream<T> writable;
 
   /// Debug label used in diagnostics.
   String get name => _state.name;
@@ -183,11 +181,11 @@ final class WASIComponentStream<T> {
   bool get isDropped => _state.isDropped;
 }
 
-/// Readable endpoint for [WASIComponentStream].
-final class WASIComponentReadableStream<T> {
-  const WASIComponentReadableStream._(this._state);
+/// Readable endpoint for [ComponentStream].
+final class ComponentReadableStream<T> {
+  const ComponentReadableStream._(this._state);
 
-  final _WASIComponentStreamState<T> _state;
+  final _ComponentStreamState<T> _state;
 
   /// Whether reads have been cancelled.
   bool get isCancelled => _state.readCancelled;
@@ -213,7 +211,7 @@ final class WASIComponentReadableStream<T> {
 
   /// Returns a Dart future that completes when values or stream closure arrive.
   ///
-  /// Completion primitive used by WASI 0.3 async scheduling. The synchronous
+  /// Completion primitive used by Component Model async scheduling. The synchronous
   /// [read] API remains useful for polling already queued host-side canonical
   /// operations.
   Future<List<T>> readWhenAvailable(int maxElements) {
@@ -228,7 +226,7 @@ final class WASIComponentReadableStream<T> {
   /// backpressure behavior as canonical read/write operations. [chunkSize]
   /// bounds fallback buffering when the source has no queued values yet.
   Future<int> forwardTo(
-    WASIComponentWritableStream<T> writable,
+    ComponentWritableStream<T> writable,
     int maxElements, {
     int chunkSize = 1,
   }) {
@@ -257,7 +255,7 @@ final class WASIComponentReadableStream<T> {
 }
 
 /// Internal canonical read-buffer access for stream copies.
-extension WASIComponentReadableStreamCopy<T> on WASIComponentReadableStream<T> {
+extension ComponentReadableStreamCopy<T> on ComponentReadableStream<T> {
   /// Reads values as one canonical stream copy.
   List<T> readForCopy(int maxElements) {
     return _state.readQueuedForCopy(maxElements);
@@ -310,12 +308,12 @@ extension WASIComponentReadableStreamCopy<T> on WASIComponentReadableStream<T> {
   int get copyProgress => _state._readCopyProgress;
 
   /// Copies an immediately available prefix into [target].
-  int readIntoForCopy(WASIComponentAsyncCopyTarget<T> target) =>
+  int readIntoForCopy(ComponentAsyncCopyTarget<T> target) =>
       _state.readIntoForCopy(target);
 
   /// Copies into [target], retaining a blocked buffer until event delivery.
   Future<int> readIntoWhenAvailableForCopy(
-    WASIComponentAsyncCopyTarget<T> target, {
+    ComponentAsyncCopyTarget<T> target, {
     bool asynchronous = true,
     bool deferCompletion = false,
   }) => _state.readIntoWhenAvailableForCopy(
@@ -325,11 +323,11 @@ extension WASIComponentReadableStreamCopy<T> on WASIComponentReadableStream<T> {
   );
 }
 
-/// Writable endpoint for [WASIComponentStream].
-final class WASIComponentWritableStream<T> {
-  const WASIComponentWritableStream._(this._state);
+/// Writable endpoint for [ComponentStream].
+final class ComponentWritableStream<T> {
+  const ComponentWritableStream._(this._state);
 
-  final _WASIComponentStreamState<T> _state;
+  final _ComponentStreamState<T> _state;
 
   /// Whether no more writes are accepted.
   bool get isClosed =>
@@ -393,20 +391,20 @@ final class WASIComponentWritableStream<T> {
 }
 
 /// Internal canonical write-buffer access for stream copies.
-extension WASIComponentWritableStreamCopy<T> on WASIComponentWritableStream<T> {
+extension ComponentWritableStreamCopy<T> on ComponentWritableStream<T> {
   /// Writes values as one canonical stream copy.
   int writeAllForCopy(Iterable<T> values) {
     return _state.writeAllForCopy(values);
   }
 
   /// Writes the prefix of [source] that can be accepted without waiting.
-  int writeSourceForCopy(WASIComponentAsyncCopySource<Object?> source) {
+  int writeSourceForCopy(ComponentAsyncCopySource<Object?> source) {
     return _state.writeSourceForCopy(source);
   }
 
   /// Waits to accept one prefix without loading the unaccepted remainder.
   Future<int> writeSourceWhenAvailableForCopy(
-    WASIComponentAsyncCopySource<Object?> source, {
+    ComponentAsyncCopySource<Object?> source, {
     bool asynchronous = true,
     bool deferCompletion = false,
   }) {
@@ -469,30 +467,30 @@ extension WASIComponentWritableStreamCopy<T> on WASIComponentWritableStream<T> {
 }
 
 /// In-memory runtime state for a Component Model `future<T>` value.
-final class WASIComponentFuture<T> {
+final class ComponentFuture<T> {
   /// Creates a future with a debug [name].
-  WASIComponentFuture(
+  ComponentFuture(
     String name, {
     void Function()? onDrop,
     void Function()? onReadableDrop,
     void Function(T value)? onDiscard,
-  }) : _state = _WASIComponentFutureState<T>(
+  }) : _state = _ComponentFutureState<T>(
          name,
          onDrop,
          onReadableDrop,
          onDiscard,
        ) {
-    readable = WASIComponentReadableFuture<T>._(_state);
-    writable = WASIComponentWritableFuture<T>._(_state);
+    readable = ComponentReadableFuture<T>._(_state);
+    writable = ComponentWritableFuture<T>._(_state);
   }
 
-  final _WASIComponentFutureState<T> _state;
+  final _ComponentFutureState<T> _state;
 
   /// Readable endpoint.
-  late final WASIComponentReadableFuture<T> readable;
+  late final ComponentReadableFuture<T> readable;
 
   /// Writable endpoint.
-  late final WASIComponentWritableFuture<T> writable;
+  late final ComponentWritableFuture<T> writable;
 
   /// Debug label used in diagnostics.
   String get name => _state.name;
@@ -504,11 +502,11 @@ final class WASIComponentFuture<T> {
   bool get isDropped => _state.isDropped;
 }
 
-/// Readable endpoint for [WASIComponentFuture].
-final class WASIComponentReadableFuture<T> {
-  const WASIComponentReadableFuture._(this._state);
+/// Readable endpoint for [ComponentFuture].
+final class ComponentReadableFuture<T> {
+  const ComponentReadableFuture._(this._state);
 
-  final _WASIComponentFutureState<T> _state;
+  final _ComponentFutureState<T> _state;
 
   /// Whether a completed value or pending source is ready for a reader.
   bool get isReady =>
@@ -529,7 +527,7 @@ final class WASIComponentReadableFuture<T> {
 
   /// Returns a Dart future that completes when this component future is ready.
   ///
-  /// Completion primitive used by WASI 0.3 async scheduling. The synchronous
+  /// Completion primitive used by Component Model async scheduling. The synchronous
   /// [read] API remains useful for already-ready host-side canonical
   /// operations.
   Future<T> readWhenReady() {
@@ -561,7 +559,7 @@ final class WASIComponentReadableFuture<T> {
 }
 
 /// Internal canonical read-buffer ownership for future copies.
-extension WASIComponentReadableFutureCopy<T> on WASIComponentReadableFuture<T> {
+extension ComponentReadableFutureCopy<T> on ComponentReadableFuture<T> {
   /// Reads the value for a canonical future copy operation.
   T readForCopy() {
     return _state.readForCopy();
@@ -623,11 +621,11 @@ extension WASIComponentReadableFutureCopy<T> on WASIComponentReadableFuture<T> {
   );
 }
 
-/// Writable endpoint for [WASIComponentFuture].
-final class WASIComponentWritableFuture<T> {
-  const WASIComponentWritableFuture._(this._state);
+/// Writable endpoint for [ComponentFuture].
+final class ComponentWritableFuture<T> {
+  const ComponentWritableFuture._(this._state);
 
-  final _WASIComponentFutureState<T> _state;
+  final _ComponentFutureState<T> _state;
 
   /// Whether the future has been completed.
   bool get isCompleted => _state.isReady;
@@ -677,20 +675,20 @@ final class WASIComponentWritableFuture<T> {
 }
 
 /// Canonical future writes retain ownership until the guest drops the endpoint.
-extension WASIComponentWritableFutureCopy<T> on WASIComponentWritableFuture<T> {
+extension ComponentWritableFutureCopy<T> on ComponentWritableFuture<T> {
   /// Completes the future for a canonical future copy operation.
   void completeForCopy(T value) {
     _state.completeForCopy(value);
   }
 
   /// Completes a canonical future only when a reader can accept its value.
-  void completeSourceForCopy(WASIComponentAsyncCopySource<Object?> source) {
+  void completeSourceForCopy(ComponentAsyncCopySource<Object?> source) {
     _state.completeSourceForCopy(source);
   }
 
   /// Waits for a reader before loading and transferring [source]'s value.
   Future<void> completeSourceWhenReadForCopy(
-    WASIComponentAsyncCopySource<Object?> source, {
+    ComponentAsyncCopySource<Object?> source, {
     bool asynchronous = true,
     bool deferCompletion = false,
   }) {
@@ -750,9 +748,9 @@ extension WASIComponentWritableFutureCopy<T> on WASIComponentWritableFuture<T> {
   }
 }
 
-final class _WASIComponentStreamState<T> {
+final class _ComponentStreamState<T> {
   ComponentGuestInput<T>? input;
-  _WASIComponentStreamState(
+  _ComponentStreamState(
     this.name,
     this.onDrop,
     this.onReadableDrop,
@@ -766,9 +764,9 @@ final class _WASIComponentStreamState<T> {
   final void Function(T value)? onDiscard;
   final int? maxBufferedElements;
   final Queue<T> queue = ListQueue<T>();
-  Queue<_WASIComponentStreamReadWaiter<T>>? readWaiters;
-  Queue<_WASIComponentStreamWriteWaiter<T>>? writeWaiters;
-  Queue<_WASIComponentStreamCapacityWaiter>? writeCapacityWaiters;
+  Queue<_ComponentStreamReadWaiter<T>>? readWaiters;
+  Queue<_ComponentStreamWriteWaiter<T>>? writeWaiters;
+  Queue<_ComponentStreamCapacityWaiter>? writeCapacityWaiters;
 
   bool readCancelled = false;
   bool writeCancelled = false;
@@ -779,23 +777,21 @@ final class _WASIComponentStreamState<T> {
   bool _dropCalled = false;
   bool _readableDropCalled = false;
   bool _pumpingWaiters = false;
-  _WASIComponentAsyncCopyStatus _readCopyStatus =
-      _WASIComponentAsyncCopyStatus.idle;
-  _WASIComponentAsyncCopyStatus _writeCopyStatus =
-      _WASIComponentAsyncCopyStatus.idle;
+  _ComponentAsyncCopyStatus _readCopyStatus = _ComponentAsyncCopyStatus.idle;
+  _ComponentAsyncCopyStatus _writeCopyStatus = _ComponentAsyncCopyStatus.idle;
   bool _readCopyIsAsync = false;
   bool _writeCopyIsAsync = false;
 
   int _readCopyProgress = 0;
   int _writeCopyProgress = 0;
-  _WASIComponentStreamReadWaiter<T>? _retainedReadCopy;
-  _WASIComponentStreamWriteWaiter<T>? _retainedWriteCopy;
+  _ComponentStreamReadWaiter<T>? _retainedReadCopy;
+  _ComponentStreamWriteWaiter<T>? _retainedWriteCopy;
 
   bool get isDropped => readDropped && writeDropped;
 
   List<T> readQueued(
     int maxElements, {
-    WASIComponentAsyncCopyTarget<Object?>? target,
+    ComponentAsyncCopyTarget<Object?>? target,
   }) {
     requireReadable();
     RangeError.checkNotNegative(maxElements, 'maxElements');
@@ -829,9 +825,9 @@ final class _WASIComponentStreamState<T> {
         }
       }
       if (writeCancelled) {
-        throw WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.cancelled,
-          'WASI component stream $name writes were cancelled.',
+        throw ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.cancelled,
+          'Component stream $name writes were cancelled.',
         );
       }
       return <T>[];
@@ -875,9 +871,9 @@ final class _WASIComponentStreamState<T> {
     }
     if (writeCancelled) {
       return Future<List<T>>.error(
-        WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.cancelled,
-          'WASI component stream $name writes were cancelled.',
+        ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.cancelled,
+          'Component stream $name writes were cancelled.',
         ),
       );
     }
@@ -886,8 +882,8 @@ final class _WASIComponentStreamState<T> {
     }
 
     final completer = Completer<List<T>>();
-    (readWaiters ??= ListQueue<_WASIComponentStreamReadWaiter<T>>()).addLast(
-      _WASIComponentStreamReadWaiter<T>(maxElements, completer),
+    (readWaiters ??= ListQueue<_ComponentStreamReadWaiter<T>>()).addLast(
+      _ComponentStreamReadWaiter<T>(maxElements, completer),
     );
     if (writeWaiters != null) {
       _pumpWaiters();
@@ -925,7 +921,7 @@ final class _WASIComponentStreamState<T> {
     }
   }
 
-  int readIntoForCopy(WASIComponentAsyncCopyTarget<Object?> target) {
+  int readIntoForCopy(ComponentAsyncCopyTarget<Object?> target) {
     _beginReadCopy(asynchronous: false);
     try {
       final values = readQueued(target.length, target: target);
@@ -939,7 +935,7 @@ final class _WASIComponentStreamState<T> {
   }
 
   Future<int> readIntoWhenAvailableForCopy(
-    WASIComponentAsyncCopyTarget<Object?> target, {
+    ComponentAsyncCopyTarget<Object?> target, {
     required bool asynchronous,
     required bool deferCompletion,
   }) {
@@ -960,15 +956,16 @@ final class _WASIComponentStreamState<T> {
         pending = Future<int>.value(values.length);
       } else {
         final completer = Completer<int>();
-        final waiter = _WASIComponentStreamReadWaiter<T>.target(
+        final waiter = _ComponentStreamReadWaiter<T>.target(
           target,
           completer,
           retain: deferCompletion && !matchesWriter,
           onProgress: (count) => _readCopyProgress += count,
         );
         if (deferCompletion && !matchesWriter) _retainedReadCopy = waiter;
-        (readWaiters ??= ListQueue<_WASIComponentStreamReadWaiter<T>>())
-            .addLast(waiter);
+        (readWaiters ??= ListQueue<_ComponentStreamReadWaiter<T>>()).addLast(
+          waiter,
+        );
         if (writeWaiters != null) _pumpWaiters();
         pending = completer.future;
       }
@@ -1035,7 +1032,7 @@ final class _WASIComponentStreamState<T> {
     final available = _availableWriteCapacity;
     if (available != null && bufferedValues.length > available) {
       throw StateError(
-        'WASI component stream $name writable has insufficient capacity.',
+        'Component stream $name writable has insufficient capacity.',
       );
     }
 
@@ -1058,16 +1055,14 @@ final class _WASIComponentStreamState<T> {
     }
   }
 
-  int writeSourceForCopy(WASIComponentAsyncCopySource<Object?> source) {
+  int writeSourceForCopy(ComponentAsyncCopySource<Object?> source) {
     _beginWriteCopy(asynchronous: false);
     try {
       requireWritable();
       final written = _writeSourceAvailable(source);
       _writeCopyProgress = written;
       if (written == 0 && source.length != 0) {
-        throw StateError(
-          'WASI component stream $name is not ready for writing.',
-        );
+        throw StateError('Component stream $name is not ready for writing.');
       }
       finishWriteCopy(dropped: false);
       return written;
@@ -1078,7 +1073,7 @@ final class _WASIComponentStreamState<T> {
   }
 
   Future<int> writeSourceWhenAvailableForCopy(
-    WASIComponentAsyncCopySource<Object?> source, {
+    ComponentAsyncCopySource<Object?> source, {
     required bool asynchronous,
     required bool deferCompletion,
   }) {
@@ -1101,7 +1096,7 @@ final class _WASIComponentStreamState<T> {
   }
 
   Future<int> _writeSourceWhenAvailable(
-    WASIComponentAsyncCopySource<Object?> source, {
+    ComponentAsyncCopySource<Object?> source, {
     required bool retain,
   }) {
     requireWritable();
@@ -1109,14 +1104,14 @@ final class _WASIComponentStreamState<T> {
     _writeCopyProgress = written;
     if (source.length == 0 || written != 0) return Future<int>.value(written);
     final completer = Completer<int>();
-    final waiter = _WASIComponentStreamWriteWaiter<T>.source(
+    final waiter = _ComponentStreamWriteWaiter<T>.source(
       source,
       completer,
       retain: retain,
       onProgress: (count) => _writeCopyProgress += count,
     );
     if (retain) _retainedWriteCopy = waiter;
-    (writeWaiters ??= ListQueue<_WASIComponentStreamWriteWaiter<T>>()).addLast(
+    (writeWaiters ??= ListQueue<_ComponentStreamWriteWaiter<T>>()).addLast(
       waiter,
     );
     if (readWaiters != null) _pumpWaiters();
@@ -1136,8 +1131,8 @@ final class _WASIComponentStreamState<T> {
     }
 
     final completer = Completer<int>();
-    (writeWaiters ??= ListQueue<_WASIComponentStreamWriteWaiter<T>>()).addLast(
-      _WASIComponentStreamWriteWaiter<T>(bufferedValues, completer),
+    (writeWaiters ??= ListQueue<_ComponentStreamWriteWaiter<T>>()).addLast(
+      _ComponentStreamWriteWaiter<T>(bufferedValues, completer),
     );
     if (readWaiters != null) {
       _pumpWaiters();
@@ -1176,7 +1171,7 @@ final class _WASIComponentStreamState<T> {
   }
 
   Future<int> forwardTo(
-    _WASIComponentStreamState<T> target,
+    _ComponentStreamState<T> target,
     int maxElements, {
     required int chunkSize,
   }) async {
@@ -1187,7 +1182,7 @@ final class _WASIComponentStreamState<T> {
       throw RangeError.range(chunkSize, 1, null, 'chunkSize');
     }
     if (identical(this, target)) {
-      throw StateError('WASI component stream $name cannot forward to itself.');
+      throw StateError('Component stream $name cannot forward to itself.');
     }
     if (maxElements == 0) {
       return 0;
@@ -1225,51 +1220,51 @@ final class _WASIComponentStreamState<T> {
 
   void requireReadable() {
     if (readDropped) {
-      throw StateError('WASI component stream $name readable was dropped.');
+      throw StateError('Component stream $name readable was dropped.');
     }
     if (readCancelled) {
-      throw StateError('WASI component stream $name reads were cancelled.');
+      throw StateError('Component stream $name reads were cancelled.');
     }
   }
 
   void requireWritable() {
     if (writeDropped) {
-      throw StateError('WASI component stream $name writable was dropped.');
+      throw StateError('Component stream $name writable was dropped.');
     }
     if (writeClosed) {
-      throw StateError('WASI component stream $name writable is closed.');
+      throw StateError('Component stream $name writable is closed.');
     }
     if (writeCancelled) {
-      throw StateError('WASI component stream $name writes were cancelled.');
+      throw StateError('Component stream $name writes were cancelled.');
     }
     if (readDropped) {
-      throw WASIComponentAsyncEndpointStateError(
-        WASIComponentAsyncEndpointFailure.dropped,
-        'WASI component stream $name readable is closed.',
+      throw ComponentAsyncEndpointStateError(
+        ComponentAsyncEndpointFailure.dropped,
+        'Component stream $name readable is closed.',
       );
     }
     if (readCancelled) {
-      throw WASIComponentAsyncEndpointStateError(
-        WASIComponentAsyncEndpointFailure.cancelled,
-        'WASI component stream $name reads were cancelled.',
+      throw ComponentAsyncEndpointStateError(
+        ComponentAsyncEndpointFailure.cancelled,
+        'Component stream $name reads were cancelled.',
       );
     }
   }
 
   void closeWrite() {
     if (writeDropped) {
-      throw StateError('WASI component stream $name writable was dropped.');
+      throw StateError('Component stream $name writable was dropped.');
     }
     writeClosed = true;
     writeClosedGracefully = true;
     if (writeWaiters != null) {
       _failWriteWaiters(
-        StateError('WASI component stream $name writable is closed.'),
+        StateError('Component stream $name writable is closed.'),
       );
     }
     if (writeCapacityWaiters != null) {
       _failWriteCapacityWaiters(
-        StateError('WASI component stream $name writable is closed.'),
+        StateError('Component stream $name writable is closed.'),
       );
     }
     if (readWaiters != null) {
@@ -1287,31 +1282,31 @@ final class _WASIComponentStreamState<T> {
 
   void cancelRead() {
     if (readDropped) {
-      throw StateError('WASI component stream $name readable was dropped.');
+      throw StateError('Component stream $name readable was dropped.');
     }
     readCancelled = true;
     writeClosed = true;
     if (readWaiters != null) {
       _failReadWaiters(
-        WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.cancelled,
-          'WASI component stream $name reads were cancelled.',
+        ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.cancelled,
+          'Component stream $name reads were cancelled.',
         ),
       );
     }
     if (writeWaiters != null) {
       _failWriteWaiters(
-        WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.dropped,
-          'WASI component stream $name readable is closed.',
+        ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.dropped,
+          'Component stream $name readable is closed.',
         ),
       );
     }
     if (writeCapacityWaiters != null) {
       _failWriteCapacityWaiters(
-        WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.dropped,
-          'WASI component stream $name readable is closed.',
+        ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.dropped,
+          'Component stream $name readable is closed.',
         ),
       );
     }
@@ -1329,7 +1324,7 @@ final class _WASIComponentStreamState<T> {
     requireReadable();
     final waiters = readWaiters;
     if (waiters == null || waiters.isEmpty) {
-      throw StateError('WASI component stream $name has no pending read copy.');
+      throw StateError('Component stream $name has no pending read copy.');
     }
     requestReadCopyCancellation();
     cancelRequestedReadCopy();
@@ -1356,32 +1351,32 @@ final class _WASIComponentStreamState<T> {
       readWaiters = null;
     }
     waiter.fail(
-      WASIComponentAsyncEndpointStateError(
-        WASIComponentAsyncEndpointFailure.cancelled,
-        'WASI component stream $name read copy was cancelled.',
+      ComponentAsyncEndpointStateError(
+        ComponentAsyncEndpointFailure.cancelled,
+        'Component stream $name read copy was cancelled.',
       ),
     );
   }
 
   void cancelWrite() {
     if (writeDropped) {
-      throw StateError('WASI component stream $name writable was dropped.');
+      throw StateError('Component stream $name writable was dropped.');
     }
     writeCancelled = true;
     writeClosed = true;
     if (writeWaiters != null) {
       _failWriteWaiters(
-        WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.cancelled,
-          'WASI component stream $name writes were cancelled.',
+        ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.cancelled,
+          'Component stream $name writes were cancelled.',
         ),
       );
     }
     if (writeCapacityWaiters != null) {
       _failWriteCapacityWaiters(
-        WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.cancelled,
-          'WASI component stream $name writes were cancelled.',
+        ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.cancelled,
+          'Component stream $name writes were cancelled.',
         ),
       );
     }
@@ -1402,9 +1397,7 @@ final class _WASIComponentStreamState<T> {
     requireWritable();
     final waiters = writeWaiters;
     if (waiters == null || waiters.isEmpty) {
-      throw StateError(
-        'WASI component stream $name has no pending write copy.',
-      );
+      throw StateError('Component stream $name has no pending write copy.');
     }
     requestWriteCopyCancellation();
     cancelRequestedWriteCopy();
@@ -1431,9 +1424,9 @@ final class _WASIComponentStreamState<T> {
       writeWaiters = null;
     }
     waiter.fail(
-      WASIComponentAsyncEndpointStateError(
-        WASIComponentAsyncEndpointFailure.cancelled,
-        'WASI component stream $name write copy was cancelled.',
+      ComponentAsyncEndpointStateError(
+        ComponentAsyncEndpointFailure.cancelled,
+        'Component stream $name write copy was cancelled.',
       ),
     );
   }
@@ -1450,7 +1443,7 @@ final class _WASIComponentStreamState<T> {
     if (readDropped) {
       return;
     }
-    _readCopyStatus = _WASIComponentAsyncCopyStatus.done;
+    _readCopyStatus = _ComponentAsyncCopyStatus.done;
     _readCopyIsAsync = false;
     readDropped = true;
     _retainedReadCopy = null;
@@ -1469,9 +1462,9 @@ final class _WASIComponentStreamState<T> {
     cleanUp(() {
       if (readWaiters != null) {
         _failReadWaiters(
-          WASIComponentAsyncEndpointStateError(
-            WASIComponentAsyncEndpointFailure.dropped,
-            'WASI component stream $name readable was dropped.',
+          ComponentAsyncEndpointStateError(
+            ComponentAsyncEndpointFailure.dropped,
+            'Component stream $name readable was dropped.',
           ),
         );
       }
@@ -1479,9 +1472,9 @@ final class _WASIComponentStreamState<T> {
     cleanUp(() {
       if (writeWaiters != null) {
         _failWriteWaiters(
-          WASIComponentAsyncEndpointStateError(
-            WASIComponentAsyncEndpointFailure.dropped,
-            'WASI component stream $name readable is closed.',
+          ComponentAsyncEndpointStateError(
+            ComponentAsyncEndpointFailure.dropped,
+            'Component stream $name readable is closed.',
           ),
         );
       }
@@ -1489,9 +1482,9 @@ final class _WASIComponentStreamState<T> {
     cleanUp(() {
       if (writeCapacityWaiters != null) {
         _failWriteCapacityWaiters(
-          WASIComponentAsyncEndpointStateError(
-            WASIComponentAsyncEndpointFailure.dropped,
-            'WASI component stream $name readable is closed.',
+          ComponentAsyncEndpointStateError(
+            ComponentAsyncEndpointFailure.dropped,
+            'Component stream $name readable is closed.',
           ),
         );
       }
@@ -1520,24 +1513,24 @@ final class _WASIComponentStreamState<T> {
     if (writeDropped) {
       return;
     }
-    _writeCopyStatus = _WASIComponentAsyncCopyStatus.done;
+    _writeCopyStatus = _ComponentAsyncCopyStatus.done;
     _writeCopyIsAsync = false;
     writeDropped = true;
     _retainedWriteCopy = null;
     writeClosed = true;
     if (writeWaiters != null) {
       _failWriteWaiters(
-        WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.dropped,
-          'WASI component stream $name writable was dropped.',
+        ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.dropped,
+          'Component stream $name writable was dropped.',
         ),
       );
     }
     if (writeCapacityWaiters != null) {
       _failWriteCapacityWaiters(
-        WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.dropped,
-          'WASI component stream $name writable was dropped.',
+        ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.dropped,
+          'Component stream $name writable was dropped.',
         ),
       );
     }
@@ -1580,14 +1573,14 @@ final class _WASIComponentStreamState<T> {
 
   void _beginReadCopy({required bool asynchronous}) {
     _requireCopyIdle(_readCopyStatus, 'readable');
-    _readCopyStatus = _WASIComponentAsyncCopyStatus.copying;
+    _readCopyStatus = _ComponentAsyncCopyStatus.copying;
     _readCopyIsAsync = asynchronous;
     _readCopyProgress = 0;
   }
 
   void _beginWriteCopy({required bool asynchronous}) {
     _requireCopyIdle(_writeCopyStatus, 'writable');
-    _writeCopyStatus = _WASIComponentAsyncCopyStatus.copying;
+    _writeCopyStatus = _ComponentAsyncCopyStatus.copying;
     _writeCopyIsAsync = asynchronous;
     _writeCopyProgress = 0;
   }
@@ -1637,9 +1630,9 @@ final class _WASIComponentStreamState<T> {
   }
 
   void _finishReadCopyError(Object error) {
-    if (error is WASIComponentAsyncEndpointStateError) {
+    if (error is ComponentAsyncEndpointStateError) {
       finishReadCopy(
-        dropped: error.failure == WASIComponentAsyncEndpointFailure.dropped,
+        dropped: error.failure == ComponentAsyncEndpointFailure.dropped,
       );
       return;
     }
@@ -1647,9 +1640,9 @@ final class _WASIComponentStreamState<T> {
   }
 
   void _finishWriteCopyError(Object error) {
-    if (error is WASIComponentAsyncEndpointStateError) {
+    if (error is ComponentAsyncEndpointStateError) {
       finishWriteCopy(
-        dropped: error.failure == WASIComponentAsyncEndpointFailure.dropped,
+        dropped: error.failure == ComponentAsyncEndpointFailure.dropped,
       );
       return;
     }
@@ -1658,18 +1651,18 @@ final class _WASIComponentStreamState<T> {
 
   void _resetReadCopy() {
     _clearRetainedReadCopy();
-    if (_readCopyStatus == _WASIComponentAsyncCopyStatus.copying ||
-        _readCopyStatus == _WASIComponentAsyncCopyStatus.cancellingCopy) {
-      _readCopyStatus = _WASIComponentAsyncCopyStatus.idle;
+    if (_readCopyStatus == _ComponentAsyncCopyStatus.copying ||
+        _readCopyStatus == _ComponentAsyncCopyStatus.cancellingCopy) {
+      _readCopyStatus = _ComponentAsyncCopyStatus.idle;
       _readCopyIsAsync = false;
     }
   }
 
   void _resetWriteCopy() {
     _clearRetainedWriteCopy();
-    if (_writeCopyStatus == _WASIComponentAsyncCopyStatus.copying ||
-        _writeCopyStatus == _WASIComponentAsyncCopyStatus.cancellingCopy) {
-      _writeCopyStatus = _WASIComponentAsyncCopyStatus.idle;
+    if (_writeCopyStatus == _ComponentAsyncCopyStatus.copying ||
+        _writeCopyStatus == _ComponentAsyncCopyStatus.cancellingCopy) {
+      _writeCopyStatus = _ComponentAsyncCopyStatus.idle;
       _writeCopyIsAsync = false;
     }
   }
@@ -1724,7 +1717,7 @@ final class _WASIComponentStreamState<T> {
     return count;
   }
 
-  int _writeSourceAvailable(WASIComponentAsyncCopySource<Object?> source) {
+  int _writeSourceAvailable(ComponentAsyncCopySource<Object?> source) {
     if (source.length == 0) return 0;
     if (maxBufferedElements == 0) {
       final readers = readWaiters;
@@ -1756,7 +1749,7 @@ final class _WASIComponentStreamState<T> {
   }
 
   void _checkWaitingCopyReader(
-    WASIComponentAsyncCopySource<Object?> source,
+    ComponentAsyncCopySource<Object?> source,
     int count,
   ) {
     final readers = readWaiters;
@@ -1778,10 +1771,7 @@ final class _WASIComponentStreamState<T> {
     }
   }
 
-  int _moveQueuedValuesTo(
-    _WASIComponentStreamState<T> target,
-    int maxElements,
-  ) {
+  int _moveQueuedValuesTo(_ComponentStreamState<T> target, int maxElements) {
     if (maxElements == 0 || queue.isEmpty) {
       return 0;
     }
@@ -1811,9 +1801,7 @@ final class _WASIComponentStreamState<T> {
     while (written < values.length) {
       final count = await writeWhenAvailable(values.sublist(written));
       if (count <= 0) {
-        throw StateError(
-          'WASI component stream $name writable made no progress.',
-        );
+        throw StateError('Component stream $name writable made no progress.');
       }
       written += count;
     }
@@ -1828,8 +1816,8 @@ final class _WASIComponentStreamState<T> {
     }
 
     final completer = Completer<void>();
-    (writeCapacityWaiters ??= ListQueue<_WASIComponentStreamCapacityWaiter>())
-        .addLast(_WASIComponentStreamCapacityWaiter(completer));
+    (writeCapacityWaiters ??= ListQueue<_ComponentStreamCapacityWaiter>())
+        .addLast(_ComponentStreamCapacityWaiter(completer));
     return completer.future;
   }
 
@@ -1916,9 +1904,9 @@ final class _WASIComponentStreamState<T> {
       } else if (writeCancelled) {
         waiters.removeFirst();
         waiter.fail(
-          WASIComponentAsyncEndpointStateError(
-            WASIComponentAsyncEndpointFailure.cancelled,
-            'WASI component stream $name writes were cancelled.',
+          ComponentAsyncEndpointStateError(
+            ComponentAsyncEndpointFailure.cancelled,
+            'Component stream $name writes were cancelled.',
           ),
         );
         progressed = true;
@@ -1929,9 +1917,9 @@ final class _WASIComponentStreamState<T> {
       } else if (writeDropped) {
         waiters.removeFirst();
         waiter.fail(
-          WASIComponentAsyncEndpointStateError(
-            WASIComponentAsyncEndpointFailure.dropped,
-            'WASI component stream $name writable was dropped.',
+          ComponentAsyncEndpointStateError(
+            ComponentAsyncEndpointFailure.dropped,
+            'Component stream $name writable was dropped.',
           ),
         );
         progressed = true;
@@ -2034,56 +2022,48 @@ final class _WASIComponentStreamState<T> {
     }
   }
 
-  void _requireCopyIdle(_WASIComponentAsyncCopyStatus status, String endpoint) {
-    if (status != _WASIComponentAsyncCopyStatus.idle) {
-      throw StateError(
-        'WASI component stream $name $endpoint copy is not idle.',
-      );
+  void _requireCopyIdle(_ComponentAsyncCopyStatus status, String endpoint) {
+    if (status != _ComponentAsyncCopyStatus.idle) {
+      throw StateError('Component stream $name $endpoint copy is not idle.');
     }
   }
 
   void _requestCopyCancellation(
-    _WASIComponentAsyncCopyStatus status,
+    _ComponentAsyncCopyStatus status,
     bool asynchronous,
     String endpoint,
-    void Function(_WASIComponentAsyncCopyStatus status) setStatus,
+    void Function(_ComponentAsyncCopyStatus status) setStatus,
   ) {
-    if (status != _WASIComponentAsyncCopyStatus.copying || !asynchronous) {
+    if (status != _ComponentAsyncCopyStatus.copying || !asynchronous) {
       throw StateError(
-        'WASI component stream $name $endpoint has no cancellable async copy.',
+        'Component stream $name $endpoint has no cancellable async copy.',
       );
     }
-    setStatus(_WASIComponentAsyncCopyStatus.cancellingCopy);
+    setStatus(_ComponentAsyncCopyStatus.cancellingCopy);
   }
 
   void _finishCopy(
-    _WASIComponentAsyncCopyStatus status,
+    _ComponentAsyncCopyStatus status,
     String endpoint,
     bool dropped,
-    void Function(_WASIComponentAsyncCopyStatus status) setStatus,
+    void Function(_ComponentAsyncCopyStatus status) setStatus,
   ) {
-    if (status != _WASIComponentAsyncCopyStatus.copying &&
-        status != _WASIComponentAsyncCopyStatus.cancellingCopy) {
-      throw StateError(
-        'WASI component stream $name $endpoint has no active copy.',
-      );
+    if (status != _ComponentAsyncCopyStatus.copying &&
+        status != _ComponentAsyncCopyStatus.cancellingCopy) {
+      throw StateError('Component stream $name $endpoint has no active copy.');
     }
     setStatus(
-      dropped
-          ? _WASIComponentAsyncCopyStatus.done
-          : _WASIComponentAsyncCopyStatus.idle,
+      dropped ? _ComponentAsyncCopyStatus.done : _ComponentAsyncCopyStatus.idle,
     );
   }
 
   void _requireCopyDroppable(
-    _WASIComponentAsyncCopyStatus status,
+    _ComponentAsyncCopyStatus status,
     String endpoint,
   ) {
-    if (status == _WASIComponentAsyncCopyStatus.copying ||
-        status == _WASIComponentAsyncCopyStatus.cancellingCopy) {
-      throw StateError(
-        'WASI component stream $name $endpoint has an active copy.',
-      );
+    if (status == _ComponentAsyncCopyStatus.copying ||
+        status == _ComponentAsyncCopyStatus.cancellingCopy) {
+      throw StateError('Component stream $name $endpoint has an active copy.');
     }
   }
 
@@ -2106,15 +2086,15 @@ int _minInt(int left, int right) {
   return left < right ? left : right;
 }
 
-final class _WASIComponentStreamReadWaiter<T> {
-  _WASIComponentStreamReadWaiter(int maxElements, this.completer)
+final class _ComponentStreamReadWaiter<T> {
+  _ComponentStreamReadWaiter(int maxElements, this.completer)
     : _length = maxElements,
       target = null,
       countCompleter = null,
       retain = false,
       onProgress = null;
 
-  _WASIComponentStreamReadWaiter.target(
+  _ComponentStreamReadWaiter.target(
     this.target,
     this.countCompleter, {
     required this.retain,
@@ -2123,7 +2103,7 @@ final class _WASIComponentStreamReadWaiter<T> {
        completer = null;
 
   final int _length;
-  final WASIComponentAsyncCopyTarget<Object?>? target;
+  final ComponentAsyncCopyTarget<Object?>? target;
   final Completer<List<T>>? completer;
   final Completer<int>? countCompleter;
   final bool retain;
@@ -2155,12 +2135,12 @@ final class _WASIComponentStreamReadWaiter<T> {
   }
 }
 
-final class _WASIComponentStreamWriteWaiter<T> {
-  _WASIComponentStreamWriteWaiter(this.values, this.completer)
+final class _ComponentStreamWriteWaiter<T> {
+  _ComponentStreamWriteWaiter(this.values, this.completer)
     : source = null,
       retain = false,
       onProgress = null;
-  _WASIComponentStreamWriteWaiter.source(
+  _ComponentStreamWriteWaiter.source(
     this.source,
     this.completer, {
     this.retain = false,
@@ -2168,7 +2148,7 @@ final class _WASIComponentStreamWriteWaiter<T> {
   }) : values = null;
 
   final List<T>? values;
-  final WASIComponentAsyncCopySource<Object?>? source;
+  final ComponentAsyncCopySource<Object?>? source;
   final Completer<int> completer;
   final bool retain;
   final void Function(int count)? onProgress;
@@ -2183,7 +2163,7 @@ final class _WASIComponentStreamWriteWaiter<T> {
         values!.sublist(_progress, _progress + count);
     if (prefix.length != count) {
       throw StateError(
-        'WASI component stream source returned a wrong prefix length.',
+        'Component stream source returned a wrong prefix length.',
       );
     }
     _progress += count;
@@ -2200,8 +2180,8 @@ final class _WASIComponentStreamWriteWaiter<T> {
   }
 }
 
-final class _WASIComponentStreamCapacityWaiter {
-  const _WASIComponentStreamCapacityWaiter(this.completer);
+final class _ComponentStreamCapacityWaiter {
+  const _ComponentStreamCapacityWaiter(this.completer);
 
   final Completer<void> completer;
 
@@ -2218,13 +2198,13 @@ final class _WASIComponentStreamCapacityWaiter {
   }
 }
 
-enum _WASIComponentFutureStatus { pending, ready, cancelled }
+enum _ComponentFutureStatus { pending, ready, cancelled }
 
-enum _WASIComponentAsyncCopyStatus { idle, copying, cancellingCopy, done }
+enum _ComponentAsyncCopyStatus { idle, copying, cancellingCopy, done }
 
-final class _WASIComponentFutureState<T> {
+final class _ComponentFutureState<T> {
   ComponentGuestInput<T>? input;
-  _WASIComponentFutureState(
+  _ComponentFutureState(
     this.name,
     this.onDrop,
     this.onReadableDrop,
@@ -2236,26 +2216,24 @@ final class _WASIComponentFutureState<T> {
   final void Function()? onReadableDrop;
   final void Function(T value)? onDiscard;
 
-  _WASIComponentFutureStatus status = _WASIComponentFutureStatus.pending;
+  _ComponentFutureStatus status = _ComponentFutureStatus.pending;
   T? value;
-  WASIComponentAsyncCopySource<Object?>? _pendingCopySource;
+  ComponentAsyncCopySource<Object?>? _pendingCopySource;
   List<Completer<T>>? readWaiters;
   List<Completer<void>>? writeDeliveryWaiters;
   bool readDropped = false;
   bool writeDropped = false;
   bool _dropCalled = false;
   bool _valueObserved = false;
-  _WASIComponentAsyncCopyStatus _readCopyStatus =
-      _WASIComponentAsyncCopyStatus.idle;
-  _WASIComponentAsyncCopyStatus _writeCopyStatus =
-      _WASIComponentAsyncCopyStatus.idle;
+  _ComponentAsyncCopyStatus _readCopyStatus = _ComponentAsyncCopyStatus.idle;
+  _ComponentAsyncCopyStatus _writeCopyStatus = _ComponentAsyncCopyStatus.idle;
   Object? _readCopyOwner;
   bool _readCopyIsAsync = false;
   bool _writeCopyIsAsync = false;
 
-  bool get isReady => status == _WASIComponentFutureStatus.ready;
+  bool get isReady => status == _ComponentFutureStatus.ready;
 
-  bool get isCancelled => status == _WASIComponentFutureStatus.cancelled;
+  bool get isCancelled => status == _ComponentFutureStatus.cancelled;
 
   bool get isDropped => readDropped && writeDropped;
 
@@ -2266,17 +2244,17 @@ final class _WASIComponentFutureState<T> {
       writeDeliveryWaiters != null && writeDeliveryWaiters!.isNotEmpty;
 
   bool get canComplete =>
-      status == _WASIComponentFutureStatus.pending &&
+      status == _ComponentFutureStatus.pending &&
       _pendingCopySource == null &&
       !readDropped &&
       !writeDropped;
 
   void requireReadable() {
     if (readDropped) {
-      throw StateError('WASI component future $name readable was dropped.');
+      throw StateError('Component future $name readable was dropped.');
     }
     if (isCancelled) {
-      throw StateError('WASI component future $name was cancelled.');
+      throw StateError('Component future $name was cancelled.');
     }
   }
 
@@ -2300,11 +2278,11 @@ final class _WASIComponentFutureState<T> {
       requireReadable();
       _acceptPendingCopySource(owner: owner);
       if (!isReady) {
-        throw StateError('WASI component future $name is not ready.');
+        throw StateError('Component future $name is not ready.');
       }
       final completedValue = value as T;
       markValueObserved();
-      _readCopyStatus = _WASIComponentAsyncCopyStatus.done;
+      _readCopyStatus = _ComponentAsyncCopyStatus.done;
       _readCopyOwner = null;
       return completedValue;
     } catch (_) {
@@ -2345,7 +2323,7 @@ final class _WASIComponentFutureState<T> {
   void complete(T completedValue) {
     _requireCompletable();
     value = completedValue;
-    status = _WASIComponentFutureStatus.ready;
+    status = _ComponentFutureStatus.ready;
     if (readWaiters != null) {
       _completeReadWaiters(completedValue);
     }
@@ -2353,41 +2331,39 @@ final class _WASIComponentFutureState<T> {
 
   void _requireCompletable() {
     if (writeDropped) {
-      throw StateError('WASI component future $name writable was dropped.');
+      throw StateError('Component future $name writable was dropped.');
     }
     if (readDropped) {
-      throw WASIComponentAsyncEndpointStateError(
-        WASIComponentAsyncEndpointFailure.dropped,
-        'WASI component future $name readable was dropped.',
+      throw ComponentAsyncEndpointStateError(
+        ComponentAsyncEndpointFailure.dropped,
+        'Component future $name readable was dropped.',
       );
     }
-    if (status != _WASIComponentFutureStatus.pending ||
+    if (status != _ComponentFutureStatus.pending ||
         _pendingCopySource != null) {
-      throw StateError('WASI component future $name is not pending.');
+      throw StateError('Component future $name is not pending.');
     }
   }
 
-  void _requireSingleSource(WASIComponentAsyncCopySource<Object?> source) {
+  void _requireSingleSource(ComponentAsyncCopySource<Object?> source) {
     if (source.length != 1) {
       throw StateError(
-        'WASI component future $name requires exactly one source value.',
+        'Component future $name requires exactly one source value.',
       );
     }
   }
 
-  void completeSourceForCopy(WASIComponentAsyncCopySource<Object?> source) {
+  void completeSourceForCopy(ComponentAsyncCopySource<Object?> source) {
     _beginWriteCopy(asynchronous: false);
     try {
       _requireCompletable();
       _requireSingleSource(source);
       if (!hasPendingReadWaiters) {
-        throw StateError(
-          'WASI component future $name has no accepting reader.',
-        );
+        throw StateError('Component future $name has no accepting reader.');
       }
       _pendingCopySource = source;
       _acceptPendingCopySource(owner: _readCopyOwner);
-      _writeCopyStatus = _WASIComponentAsyncCopyStatus.done;
+      _writeCopyStatus = _ComponentAsyncCopyStatus.done;
     } catch (error) {
       _finishWriteCopyError(error);
       rethrow;
@@ -2395,7 +2371,7 @@ final class _WASIComponentFutureState<T> {
   }
 
   Future<void> completeSourceWhenReadForCopy(
-    WASIComponentAsyncCopySource<Object?> source, {
+    ComponentAsyncCopySource<Object?> source, {
     required bool asynchronous,
     required bool deferCompletion,
   }) {
@@ -2458,10 +2434,10 @@ final class _WASIComponentFutureState<T> {
     _beginWriteCopy(asynchronous: false);
     try {
       complete(completedValue);
-      _writeCopyStatus = _WASIComponentAsyncCopyStatus.done;
-    } on WASIComponentAsyncEndpointStateError catch (error) {
-      if (error.failure == WASIComponentAsyncEndpointFailure.dropped) {
-        _writeCopyStatus = _WASIComponentAsyncCopyStatus.done;
+      _writeCopyStatus = _ComponentAsyncCopyStatus.done;
+    } on ComponentAsyncEndpointStateError catch (error) {
+      if (error.failure == ComponentAsyncEndpointFailure.dropped) {
+        _writeCopyStatus = _ComponentAsyncCopyStatus.done;
       } else {
         _resetWriteCopy();
       }
@@ -2544,21 +2520,19 @@ final class _WASIComponentFutureState<T> {
   }
 
   void cancel() {
-    if (status != _WASIComponentFutureStatus.pending) {
-      throw StateError('WASI component future $name is not pending.');
+    if (status != _ComponentFutureStatus.pending) {
+      throw StateError('Component future $name is not pending.');
     }
-    status = _WASIComponentFutureStatus.cancelled;
+    status = _ComponentFutureStatus.cancelled;
     _pendingCopySource = null;
     if (readWaiters != null) {
-      _failReadWaiters(
-        StateError('WASI component future $name was cancelled.'),
-      );
+      _failReadWaiters(StateError('Component future $name was cancelled.'));
     }
     if (writeDeliveryWaiters != null) {
       _failWriteDeliveryWaiters(
-        WASIComponentAsyncEndpointStateError(
-          WASIComponentAsyncEndpointFailure.cancelled,
-          'WASI component future $name was cancelled.',
+        ComponentAsyncEndpointStateError(
+          ComponentAsyncEndpointFailure.cancelled,
+          'Component future $name was cancelled.',
         ),
       );
     }
@@ -2588,7 +2562,7 @@ final class _WASIComponentFutureState<T> {
     requireReadable();
     final waiters = readWaiters;
     if (waiters == null || waiters.isEmpty) {
-      throw StateError('WASI component future $name has no pending read copy.');
+      throw StateError('Component future $name has no pending read copy.');
     }
     requestReadCopyCancellation();
     cancelRequestedReadCopy();
@@ -2614,9 +2588,9 @@ final class _WASIComponentFutureState<T> {
       readWaiters = null;
     }
     waiter.completeError(
-      WASIComponentAsyncEndpointStateError(
-        WASIComponentAsyncEndpointFailure.cancelled,
-        'WASI component future $name read copy was cancelled.',
+      ComponentAsyncEndpointStateError(
+        ComponentAsyncEndpointFailure.cancelled,
+        'Component future $name read copy was cancelled.',
       ),
     );
   }
@@ -2626,13 +2600,13 @@ final class _WASIComponentFutureState<T> {
       cancel();
       return;
     }
-    status = _WASIComponentFutureStatus.cancelled;
+    status = _ComponentFutureStatus.cancelled;
     _pendingCopySource = null;
     value = null;
     _failWriteDeliveryWaiters(
-      WASIComponentAsyncEndpointStateError(
-        WASIComponentAsyncEndpointFailure.cancelled,
-        'WASI component future $name write was cancelled.',
+      ComponentAsyncEndpointStateError(
+        ComponentAsyncEndpointFailure.cancelled,
+        'Component future $name write was cancelled.',
       ),
     );
   }
@@ -2640,9 +2614,7 @@ final class _WASIComponentFutureState<T> {
   void cancelPendingWriteCopy() {
     final waiters = writeDeliveryWaiters;
     if (waiters == null || waiters.isEmpty) {
-      throw StateError(
-        'WASI component future $name has no pending write copy.',
-      );
+      throw StateError('Component future $name has no pending write copy.');
     }
     requestWriteCopyCancellation();
     cancelRequestedWriteCopy();
@@ -2666,14 +2638,14 @@ final class _WASIComponentFutureState<T> {
     if (waiters.isEmpty) {
       writeDeliveryWaiters = null;
     }
-    status = _WASIComponentFutureStatus.pending;
+    status = _ComponentFutureStatus.pending;
     _pendingCopySource = null;
     value = null;
     _valueObserved = false;
     waiter.completeError(
-      WASIComponentAsyncEndpointStateError(
-        WASIComponentAsyncEndpointFailure.cancelled,
-        'WASI component future $name write copy was cancelled.',
+      ComponentAsyncEndpointStateError(
+        ComponentAsyncEndpointFailure.cancelled,
+        'Component future $name write copy was cancelled.',
       ),
     );
   }
@@ -2690,14 +2662,14 @@ final class _WASIComponentFutureState<T> {
     if (readDropped) {
       return;
     }
-    _readCopyStatus = _WASIComponentAsyncCopyStatus.done;
+    _readCopyStatus = _ComponentAsyncCopyStatus.done;
     _readCopyIsAsync = false;
     _readCopyOwner = null;
     readDropped = true;
     _pendingCopySource = null;
     final discardValue = isReady && !_valueObserved;
     if (discardValue || writeDeliveryWaiters != null) {
-      status = _WASIComponentFutureStatus.cancelled;
+      status = _ComponentFutureStatus.cancelled;
     }
     Object? firstError;
     StackTrace? firstStackTrace;
@@ -2716,16 +2688,16 @@ final class _WASIComponentFutureState<T> {
     cleanUp(() {
       if (readWaiters != null) {
         _failReadWaiters(
-          StateError('WASI component future $name readable was dropped.'),
+          StateError('Component future $name readable was dropped.'),
         );
       }
     });
     cleanUp(() {
       if (writeDeliveryWaiters != null) {
         _failWriteDeliveryWaiters(
-          WASIComponentAsyncEndpointStateError(
-            WASIComponentAsyncEndpointFailure.dropped,
-            'WASI component future $name readable was dropped.',
+          ComponentAsyncEndpointStateError(
+            ComponentAsyncEndpointFailure.dropped,
+            'Component future $name readable was dropped.',
           ),
         );
       }
@@ -2749,15 +2721,15 @@ final class _WASIComponentFutureState<T> {
     if (writeDropped) {
       return;
     }
-    _writeCopyStatus = _WASIComponentAsyncCopyStatus.done;
+    _writeCopyStatus = _ComponentAsyncCopyStatus.done;
     _writeCopyIsAsync = false;
     writeDropped = true;
     if (_pendingCopySource != null) {
       _pendingCopySource = null;
-      status = _WASIComponentFutureStatus.cancelled;
-      final error = WASIComponentAsyncEndpointStateError(
-        WASIComponentAsyncEndpointFailure.dropped,
-        'WASI component future $name writable was dropped.',
+      status = _ComponentFutureStatus.cancelled;
+      final error = ComponentAsyncEndpointStateError(
+        ComponentAsyncEndpointFailure.dropped,
+        'Component future $name writable was dropped.',
       );
       _failReadWaiters(error);
       _failWriteDeliveryWaiters(error);
@@ -2771,9 +2743,9 @@ final class _WASIComponentFutureState<T> {
     if (writeDropped) {
       return;
     }
-    if (_writeCopyStatus != _WASIComponentAsyncCopyStatus.done) {
+    if (_writeCopyStatus != _ComponentAsyncCopyStatus.done) {
       throw StateError(
-        'WASI component future $name writable cannot be dropped before writing a value.',
+        'Component future $name writable cannot be dropped before writing a value.',
       );
     }
   }
@@ -2863,14 +2835,14 @@ final class _WASIComponentFutureState<T> {
 
   void _beginReadCopy({required bool asynchronous, Object? owner}) {
     _requireCopyIdle(_readCopyStatus, 'readable');
-    _readCopyStatus = _WASIComponentAsyncCopyStatus.copying;
+    _readCopyStatus = _ComponentAsyncCopyStatus.copying;
     _readCopyIsAsync = asynchronous;
     _readCopyOwner = owner;
   }
 
   void _beginWriteCopy({required bool asynchronous}) {
     _requireCopyIdle(_writeCopyStatus, 'writable');
-    _writeCopyStatus = _WASIComponentAsyncCopyStatus.copying;
+    _writeCopyStatus = _ComponentAsyncCopyStatus.copying;
     _writeCopyIsAsync = asynchronous;
   }
 
@@ -2902,9 +2874,9 @@ final class _WASIComponentFutureState<T> {
   }
 
   void _finishReadCopyError(Object error) {
-    if (error is WASIComponentAsyncEndpointStateError) {
+    if (error is ComponentAsyncEndpointStateError) {
       finishReadCopy(
-        cancelled: error.failure == WASIComponentAsyncEndpointFailure.cancelled,
+        cancelled: error.failure == ComponentAsyncEndpointFailure.cancelled,
       );
       return;
     }
@@ -2912,9 +2884,9 @@ final class _WASIComponentFutureState<T> {
   }
 
   void _finishWriteCopyError(Object error) {
-    if (error is WASIComponentAsyncEndpointStateError) {
+    if (error is ComponentAsyncEndpointStateError) {
       finishWriteCopy(
-        cancelled: error.failure == WASIComponentAsyncEndpointFailure.cancelled,
+        cancelled: error.failure == ComponentAsyncEndpointFailure.cancelled,
       );
       return;
     }
@@ -2923,87 +2895,82 @@ final class _WASIComponentFutureState<T> {
 
   void _resetReadCopy() {
     _readCopyOwner = null;
-    if (_readCopyStatus == _WASIComponentAsyncCopyStatus.copying ||
-        _readCopyStatus == _WASIComponentAsyncCopyStatus.cancellingCopy) {
-      _readCopyStatus = _WASIComponentAsyncCopyStatus.idle;
+    if (_readCopyStatus == _ComponentAsyncCopyStatus.copying ||
+        _readCopyStatus == _ComponentAsyncCopyStatus.cancellingCopy) {
+      _readCopyStatus = _ComponentAsyncCopyStatus.idle;
       _readCopyIsAsync = false;
     }
   }
 
   void _resetWriteCopy() {
-    if (_writeCopyStatus == _WASIComponentAsyncCopyStatus.copying ||
-        _writeCopyStatus == _WASIComponentAsyncCopyStatus.cancellingCopy) {
-      _writeCopyStatus = _WASIComponentAsyncCopyStatus.idle;
+    if (_writeCopyStatus == _ComponentAsyncCopyStatus.copying ||
+        _writeCopyStatus == _ComponentAsyncCopyStatus.cancellingCopy) {
+      _writeCopyStatus = _ComponentAsyncCopyStatus.idle;
       _writeCopyIsAsync = false;
     }
   }
 
-  void _requireCopyIdle(_WASIComponentAsyncCopyStatus status, String endpoint) {
+  void _requireCopyIdle(_ComponentAsyncCopyStatus status, String endpoint) {
     switch (status) {
-      case _WASIComponentAsyncCopyStatus.idle:
+      case _ComponentAsyncCopyStatus.idle:
         return;
-      case _WASIComponentAsyncCopyStatus.copying:
+      case _ComponentAsyncCopyStatus.copying:
         throw StateError(
-          'WASI component future $name $endpoint copy is already active.',
+          'Component future $name $endpoint copy is already active.',
         );
-      case _WASIComponentAsyncCopyStatus.cancellingCopy:
+      case _ComponentAsyncCopyStatus.cancellingCopy:
         throw StateError(
-          'WASI component future $name $endpoint copy is being cancelled.',
+          'Component future $name $endpoint copy is being cancelled.',
         );
-      case _WASIComponentAsyncCopyStatus.done:
-        throw StateError('WASI component future $name $endpoint copy is done.');
+      case _ComponentAsyncCopyStatus.done:
+        throw StateError('Component future $name $endpoint copy is done.');
     }
   }
 
   void _requestCopyCancellation(
-    _WASIComponentAsyncCopyStatus status,
+    _ComponentAsyncCopyStatus status,
     bool asynchronous,
     String endpoint,
-    void Function(_WASIComponentAsyncCopyStatus status) setStatus,
+    void Function(_ComponentAsyncCopyStatus status) setStatus,
   ) {
-    if (status != _WASIComponentAsyncCopyStatus.copying || !asynchronous) {
+    if (status != _ComponentAsyncCopyStatus.copying || !asynchronous) {
       throw StateError(
-        'WASI component future $name $endpoint has no cancellable async copy.',
+        'Component future $name $endpoint has no cancellable async copy.',
       );
     }
-    setStatus(_WASIComponentAsyncCopyStatus.cancellingCopy);
+    setStatus(_ComponentAsyncCopyStatus.cancellingCopy);
   }
 
   void _finishCopy(
-    _WASIComponentAsyncCopyStatus status,
+    _ComponentAsyncCopyStatus status,
     String endpoint,
     bool cancelled,
-    void Function(_WASIComponentAsyncCopyStatus status) setStatus,
+    void Function(_ComponentAsyncCopyStatus status) setStatus,
   ) {
-    if (status != _WASIComponentAsyncCopyStatus.copying &&
-        status != _WASIComponentAsyncCopyStatus.cancellingCopy) {
-      throw StateError(
-        'WASI component future $name $endpoint has no active copy.',
-      );
+    if (status != _ComponentAsyncCopyStatus.copying &&
+        status != _ComponentAsyncCopyStatus.cancellingCopy) {
+      throw StateError('Component future $name $endpoint has no active copy.');
     }
     setStatus(
       cancelled
-          ? _WASIComponentAsyncCopyStatus.idle
-          : _WASIComponentAsyncCopyStatus.done,
+          ? _ComponentAsyncCopyStatus.idle
+          : _ComponentAsyncCopyStatus.done,
     );
   }
 
   void _requireCopyDroppable(
-    _WASIComponentAsyncCopyStatus status,
+    _ComponentAsyncCopyStatus status,
     String endpoint,
   ) {
-    if (status == _WASIComponentAsyncCopyStatus.copying ||
-        status == _WASIComponentAsyncCopyStatus.cancellingCopy) {
-      throw StateError(
-        'WASI component future $name $endpoint has an active copy.',
-      );
+    if (status == _ComponentAsyncCopyStatus.copying ||
+        status == _ComponentAsyncCopyStatus.cancellingCopy) {
+      throw StateError('Component future $name $endpoint has an active copy.');
     }
   }
 }
 
 /// Runtime readiness for a canonical copy, including an unbuffered writer.
-extension WASIComponentCanonicalStreamReadiness<T>
-    on WASIComponentReadableStream<T> {
+extension ComponentCanonicalStreamReadiness<T> on ComponentReadableStream<T> {
   /// Whether a canonical read can make progress without waiting.
   bool get canReadImmediatelyForCopy =>
       hasQueuedValues ||

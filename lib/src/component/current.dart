@@ -6,9 +6,9 @@ import 'dart:async';
 /// canonical operations avoid Zone lookups. Asynchronous scopes use a Zone value
 /// so overlapping component tasks, threads, and contexts do not overwrite each
 /// other while awaiting.
-final class WASIComponentCurrent<T extends Object> {
+final class ComponentCurrent<T extends Object> {
   /// Creates storage with an optional base current value.
-  WASIComponentCurrent([T? current]) : _current = current;
+  ComponentCurrent([T? current]) : _current = current;
 
   final Object _zoneKey = Object();
   T? _current;

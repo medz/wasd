@@ -18,7 +18,7 @@ void _validateLabels(
   Iterable<String> labels,
   String path,
   String kind,
-  List<WasmComponentValidationError> errors,
+  List<ComponentValidationError> errors,
 ) {
   final seen = <String, String>{};
   var index = 0;
@@ -43,10 +43,7 @@ void _validateLabels(
     }
     if (message != null) {
       errors.add(
-        WasmComponentValidationError(
-          path: '$path[$index].name',
-          message: message,
-        ),
+        ComponentValidationError(path: '$path[$index].name', message: message),
       );
     }
     index++;
@@ -55,14 +52,14 @@ void _validateLabels(
 
 // Strong uniqueness applies to the name as stored, before any version suffix.
 // Constructors use their own namespace. [method]r.r has the same key as r.
-final class _WasmComponentExternNameSet {
-  final _seen = <String, _WasmComponentExternNameSignature>{};
+final class _ComponentExternNameSet {
+  final _seen = <String, _ComponentExternNameSignature>{};
 
   final _resourceNames = <int, String>{};
 
   // Only the index introduced by this import or export acquires a name.
   // Import and export namespaces are independent, even for equal resources.
-  void bind(String name, List<WasmComponentTypeDefinition> types) {
+  void bind(String name, List<ComponentTypeDefinition> types) {
     if (types.isNotEmpty && types.last.resource != null) {
       _resourceNames[types.length - 1] = name;
     }
@@ -71,15 +68,15 @@ final class _WasmComponentExternNameSet {
   void validateAnnotation(
     String name,
     String path,
-    WasmComponentFunctionType? function,
-    List<WasmComponentTypeDefinition> types,
-    List<WasmComponentValidationError> errors,
+    ComponentFunctionType? function,
+    List<ComponentTypeDefinition> types,
+    List<ComponentValidationError> errors,
   ) {
     if (!name.startsWith('[') || errors.isNotEmpty) return;
     final problem = _annotationError(name, function, types);
     if (problem != null) {
       errors.add(
-        WasmComponentValidationError(
+        ComponentValidationError(
           path: path,
           message: 'Wasm component $problem.',
         ),
@@ -89,8 +86,8 @@ final class _WasmComponentExternNameSet {
 
   String? _annotationError(
     String name,
-    WasmComponentFunctionType? function,
-    List<WasmComponentTypeDefinition> types,
+    ComponentFunctionType? function,
+    List<ComponentTypeDefinition> types,
   ) {
     if (function == null) return 'is not a func';
     final resource = name.substring(name.indexOf(']') + 1).split('.').first;
@@ -99,16 +96,16 @@ final class _WasmComponentExternNameSet {
           ? null
           : 'static resource name is not known in this context';
     }
-    WasmComponentDefinedValueType? defined(WasmComponentValueType? type) =>
+    ComponentDefinedValueType? defined(ComponentValueType? type) =>
         _entryAt(types, type?.typeIndex)?.definedValue;
-    final WasmComponentDefinedValueType? handle;
+    final ComponentDefinedValueType? handle;
     if (name.startsWith('[constructor]')) {
       if (function.result == null) return 'should return one value';
       final result = defined(function.result);
-      handle = result?.kind == WasmComponentDefinedValueTypeKind.result
+      handle = result?.kind == ComponentDefinedValueTypeKind.result
           ? defined(result?.okType)
           : result;
-      if (handle?.kind != WasmComponentDefinedValueTypeKind.own) {
+      if (handle?.kind != ComponentDefinedValueTypeKind.own) {
         return r'function should return `(own $T)` or `(result (own $T))`';
       }
     } else {
@@ -118,7 +115,7 @@ final class _WasmComponentExternNameSet {
         return 'should have a first argument called `self`';
       }
       handle = defined(first.type);
-      if (handle?.kind != WasmComponentDefinedValueTypeKind.borrow) {
+      if (handle?.kind != ComponentDefinedValueTypeKind.borrow) {
         return r'should take a first argument of `(borrow $T)`';
       }
     }
@@ -131,9 +128,7 @@ final class _WasmComponentExternNameSet {
         : 'function does not match expected resource name `$expected`';
   }
 
-  _WasmComponentExternNameSignature? add(
-    _WasmComponentExternNameSignature name,
-  ) {
+  _ComponentExternNameSignature? add(_ComponentExternNameSignature name) {
     final key = name.key;
     final previous = _seen[key];
     if (previous == null) _seen[key] = name;
@@ -141,8 +136,8 @@ final class _WasmComponentExternNameSet {
   }
 }
 
-final class _WasmComponentExternNameSignature {
-  _WasmComponentExternNameSignature(this.rawName, String? versionSuffix)
+final class _ComponentExternNameSignature {
+  _ComponentExternNameSignature(this.rawName, String? versionSuffix)
     : displayName = _componentExternName(rawName, versionSuffix);
 
   final String rawName;

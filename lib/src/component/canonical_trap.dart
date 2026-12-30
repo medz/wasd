@@ -1,7 +1,7 @@
 /// A canonical guest address outside guest memory.
-final class WASIComponentMemoryBoundsException extends RangeError {
+final class ComponentMemoryBoundsException extends RangeError {
   /// Reports the invalid byte offset relative to the available memory.
-  WASIComponentMemoryBoundsException(
+  ComponentMemoryBoundsException(
     int invalidValue,
     int memoryByteLength,
     String name,
@@ -16,10 +16,10 @@ base class ComponentUnalignedPointer extends StateError {
 }
 
 /// A canonical list allocation returned a misaligned address.
-final class WASIComponentMemoryAlignmentException
+final class ComponentMemoryAlignmentException
     extends ComponentUnalignedPointer {
   /// Reports the required alignment for the allocated list.
-  WASIComponentMemoryAlignmentException(super.alignment);
+  ComponentMemoryAlignmentException(super.alignment);
 }
 
 /// A guest supplied an out-of-range discriminant in memory or a flat value.

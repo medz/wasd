@@ -336,7 +336,7 @@ final class WASIPreview3TcpConnection {
   });
 
   /// Bytes received from the peer.
-  final WASIComponentStream<int> incoming;
+  final ComponentStream<int> incoming;
 
   /// Terminal result for [incoming].
   final Future<WASIPreview3SocketResult<void>> incomingDone;
@@ -537,15 +537,15 @@ final class WASIPreview3AddressResolverError implements Exception {
 base class WASIPreview3SocketsHost {
   /// Creates a sockets host.
   WASIPreview3SocketsHost({
-    WASIComponentResourceTable? table,
+    ComponentResourceTable? table,
     WASIPreview3AddressResolver? resolveAddresses,
     WASIPreview3SocketsBackend? backend,
-  }) : table = table ?? WASIComponentResourceTable(),
+  }) : table = table ?? ComponentResourceTable(),
        _resolveAddresses = resolveAddresses ?? _defaultResolver,
        _backend = backend ?? const WASIPreview3UnsupportedSocketsBackend();
 
   /// Shared component resource table.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
   final WASIPreview3AddressResolver _resolveAddresses;
   final WASIPreview3SocketsBackend _backend;
@@ -554,20 +554,20 @@ base class WASIPreview3SocketsHost {
   final Set<WASIPreview3IpSocketAddress> _udpReservations =
       <WASIPreview3IpSocketAddress>{};
 
-  late final WASIComponentResourceType<_TcpSocket> _tcpType = table
+  late final ComponentResourceType<_TcpSocket> _tcpType = table
       .defineType<_TcpSocket>(
         'wasi:sockets/types@0.3.0.tcp-socket',
         onDrop: _dropTcp,
       );
-  late final WASIComponentResourceType<_UdpSocket> _udpType = table
+  late final ComponentResourceType<_UdpSocket> _udpType = table
       .defineType<_UdpSocket>(
         'wasi:sockets/types@0.3.0.udp-socket',
         onDrop: _dropUdp,
       );
 
   /// Stable `wasi:sockets@0.3.0` import callbacks.
-  late final Map<String, WASIComponentWitAdapterCallback>
-  imports = Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback>
+  imports = Map<String, WitAdapterCallback>.unmodifiable({
     'wasi:sockets/types@0.3.0.tcp-socket.create': (args) =>
         _createTcp(args.single),
     'wasi:sockets/types@0.3.0.tcp-socket.bind': (args) =>
@@ -719,21 +719,21 @@ base class WASIPreview3SocketsHost {
         _resolve(args.single as String),
   });
 
-  WasmComponentValueData _createTcp(Object? familyValue) {
+  ComponentValueData _createTcp(Object? familyValue) {
     final family = _family(familyValue);
     if (family == null) return _error('invalid-argument');
     final handle = table.insert<_TcpSocket>(_tcpType, _TcpSocket(family));
     return _ok(_integer(handle));
   }
 
-  WasmComponentValueData _createUdp(Object? familyValue) {
+  ComponentValueData _createUdp(Object? familyValue) {
     final family = _family(familyValue);
     if (family == null) return _error('invalid-argument');
     final handle = table.insert<_UdpSocket>(_udpType, _UdpSocket(family));
     return _ok(_integer(handle));
   }
 
-  FutureOr<WasmComponentValueData> _tcpBind(int handle, Object? addressValue) {
+  FutureOr<ComponentValueData> _tcpBind(int handle, Object? addressValue) {
     final socket = _tcp(handle);
     if (socket == null ||
         socket.state == _TcpState.closed ||
@@ -766,7 +766,7 @@ base class WASIPreview3SocketsHost {
     return _finishTcpBind(socket, operation);
   }
 
-  Future<WasmComponentValueData> _finishTcpBind(
+  Future<ComponentValueData> _finishTcpBind(
     _TcpSocket socket,
     WASIPreview3SocketOperation<WASIPreview3TcpBinding> operation,
   ) async {
@@ -779,7 +779,7 @@ base class WASIPreview3SocketsHost {
     return _completeTcpBind(socket, operation, result);
   }
 
-  WasmComponentValueData _completeTcpBind(
+  ComponentValueData _completeTcpBind(
     _TcpSocket socket,
     WASIPreview3SocketOperation<WASIPreview3TcpBinding> operation,
     WASIPreview3SocketResult<WASIPreview3TcpBinding> result,
@@ -800,7 +800,7 @@ base class WASIPreview3SocketsHost {
     return _ok();
   }
 
-  Future<WasmComponentValueData> _tcpConnect(
+  Future<ComponentValueData> _tcpConnect(
     int handle,
     Object? addressValue,
   ) async {
@@ -863,7 +863,7 @@ base class WASIPreview3SocketsHost {
     return _ok();
   }
 
-  FutureOr<WasmComponentValueData> _tcpListen(int handle) {
+  FutureOr<ComponentValueData> _tcpListen(int handle) {
     final socket = _tcp(handle);
     if (socket == null ||
         (socket.state != _TcpState.unbound &&
@@ -887,7 +887,7 @@ base class WASIPreview3SocketsHost {
     return _finishTcpListen(handle, socket, operation);
   }
 
-  Future<WasmComponentValueData> _finishTcpListen(
+  Future<ComponentValueData> _finishTcpListen(
     int handle,
     _TcpSocket socket,
     WASIPreview3SocketOperation<WASIPreview3TcpListener> operation,
@@ -901,7 +901,7 @@ base class WASIPreview3SocketsHost {
     return _completeTcpListen(handle, socket, operation, result);
   }
 
-  WasmComponentValueData _completeTcpListen(
+  ComponentValueData _completeTcpListen(
     int handle,
     _TcpSocket socket,
     WASIPreview3SocketOperation<WASIPreview3TcpListener> operation,
@@ -933,7 +933,7 @@ base class WASIPreview3SocketsHost {
       return _error(optionError);
     }
 
-    final accepted = WASIComponentStream<int>(
+    final accepted = ComponentStream<int>(
       'wasi-sockets-tcp-listen-$handle',
       maxBufferedElements: _boundedBacklog(socket.listenBacklog),
       onReadableDrop: () => _releaseListener(socket),
@@ -952,7 +952,7 @@ base class WASIPreview3SocketsHost {
   Future<void> _pumpListener(
     _TcpSocket owner,
     WASIPreview3TcpListener listener,
-    WASIComponentStream<int> accepted,
+    ComponentStream<int> accepted,
   ) async {
     String? terminalError;
     try {
@@ -1003,14 +1003,14 @@ base class WASIPreview3SocketsHost {
     }
   }
 
-  WASIComponentFuture<WasmComponentValueData> _tcpSend(
+  ComponentFuture<ComponentValueData> _tcpSend(
     int handle,
     Object? streamValue,
   ) {
     final socket = _tcp(handle);
     final stream = switch (streamValue) {
-      WASIComponentReadableStream<Object?>() => streamValue,
-      WASIComponentStream<Object?>() => streamValue.readable,
+      ComponentReadableStream<Object?>() => streamValue,
+      ComponentStream<Object?>() => streamValue.readable,
       _ => null,
     };
     if (socket == null ||
@@ -1018,14 +1018,14 @@ base class WASIPreview3SocketsHost {
         socket.connection == null ||
         socket.sendStarted ||
         stream == null) {
-      final result = WASIComponentFuture<WasmComponentValueData>(
+      final result = ComponentFuture<ComponentValueData>(
         'wasi-sockets-tcp-send-$handle',
       );
       stream?.drop();
       result.writable.complete(_error('invalid-state'));
       return result;
     }
-    late final WASIComponentFuture<WasmComponentValueData> result;
+    late final ComponentFuture<ComponentValueData> result;
     void cancelIfAbandoned() {
       if (socket.state != _TcpState.closed ||
           !result.readable.isDropped ||
@@ -1036,7 +1036,7 @@ base class WASIPreview3SocketsHost {
       stream.cancel();
     }
 
-    result = WASIComponentFuture<WasmComponentValueData>(
+    result = ComponentFuture<ComponentValueData>(
       'wasi-sockets-tcp-send-$handle',
       onReadableDrop: cancelIfAbandoned,
     );
@@ -1049,8 +1049,8 @@ base class WASIPreview3SocketsHost {
 
   Future<void> _drainTcpSend(
     _TcpSocket socket,
-    WASIComponentReadableStream<Object?> stream,
-    WASIComponentFuture<WasmComponentValueData> result,
+    ComponentReadableStream<Object?> stream,
+    ComponentFuture<ComponentValueData> result,
     void Function() cancelIfAbandoned,
   ) async {
     final connection = socket.connection!;
@@ -1067,8 +1067,8 @@ base class WASIPreview3SocketsHost {
             return;
           }
         }
-      } on WASIComponentAsyncEndpointStateError catch (error) {
-        if (error.failure != WASIComponentAsyncEndpointFailure.dropped) {
+      } on ComponentAsyncEndpointStateError catch (error) {
+        if (error.failure != ComponentAsyncEndpointFailure.dropped) {
           rethrow;
         }
       }
@@ -1106,10 +1106,10 @@ base class WASIPreview3SocketsHost {
       _releaseConnection(socket);
     }
 
-    final result = WASIComponentFuture<WasmComponentValueData>(
+    final result = ComponentFuture<ComponentValueData>(
       'wasi-sockets-tcp-receive-result-$handle',
     );
-    late final WASIComponentStream<int> incoming;
+    late final ComponentStream<int> incoming;
     var readHalfDropped = false;
     void dropReadHalf() {
       if (readHalfDropped) return;
@@ -1120,7 +1120,7 @@ base class WASIPreview3SocketsHost {
       release();
     }
 
-    incoming = WASIComponentStream<int>(
+    incoming = ComponentStream<int>(
       'wasi-sockets-tcp-receive-$handle',
       maxBufferedElements: 65536,
       onReadableDrop: dropReadHalf,
@@ -1154,18 +1154,18 @@ base class WASIPreview3SocketsHost {
   }
 
   List<Object?> _closedTcpReceive(int handle, String error) {
-    final stream = WASIComponentStream<int>(
+    final stream = ComponentStream<int>(
       'wasi-sockets-tcp-receive-closed-$handle',
     );
     stream.writable.close();
-    final result = WASIComponentFuture<WasmComponentValueData>(
+    final result = ComponentFuture<ComponentValueData>(
       'wasi-sockets-tcp-receive-error-$handle',
     );
     result.writable.complete(_error(error));
     return <Object?>[stream, result];
   }
 
-  WasmComponentValueData _tcpLocalAddress(int handle) {
+  ComponentValueData _tcpLocalAddress(int handle) {
     final socket = _tcp(handle);
     final address = socket?.localAddress;
     return address == null
@@ -1173,7 +1173,7 @@ base class WASIPreview3SocketsHost {
         : _ok(_addressData(address));
   }
 
-  WasmComponentValueData _tcpRemoteAddress(int handle) {
+  ComponentValueData _tcpRemoteAddress(int handle) {
     final socket = _tcp(handle);
     final address = socket?.remoteAddress;
     return address == null
@@ -1181,7 +1181,7 @@ base class WASIPreview3SocketsHost {
         : _ok(_addressData(address));
   }
 
-  WasmComponentValueData _tcpSetBacklog(int handle, BigInt value) {
+  ComponentValueData _tcpSetBacklog(int handle, BigInt value) {
     final socket = _tcp(handle);
     if (socket == null ||
         socket.state == _TcpState.closed ||
@@ -1197,9 +1197,9 @@ base class WASIPreview3SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpOption(
+  ComponentValueData _tcpOption(
     int handle,
-    WasmComponentValueData Function(_TcpSocket socket) callback,
+    ComponentValueData Function(_TcpSocket socket) callback,
   ) {
     final socket = _tcp(handle);
     if (socket == null || socket.state == _TcpState.closed) {
@@ -1214,7 +1214,7 @@ base class WASIPreview3SocketsHost {
     return callback(socket);
   }
 
-  WasmComponentValueData _tcpSetOption(
+  ComponentValueData _tcpSetOption(
     int handle,
     void Function(_TcpSocket socket) write,
   ) => _tcpOption(handle, (socket) {
@@ -1241,7 +1241,7 @@ base class WASIPreview3SocketsHost {
     );
   }
 
-  WasmComponentValueData _tcpSetPositiveInt(
+  ComponentValueData _tcpSetPositiveInt(
     int handle,
     int value,
     void Function(_TcpSocket socket, int value) write,
@@ -1252,7 +1252,7 @@ base class WASIPreview3SocketsHost {
     return _tcpSetOption(handle, (socket) => write(socket, value));
   }
 
-  WasmComponentValueData _tcpSetPositiveU64(
+  ComponentValueData _tcpSetPositiveU64(
     int handle,
     BigInt value,
     void Function(_TcpSocket socket, BigInt value) write,
@@ -1263,7 +1263,7 @@ base class WASIPreview3SocketsHost {
     return _tcpSetOption(handle, (socket) => write(socket, value));
   }
 
-  FutureOr<WasmComponentValueData> _udpBind(int handle, Object? addressValue) {
+  FutureOr<ComponentValueData> _udpBind(int handle, Object? addressValue) {
     final socket = _udp(handle);
     if (socket == null ||
         socket.closed ||
@@ -1296,7 +1296,7 @@ base class WASIPreview3SocketsHost {
     return _finishExplicitUdpBind(socket, pending);
   }
 
-  Future<WasmComponentValueData> _finishExplicitUdpBind(
+  Future<ComponentValueData> _finishExplicitUdpBind(
     _UdpSocket socket,
     Future<WASIPreview3UdpBinding?> pending,
   ) async {
@@ -1355,10 +1355,7 @@ base class WASIPreview3SocketsHost {
     return null;
   }
 
-  FutureOr<WasmComponentValueData> _udpConnect(
-    int handle,
-    Object? addressValue,
-  ) {
+  FutureOr<ComponentValueData> _udpConnect(int handle, Object? addressValue) {
     final socket = _udp(handle);
     if (socket == null || socket.closed) return _error('invalid-state');
     final terminalError = socket.terminalError;
@@ -1379,7 +1376,7 @@ base class WASIPreview3SocketsHost {
     return _ok();
   }
 
-  Future<WasmComponentValueData> _finishUdpConnect(
+  Future<ComponentValueData> _finishUdpConnect(
     _UdpSocket socket,
     WASIPreview3IpSocketAddress remote,
     Future<WASIPreview3UdpBinding?> pending,
@@ -1392,7 +1389,7 @@ base class WASIPreview3SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _udpDisconnect(int handle) {
+  ComponentValueData _udpDisconnect(int handle) {
     final socket = _udp(handle);
     if (socket == null || socket.closed || socket.remoteAddress == null) {
       return _error('invalid-state');
@@ -1401,7 +1398,7 @@ base class WASIPreview3SocketsHost {
     return _ok();
   }
 
-  Future<WasmComponentValueData> _udpSend(
+  Future<ComponentValueData> _udpSend(
     int handle,
     Object? dataValue,
     Object? remoteValue,
@@ -1436,7 +1433,7 @@ base class WASIPreview3SocketsHost {
     return sent.isOk ? _ok() : _error(sent.errorCode!);
   }
 
-  Future<WasmComponentValueData> _udpReceive(int handle) async {
+  Future<ComponentValueData> _udpReceive(int handle) async {
     final socket = _udp(handle);
     if (socket == null || socket.closed) return _error('invalid-state');
     if (socket.binding == null &&
@@ -1462,7 +1459,7 @@ base class WASIPreview3SocketsHost {
       final remote = socket.remoteAddress;
       if (remote != null && datagram.remoteAddress != remote) continue;
       return _ok(
-        _tuple(<WasmComponentValueData>[
+        _tuple(<ComponentValueData>[
           _byteList(datagram.data),
           _addressData(datagram.remoteAddress),
         ]),
@@ -1516,7 +1513,7 @@ base class WASIPreview3SocketsHost {
     binding.close();
   }
 
-  WasmComponentValueData _udpLocalAddress(int handle) {
+  ComponentValueData _udpLocalAddress(int handle) {
     final socket = _udp(handle);
     final binding = socket?.binding;
     if (socket != null &&
@@ -1530,16 +1527,16 @@ base class WASIPreview3SocketsHost {
         : _ok(_addressData(address));
   }
 
-  WasmComponentValueData _udpRemoteAddress(int handle) {
+  ComponentValueData _udpRemoteAddress(int handle) {
     final address = _udp(handle)?.remoteAddress;
     return address == null
         ? _error('invalid-state')
         : _ok(_addressData(address));
   }
 
-  WasmComponentValueData _udpOption(
+  ComponentValueData _udpOption(
     int handle,
-    WasmComponentValueData Function(_UdpSocket socket) callback,
+    ComponentValueData Function(_UdpSocket socket) callback,
   ) {
     final socket = _udp(handle);
     if (socket == null || socket.closed) return _error('invalid-state');
@@ -1552,7 +1549,7 @@ base class WASIPreview3SocketsHost {
     return callback(socket);
   }
 
-  WasmComponentValueData _udpSetOption(
+  ComponentValueData _udpSetOption(
     int handle,
     void Function(_UdpSocket socket) write,
   ) => _udpOption(handle, (socket) {
@@ -1577,7 +1574,7 @@ base class WASIPreview3SocketsHost {
     );
   }
 
-  WasmComponentValueData _udpSetPositiveInt(
+  ComponentValueData _udpSetPositiveInt(
     int handle,
     int value,
     void Function(_UdpSocket socket, int value) write,
@@ -1588,7 +1585,7 @@ base class WASIPreview3SocketsHost {
     return _udpSetOption(handle, (socket) => write(socket, value));
   }
 
-  WasmComponentValueData _udpSetPositiveU64(
+  ComponentValueData _udpSetPositiveU64(
     int handle,
     BigInt value,
     void Function(_UdpSocket socket, BigInt value) write,
@@ -1599,7 +1596,7 @@ base class WASIPreview3SocketsHost {
     return _udpSetOption(handle, (socket) => write(socket, value));
   }
 
-  Future<WasmComponentValueData> _resolve(String name) async {
+  Future<ComponentValueData> _resolve(String name) async {
     final literal = WASIPreview3IpAddress.parse(name);
     final query = literal == null ? _toAsciiDnsName(name) : null;
     if (literal == null && query == null) return _dnsError('invalid-argument');
@@ -1613,7 +1610,7 @@ base class WASIPreview3SocketsHost {
       ];
       if (filtered.isEmpty) return _dnsError('name-unresolvable');
       return _ok(
-        _list(<WasmComponentValueData>[
+        _list(<ComponentValueData>[
           for (final address in filtered) _ipAddressData(address),
         ]),
       );
@@ -1796,7 +1793,7 @@ final class _TcpSocket {
   WASIPreview3SocketOperation<WASIPreview3TcpConnection>? pendingConnect;
   WASIPreview3TcpBinding? binding;
   WASIPreview3TcpListener? listener;
-  WASIComponentStream<int>? listenStream;
+  ComponentStream<int>? listenStream;
   WASIPreview3TcpConnection? connection;
   String? terminalError;
   int listenerReferences = 0;
@@ -1839,8 +1836,8 @@ final class _OptionalSocketAddress {
 }
 
 WASIPreview3IpAddressFamily? _family(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.enumeration) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.enumeration) {
     return null;
   }
   if (value.label == 'ipv4' || (value.label == null && value.index == 0)) {
@@ -1853,13 +1850,13 @@ WASIPreview3IpAddressFamily? _family(Object? value) {
 }
 
 WASIPreview3IpSocketAddress? _socketAddress(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.variant ||
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.variant ||
       value.associatedValue == null) {
     return null;
   }
   final record = value.associatedValue!;
-  if (record.kind != WasmComponentValueDataKind.record) return null;
+  if (record.kind != ComponentValueDataKind.record) return null;
   if (value.label == 'ipv4' || (value.label == null && value.index == 0)) {
     if (record.items.length != 2) return null;
     final port = _int(record.items[0]);
@@ -1909,8 +1906,8 @@ WASIPreview3IpSocketAddress? _socketAddress(Object? value) {
 }
 
 _OptionalSocketAddress _optionalSocketAddress(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.option) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.option) {
     return const _OptionalSocketAddress(null, isInvalid: true);
   }
   final isSome = value.isSome ?? value.label == 'some' || value.index == 1;
@@ -2030,31 +2027,31 @@ WASIPreview3IpSocketAddress _wildcard(WASIPreview3IpAddressFamily family) {
         );
 }
 
-WasmComponentValueData _familyData(WASIPreview3IpAddressFamily family) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.enumeration,
+ComponentValueData _familyData(WASIPreview3IpAddressFamily family) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.enumeration,
     rawBytes: Uint8List(0),
     index: family.index,
     label: family.name,
   );
 }
 
-WasmComponentValueData _ipAddressData(WASIPreview3IpAddress address) {
+ComponentValueData _ipAddressData(WASIPreview3IpAddress address) {
   return _variant(
     address.family.name,
-    _tuple(<WasmComponentValueData>[
+    _tuple(<ComponentValueData>[
       for (final part in address.parts) _integer(part),
     ]),
   );
 }
 
-WasmComponentValueData _addressData(WASIPreview3IpSocketAddress address) {
+ComponentValueData _addressData(WASIPreview3IpSocketAddress address) {
   if (address.family == WASIPreview3IpAddressFamily.ipv4) {
     return _variant(
       'ipv4',
-      _record(<WasmComponentValueData>[
+      _record(<ComponentValueData>[
         _integer(address.port),
-        _tuple(<WasmComponentValueData>[
+        _tuple(<ComponentValueData>[
           for (final part in address.address.parts) _integer(part),
         ]),
       ]),
@@ -2062,10 +2059,10 @@ WasmComponentValueData _addressData(WASIPreview3IpSocketAddress address) {
   }
   return _variant(
     'ipv6',
-    _record(<WasmComponentValueData>[
+    _record(<ComponentValueData>[
       _integer(address.port),
       _integer(address.flowInfo),
-      _tuple(<WasmComponentValueData>[
+      _tuple(<ComponentValueData>[
         for (final part in address.address.parts) _integer(part),
       ]),
       _integer(address.scopeId),
@@ -2073,9 +2070,9 @@ WasmComponentValueData _addressData(WASIPreview3IpSocketAddress address) {
   );
 }
 
-WasmComponentValueData _ok([WasmComponentValueData? value]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _ok([ComponentValueData? value]) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
@@ -2084,9 +2081,9 @@ WasmComponentValueData _ok([WasmComponentValueData? value]) {
   );
 }
 
-WasmComponentValueData _okPayload(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _okPayload(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
@@ -2095,22 +2092,22 @@ WasmComponentValueData _okPayload(Object value) {
   );
 }
 
-WasmComponentValueData _error(String code) => _resultError(
+ComponentValueData _error(String code) => _resultError(
   _socketErrorCodes.contains(code) ? code : 'other',
   otherMessage: _socketErrorCodes.contains(code) ? null : code,
 );
 
-WasmComponentValueData _dnsError(String code) => _resultError(
+ComponentValueData _dnsError(String code) => _resultError(
   _dnsErrorCodes.contains(code) ? code : 'other',
   otherMessage: _dnsErrorCodes.contains(code) ? null : code,
 );
 
-WasmComponentValueData _resultError(String code, {String? otherMessage}) {
+ComponentValueData _resultError(String code, {String? otherMessage}) {
   final payload = code == 'other'
       ? (otherMessage == null ? _none() : _some(_string(otherMessage)))
       : null;
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'error',
@@ -2119,70 +2116,65 @@ WasmComponentValueData _resultError(String code, {String? otherMessage}) {
   );
 }
 
-WasmComponentValueData _variant(
-  String label, [
-  WasmComponentValueData? value,
-]) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.variant,
+ComponentValueData _variant(String label, [ComponentValueData? value]) =>
+    ComponentValueData(
+      kind: ComponentValueDataKind.variant,
+      rawBytes: Uint8List(0),
+      label: label,
+      associatedValue: value,
+    );
+
+ComponentValueData _record(List<ComponentValueData> items) =>
+    ComponentValueData(
+      kind: ComponentValueDataKind.record,
+      rawBytes: Uint8List(0),
+      items: items,
+    );
+
+ComponentValueData _tuple(List<ComponentValueData> items) => ComponentValueData(
+  kind: ComponentValueDataKind.tuple,
   rawBytes: Uint8List(0),
-  label: label,
-  associatedValue: value,
+  items: items,
 );
 
-WasmComponentValueData _record(List<WasmComponentValueData> items) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.record,
-      rawBytes: Uint8List(0),
-      items: items,
-    );
+ComponentValueData _list(List<ComponentValueData> items) => ComponentValueData(
+  kind: ComponentValueDataKind.list,
+  rawBytes: Uint8List(0),
+  items: items,
+);
 
-WasmComponentValueData _tuple(List<WasmComponentValueData> items) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.tuple,
-      rawBytes: Uint8List(0),
-      items: items,
-    );
+ComponentValueData _byteList(Iterable<int> bytes) =>
+    _list(<ComponentValueData>[for (final byte in bytes) _integer(byte)]);
 
-WasmComponentValueData _list(List<WasmComponentValueData> items) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.list,
-      rawBytes: Uint8List(0),
-      items: items,
-    );
-
-WasmComponentValueData _byteList(Iterable<int> bytes) =>
-    _list(<WasmComponentValueData>[for (final byte in bytes) _integer(byte)]);
-
-WasmComponentValueData _integer(Object value) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integer(Object value) => ComponentValueData(
+  kind: ComponentValueDataKind.integer,
   rawBytes: Uint8List(0),
   integer: value,
 );
 
-WasmComponentValueData _bool(bool value) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.boolean,
+ComponentValueData _bool(bool value) => ComponentValueData(
+  kind: ComponentValueDataKind.boolean,
   rawBytes: Uint8List(0),
   boolean: value,
 );
 
-WasmComponentValueData _string(String value) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.string,
+ComponentValueData _string(String value) => ComponentValueData(
+  kind: ComponentValueDataKind.string,
   rawBytes: Uint8List(0),
   string: value,
 );
 
-WasmComponentValueData _some(WasmComponentValueData value) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.option,
-      rawBytes: Uint8List(0),
-      index: 1,
-      label: 'some',
-      isSome: true,
-      associatedValue: value,
-    );
+ComponentValueData _some(ComponentValueData value) => ComponentValueData(
+  kind: ComponentValueDataKind.option,
+  rawBytes: Uint8List(0),
+  index: 1,
+  label: 'some',
+  isSome: true,
+  associatedValue: value,
+);
 
-WasmComponentValueData _none() => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() => ComponentValueData(
+  kind: ComponentValueDataKind.option,
   rawBytes: Uint8List(0),
   index: 0,
   label: 'none',
@@ -2190,7 +2182,7 @@ WasmComponentValueData _none() => WasmComponentValueData(
 );
 
 int _handle(Object? value) {
-  final integer = value is WasmComponentValueData ? value.integer : value;
+  final integer = value is ComponentValueData ? value.integer : value;
   if (integer is int && integer >= 0 && integer <= 0xffffffff) return integer;
   if (integer is BigInt &&
       integer >= BigInt.zero &&
@@ -2222,7 +2214,7 @@ BigInt _u64(Object? value) {
 }
 
 Object? _intValue(Object? value) =>
-    value is WasmComponentValueData ? value.integer : value;
+    value is ComponentValueData ? value.integer : value;
 
 int? _int(Object? value) {
   final parsed = _intValue(value);
@@ -2234,8 +2226,8 @@ int? _int(Object? value) {
 }
 
 List<int>? _tupleInts(Object? value, int count, int max) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.tuple ||
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.tuple ||
       value.items.length != count) {
     return null;
   }
@@ -2249,8 +2241,8 @@ List<int>? _tupleInts(Object? value, int count, int max) {
 }
 
 List<int>? _bytes(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.list) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.list) {
     return null;
   }
   final result = <int>[];
@@ -2498,7 +2490,7 @@ bool _listEquals(List<int> left, List<int> right) {
 }
 
 Future<void> _writeAll(
-  WASIComponentWritableStream<int> writable,
+  ComponentWritableStream<int> writable,
   List<int> values,
 ) async {
   var offset = 0;
@@ -2546,11 +2538,10 @@ final RegExp _hex = RegExp(r'^[0-9a-fA-F]+$');
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview3SocketsResourceTypes on WASIPreview3SocketsHost {
   /// Returns the actual nominal type owned by this host.
-  WASIComponentResourceType<Object>? canonicalResourceType(
-    String resourceName,
-  ) => switch (resourceName) {
-    'tcp-socket' => _tcpType,
-    'udp-socket' => _udpType,
-    _ => null,
-  };
+  ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
+      switch (resourceName) {
+        'tcp-socket' => _tcpType,
+        'udp-socket' => _udpType,
+        _ => null,
+      };
 }

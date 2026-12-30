@@ -60,7 +60,7 @@ void main() {
       'WasmImports',
       'WasiPreview1',
       'WasiRunner',
-      'WasmComponentInstance',
+      'ComponentInstance',
       'WasmCanonicalAbi',
       'WasmFeatureSet',
       'WasmFeatureProfile',

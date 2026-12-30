@@ -28,7 +28,7 @@ Future<void> main(List<String> args) async {
 
     // Group re-exports by identity so each declaration appears only once.
     final exports = <Element, List<String>>{};
-    for (final name in ['wasd', 'wasm', 'wasi']) {
+    for (final name in ['wasd', 'wasm', 'component', 'wasi']) {
       final namespace = await symbols('package:wasd/$name.dart');
       for (final element in namespace.values) {
         (exports[element] ??= []).add(name);

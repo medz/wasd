@@ -7,8 +7,8 @@ import 'component_host.dart';
 import 'http.dart';
 
 /// Binds the standard Preview3 imports and resource identities.
-ComponentRuntime preview3Runtime({
-  required WasmComponent component,
+LinkedComponent preview3Runtime({
+  required Component component,
   WasmStore? store,
   required WASIPreview3ComponentHost host,
 }) => versionedRuntime(
@@ -41,7 +41,7 @@ final class WASIPreview3CommandRunner {
   final WasmStore? store;
 
   /// Instantiates [component] and invokes its exported async `wasi:cli/run`.
-  Future<WASIPreview3CommandResult> run(WasmComponent component) async {
+  Future<WASIPreview3CommandResult> run(Component component) async {
     final runtime = preview3Runtime(
       component: component,
       host: host,
@@ -50,7 +50,7 @@ final class WASIPreview3CommandRunner {
     try {
       final exitCode = await runComponentCommand(runtime, preview3Versions);
       return WASIPreview3CommandResult(exitCode: exitCode);
-    } on WasmComponentExecutionException catch (error, stack) {
+    } on ComponentExecutionException catch (error, stack) {
       Error.throwWithStackTrace(
         WASIPreview3ComponentExecutionException(error.message),
         stack,
@@ -70,15 +70,15 @@ final class WASIPreview3ServiceRunner {
   /// Budget shared by all Core modules and executions of this runner.
   final WasmStore? store;
 
-  WasmComponent? _component;
-  ComponentRuntime? _runtime;
-  final _runtimes = <ComponentRuntime>[];
+  Component? _component;
+  LinkedComponent? _runtime;
+  final _runtimes = <LinkedComponent>[];
   bool _disposed = false;
 
   /// Instantiates [component] and invokes its exported async HTTP handler for
   /// [request].
   Future<WASIPreview3HttpResult<WASIPreview3HttpResponse>> handle(
-    WasmComponent component,
+    Component component,
     WASIPreview3HttpRequest request,
   ) async {
     if (_disposed) throw StateError('Preview3 service runner is disposed.');
@@ -103,9 +103,9 @@ final class WASIPreview3ServiceRunner {
           preview3Versions,
           [requestHandle],
         );
-        if (result is! WasmComponentValueData ||
-            result.kind != WasmComponentValueDataKind.result) {
-          throw WasmComponentExecutionException(
+        if (result is! ComponentValueData ||
+            result.kind != ComponentValueDataKind.result) {
+          throw ComponentExecutionException(
             'wasi:http/handler.handle returned an invalid result.',
           );
         }
@@ -125,7 +125,7 @@ final class WASIPreview3ServiceRunner {
       return const WASIPreview3HttpResult<WASIPreview3HttpResponse>.error(
         'internal-error',
       );
-    } on WasmComponentExecutionException catch (error, stack) {
+    } on ComponentExecutionException catch (error, stack) {
       Error.throwWithStackTrace(
         WASIPreview3ComponentExecutionException(error.message),
         stack,
@@ -166,27 +166,27 @@ int _componentResourceHandle(Object? value) {
     int() when value >= 0 && value <= 0xffffffff => value,
     BigInt() when value >= BigInt.zero && value <= BigInt.from(0xffffffff) =>
       value.toInt(),
-    WasmComponentValueData(kind: WasmComponentValueDataKind.integer) =>
+    ComponentValueData(kind: ComponentValueDataKind.integer) =>
       _componentResourceHandle(value.integer),
-    _ => throw WasmComponentExecutionException(
+    _ => throw ComponentExecutionException(
       'wasi:http/handler.handle returned an invalid response resource.',
     ),
   };
 }
 
 String _preview3HttpErrorCode(Object? value) {
-  if (value is WasmComponentValueData &&
-      value.kind == WasmComponentValueDataKind.variant) {
+  if (value is ComponentValueData &&
+      value.kind == ComponentValueDataKind.variant) {
     return value.label ?? 'internal-error';
   }
-  throw const WasmComponentExecutionException(
+  throw const ComponentExecutionException(
     'wasi:http/handler.handle returned an invalid error-code.',
   );
 }
 
 /// Thrown when a Preview3 component cannot be linked or executed.
 final class WASIPreview3ComponentExecutionException
-    extends WasmComponentExecutionException {
+    extends ComponentExecutionException {
   /// Creates an execution exception with [message].
   const WASIPreview3ComponentExecutionException(super.message);
 }

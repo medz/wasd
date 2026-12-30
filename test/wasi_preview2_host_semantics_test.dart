@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
 import 'package:wasd/src/wasi/preview2/native/default_hosts_stub.dart'
     as portable;
-import 'package:wasd/wasm.dart';
 
 import 'support/preview2_sockets.dart' as p2;
 
@@ -34,7 +34,7 @@ world test {
 ''';
       final host = WASIPreview2ComponentHost();
       final program = host.bindWitWorld(
-        WASIComponentWitDocument.parse(source),
+        WitDocument.parse(source),
         worldName: 'test',
       );
 
@@ -43,8 +43,8 @@ world test {
         const <Object?>[],
       );
 
-      expect(seed, isA<WasmComponentValueData>());
-      expect((seed! as WasmComponentValueData).items, hasLength(2));
+      expect(seed, isA<ComponentValueData>());
+      expect((seed! as ComponentValueData).items, hasLength(2));
     });
 
     test('returns exactly the requested Preview2 random byte length', () {
@@ -56,9 +56,9 @@ world test {
         'wasi:random/insecure@0.2.12.get-insecure-random-bytes',
       ]) {
         final bytes = imports[name]!(<Object?>[length]);
-        expect(bytes, isA<WasmComponentValueData>(), reason: name);
+        expect(bytes, isA<ComponentValueData>(), reason: name);
         expect(
-          (bytes! as WasmComponentValueData).items,
+          (bytes! as ComponentValueData).items,
           hasLength(length.toInt()),
           reason: name,
         );
@@ -98,14 +98,14 @@ world test {
           .standardImports['wasi:io/poll@0.2.12.poll']!;
 
       expect(
-        () => poll(<Object?>[p2.listValue(const <WasmComponentValueData>[])]),
+        () => poll(<Object?>[p2.listValue(const <ComponentValueData>[])]),
         throwsStateError,
       );
     });
 
     group('stable stream operations', () {
       late WASIPreview2StreamsHost streams;
-      late Map<String, WASIComponentWitAdapterCallback> imports;
+      late Map<String, WitAdapterCallback> imports;
       late int baselineResources;
 
       setUp(() {
@@ -119,14 +119,14 @@ world test {
         expect(streams.table.activeCount, baselineResources);
       });
 
-      Future<WasmComponentValueData> invoke(
+      Future<ComponentValueData> invoke(
         String name,
         List<Object?> args,
       ) async =>
           (await imports['wasi:io/streams@0.2.12.$name']!(args))!
-              as WasmComponentValueData;
+              as ComponentValueData;
 
-      void expectIoFailure(WasmComponentValueData result, String diagnostic) {
+      void expectIoFailure(ComponentValueData result, String diagnostic) {
         expect(p2.resultError(result), 'last-operation-failed');
         final error = p2.resultHandle(result.associatedValue!);
         expect(
@@ -208,10 +208,7 @@ world test {
             expect(permit.associatedValue!.integer, BigInt.two);
             final written = await invoke('output-stream.write', <Object?>[
               handle,
-              p2.listValue(<WasmComponentValueData>[
-                p2.integer(5),
-                p2.integer(8),
-              ]),
+              p2.listValue(<ComponentValueData>[p2.integer(5), p2.integer(8)]),
             ]);
             expect(written.isOk, isTrue);
 
@@ -412,7 +409,7 @@ world test {
         imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses']!(
               <Object?>[network, 'example.test'],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final pollable =
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.subscribe']!(
@@ -425,7 +422,7 @@ world test {
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                 <Object?>[stream],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'would-block',
       );
@@ -452,7 +449,7 @@ world test {
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                 <Object?>[stream],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
@@ -482,13 +479,13 @@ world test {
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses']!(
                   <Object?>[network, name],
                 )!
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(p2.resultError(resolved), isNull, reason: name);
         final next =
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                   <Object?>[p2.resultHandle(resolved)],
                 )!
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(p2.resultError(next), isNull, reason: name);
         expect(next.associatedValue!.isSome, isTrue, reason: name);
         expect(next.associatedValue!.associatedValue!.label, family);
@@ -498,14 +495,14 @@ world test {
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses']!(
                 <Object?>[network, '::ffff:192.0.2.1'],
               )!
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(p2.resultError(mapped), isNull);
       expect(
         p2.resultError(
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                 <Object?>[p2.resultHandle(mapped)],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'name-unresolvable',
       );
@@ -551,7 +548,7 @@ world test {
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses']!(
                   <Object?>[network, name],
                 )!
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(p2.resultError(result), 'invalid-argument', reason: name);
       }
 
@@ -594,7 +591,7 @@ world test {
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses']!(
                   <Object?>[network, name],
                 )!
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(p2.resultError(result), isNull, reason: name);
       }
 
@@ -632,21 +629,21 @@ world test {
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses']!(
                 <Object?>[network, 'example.test'],
               )!
-              as WasmComponentValueData;
+              as ComponentValueData;
       final stream = p2.resultHandle(resolved);
 
       final first =
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                 <Object?>[stream],
               )!
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(p2.resultError(first), isNull);
       expect(first.associatedValue!.associatedValue!.label, 'ipv4');
       final exhausted =
           imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                 <Object?>[stream],
               )!
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(p2.resultError(exhausted), isNull);
       expect(exhausted.associatedValue!.isSome, isFalse);
     });
@@ -673,7 +670,7 @@ world test {
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses']!(
                   <Object?>[network, 'example.test'],
                 )!
-                as WasmComponentValueData;
+                as ComponentValueData;
         final stream = p2.resultHandle(resolved);
 
         expect(
@@ -681,7 +678,7 @@ world test {
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                   <Object?>[stream],
                 )!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'would-block',
         );
@@ -691,7 +688,7 @@ world test {
             imports['wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address']!(
                   <Object?>[stream],
                 )!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           errorCode,
         );
@@ -712,7 +709,7 @@ world test {
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       expect(
@@ -722,7 +719,7 @@ world test {
                 network,
                 p2.ipv4SocketAddress(port: 9),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
@@ -731,7 +728,7 @@ world test {
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(
                 <Object?>[socket],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'connection-refused',
       );
@@ -742,7 +739,7 @@ world test {
                 network,
                 p2.ipv4SocketAddress(port: 9),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -767,7 +764,7 @@ world test {
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       expect(
@@ -777,7 +774,7 @@ world test {
                 0,
                 p2.ipv4SocketAddress(port: 3000),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-argument',
       );
@@ -788,7 +785,7 @@ world test {
                 firstNetwork,
                 p2.ipv4SocketAddress(port: 3000),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
@@ -797,7 +794,7 @@ world test {
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-bind']!(<Object?>[
                 socket,
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
@@ -808,7 +805,7 @@ world test {
                 secondNetwork,
                 p2.ipv4SocketAddress(port: 3001),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
@@ -827,7 +824,7 @@ world test {
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
         socket,
@@ -848,7 +845,7 @@ world test {
                   socket,
                   p2.enumValue(label, index),
                 ])!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'not-supported',
         );
@@ -860,7 +857,7 @@ world test {
                 socket,
                 p2.enumValue('both', 2),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
@@ -881,7 +878,7 @@ world test {
         imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
         socket,
@@ -896,14 +893,14 @@ world test {
               socket,
               p2.some(p2.ipv4SocketAddress(port: 9000)),
             ])!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final second = p2.resultPair(
         imports['wasi:sockets/udp@0.2.0.udp-socket.stream']!(<Object?>[
               socket,
               p2.none(),
             ])!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       expect(
@@ -911,7 +908,7 @@ world test {
           imports['wasi:sockets/udp@0.2.0.incoming-datagram-stream.receive']!(
                 <Object?>[first.$1, BigInt.one],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -920,7 +917,7 @@ world test {
           imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.check-send']!(
                 <Object?>[first.$2],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -929,7 +926,7 @@ world test {
           imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.check-send']!(
                 <Object?>[second.$2],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
@@ -938,7 +935,7 @@ world test {
           imports['wasi:sockets/udp@0.2.0.udp-socket.remote-address']!(
                 <Object?>[socket],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -963,7 +960,7 @@ world test {
       expect(
         () => send(<Object?>[
           streams.$3,
-          p2.listValue(<WasmComponentValueData>[datagram]),
+          p2.listValue(<ComponentValueData>[datagram]),
         ]),
         throwsStateError,
       );
@@ -972,7 +969,7 @@ world test {
       expect(
         () => send(<Object?>[
           streams.$3,
-          p2.listValue(<WasmComponentValueData>[datagram, datagram]),
+          p2.listValue(<ComponentValueData>[datagram, datagram]),
         ]),
         throwsStateError,
       );
@@ -982,16 +979,16 @@ world test {
         p2.resultError(
           send(<Object?>[
                 streams.$3,
-                p2.listValue(<WasmComponentValueData>[datagram]),
+                p2.listValue(<ComponentValueData>[datagram]),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
       expect(
         () => send(<Object?>[
           streams.$3,
-          p2.listValue(<WasmComponentValueData>[datagram]),
+          p2.listValue(<ComponentValueData>[datagram]),
         ]),
         throwsStateError,
       );
@@ -1015,13 +1012,13 @@ world test {
         p2.resultError(
           send(<Object?>[
                 connected.$3,
-                p2.listValue(<WasmComponentValueData>[
+                p2.listValue(<ComponentValueData>[
                   p2.outgoingDatagram(
                     p2.some(p2.ipv4SocketAddress(port: 9001)),
                   ),
                 ]),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-argument',
       );
@@ -1031,11 +1028,11 @@ world test {
         p2.resultError(
           send(<Object?>[
                 connected.$3,
-                p2.listValue(<WasmComponentValueData>[
+                p2.listValue(<ComponentValueData>[
                   p2.outgoingDatagram(p2.none()),
                 ]),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
@@ -1047,16 +1044,16 @@ world test {
         p2.resultError(
           send(<Object?>[
                 unconnected.$3,
-                p2.listValue(<WasmComponentValueData>[
+                p2.listValue(<ComponentValueData>[
                   p2.outgoingDatagram(p2.none()),
                 ]),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-argument',
       );
 
-      for (final invalidAddress in <WasmComponentValueData>[
+      for (final invalidAddress in <ComponentValueData>[
         p2.ipv4SocketAddress(port: 0),
         p2.ipv4SocketAddress(port: 9002, a: 0, b: 0, c: 0, d: 0),
       ]) {
@@ -1065,11 +1062,11 @@ world test {
           p2.resultError(
             send(<Object?>[
                   unconnected.$3,
-                  p2.listValue(<WasmComponentValueData>[
+                  p2.listValue(<ComponentValueData>[
                     p2.outgoingDatagram(p2.some(invalidAddress)),
                   ]),
                 ])!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'invalid-argument',
         );
@@ -1083,7 +1080,7 @@ world test {
       final imports = sockets.imports;
       final bound = _boundUdpStreams(sockets, p2.none());
 
-      for (final invalidAddress in <WasmComponentValueData>[
+      for (final invalidAddress in <ComponentValueData>[
         p2.ipv4SocketAddress(port: 0),
         p2.ipv4SocketAddress(port: 9000, a: 0, b: 0, c: 0, d: 0),
       ]) {
@@ -1093,7 +1090,7 @@ world test {
                   bound.$1,
                   p2.some(invalidAddress),
                 ])!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'invalid-argument',
         );
@@ -1121,13 +1118,13 @@ world test {
           imports['wasi:sockets/udp@0.2.0.outgoing-datagram-stream.send']!(
                 <Object?>[
                   streams.$3,
-                  p2.listValue(<WasmComponentValueData>[
+                  p2.listValue(<ComponentValueData>[
                     p2.outgoingDatagram(p2.none(), data: const [1]),
                     p2.outgoingDatagram(p2.none(), data: const [2]),
                   ]),
                 ],
               )!
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(p2.resultError(result), isNull);
       expect(result.associatedValue!.integer, BigInt.one);
@@ -1149,10 +1146,10 @@ world test {
           imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
                 <Object?>[p2.enumValue('ipv4', 0)],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
 
-        for (final invalidAddress in <WasmComponentValueData>[
+        for (final invalidAddress in <ComponentValueData>[
           p2.ipv4SocketAddress(port: 0),
           p2.ipv4SocketAddress(port: 9000, a: 0, b: 0, c: 0, d: 0),
           p2.ipv4SocketAddress(port: 9000, a: 224, b: 0, c: 0, d: 1),
@@ -1163,7 +1160,7 @@ world test {
               imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(
                     <Object?>[socket, network, invalidAddress],
                   )!
-                  as WasmComponentValueData,
+                  as ComponentValueData,
             ),
             'invalid-argument',
           );
@@ -1174,7 +1171,7 @@ world test {
           imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
                 <Object?>[p2.enumValue('ipv6', 1)],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         expect(
           p2.resultError(
@@ -1190,7 +1187,7 @@ world test {
                     ),
                   ],
                 )!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'invalid-argument',
         );
@@ -1200,7 +1197,7 @@ world test {
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(
                   <Object?>[socket, network, p2.ipv4SocketAddress(port: 9000)],
                 )!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isNull,
         );
@@ -1231,7 +1228,7 @@ world test {
           imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
                 <Object?>[p2.enumValue('ipv4', 0)],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         final pollable =
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.subscribe']!(<Object?>[
@@ -1269,7 +1266,7 @@ world test {
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-bind']!(<Object?>[
                   socket,
                 ])!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isNull,
         );
@@ -1283,7 +1280,7 @@ world test {
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen']!(
                   <Object?>[socket],
                 )!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'would-block',
         );
@@ -1298,7 +1295,7 @@ world test {
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen']!(
                   <Object?>[socket],
                 )!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isNull,
         );
@@ -1327,7 +1324,7 @@ world test {
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final pollable =
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.subscribe']!(<Object?>[
@@ -1351,7 +1348,7 @@ world test {
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen']!(<Object?>[
                 socket,
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'address-in-use',
       );
@@ -1360,7 +1357,7 @@ world test {
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-listen']!(<Object?>[
                 socket,
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -1372,7 +1369,7 @@ world test {
                 network,
                 p2.ipv4SocketAddress(port: 9000),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -1382,7 +1379,7 @@ world test {
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen']!(<Object?>[
                 socket,
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'not-in-progress',
       );
@@ -1391,7 +1388,7 @@ world test {
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.accept']!(<Object?>[
                 socket,
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -1437,7 +1434,7 @@ world test {
           imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
                 <Object?>[p2.enumValue('ipv4', 0)],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         final pollable =
             imports['wasi:sockets/udp@0.2.0.udp-socket.subscribe']!(<Object?>[
@@ -1467,7 +1464,7 @@ world test {
             imports['wasi:sockets/udp@0.2.0.udp-socket.finish-bind']!(<Object?>[
                   socket,
                 ])!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isNull,
         );
@@ -1484,13 +1481,13 @@ world test {
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final udp = p2.resultHandle(
         imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final tcpPollable =
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.subscribe']!(<Object?>[
@@ -1531,7 +1528,7 @@ world test {
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
         socket,
@@ -1542,7 +1539,7 @@ world test {
         imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(<Object?>[
               socket,
             ])!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final inputPollable =
           sockets
@@ -1610,7 +1607,7 @@ world test {
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
         listeningSocket,
@@ -1628,13 +1625,13 @@ world test {
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-listen']!(<Object?>[
                 listeningSocket,
               ])!
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(p2.resultError(finishListen), isNull);
       final accepted = p2.resultTriple(
         imports['wasi:sockets/tcp@0.2.0.tcp-socket.accept']!(<Object?>[
               listeningSocket,
             ])!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       expect(
@@ -1718,7 +1715,7 @@ world test {
     });
 
     test('socket child resources clean up in dependency order', () async {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       final backend = _ClosableSocketsBackend();
       final sockets = WASIPreview2SocketsHost(table: table, backend: backend);
       await table.runScoped(() {
@@ -1732,7 +1729,7 @@ world test {
           imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
                 <Object?>[p2.enumValue('ipv4', 0)],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
           tcp,
@@ -1743,7 +1740,7 @@ world test {
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(
                 <Object?>[tcp],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         sockets
             .streamsHost
@@ -1760,7 +1757,7 @@ world test {
           imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
                 <Object?>[p2.enumValue('ipv4', 0)],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
           udp,
@@ -1775,7 +1772,7 @@ world test {
                 udp,
                 p2.none(),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         imports['wasi:sockets/udp@0.2.0.incoming-datagram-stream.subscribe']!(
           <Object?>[udpStreams.$1],
@@ -1803,13 +1800,13 @@ world test {
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final udp = p2.resultHandle(
         imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
@@ -1821,7 +1818,7 @@ world test {
         imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(<Object?>[
               tcp,
             ])!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
         udp,
@@ -2137,7 +2134,7 @@ final class _ClosableUdpBinding implements WASIPreview2UdpBinding {
 
 (int, int, int) _boundUdpStreams(
   WASIPreview2SocketsHost sockets,
-  WasmComponentValueData remoteAddress,
+  ComponentValueData remoteAddress,
 ) {
   final imports = sockets.imports;
   final network =
@@ -2149,7 +2146,7 @@ final class _ClosableUdpBinding implements WASIPreview2UdpBinding {
     imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
           <Object?>[p2.enumValue('ipv4', 0)],
         )!
-        as WasmComponentValueData,
+        as ComponentValueData,
   );
   imports['wasi:sockets/udp@0.2.0.udp-socket.start-bind']!(<Object?>[
     socket,
@@ -2160,14 +2157,14 @@ final class _ClosableUdpBinding implements WASIPreview2UdpBinding {
       imports['wasi:sockets/udp@0.2.0.udp-socket.finish-bind']!(<Object?>[
             socket,
           ])!
-          as WasmComponentValueData;
+          as ComponentValueData;
   expect(p2.resultError(finish), isNull);
   final streams = p2.resultPair(
     imports['wasi:sockets/udp@0.2.0.udp-socket.stream']!(<Object?>[
           socket,
           remoteAddress,
         ])!
-        as WasmComponentValueData,
+        as ComponentValueData,
   );
   return (socket, streams.$1, streams.$2);
 }

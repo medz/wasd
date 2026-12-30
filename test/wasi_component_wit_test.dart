@@ -3,9 +3,9 @@ import 'package:wasd/src/component/wit_adapter.dart';
 import 'package:wasd/src/component/wit_document.dart';
 
 void main() {
-  group('WASIComponentWitDocument', () {
+  group('WitDocument', () {
     test('retains external IDs without interpreting quoted URL comments', () {
-      final document = WASIComponentWitDocument.parse(r'''
+      final document = WitDocument.parse(r'''
 interface store {
   @external-id("https://host/a/*b*/(c)")
   get: func() -> u32;
@@ -49,7 +49,7 @@ world command {
     });
 
     test('decodes Core name string escapes and empty external IDs', () {
-      final document = WASIComponentWitDocument.parse(r'''
+      final document = WitDocument.parse(r'''
 interface store {
   @external-id("\e2\98\83\u{1f642}\n\t\r\"\'\\") get: func();
   @external-id("") put: func();
@@ -73,8 +73,8 @@ world command { import store; }
             '/* A${character}B */ interface store {}',
           ]) {
             expect(
-              () => WASIComponentWitDocument.parse(source),
-              throwsA(isA<WASIComponentWitParseException>()),
+              () => WitDocument.parse(source),
+              throwsA(isA<WitParseException>()),
               reason: 'raw U+${scalar.toRadixString(16)}',
             );
           }
@@ -89,7 +89,7 @@ world command { import store; }
         r'\u{85}',
         r'\c2\85',
       ]) {
-        final document = WASIComponentWitDocument.parse(
+        final document = WitDocument.parse(
           'interface store { @external-id("$spelling") get: func(); }',
         );
         expect(
@@ -100,7 +100,7 @@ world command { import store; }
         );
       }
       expect(
-        WASIComponentWitDocument.parse(
+        WitDocument.parse(
           'interface store {\n\r\tget: func(); }',
         ).interfaces.single.functions.single.name,
         'get',
@@ -120,10 +120,9 @@ world command { import store; }
         '@external-id("unterminated)',
       ]) {
         expect(
-          () => WASIComponentWitDocument.parse(
-            'interface store { $annotation get: func(); }',
-          ),
-          throwsA(isA<WASIComponentWitParseException>()),
+          () =>
+              WitDocument.parse('interface store { $annotation get: func(); }'),
+          throwsA(isA<WitParseException>()),
           reason: annotation,
         );
       }
@@ -132,7 +131,7 @@ world command { import store; }
     test(
       'keeps direct function and inline interface external ID boundaries',
       () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 world command {
   @external-id("https://host/slugify") import slugify: func(text: string) -> string;
   @external-id("Handler") export handler: interface { run: func(); }
@@ -148,11 +147,11 @@ world command {
 
     test('distinguishes a namespace token from a spaced plain label', () {
       expect(
-        () => WASIComponentWitDocument.parse('''
+        () => WitDocument.parse('''
 interface store {}
 world command { import one:store; }
 '''),
-        throwsA(isA<WASIComponentWitParseException>()),
+        throwsA(isA<WitParseException>()),
       );
     });
 
@@ -164,15 +163,15 @@ world command { import one:store; }
         'interface types { type t = u32; } interface store { @external-id("X") use types.{t}; }',
       ]) {
         expect(
-          () => WASIComponentWitDocument.parse(source),
-          throwsA(isA<WASIComponentWitParseException>()),
+          () => WitDocument.parse(source),
+          throwsA(isA<WitParseException>()),
           reason: source,
         );
       }
     });
 
     test('retains include renaming and qualified named interface targets', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface store { get: func() -> u32; }
 world base { import cache: store; }
 world command {
@@ -188,7 +187,7 @@ world command {
     });
 
     test('binds map signatures with aliases and nested record values', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 package acme:maps;
 interface tables {
   type key = string;
@@ -198,20 +197,20 @@ interface tables {
 }
 world command { import tables; }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
       );
 
       expect(functions.single.signature.canBind, isTrue);
-      expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+      expect(witAdapterBindingErrors(functions), isEmpty);
       final parameter = functions.single.signature.params.single.type;
-      expect(parameter.kind, WASIComponentWitAdapterValueKind.map);
+      expect(parameter.kind, WitAdapterValueKind.map);
       expect(parameter.key?.text, 'string');
-      expect(parameter.value?.kind, WASIComponentWitAdapterValueKind.record);
+      expect(parameter.value?.kind, WitAdapterValueKind.record);
       final result = functions.single.signature.result!;
-      expect(result.kind, WASIComponentWitAdapterValueKind.list);
-      expect(result.element?.kind, WASIComponentWitAdapterValueKind.map);
+      expect(result.kind, WitAdapterValueKind.list);
+      expect(result.element?.kind, WitAdapterValueKind.map);
     });
 
     test('accepts each scalar map key type', () {
@@ -228,11 +227,11 @@ world command { import tables; }
         'char',
         'string',
       ]) {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface tables { read: func(value: map<$key, u32>); }
 world command { import tables; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
+        final functions = witWorldFunctions(
           document,
           document.worldNamed('command')!,
         );
@@ -253,11 +252,11 @@ world command { import tables; }
         'map<u32, u32, u32>',
         'stream<map<string, future<u8>>>',
       ]) {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface tables { read: func(value: $type); }
 world command { import tables; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
+        final functions = witWorldFunctions(
           document,
           document.worldNamed('command')!,
         );
@@ -266,14 +265,14 @@ world command { import tables; }
     });
 
     test('rejects aliased composite map key types', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface tables {
   type key = tuple<u32>;
   read: func(value: map<key, u32>);
 }
 world command { import tables; }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
       );
@@ -304,10 +303,7 @@ world command {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(
-        source,
-        sourceName: 'command.wit',
-      );
+      final document = WitDocument.parse(source, sourceName: 'command.wit');
 
       expect(document.package?.namespace, 'wasi');
       expect(document.package?.name, 'cli');
@@ -346,7 +342,7 @@ world command {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final environment = document.interfaceNamed('environment')!;
 
       expect(environment.records.map((record) => record.name), ['entry']);
@@ -391,7 +387,7 @@ world command {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final environment = document.interfaceNamed('environment')!;
 
       expect(environment.flags.map((flags) => flags.name), ['permissions']);
@@ -440,7 +436,7 @@ world command {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final files = document.interfaceNamed('files')!;
 
       expect(files.resources.map((resource) => resource.name), ['descriptor']);
@@ -475,7 +471,7 @@ world imports {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final clock = document.interfaceNamed('monotonic-clock')!;
 
       expect(clock.typeAliases.map((alias) => alias.name), [
@@ -515,10 +511,7 @@ world command {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(
-        source,
-        sourceName: 'wasi-cli.wit',
-      );
+      final document = WitDocument.parse(source, sourceName: 'wasi-cli.wit');
       final run = document.interfaceNamed('run')!;
       final stdout = document.interfaceNamed('stdout')!;
       final world = document.worldNamed('command')!;
@@ -553,7 +546,7 @@ world imports {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final types = document.interfaceNamed('types')!;
 
       expect(types.functions.map((function) => function.name), [
@@ -583,7 +576,7 @@ world demo {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
 
       expect(document.interfaceNamed('types'), isNotNull);
       expect(document.worldNamed('demo')?.imports.single.target.text, 'types');
@@ -603,7 +596,7 @@ world demo {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final world = document.worldNamed('demo')!;
 
       expect(document.interfaceNamed('type'), isNotNull);
@@ -612,7 +605,7 @@ world demo {
     });
 
     test('canonicalizes escaped declaration and use names', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 package %probe:%escaped@1.0.0;
 interface %types {
   type %count = u32;
@@ -657,7 +650,7 @@ world %command { include %base with { %named as %renamed } import %types; }
       ('demo', '%demo'),
     ]) {
       test('escaped interface reference $declaration matches $reference', () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface $declaration { run: func(); }
 world command { import $reference; }
 ''');
@@ -667,7 +660,7 @@ world command { import $reference; }
     }
 
     test('escaped keyword identifiers remain function names', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface demo {
   %type: func(%flags: u32);
   %interface: func(%type: string);
@@ -683,12 +676,12 @@ world command { import demo; }
     test('escaped and unescaped function names conflict semantically', () {
       expect(
         () {
-          final document = WASIComponentWitDocument.parse('''
+          final document = WitDocument.parse('''
 interface demo { run: func(); %run: func(); }
 world command { import demo; }
 ''');
-          WASIComponentWitAdapterProgram.bind(
-            wasiComponentWitWorldFunctions(document, document.worlds.single),
+          WitAdapterProgram.bind(
+            witWorldFunctions(document, document.worlds.single),
             imports: {'demo.run': (_) => null, 'demo.%run': (_) => null},
           );
         },
@@ -708,7 +701,7 @@ interface demo {
 }
 world command { @external-id("world.%name") import named: demo; }
 ''';
-      final document = WASIComponentWitDocument.parse(
+      final document = WitDocument.parse(
         source,
         sourceName: 'escaped-source.wit',
       );
@@ -730,7 +723,7 @@ world command { @external-id("world.%name") import named: demo; }
         test(
           'keeps a constructor distinct from its named function static=$isStatic',
           () {
-            final document = WASIComponentWitDocument.parse('''
+            final document = WitDocument.parse('''
 interface demo {
   resource token {
     constructor(value: u32);
@@ -762,7 +755,7 @@ world command { import demo; }
       test(
         'keeps free constructor names and constructor resource names separate',
         () {
-          final document = WASIComponentWitDocument.parse('''
+          final document = WitDocument.parse('''
 interface %demo {
   %constructor: func(value: u32) -> u32;
   resource %constructor {
@@ -800,10 +793,9 @@ interface io {}
 ''';
 
       expect(
-        () =>
-            WASIComponentWitDocument.parse(source, sourceName: 'duplicate.wit'),
+        () => WitDocument.parse(source, sourceName: 'duplicate.wit'),
         throwsA(
-          isA<WASIComponentWitParseException>()
+          isA<WitParseException>()
               .having((error) => error.diagnostic.line, 'line', 3)
               .having(
                 (error) => error.toString(),
@@ -828,9 +820,9 @@ world demo {
 ''';
 
       expect(
-        () => WASIComponentWitDocument.parse(source, sourceName: 'missing.wit'),
+        () => WitDocument.parse(source, sourceName: 'missing.wit'),
         throwsA(
-          isA<WASIComponentWitParseException>()
+          isA<WitParseException>()
               .having((error) => error.diagnostic.line, 'line', 4)
               .having(
                 (error) => error.toString(),
@@ -856,13 +848,13 @@ world demo {
 }
 ''';
 
-      final document = WASIComponentWitDocument.parse(
+      final document = WitDocument.parse(
         source,
         sourceName: 'unresolved-qualified.wit',
       );
 
       expect(
-        () => wasiComponentWitWorldFunctions(
+        () => witWorldFunctions(
           document,
           document.worldNamed('demo')!,
           resolveTarget: (_) => null,

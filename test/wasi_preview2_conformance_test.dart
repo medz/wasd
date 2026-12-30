@@ -4,6 +4,7 @@ import 'dart:math' as math;
 // Fixture provenance is verified by SHA-256 before execution.
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart';
 
@@ -72,7 +73,7 @@ void main() {
   test(
     'a command stops before invoking imports when fuel is exhausted',
     () async {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         base64Decode(_nameAttributesCommandBase64),
       );
       final random = _CountingRandom();
@@ -87,7 +88,7 @@ void main() {
   );
 
   test('executes attributed interface imports by their externnames', () async {
-    final component = WasmComponent.decode(
+    final component = Component.decode(
       base64Decode(_nameAttributesCommandBase64),
     );
     expect(component.validate(), isEmpty);
@@ -113,7 +114,7 @@ void main() {
 
     test('executes with wasd', () async {
       final bytes = await readFixture(_fixturePath);
-      final component = WasmComponent.decode(bytes);
+      final component = Component.decode(bytes);
       final host = hasDartIoRuntime
           ? WASIPreview2ComponentHost.native(args: [_fixturePath])
           : WASI.preview2(args: [_fixturePath]);
@@ -129,8 +130,8 @@ void main() {
       'executes across hosts sharing one component resource table',
       () async {
         final bytes = await readFixture(_fixturePath);
-        final component = WasmComponent.decode(bytes);
-        final componentHost = WASIComponentHost();
+        final component = Component.decode(bytes);
+        final componentHost = ComponentHost();
         final first = WASIPreview2ComponentHost(componentHost: componentHost);
         final second = WASIPreview2ComponentHost(componentHost: componentHost);
 
@@ -150,8 +151,8 @@ void main() {
 
     test('executes concurrently across one shared component host', () async {
       final bytes = await readFixture(_fixturePath);
-      final component = WasmComponent.decode(bytes);
-      final componentHost = WASIComponentHost();
+      final component = Component.decode(bytes);
+      final componentHost = ComponentHost();
       final first = WASIPreview2ComponentHost(componentHost: componentHost);
       final second = WASIPreview2ComponentHost(componentHost: componentHost);
 
@@ -175,12 +176,12 @@ void main() {
       expect(sha256.convert(source).toString(), _exitWithCodeSourceSha256);
       expect(bytes, hasLength(488));
       expect(sha256.convert(bytes).toString(), _exitWithCodeFixtureSha256);
-      expect(WasmComponent.decode(bytes).validate(), isEmpty);
+      expect(Component.decode(bytes).validate(), isEmpty);
     });
 
     test('returns the requested process exit code', () async {
       final bytes = await readFixture(_exitWithCodeFixturePath);
-      final component = WasmComponent.decode(bytes);
+      final component = Component.decode(bytes);
       final host = hasDartIoRuntime
           ? WASIPreview2ComponentHost.native()
           : WASI.preview2();
@@ -203,7 +204,7 @@ void main() {
           reason: artifact.key,
         );
         if (artifact.key.endsWith('.wasm')) {
-          final component = WasmComponent.decode(bytes);
+          final component = Component.decode(bytes);
           expect(component.validate(), isEmpty, reason: artifact.key);
           _expectFullCommandSurface(component);
         }
@@ -211,7 +212,7 @@ void main() {
     });
 
     test('returns exit-with-code through the complete command world', () async {
-      final component = WasmComponent.decode(
+      final component = Component.decode(
         await readFixture('$_fullExitPrefix.wasm'),
       );
       final host = WASIPreview2ComponentHost();
@@ -234,7 +235,7 @@ void main() {
             ? 'handles stdin EOF through the complete world'
             : 'copies binary stdin to stdout through the complete world',
         () async {
-          final component = WasmComponent.decode(
+          final component = Component.decode(
             await readFixture('$_fullStdioPrefix.wasm'),
           );
           final host = WASIPreview2ComponentHost(
@@ -254,17 +255,17 @@ void main() {
   });
 }
 
-void _expectFullCommandSurface(WasmComponent component) {
+void _expectFullCommandSurface(Component component) {
   expect(
     component.imports.map((item) => item.name),
     unorderedEquals(_fullCommandImports),
   );
   expect(
     component.imports.map((item) => item.descriptor.kind),
-    everyElement(WasmComponentExternKind.instance),
+    everyElement(ComponentExternKind.instance),
   );
   expect(component.exports.map((item) => item.name), ['wasi:cli/run@0.2.12']);
-  expect(component.exports.single.sort.kind, WasmComponentSortKind.instance);
+  expect(component.exports.single.sort.kind, ComponentSortKind.instance);
   for (final resource in const <String, String>{
     'wasi:cli/terminal-input@0.2.12': 'terminal-input',
     'wasi:cli/terminal-output@0.2.12': 'terminal-output',
@@ -278,10 +279,10 @@ void _expectFullCommandSurface(WasmComponent component) {
     )!;
     final exports = type.instance!.declarations
         .map((declaration) => declaration.export)
-        .whereType<WasmComponentTypeExport>();
+        .whereType<ComponentTypeExport>();
     expect(
       exports.where(
-        (item) => item.descriptor.kind == WasmComponentExternKind.function,
+        (item) => item.descriptor.kind == ComponentExternKind.function,
       ),
       isEmpty,
       reason: resource.key,
@@ -289,10 +290,10 @@ void _expectFullCommandSurface(WasmComponent component) {
     final declaration = exports.singleWhere(
       (item) => item.name == resource.value,
     );
-    expect(declaration.descriptor.kind, WasmComponentExternKind.componentType);
+    expect(declaration.descriptor.kind, ComponentExternKind.componentType);
     expect(
       declaration.descriptor.boundKind,
-      WasmComponentExternBoundKind.subtypeResource,
+      ComponentExternBoundKind.subtypeResource,
     );
   }
 }

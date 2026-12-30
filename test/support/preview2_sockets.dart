@@ -1,75 +1,69 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
-WasmComponentValueData enumValue(String label, int index) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.enumeration,
-      rawBytes: Uint8List(0),
-      label: label,
-      index: index,
-    );
+ComponentValueData enumValue(String label, int index) => ComponentValueData(
+  kind: ComponentValueDataKind.enumeration,
+  rawBytes: Uint8List(0),
+  label: label,
+  index: index,
+);
 
-WasmComponentValueData integer(Object value) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.integer,
+ComponentValueData integer(Object value) => ComponentValueData(
+  kind: ComponentValueDataKind.integer,
   rawBytes: Uint8List(0),
   integer: value,
 );
 
-WasmComponentValueData tuple(List<WasmComponentValueData> items) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.tuple,
-      rawBytes: Uint8List(0),
-      items: items,
-    );
-
-WasmComponentValueData recordValue(List<WasmComponentValueData> items) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.record,
-      rawBytes: Uint8List(0),
-      items: items,
-    );
-
-WasmComponentValueData variant(
-  String label,
-  int index,
-  WasmComponentValueData value,
-) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.variant,
+ComponentValueData tuple(List<ComponentValueData> items) => ComponentValueData(
+  kind: ComponentValueDataKind.tuple,
   rawBytes: Uint8List(0),
-  label: label,
-  index: index,
-  associatedValue: value,
+  items: items,
 );
 
-WasmComponentValueData listValue(List<WasmComponentValueData> items) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.list,
+ComponentValueData recordValue(List<ComponentValueData> items) =>
+    ComponentValueData(
+      kind: ComponentValueDataKind.record,
       rawBytes: Uint8List(0),
       items: items,
     );
 
-WasmComponentValueData none() => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.option,
+ComponentValueData variant(String label, int index, ComponentValueData value) =>
+    ComponentValueData(
+      kind: ComponentValueDataKind.variant,
+      rawBytes: Uint8List(0),
+      label: label,
+      index: index,
+      associatedValue: value,
+    );
+
+ComponentValueData listValue(List<ComponentValueData> items) =>
+    ComponentValueData(
+      kind: ComponentValueDataKind.list,
+      rawBytes: Uint8List(0),
+      items: items,
+    );
+
+ComponentValueData none() => ComponentValueData(
+  kind: ComponentValueDataKind.option,
   rawBytes: Uint8List(0),
   index: 0,
   label: 'none',
   isSome: false,
 );
 
-WasmComponentValueData some(WasmComponentValueData value) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.option,
-      rawBytes: Uint8List(0),
-      index: 1,
-      label: 'some',
-      isSome: true,
-      associatedValue: value,
-    );
+ComponentValueData some(ComponentValueData value) => ComponentValueData(
+  kind: ComponentValueDataKind.option,
+  rawBytes: Uint8List(0),
+  index: 1,
+  label: 'some',
+  isSome: true,
+  associatedValue: value,
+);
 
-WasmComponentValueData ipv4SocketAddress({
+ComponentValueData ipv4SocketAddress({
   required int port,
   int a = 127,
   int b = 0,
@@ -78,18 +72,13 @@ WasmComponentValueData ipv4SocketAddress({
 }) => variant(
   'ipv4',
   0,
-  recordValue(<WasmComponentValueData>[
+  recordValue(<ComponentValueData>[
     integer(port),
-    tuple(<WasmComponentValueData>[
-      integer(a),
-      integer(b),
-      integer(c),
-      integer(d),
-    ]),
+    tuple(<ComponentValueData>[integer(a), integer(b), integer(c), integer(d)]),
   ]),
 );
 
-WasmComponentValueData ipv6SocketAddress({
+ComponentValueData ipv6SocketAddress({
   required int port,
   int a = 0,
   int b = 0,
@@ -104,10 +93,10 @@ WasmComponentValueData ipv6SocketAddress({
 }) => variant(
   'ipv6',
   1,
-  recordValue(<WasmComponentValueData>[
+  recordValue(<ComponentValueData>[
     integer(port),
     integer(flowInfo),
-    tuple(<WasmComponentValueData>[
+    tuple(<ComponentValueData>[
       integer(a),
       integer(b),
       integer(c),
@@ -121,18 +110,18 @@ WasmComponentValueData ipv6SocketAddress({
   ]),
 );
 
-WasmComponentValueData outgoingDatagram(
-  WasmComponentValueData remoteAddress, {
+ComponentValueData outgoingDatagram(
+  ComponentValueData remoteAddress, {
   List<int> data = const <int>[],
-}) => recordValue(<WasmComponentValueData>[
-  listValue(<WasmComponentValueData>[for (final byte in data) integer(byte)]),
+}) => recordValue(<ComponentValueData>[
+  listValue(<ComponentValueData>[for (final byte in data) integer(byte)]),
   remoteAddress,
 ]);
 
-int resultHandle(WasmComponentValueData result) =>
+int resultHandle(ComponentValueData result) =>
     (result.associatedValue!.integer! as num).toInt();
 
-(int, int) resultPair(WasmComponentValueData result) {
+(int, int) resultPair(ComponentValueData result) {
   final tuple = result.associatedValue!;
   return (
     (tuple.items[0].integer! as num).toInt(),
@@ -140,7 +129,7 @@ int resultHandle(WasmComponentValueData result) =>
   );
 }
 
-(int, int, int) resultTriple(WasmComponentValueData result) {
+(int, int, int) resultTriple(ComponentValueData result) {
   final tuple = result.associatedValue!;
   return (
     (tuple.items[0].integer! as num).toInt(),
@@ -149,14 +138,14 @@ int resultHandle(WasmComponentValueData result) =>
   );
 }
 
-String? resultError(WasmComponentValueData result) {
+String? resultError(ComponentValueData result) {
   if (result.isOk ?? result.index == 0) {
     return null;
   }
   return result.associatedValue?.label;
 }
 
-Future<WasmComponentValueData> finishTcpConnect(
+Future<ComponentValueData> finishTcpConnect(
   WASIPreview2SocketsHost sockets,
   int socket,
 ) async {
@@ -175,10 +164,10 @@ Future<WasmComponentValueData> finishTcpConnect(
   return sockets.imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(
         <Object?>[socket],
       )!
-      as WasmComponentValueData;
+      as ComponentValueData;
 }
 
-Future<WasmComponentValueData> finishUdpBind(
+Future<ComponentValueData> finishUdpBind(
   WASIPreview2SocketsHost sockets,
   int socket,
 ) async {
@@ -197,7 +186,7 @@ Future<WasmComponentValueData> finishUdpBind(
   return sockets.imports['wasi:sockets/udp@0.2.0.udp-socket.finish-bind']!(
         <Object?>[socket],
       )!
-      as WasmComponentValueData;
+      as ComponentValueData;
 }
 
 Future<void> waitUntil(bool Function() condition) async {

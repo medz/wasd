@@ -4,10 +4,10 @@ import 'resource_table.dart';
 import 'waitable_set.dart';
 
 /// Canonical return value used when a subtask operation has not resolved yet.
-const int wasiComponentSubtaskBlocked = 0xffffffff;
+const int componentSubtaskBlocked = 0xffffffff;
 
 /// Component Model subtask states.
-enum WASIComponentSubtaskState {
+enum ComponentSubtaskState {
   /// The subtask has been created but has not started receiving arguments.
   starting(0),
 
@@ -23,7 +23,7 @@ enum WASIComponentSubtaskState {
   /// The subtask was cancelled before returning a value.
   cancelledBeforeReturned(4);
 
-  const WASIComponentSubtaskState(this.code);
+  const ComponentSubtaskState(this.code);
 
   /// Canonical ABI integer state code.
   final int code;
@@ -33,21 +33,21 @@ enum WASIComponentSubtaskState {
 }
 
 /// Caller-side state for a Component Model subtask.
-final class WASIComponentSubtask {
+final class ComponentSubtask {
   /// Creates a subtask in [state].
-  WASIComponentSubtask({
+  ComponentSubtask({
     String name = 'subtask',
-    WASIComponentSubtaskState state = WASIComponentSubtaskState.starting,
-    void Function(WASIComponentSubtask subtask)? onCancel,
+    ComponentSubtaskState state = ComponentSubtaskState.starting,
+    void Function(ComponentSubtask subtask)? onCancel,
   }) : _name = name,
        _state = state,
        _onCancel = onCancel,
-       waitable = WASIComponentWaitable(name);
+       waitable = ComponentWaitable(name);
 
   final String _name;
   int? _handle;
-  WASIComponentSubtaskState _state;
-  void Function(WASIComponentSubtask subtask)? _onCancel;
+  ComponentSubtaskState _state;
+  void Function(ComponentSubtask subtask)? _onCancel;
   bool _cancellationRequested = false;
   Future<void> Function()? _resumeCancellation;
   bool _resolveDelivered = false;
@@ -58,13 +58,13 @@ final class WASIComponentSubtask {
   StackTrace? _failureStackTrace;
 
   /// Waitable used for `waitable.join` and `SUBTASK` events.
-  final WASIComponentWaitable waitable;
+  final ComponentWaitable waitable;
 
   /// Debug label used in diagnostics.
   String get name => _name;
 
   /// Current subtask state.
-  WASIComponentSubtaskState get state => _state;
+  ComponentSubtaskState get state => _state;
 
   /// Whether cancellation has already been requested.
   bool get cancellationRequested => _cancellationRequested;
@@ -81,19 +81,19 @@ final class WASIComponentSubtask {
   /// Result value returned by the callee task.
   Object? get result {
     if (!_hasResult) {
-      throw StateError('WASI component subtask $name has no returned result.');
+      throw StateError('Component subtask $name has no returned result.');
     }
     return _result;
   }
 
   /// Replaces the cancellation callback.
-  set onCancel(void Function(WASIComponentSubtask subtask)? callback) {
+  set onCancel(void Function(ComponentSubtask subtask)? callback) {
     _onCancel = callback;
   }
 
   /// Adds a cancellation callback without replacing an existing callback.
   void addCancellationListener(
-    void Function(WASIComponentSubtask subtask) callback,
+    void Function(ComponentSubtask subtask) callback,
   ) {
     final previous = _onCancel;
     if (previous == null) {
@@ -109,17 +109,15 @@ final class WASIComponentSubtask {
   /// Marks the subtask as started.
   void markStarted() {
     _requireNotDelivered();
-    if (_state != WASIComponentSubtaskState.starting) {
-      throw StateError(
-        'WASI component subtask $name cannot start from $_state.',
-      );
+    if (_state != ComponentSubtaskState.starting) {
+      throw StateError('Component subtask $name cannot start from $_state.');
     }
     if (_cancellationRequested) {
       throw StateError(
-        'WASI component subtask $name was asked to cancel before starting.',
+        'Component subtask $name was asked to cancel before starting.',
       );
     }
-    _state = WASIComponentSubtaskState.started;
+    _state = ComponentSubtaskState.started;
     _publishProgress();
   }
 
@@ -127,11 +125,11 @@ final class WASIComponentSubtask {
   void markReturned({Object? result, bool hasResult = false}) {
     _requireNotDelivered();
     if (resolved) {
-      throw StateError('WASI component subtask $name is already resolved.');
+      throw StateError('Component subtask $name is already resolved.');
     }
     _hasResult = hasResult;
     _result = result;
-    _state = WASIComponentSubtaskState.returned;
+    _state = ComponentSubtaskState.returned;
     _publishProgress();
   }
 
@@ -139,32 +137,28 @@ final class WASIComponentSubtask {
   void markFailed(Object error, StackTrace stackTrace) {
     _requireNotDelivered();
     if (resolved) {
-      throw StateError('WASI component subtask $name is already resolved.');
+      throw StateError('Component subtask $name is already resolved.');
     }
     _failure = error;
     _failureStackTrace = stackTrace;
-    _state = WASIComponentSubtaskState.returned;
+    _state = ComponentSubtaskState.returned;
     _publishProgress();
   }
 
   /// Confirms cancellation before the subtask started.
   void cancelBeforeStarted() {
     if (!_cancellationRequested) {
-      throw StateError(
-        'WASI component subtask $name has no cancellation request.',
-      );
+      throw StateError('Component subtask $name has no cancellation request.');
     }
-    _resolve(WASIComponentSubtaskState.cancelledBeforeStarted);
+    _resolve(ComponentSubtaskState.cancelledBeforeStarted);
   }
 
   /// Confirms cancellation after the subtask started but before returning.
   void cancelBeforeReturned() {
     if (!_cancellationRequested) {
-      throw StateError(
-        'WASI component subtask $name has no cancellation request.',
-      );
+      throw StateError('Component subtask $name has no cancellation request.');
     }
-    _resolve(WASIComponentSubtaskState.cancelledBeforeReturned);
+    _resolve(ComponentSubtaskState.cancelledBeforeReturned);
   }
 
   void _attachHandle(int handle) {
@@ -177,18 +171,16 @@ final class WASIComponentSubtask {
   void _requestCancellation() {
     _requireNotDelivered();
     if (_cancellationRequested) {
-      throw StateError(
-        'WASI component subtask $name was already asked to cancel.',
-      );
+      throw StateError('Component subtask $name was already asked to cancel.');
     }
     _cancellationRequested = true;
     _onCancel?.call(this);
   }
 
-  void _resolve(WASIComponentSubtaskState state) {
+  void _resolve(ComponentSubtaskState state) {
     _requireNotDelivered();
     if (resolved) {
-      throw StateError('WASI component subtask $name is already resolved.');
+      throw StateError('Component subtask $name is already resolved.');
     }
     _state = state;
     _publishProgress();
@@ -197,7 +189,7 @@ final class WASIComponentSubtask {
   int _deliverResolve() {
     if (!resolved || _resolveDelivered) {
       throw StateError(
-        'WASI component subtask $name has no unresolved final state.',
+        'Component subtask $name has no unresolved final state.',
       );
     }
     _resolveDelivered = true;
@@ -222,7 +214,7 @@ final class WASIComponentSubtask {
     if (!_resolveDelivered) {
       throw ComponentTrap(
         'cannot drop a subtask which has not yet resolved',
-        'WASI component subtask $name has not delivered its final state.',
+        'Component subtask $name has not delivered its final state.',
       );
     }
     waitable.drop();
@@ -234,8 +226,8 @@ final class WASIComponentSubtask {
       return;
     }
     waitable.setPendingEvent(
-      () => WASIComponentWaitableEvent(
-        code: WASIComponentWaitableEventCode.subtask,
+      () => ComponentWaitableEvent(
+        code: ComponentWaitableEventCode.subtask,
         payload1: handle,
         payload2: resolved ? _deliverResolve() : _state.code,
       ),
@@ -245,28 +237,28 @@ final class WASIComponentSubtask {
   void _requireNotDelivered() {
     if (_resolveDelivered) {
       throw StateError(
-        'WASI component subtask $name has already delivered its final state.',
+        'Component subtask $name has already delivered its final state.',
       );
     }
   }
 }
 
 /// Table-backed host for canonical subtask operations.
-final class WASIComponentSubtaskHost {
+final class ComponentSubtaskHost {
   /// Creates a subtask host backed by [table] or a new resource table.
-  WASIComponentSubtaskHost({WASIComponentResourceTable? table})
-    : table = table ?? WASIComponentResourceTable() {
-    _subtaskType = this.table.defineType<WASIComponentSubtask>('subtask');
+  ComponentSubtaskHost({ComponentResourceTable? table})
+    : table = table ?? ComponentResourceTable() {
+    _subtaskType = this.table.defineType<ComponentSubtask>('subtask');
   }
 
   /// Resource table used for subtasks.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
-  late final WASIComponentResourceType<WASIComponentSubtask> _subtaskType;
+  late final ComponentResourceType<ComponentSubtask> _subtaskType;
 
   /// Inserts [subtask] and returns its canonical handle.
-  int insertSubtask(WASIComponentSubtask subtask) {
-    final handle = table.insert<WASIComponentSubtask>(_subtaskType, subtask);
+  int insertSubtask(ComponentSubtask subtask) {
+    final handle = table.insert<ComponentSubtask>(_subtaskType, subtask);
     subtask._attachHandle(handle);
     return handle;
   }
@@ -274,32 +266,32 @@ final class WASIComponentSubtaskHost {
   /// Creates a subtask and returns its canonical handle.
   int createSubtask({
     String name = 'subtask',
-    WASIComponentSubtaskState state = WASIComponentSubtaskState.starting,
-    void Function(WASIComponentSubtask subtask)? onCancel,
+    ComponentSubtaskState state = ComponentSubtaskState.starting,
+    void Function(ComponentSubtask subtask)? onCancel,
   }) {
     return insertSubtask(
-      WASIComponentSubtask(name: name, state: state, onCancel: onCancel),
+      ComponentSubtask(name: name, state: state, onCancel: onCancel),
     );
   }
 
   /// Resolves a subtask handle to its waitable, for `waitable.join`.
-  WASIComponentWaitable? waitableForHandle(int handle) {
-    if (!table.containsType<WASIComponentSubtask>(_subtaskType, handle)) {
+  ComponentWaitable? waitableForHandle(int handle) {
+    if (!table.containsType<ComponentSubtask>(_subtaskType, handle)) {
       return null;
     }
-    return table.get<WASIComponentSubtask>(_subtaskType, handle).waitable;
+    return table.get<ComponentSubtask>(_subtaskType, handle).waitable;
   }
 
   /// Binds a decoded canonical subtask definition.
-  WASIComponentCanonicalSubtaskOperation bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalSubtaskOperation bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition,
   ) {
     if (!_isSubtaskCanonicalKind(definition.kind)) {
       throw UnsupportedError(
         'Wasm component canonical ${definition.kind.name} is not a subtask operation.',
       );
     }
-    return WASIComponentCanonicalSubtaskOperation._(
+    return ComponentCanonicalSubtaskOperation._(
       kind: definition.kind,
       isAsync: definition.isAsync,
       host: this,
@@ -307,11 +299,11 @@ final class WASIComponentSubtaskHost {
   }
 
   /// Binds all decoded canonical subtask definitions in [component].
-  WASIComponentCanonicalSubtaskProgram bindCanonicalDefinitions(
-    WasmComponent component,
+  ComponentCanonicalSubtaskProgram bindCanonicalDefinitions(
+    Component component,
   ) {
-    return WASIComponentCanonicalSubtaskProgram(
-      operations: List<WASIComponentCanonicalSubtaskOperation>.unmodifiable([
+    return ComponentCanonicalSubtaskProgram(
+      operations: List<ComponentCanonicalSubtaskOperation>.unmodifiable([
         for (final definition in component.canonicalDefinitions)
           bindCanonicalDefinition(definition),
       ]),
@@ -320,16 +312,16 @@ final class WASIComponentSubtaskHost {
 
   /// Executes `subtask.cancel`.
   int subtaskCancel(int subtask, {required bool isAsync}) {
-    final value = table.get<WASIComponentSubtask>(_subtaskType, subtask);
+    final value = table.get<ComponentSubtask>(_subtaskType, subtask);
     final event = _requestSubtaskCancellation(value, subtask, isAsync: isAsync);
     if (event != null) {
       return event;
     }
     if (isAsync) {
-      return wasiComponentSubtaskBlocked;
+      return componentSubtaskBlocked;
     }
     throw UnsupportedError(
-      'Synchronous WASI component subtask cancellation waits require invokeAsync.',
+      'Synchronous component subtask cancellation waits require invokeAsync.',
     );
   }
 
@@ -338,7 +330,7 @@ final class WASIComponentSubtaskHost {
     int subtask, {
     required bool isAsync,
   }) async {
-    final value = table.get<WASIComponentSubtask>(_subtaskType, subtask);
+    final value = table.get<ComponentSubtask>(_subtaskType, subtask);
     final event = _requestSubtaskCancellation(value, subtask, isAsync: isAsync);
     if (event != null) {
       return event;
@@ -355,7 +347,7 @@ final class WASIComponentSubtaskHost {
       }
     }
     if (isAsync) {
-      return wasiComponentSubtaskBlocked;
+      return componentSubtaskBlocked;
     }
     return value.waitable.withSyncWaiter(
       () => _waitForResolvedSubtaskEvent(value, subtask),
@@ -364,31 +356,31 @@ final class WASIComponentSubtaskHost {
 
   /// Executes `subtask.drop`.
   void subtaskDrop(int subtask) {
-    final value = table.get<WASIComponentSubtask>(_subtaskType, subtask);
+    final value = table.get<ComponentSubtask>(_subtaskType, subtask);
     value._drop();
-    table.drop<WASIComponentSubtask>(_subtaskType, subtask);
+    table.drop<ComponentSubtask>(_subtaskType, subtask);
   }
 
   int? _requestSubtaskCancellation(
-    WASIComponentSubtask subtask,
+    ComponentSubtask subtask,
     int handle, {
     required bool isAsync,
   }) {
     if (subtask.resolveDelivered) {
       throw StateError(
-        'WASI component subtask ${subtask.name} already delivered its state.',
+        'Component subtask ${subtask.name} already delivered its state.',
       );
     }
     if (subtask.cancellationRequested) {
       throw StateError(
-        'WASI component subtask ${subtask.name} was already asked to cancel.',
+        'Component subtask ${subtask.name} was already asked to cancel.',
       );
     }
     if (subtask.waitable.inWaitableSet &&
         (!isAsync || subtask._resumeCancellation != null)) {
       throw ComponentTrap(
         'waitable cannot be used synchronously while added to a waitable set',
-        'WASI component subtask ${subtask.name} is in a waitable set.',
+        'Component subtask ${subtask.name} is in a waitable set.',
       );
     }
     if (!subtask.resolved) {
@@ -405,27 +397,27 @@ final class WASIComponentSubtaskHost {
   }
 
   Future<int> _waitForResolvedSubtaskEvent(
-    WASIComponentSubtask subtask,
+    ComponentSubtask subtask,
     int handle,
   ) async {
     while (true) {
       final event = await subtask.waitable.waitForPendingEvent();
       final state = _expectSubtaskEvent(subtask, handle, event);
-      if (state >= WASIComponentSubtaskState.returned.code) {
+      if (state >= ComponentSubtaskState.returned.code) {
         return state;
       }
     }
   }
 
   int _expectSubtaskEvent(
-    WASIComponentSubtask subtask,
+    ComponentSubtask subtask,
     int handle,
-    WASIComponentWaitableEvent event,
+    ComponentWaitableEvent event,
   ) {
-    if (event.code != WASIComponentWaitableEventCode.subtask ||
+    if (event.code != ComponentWaitableEventCode.subtask ||
         event.payload1 != handle) {
       throw StateError(
-        'WASI component subtask ${subtask.name} produced ${event.code.name} '
+        'Component subtask ${subtask.name} produced ${event.code.name} '
         'for handle ${event.payload1}, expected subtask for handle $handle.',
       );
     }
@@ -434,23 +426,23 @@ final class WASIComponentSubtaskHost {
 }
 
 /// Executable subtask canonical program for a decoded component.
-final class WASIComponentCanonicalSubtaskProgram {
+final class ComponentCanonicalSubtaskProgram {
   /// Creates a canonical subtask program from ordered [operations].
-  const WASIComponentCanonicalSubtaskProgram({required this.operations});
+  const ComponentCanonicalSubtaskProgram({required this.operations});
 
   /// Subtask operations in component canonical definition order.
-  final List<WASIComponentCanonicalSubtaskOperation> operations;
+  final List<ComponentCanonicalSubtaskOperation> operations;
 
   /// Invokes a subtask operation.
   Object? invoke(int canonicalIndex, List<Object?> args) {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.subtaskCancel:
+      case ComponentCanonicalKind.subtaskCancel:
         _expectArity(canonicalIndex, args, 1);
         return operation.subtaskCancel(
           _expectHandle(canonicalIndex, args.single),
         );
-      case WasmComponentCanonicalKind.subtaskDrop:
+      case ComponentCanonicalKind.subtaskDrop:
         _expectArity(canonicalIndex, args, 1);
         operation.subtaskDrop(_expectHandle(canonicalIndex, args.single));
         return null;
@@ -465,7 +457,7 @@ final class WASIComponentCanonicalSubtaskProgram {
   Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args) async {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.subtaskCancel:
+      case ComponentCanonicalKind.subtaskCancel:
         _expectArity(canonicalIndex, args, 1);
         return operation.subtaskCancelWhenReady(
           _expectHandle(canonicalIndex, args.single),
@@ -475,10 +467,10 @@ final class WASIComponentCanonicalSubtaskProgram {
     }
   }
 
-  WASIComponentCanonicalSubtaskOperation _operationAt(int canonicalIndex) {
+  ComponentCanonicalSubtaskOperation _operationAt(int canonicalIndex) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical subtask index: $canonicalIndex.',
+        'Unknown component canonical subtask index: $canonicalIndex.',
       );
     }
     return operations[canonicalIndex];
@@ -486,57 +478,57 @@ final class WASIComponentCanonicalSubtaskProgram {
 }
 
 /// Executable form of a canonical subtask operation.
-final class WASIComponentCanonicalSubtaskOperation {
-  const WASIComponentCanonicalSubtaskOperation._({
+final class ComponentCanonicalSubtaskOperation {
+  const ComponentCanonicalSubtaskOperation._({
     required this.kind,
     required this.isAsync,
-    required WASIComponentSubtaskHost host,
+    required ComponentSubtaskHost host,
   }) : _host = host;
 
   /// Canonical subtask operation kind.
-  final WasmComponentCanonicalKind kind;
+  final ComponentCanonicalKind kind;
 
   /// Whether this canonical operation was decoded with the async flag.
   final bool isAsync;
 
-  final WASIComponentSubtaskHost _host;
+  final ComponentSubtaskHost _host;
 
   /// Executes `subtask.cancel`.
   int subtaskCancel(int subtask) {
-    _requireKind(WasmComponentCanonicalKind.subtaskCancel);
+    _requireKind(ComponentCanonicalKind.subtaskCancel);
     return _host.subtaskCancel(subtask, isAsync: isAsync);
   }
 
   /// Executes `subtask.cancel`, waiting when the operation is non-async.
   Future<int> subtaskCancelWhenReady(int subtask) {
-    _requireKind(WasmComponentCanonicalKind.subtaskCancel);
+    _requireKind(ComponentCanonicalKind.subtaskCancel);
     return _host.subtaskCancelWhenReady(subtask, isAsync: isAsync);
   }
 
   /// Executes `subtask.drop`.
   void subtaskDrop(int subtask) {
-    _requireKind(WasmComponentCanonicalKind.subtaskDrop);
+    _requireKind(ComponentCanonicalKind.subtaskDrop);
     _host.subtaskDrop(subtask);
   }
 
-  void _requireKind(WasmComponentCanonicalKind expected) {
+  void _requireKind(ComponentCanonicalKind expected) {
     if (kind != expected) {
       throw StateError(
-        'WASI component canonical ${kind.name} cannot execute ${expected.name}.',
+        'Component canonical ${kind.name} cannot execute ${expected.name}.',
       );
     }
   }
 }
 
-bool _isSubtaskCanonicalKind(WasmComponentCanonicalKind kind) {
-  return kind == WasmComponentCanonicalKind.subtaskCancel ||
-      kind == WasmComponentCanonicalKind.subtaskDrop;
+bool _isSubtaskCanonicalKind(ComponentCanonicalKind kind) {
+  return kind == ComponentCanonicalKind.subtaskCancel ||
+      kind == ComponentCanonicalKind.subtaskDrop;
 }
 
 void _expectArity(int canonicalIndex, List<Object?> args, int expected) {
   if (args.length != expected) {
     throw StateError(
-      'WASI component canonical subtask index $canonicalIndex expected '
+      'Component canonical subtask index $canonicalIndex expected '
       '$expected arguments, got ${args.length}.',
     );
   }
@@ -547,12 +539,12 @@ int _expectHandle(int canonicalIndex, Object? value) {
     return value;
   }
   throw StateError(
-    'WASI component canonical subtask index $canonicalIndex expected handle.',
+    'Component canonical subtask index $canonicalIndex expected handle.',
   );
 }
 
 /// Runtime loan lifetime tied to final state delivery, including cancellation.
-extension WASIComponentCanonicalSubtaskDelivery on WASIComponentSubtask {
+extension ComponentCanonicalSubtaskDelivery on ComponentSubtask {
   /// Routes cancellation to this task's parked callback alone.
   void bindCancellation(Future<void> Function() resume) {
     _resumeCancellation = resume;

@@ -1,8 +1,7 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/wasm.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
 
 import 'support/host_fs.dart';
@@ -11,38 +10,8 @@ import 'support/runtime_environment.dart';
 
 void main() {
   group('public WASI component API', () {
-    test(
-      'generic Component runtime calls an async host through Core',
-      () async {
-        // source: func() -> u32, lowered to Core, incremented, and lifted.
-        final bytes = base64Decode(
-          'AGFzbQ0AAQAHBQFAAAB5CgsBAAZzb3VyY2UBAAgFAQEAAAABOQBhc20BAAAAAQUB'
-          'YAABfwIPAQRob3N0BnNvdXJjZQAAAwIBAAcIAQRjYWxsAAEKCQEHABAAQQFqCwIW'
-          'AgEBBnNvdXJjZQAAAAABBGhvc3QSAAcFAUAAAHkGCgEAAAEBBGNhbGwIBgEAAAEA'
-          'AQsKAQAEY2FsbAEBAA==',
-        );
-        final store = WasmStore(fuel: 4);
-        final component = WasmComponent.decode(bytes);
-        expect(component.coreModuleCount, 1);
-        final Module module = component.coreModuleAt(0);
-        expect(Module.exports(module).single.name, 'call');
-        final runtime = WasmComponentRuntime(
-          store: store,
-          component: component,
-          imports: {'source': (_) async => 41},
-        );
-        try {
-          expect(await runtime.invokeExport('call', const []), 42);
-          await runtime.settle();
-          expect(store.remainingFuel, 0);
-        } finally {
-          await runtime.dispose();
-        }
-      },
-    );
-
     test('keeps the shared native executor internal', () {
-      expect(const ComponentRuntime(), isNotNull);
+      expect(const LinkedComponent(), isNotNull);
     });
 
     test('keeps the Preview3 HTTP error-code table internal', () {
@@ -55,7 +24,7 @@ void main() {
     });
 
     test('decodes components and prepares fixed Preview2/Preview3 hosts', () {
-      final component = WasmComponent.decode(_emptyComponentBytes());
+      final component = Component.decode(_emptyComponentBytes());
       final preview2 = WASIPreview2ComponentHost();
       final preview3 = WASIPreview3ComponentHost();
 
@@ -156,7 +125,7 @@ void main() {
       ]) {
         final terminal =
             host.standardImports[importName]!(const <Object?>[])
-                as WasmComponentValueData;
+                as ComponentValueData;
         final handle = _optionHandle(terminal);
         expect(handle, isNotNull, reason: importName);
         expect(
@@ -191,7 +160,7 @@ void main() {
     });
 
     test('keeps the native Preview3 filesystem constructor portable', () {
-      final table = WASIComponentResourceTable();
+      final table = ComponentResourceTable();
       if (hasDartIoRuntime) {
         final host = WASIPreview3NativeFilesystemHost(
           preopens: const <String, String>{},
@@ -212,7 +181,7 @@ void main() {
     });
 
     test('rejects Preview3 hosts backed by different resource tables', () {
-      final componentHost = WASIComponentHost();
+      final componentHost = ComponentHost();
 
       expect(
         () => WASIPreview3ComponentHost(
@@ -264,7 +233,7 @@ world command {
   export stdout;
 }
 ''';
-        final document = WASIComponentWitDocument.parse(source);
+        final document = WitDocument.parse(source);
 
         final preview2 = WASIPreview2ComponentHost().prepareWitWorld(
           document,
@@ -300,16 +269,16 @@ world random-test {
   include wasi:random/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost();
       final program = host.bindWitWorld(document, worldName: 'random-test');
       final bytes =
           program.invokeImport('wasi:random/random@0.2.0.get-random-bytes', [
                 BigInt.from(4),
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
-      expect(bytes.kind, WasmComponentValueDataKind.list);
+      expect(bytes.kind, ComponentValueDataKind.list);
       expect(bytes.items, hasLength(4));
       expect(
         host.standardImports,
@@ -325,16 +294,16 @@ world random-test {
   include wasi:random/imports@0.3.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview3ComponentHost();
       final program = host.bindWitWorld(document, worldName: 'random-test');
       final bytes =
           program.invokeImport('wasi:random/random@0.3.0.get-random-bytes', [
                 BigInt.from(4),
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
-      expect(bytes.kind, WasmComponentValueDataKind.list);
+      expect(bytes.kind, ComponentValueDataKind.list);
       expect(bytes.items, hasLength(4));
       expect(
         host.standardImports,
@@ -350,7 +319,7 @@ world clocks-test {
   include wasi:clocks/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost();
       final program = host.bindWitWorld(document, worldName: 'clocks-test');
       final now = program.invokeImport(
@@ -359,7 +328,7 @@ world clocks-test {
       );
       final wallNow =
           program.invokeImport('wasi:clocks/wall-clock@0.2.0.now', const [])
-              as WasmComponentValueData;
+              as ComponentValueData;
       final handle =
           program.invokeImport(
                 'wasi:clocks/monotonic-clock@0.2.0.subscribe-duration',
@@ -368,7 +337,7 @@ world clocks-test {
               as int;
 
       expect(now, isA<BigInt>());
-      expect(wallNow.kind, WasmComponentValueDataKind.record);
+      expect(wallNow.kind, ComponentValueDataKind.record);
       expect(wallNow.items, hasLength(2));
       expect(host.pollHost.table.contains(handle), isTrue);
       expect(host.clocksHost.pollHost, same(host.pollHost));
@@ -386,7 +355,7 @@ world io-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost();
       final input = host.streamsHost.insertInputStream(
         WASIPreview2InputStream(bytes: const <int>[5, 6], closed: true),
@@ -398,7 +367,7 @@ world io-test {
                 input,
                 BigInt.from(2),
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       program.invokeImport('wasi:io/streams@0.2.0.output-stream.check-write', [
         output,
@@ -412,7 +381,7 @@ world io-test {
       );
 
       expect(_u8List(_resultOk(read)), [5, 6]);
-      _expectUnitOk(write as WasmComponentValueData);
+      _expectUnitOk(write as ComponentValueData);
       expect(host.streamsHost.outputStream(output).bytes, [7, 8]);
       expect(host.streamsHost.pollHost, same(host.pollHost));
       expect(host.streamsHost.errorHost, same(host.errorHost));
@@ -433,7 +402,7 @@ world cli-test {
   import wasi:io/streams@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost(
         args: const <String>['cli-env.wasm', 'a'],
         env: const <String, String>{'foo': 'bar'},
@@ -445,7 +414,7 @@ world cli-test {
                 'wasi:cli/environment@0.2.0.get-arguments',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final stdin =
           program.invokeImport('wasi:cli/stdin@0.2.0.get-stdin', const [])
               as int;
@@ -454,7 +423,7 @@ world cli-test {
                 stdin,
                 BigInt.one,
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
       final stdout =
           program.invokeImport('wasi:cli/stdout@0.2.0.get-stdout', const [])
               as int;
@@ -470,10 +439,10 @@ world cli-test {
         ],
       );
 
-      expect(args.kind, WasmComponentValueDataKind.list);
+      expect(args.kind, ComponentValueDataKind.list);
       expect(args.items.map((item) => item.string), ['cli-env.wasm', 'a']);
       expect(_u8List(_resultOk(read)), [65]);
-      _expectUnitOk(write as WasmComponentValueData);
+      _expectUnitOk(write as ComponentValueData);
       expect(host.cliHost.stdoutBytes, [66]);
       expect(host.cliHost.streamsHost, same(host.streamsHost));
       expect(host.standardImports, contains('wasi:cli/stdin@0.2.0.get-stdin'));
@@ -487,7 +456,7 @@ world cli-test {
   import wasi:cli/exit@0.2.12;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost();
       final program = host.bindWitWorld(document, worldName: 'cli-test');
 
@@ -517,7 +486,7 @@ world sockets-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost();
       final program = host.bindWitWorld(document, worldName: 'sockets-test');
       final network =
@@ -531,13 +500,13 @@ world sockets-test {
                 'wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket',
                 [_enumValue('ipv4')],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final lookupStream =
           program.invokeImport(
                 'wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses',
                 [network, '127.0.0.1'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final stream = _resultHandle(_resultOk(lookupStream));
       final pollable =
           program.invokeImport(
@@ -553,13 +522,13 @@ world sockets-test {
                 'wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream.resolve-next-address',
                 [stream],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final localAddress =
           program.invokeImport(
                 'wasi:sockets/tcp@0.2.0.tcp-socket.local-address',
                 [_resultHandle(_resultOk(tcpSocket))],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(_resultHandle(_resultOk(tcpSocket)), isNonZero);
       expect(_optionIpAddressLabel(_resultOk(firstAddress)), 'ipv4');
@@ -585,7 +554,7 @@ world http-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost();
       final program = host.bindWitWorld(document, worldName: 'http-test');
       final fields =
@@ -605,7 +574,7 @@ world http-test {
                 request,
                 _noneValue(),
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(_resultErrorLabel(handled), 'HTTP-request-URI-invalid');
       expect(host.httpHost.streamsHost, same(host.streamsHost));
@@ -680,7 +649,7 @@ world native-host-test {
   import wasi:sockets/instance-network@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost.native(
         network: const {WASINetworkAccess.sockets, WASINetworkAccess.http},
         args: const <String>['component.wasm'],
@@ -700,31 +669,31 @@ world native-host-test {
                 'wasi:filesystem/preopens@0.2.0.get-directories',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final args =
           program.invokeImport(
                 'wasi:cli/environment@0.2.0.get-arguments',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final terminalStdin =
           program.invokeImport(
                 'wasi:cli/terminal-stdin@0.2.0.get-terminal-stdin',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final terminalStdout =
           program.invokeImport(
                 'wasi:cli/terminal-stdout@0.2.0.get-terminal-stdout',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final terminalStderr =
           program.invokeImport(
                 'wasi:cli/terminal-stderr@0.2.0.get-terminal-stderr',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(host.filesystemHost, isA<WASIPreview2NativeFilesystemHost>());
       expect(host.socketsHost, isA<WASIPreview2NativeSocketsHost>());
@@ -780,7 +749,7 @@ world sockets-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final sockets = WASIPreview2NativeSocketsHost();
       final host = WASIPreview2ComponentHost(socketsHost: sockets);
       final program = host.bindWitWorld(document, worldName: 'sockets-test');
@@ -796,7 +765,7 @@ world sockets-test {
                 'wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket',
                 [_enumValue('ipv4')],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
       );
 
@@ -806,7 +775,7 @@ world sockets-test {
                 network,
                 _ipv4SocketAddressValue(port: 0),
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(_resultErrorLabel(bind), 'not-supported');
       expect(sockets.streamsHost, same(host.streamsHost));
@@ -833,7 +802,7 @@ world filesystem-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final filesystem = WASIPreview2NativeFilesystemHost(
         preopens: {'/': temp.path},
         canMutate: true,
@@ -845,7 +814,7 @@ world filesystem-test {
                 'wasi:filesystem/preopens@0.2.0.get-directories',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final root = _preopenHandle(directories, '/');
       final opened =
           program.invokeImport(
@@ -862,33 +831,33 @@ world filesystem-test {
                   ]),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final file = _resultHandle(_resultOk(opened));
       final descriptorFlags =
           program.invokeImport(
                 'wasi:filesystem/types@0.2.0.descriptor.get-flags',
                 [file],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final read =
           program.invokeImport(
                 'wasi:filesystem/types@0.2.0.descriptor.read-via-stream',
                 [file, BigInt.one],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final input = _resultHandle(_resultOk(read));
       final inputBytes =
           program.invokeImport('wasi:io/streams@0.2.0.input-stream.read', [
                 input,
                 BigInt.from(8),
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
       final write =
           program.invokeImport(
                 'wasi:filesystem/types@0.2.0.descriptor.write-via-stream',
                 [file, BigInt.from(1)],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final output = _resultHandle(_resultOk(write));
 
       program.invokeImport('wasi:io/streams@0.2.0.output-stream.check-write', [
@@ -899,20 +868,20 @@ world filesystem-test {
               output,
               _u8ListValue([88, 89]),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       _expectUnitOk(
         program.invokeImport(
               'wasi:filesystem/types@0.2.0.descriptor.sync-data',
               [file],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       _expectUnitOk(
         program.invokeImport('wasi:filesystem/types@0.2.0.descriptor.sync', [
               file,
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       expect(_u8List(_resultOk(inputBytes)), [101, 108, 108, 111]);
@@ -956,7 +925,7 @@ world filesystem-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost(
         filesystemHost: WASIPreview2NativeFilesystemHost(
           preopens: {'/': temp.path},
@@ -969,7 +938,7 @@ world filesystem-test {
                 'wasi:filesystem/preopens@0.2.0.get-directories',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final root = _preopenHandle(directories, '/');
       final opened =
           program.invokeImport(
@@ -982,7 +951,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read', 'write']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final file = _resultHandle(_resultOk(opened));
 
       final write =
@@ -990,7 +959,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.2.0.descriptor.write-via-stream',
                 [file, BigInt.from(1)],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final output = _resultHandle(_resultOk(write));
       program.invokeImport('wasi:io/streams@0.2.0.output-stream.check-write', [
         output,
@@ -1000,7 +969,7 @@ world filesystem-test {
               output,
               _u8ListValue([88, 89]),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.readFile('note.txt'), 'hXYlo');
 
@@ -1009,7 +978,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.2.0.descriptor.append-via-stream',
                 [file],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final appendOutput = _resultHandle(_resultOk(append));
       program.invokeImport('wasi:io/streams@0.2.0.output-stream.check-write', [
         appendOutput,
@@ -1019,7 +988,7 @@ world filesystem-test {
               appendOutput,
               _u8ListValue([33]),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.readFile('note.txt'), 'hXYlo!');
 
@@ -1028,7 +997,7 @@ world filesystem-test {
               'wasi:filesystem/types@0.2.0.descriptor.set-size',
               [file, BigInt.from(3)],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.readFile('note.txt'), 'hXY');
 
@@ -1037,7 +1006,7 @@ world filesystem-test {
               'wasi:filesystem/types@0.2.0.descriptor.create-directory-at',
               [root, 'created'],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.directoryExists('created'), isTrue);
 
@@ -1052,7 +1021,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read', 'write']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final createdFile = _resultHandle(_resultOk(created));
       final createdWrite =
           program.invokeImport('wasi:filesystem/types@0.2.0.descriptor.write', [
@@ -1060,7 +1029,7 @@ world filesystem-test {
                 _u8ListValue([110, 101, 119]),
                 BigInt.zero,
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(_integerBigInt(_resultOk(createdWrite).integer), BigInt.from(3));
       expect(temp.readFile('created.txt'), 'new');
       final table = host.filesystemHost.table;
@@ -1074,7 +1043,7 @@ world filesystem-test {
               'wasi:filesystem/types@0.2.0.descriptor.unlink-file-at',
               [root, 'note.txt'],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.fileExists('note.txt'), isFalse);
 
@@ -1083,7 +1052,7 @@ world filesystem-test {
               'wasi:filesystem/types@0.2.0.descriptor.unlink-file-at',
               [root, 'created.txt'],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.fileExists('created.txt'), isFalse);
 
@@ -1092,7 +1061,7 @@ world filesystem-test {
               'wasi:filesystem/types@0.2.0.descriptor.remove-directory-at',
               [root, 'created'],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.directoryExists('created'), isFalse);
     });
@@ -1118,7 +1087,7 @@ world filesystem-test {
   include wasi:filesystem/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost(
         filesystemHost: WASIPreview2NativeFilesystemHost(
           preopens: {'/': temp.path},
@@ -1131,7 +1100,7 @@ world filesystem-test {
                 'wasi:filesystem/preopens@0.2.0.get-directories',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final root = _preopenHandle(directories, '/');
       final opened =
           program.invokeImport(
@@ -1144,7 +1113,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read', 'write']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final file = _resultHandle(_resultOk(opened));
       addTearDown(
         () => host.filesystemHost.table.dropNamed(
@@ -1164,7 +1133,7 @@ world filesystem-test {
                 _timestampValue(1700000001, 456000000),
               ],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.fileTimes('timed.txt'), (
         accessTimeNanos: fileAccess,
@@ -1174,7 +1143,7 @@ world filesystem-test {
           program.invokeImport('wasi:filesystem/types@0.2.0.descriptor.stat', [
                 file,
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(_descriptorAccessTimeNanos(_resultOk(fileStat)), fileAccess);
       expect(
         _descriptorModificationTimeNanos(_resultOk(fileStat)),
@@ -1194,7 +1163,7 @@ world filesystem-test {
                 _timestampValue(1700000003, 333000000),
               ],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.directoryTimes('timed-dir'), (
         accessTimeNanos: directoryAccess,
@@ -1205,7 +1174,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.2.0.descriptor.stat-at',
                 [root, _flagsValue(const <String>[]), 'timed-dir'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(
         _descriptorAccessTimeNanos(_resultOk(directoryStat)),
         directoryAccess,
@@ -1237,7 +1206,7 @@ world filesystem-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost(
         filesystemHost: WASIPreview2NativeFilesystemHost(
           preopens: {'/': temp.path},
@@ -1250,7 +1219,7 @@ world filesystem-test {
                 'wasi:filesystem/preopens@0.2.0.get-directories',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final root = _preopenHandle(directories, '/');
 
       _expectUnitOk(
@@ -1261,7 +1230,7 @@ world filesystem-test {
               root,
               'hard.txt',
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.readFile('hard.txt'), 'source');
 
@@ -1276,7 +1245,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final hardFile =
           program.invokeImport(
                 'wasi:filesystem/types@0.2.0.descriptor.open-at',
@@ -1288,7 +1257,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read', 'write']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(
         program.invokeImport(
           'wasi:filesystem/types@0.2.0.descriptor.is-same-object',
@@ -1317,7 +1286,7 @@ world filesystem-test {
               'wasi:filesystem/types@0.2.0.descriptor.rename-at',
               [root, 'hard.txt', root, 'renamed.txt'],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.fileExists('hard.txt'), isFalse);
       expect(temp.readFile('renamed.txt'), 'changed');
@@ -1328,8 +1297,8 @@ world filesystem-test {
 
       // The original descriptor and its streams must survive path reuse.
       temp.writeFile('hard.txt', 'replacement');
-      WasmComponentValueData invoke(String name, List<Object?> args) =>
-          _resultOk(program.invokeImport(name, args) as WasmComponentValueData);
+      ComponentValueData invoke(String name, List<Object?> args) =>
+          _resultOk(program.invokeImport(name, args) as ComponentValueData);
       final read = invoke('$descriptorType.read', [
         hardHandle,
         BigInt.from(3),
@@ -1349,7 +1318,7 @@ world filesystem-test {
               output,
               _u8ListValue([88]),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       table.dropNamed('$streams.output-stream', output);
       expect(temp.readFile('renamed.txt'), 'Xhanged');
@@ -1365,7 +1334,7 @@ world filesystem-test {
               'wasi:filesystem/types@0.2.0.descriptor.symlink-at',
               [root, 'source.txt', 'link.txt'],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(temp.symlinkExists('link.txt'), isTrue);
       expect(temp.readLink('link.txt'), 'source.txt');
@@ -1376,14 +1345,14 @@ world filesystem-test {
                 'wasi:filesystem/types@0.2.0.descriptor.readlink-at',
                 [root, 'link.txt'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(_resultOk(readlink).string, 'source.txt');
       final danglingReadlink =
           program.invokeImport(
                 'wasi:filesystem/types@0.2.0.descriptor.readlink-at',
                 [root, 'dangling.txt'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(_resultOk(danglingReadlink).string, '目标');
 
       final linkStat =
@@ -1391,13 +1360,13 @@ world filesystem-test {
                 'wasi:filesystem/types@0.2.0.descriptor.stat-at',
                 [root, _flagsValue(const <String>[]), 'link.txt'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final danglingStat =
           program.invokeImport(
                 'wasi:filesystem/types@0.2.0.descriptor.stat-at',
                 [root, _flagsValue(const <String>[]), 'dangling.txt'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(_descriptorSize(_resultOk(linkStat)), BigInt.from(10));
       expect(_descriptorSize(_resultOk(danglingStat)), BigInt.from(6));
 
@@ -1413,7 +1382,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read']),
                 ],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
       );
       final followed = _resultHandle(
@@ -1428,7 +1397,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read']),
                 ],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
       );
       final linkType =
@@ -1436,20 +1405,20 @@ world filesystem-test {
                 'wasi:filesystem/types@0.2.0.descriptor.get-type',
                 [link],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final followedType =
           program.invokeImport(
                 'wasi:filesystem/types@0.2.0.descriptor.get-type',
                 [followed],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final followedRead =
           program.invokeImport('wasi:filesystem/types@0.2.0.descriptor.read', [
                 followed,
                 BigInt.from(16),
                 BigInt.zero,
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(_caseLabel(_resultOk(linkType)), 'symbolic-link');
       expect(_caseLabel(_resultOk(followedType)), 'regular-file');
@@ -1466,7 +1435,7 @@ world clocks-test {
   include wasi:clocks/imports@0.3.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview3ComponentHost();
       final program = host.bindWitWorld(document, worldName: 'clocks-test');
       final now = program.invokeImport(
@@ -1489,7 +1458,7 @@ world cli-test {
   include wasi:cli/imports@0.3.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview3ComponentHost(
         args: const <String>['cli-env.wasm', 'a'],
         env: const <String, String>{'foo': 'bar'},
@@ -1501,9 +1470,9 @@ world cli-test {
                 'wasi:cli/environment@0.3.0.get-arguments',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
 
-      expect(args.kind, WasmComponentValueDataKind.list);
+      expect(args.kind, ComponentValueDataKind.list);
       expect(args.items.map((item) => item.string), ['cli-env.wasm', 'a']);
       expect(
         host.standardImports,
@@ -1520,7 +1489,7 @@ world filesystem-test {
   import wasi:filesystem/preopens@0.3.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final filesystem = WASIPreview3FilesystemHost(
         preopens: {
           '/': WASIFilesystemDirectory(
@@ -1540,9 +1509,9 @@ world filesystem-test {
                 'wasi:filesystem/preopens@0.3.0.get-directories',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
 
-      expect(directories.kind, WasmComponentValueDataKind.list);
+      expect(directories.kind, ComponentValueDataKind.list);
       expect(directories.items, hasLength(1));
       expect(directories.items.single.items[1].string, '/');
       expect(
@@ -1576,7 +1545,7 @@ world filesystem-test {
   include wasi:filesystem/imports@0.3.0;
 }
 ''';
-        final document = WASIComponentWitDocument.parse(source);
+        final document = WitDocument.parse(source);
         final host = WASIPreview3ComponentHost(
           filesystemHost: WASIPreview3NativeFilesystemHost(
             preopens: {'/': temp.path},
@@ -1591,7 +1560,7 @@ world filesystem-test {
                   'wasi:filesystem/preopens@0.3.0.get-directories',
                   const [],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         final root = _preopenHandle(directories, '/');
         final directoryRead =
             program.invokeImport(
@@ -1599,8 +1568,7 @@ world filesystem-test {
                   [root],
                 )
                 as List<Object?>;
-        final entries =
-            directoryRead[0] as WASIComponentStream<WasmComponentValueData>;
+        final entries = directoryRead[0] as ComponentStream<ComponentValueData>;
         final opened =
             await program.invokeImportAsync(
                   'wasi:filesystem/types@0.3.0.descriptor.open-at',
@@ -1612,7 +1580,7 @@ world filesystem-test {
                     _flagsValue(const <String>['read']),
                   ],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
 
         expect(
           entries.readable.read(8).map(_directoryEntryName),
@@ -1626,7 +1594,7 @@ world filesystem-test {
                   [file, BigInt.from(1)],
                 )
                 as List<Object?>;
-        final fileStream = fileRead[0] as WASIComponentStream<int>;
+        final fileStream = fileRead[0] as ComponentStream<int>;
 
         expect(fileStream.readable.read(8), [101, 108, 108, 111]);
       },
@@ -1652,7 +1620,7 @@ world filesystem-test {
   include wasi:filesystem/imports@0.3.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview3ComponentHost(
         filesystemHost: WASIPreview3NativeFilesystemHost(
           preopens: {'/': temp.path},
@@ -1665,7 +1633,7 @@ world filesystem-test {
                 'wasi:filesystem/preopens@0.3.0.get-directories',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final root = _preopenHandle(directories, '/');
       final opened =
           await program.invokeImportAsync(
@@ -1678,10 +1646,10 @@ world filesystem-test {
                   _flagsValue(const <String>['read', 'write']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final file = _resultHandle(_resultOk(opened));
 
-      final patch = WASIComponentStream<int>('p3-file-write');
+      final patch = ComponentStream<int>('p3-file-write');
       patch.writable.writeAll(<int>[88, 89]);
       patch.writable.close();
       final writeResult =
@@ -1689,11 +1657,11 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.write-via-stream',
                 [file, patch, BigInt.from(1)],
               )
-              as WASIComponentFuture<WasmComponentValueData>;
+              as ComponentFuture<ComponentValueData>;
       _expectUnitOk(await writeResult.readable.readWhenReady());
       expect(temp.readFile('note.txt'), 'hXYlo');
 
-      final append = WASIComponentStream<int>('p3-file-append');
+      final append = ComponentStream<int>('p3-file-append');
       append.writable.write(33);
       append.writable.close();
       final appendResult =
@@ -1701,7 +1669,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.append-via-stream',
                 [file, append],
               )
-              as WASIComponentFuture<WasmComponentValueData>;
+              as ComponentFuture<ComponentValueData>;
       _expectUnitOk(await appendResult.readable.readWhenReady());
       expect(temp.readFile('note.txt'), 'hXYlo!');
 
@@ -1710,7 +1678,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.set-size',
                 [file, BigInt.from(3)],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(resize);
       expect(temp.readFile('note.txt'), 'hXY');
 
@@ -1719,7 +1687,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.create-directory-at',
                 [root, 'created'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(mkdir);
       expect(temp.directoryExists('created'), isTrue);
 
@@ -1734,9 +1702,9 @@ world filesystem-test {
                   _flagsValue(const <String>['read', 'write']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final createdFile = _resultHandle(_resultOk(created));
-      final createdBytes = WASIComponentStream<int>('p3-created-file-write');
+      final createdBytes = ComponentStream<int>('p3-created-file-write');
       createdBytes.writable.writeAll(<int>[110, 101, 119]);
       createdBytes.writable.close();
       final createWriteResult =
@@ -1744,7 +1712,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.write-via-stream',
                 [createdFile, createdBytes, BigInt.zero],
               )
-              as WASIComponentFuture<WasmComponentValueData>;
+              as ComponentFuture<ComponentValueData>;
       _expectUnitOk(await createWriteResult.readable.readWhenReady());
       expect(temp.readFile('created.txt'), 'new');
 
@@ -1757,7 +1725,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.unlink-file-at',
                 [root, 'note.txt'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(unlink);
       expect(temp.fileExists('note.txt'), isFalse);
 
@@ -1766,7 +1734,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.unlink-file-at',
                 [root, 'created.txt'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(unlinkCreated);
       expect(temp.fileExists('created.txt'), isFalse);
 
@@ -1775,7 +1743,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.remove-directory-at',
                 [root, 'created'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(rmdir);
       expect(temp.directoryExists('created'), isFalse);
     });
@@ -1801,7 +1769,7 @@ world filesystem-test {
   include wasi:filesystem/imports@0.3.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview3ComponentHost(
         filesystemHost: WASIPreview3NativeFilesystemHost(
           preopens: {'/': temp.path},
@@ -1814,7 +1782,7 @@ world filesystem-test {
                 'wasi:filesystem/preopens@0.3.0.get-directories',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final root = _preopenHandle(directories, '/');
       final opened =
           await program.invokeImportAsync(
@@ -1827,7 +1795,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read', 'write']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final file = _resultHandle(_resultOk(opened));
 
       final fileAccess = _timestampNanos(1700000000, 123000000);
@@ -1841,7 +1809,7 @@ world filesystem-test {
                   _timestampValue(1700000001, 456000000),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(fileTimes);
       expect(temp.fileTimes('timed.txt'), (
         accessTimeNanos: fileAccess,
@@ -1852,7 +1820,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.stat',
                 [file],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(_descriptorAccessTimeNanos(_resultOk(fileStat)), fileAccess);
       expect(
         _descriptorModificationTimeNanos(_resultOk(fileStat)),
@@ -1872,7 +1840,7 @@ world filesystem-test {
                   _timestampValue(1700000003, 333000000),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(directoryTimes);
       expect(temp.directoryTimes('timed-dir'), (
         accessTimeNanos: directoryAccess,
@@ -1883,7 +1851,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.stat-at',
                 [root, _flagsValue(const <String>[]), 'timed-dir'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(
         _descriptorAccessTimeNanos(_resultOk(directoryStat)),
         directoryAccess,
@@ -1914,7 +1882,7 @@ world filesystem-test {
   include wasi:filesystem/imports@0.3.0;
 }
 ''';
-      final document = WASIComponentWitDocument.parse(source);
+      final document = WitDocument.parse(source);
       final host = WASIPreview3ComponentHost(
         filesystemHost: WASIPreview3NativeFilesystemHost(
           preopens: {'/': temp.path},
@@ -1927,7 +1895,7 @@ world filesystem-test {
                 'wasi:filesystem/preopens@0.3.0.get-directories',
                 const [],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final root = _preopenHandle(directories, '/');
 
       final link =
@@ -1941,7 +1909,7 @@ world filesystem-test {
                   'hard.txt',
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(link);
       expect(temp.readFile('hard.txt'), 'source');
 
@@ -1956,7 +1924,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final hardFile =
           await program.invokeImportAsync(
                 'wasi:filesystem/types@0.3.0.descriptor.open-at',
@@ -1968,7 +1936,7 @@ world filesystem-test {
                   _flagsValue(const <String>['read']),
                 ],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(
         await program.invokeImportAsync(
           'wasi:filesystem/types@0.3.0.descriptor.is-same-object',
@@ -1988,7 +1956,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.rename-at',
                 [root, 'hard.txt', root, 'renamed.txt'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(rename);
       expect(temp.fileExists('hard.txt'), isFalse);
       expect(temp.readFile('renamed.txt'), 'changed');
@@ -1998,7 +1966,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.symlink-at',
                 [root, 'source.txt', 'link.txt'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       _expectUnitOk(symlink);
       expect(temp.symlinkExists('link.txt'), isTrue);
       expect(temp.readLink('link.txt'), 'source.txt');
@@ -2008,7 +1976,7 @@ world filesystem-test {
                 'wasi:filesystem/types@0.3.0.descriptor.readlink-at',
                 [root, 'link.txt'],
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       expect(_resultOk(readlink).string, 'source.txt');
 
       final directoryRead =
@@ -2017,8 +1985,7 @@ world filesystem-test {
                 [root],
               )
               as List<Object?>;
-      final entries =
-          directoryRead[0] as WASIComponentStream<WasmComponentValueData>;
+      final entries = directoryRead[0] as ComponentStream<ComponentValueData>;
       expect(
         entries.readable.read(8).map(_directoryEntryName),
         containsAll(<String>['source.txt', 'renamed.txt', 'link.txt']),
@@ -2027,7 +1994,7 @@ world filesystem-test {
   });
 }
 
-int _preopenHandle(WasmComponentValueData value, String path) {
+int _preopenHandle(ComponentValueData value, String path) {
   for (final item in value.items) {
     if (item.items.length == 2 && item.items[1].string == path) {
       return _resultHandle(item.items[0]);
@@ -2036,9 +2003,9 @@ int _preopenHandle(WasmComponentValueData value, String path) {
   throw StateError('missing preopen $path');
 }
 
-WasmComponentValueData _resultOk(WasmComponentValueData value) {
+ComponentValueData _resultOk(ComponentValueData value) {
   final associated = value.associatedValue;
-  if (value.kind != WasmComponentValueDataKind.result ||
+  if (value.kind != ComponentValueDataKind.result ||
       !(value.isOk ?? value.index == 0 || value.label == 'ok') ||
       associated == null) {
     throw StateError('expected ok result');
@@ -2046,7 +2013,7 @@ WasmComponentValueData _resultOk(WasmComponentValueData value) {
   return associated;
 }
 
-int _resultHandle(WasmComponentValueData value) {
+int _resultHandle(ComponentValueData value) {
   final integer = value.integer;
   if (integer is int) {
     return integer;
@@ -2057,8 +2024,8 @@ int _resultHandle(WasmComponentValueData value) {
   throw StateError('expected resource handle');
 }
 
-int? _optionHandle(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.option) {
+int? _optionHandle(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.option) {
     throw StateError('expected option<resource>');
   }
   final isSome = value.isSome ?? value.index == 1 || value.label == 'some';
@@ -2072,8 +2039,8 @@ int? _optionHandle(WasmComponentValueData value) {
   return _resultHandle(associated);
 }
 
-String _resultErrorLabel(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.result ||
+String _resultErrorLabel(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.result ||
       (value.isOk ?? value.index == 0 || value.label == 'ok') ||
       value.associatedValue == null) {
     throw StateError('expected error result');
@@ -2081,16 +2048,16 @@ String _resultErrorLabel(WasmComponentValueData value) {
   return _caseLabel(value.associatedValue!);
 }
 
-String _caseLabel(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.variant &&
-      value.kind != WasmComponentValueDataKind.enumeration) {
+String _caseLabel(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.variant &&
+      value.kind != ComponentValueDataKind.enumeration) {
     throw StateError('expected case value');
   }
   return value.label ?? 'case-${value.index}';
 }
 
-String? _optionIpAddressLabel(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.option) {
+String? _optionIpAddressLabel(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.option) {
     throw StateError('expected option<ip-address>');
   }
   if (!(value.isSome ?? value.index == 1 || value.label == 'some')) {
@@ -2103,27 +2070,27 @@ String? _optionIpAddressLabel(WasmComponentValueData value) {
   return _caseLabel(associated);
 }
 
-List<int> _u8List(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.list) {
+List<int> _u8List(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.list) {
     throw StateError('expected list<u8>');
   }
   return [
     for (final item in value.items)
-      if (item.kind == WasmComponentValueDataKind.integer)
+      if (item.kind == ComponentValueDataKind.integer)
         item.integer as int
       else
         throw StateError('expected u8 item'),
   ];
 }
 
-WasmComponentValueData _u8ListValue(List<int> bytes) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _u8ListValue(List<int> bytes) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: [
       for (final byte in bytes)
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: byte,
         ),
@@ -2131,31 +2098,31 @@ WasmComponentValueData _u8ListValue(List<int> bytes) {
   );
 }
 
-WasmComponentValueData _enumValue(String label) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.enumeration,
+ComponentValueData _enumValue(String label) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.enumeration,
     rawBytes: Uint8List(0),
     label: label,
   );
 }
 
-WasmComponentValueData _noneValue() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _noneValue() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
   );
 }
 
-void _expectUnitOk(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.result ||
+void _expectUnitOk(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.result ||
       !(value.isOk ?? value.index == 0 || value.label == 'ok')) {
     throw StateError('expected ok result');
   }
 }
 
-WasmComponentValueData _ipv4SocketAddressValue({
+ComponentValueData _ipv4SocketAddressValue({
   required int port,
   int a = 127,
   int b = 0,
@@ -2176,12 +2143,12 @@ WasmComponentValueData _ipv4SocketAddressValue({
   );
 }
 
-WasmComponentValueData _variantValue(
+ComponentValueData _variantValue(
   String label, [
-  WasmComponentValueData? associatedValue,
+  ComponentValueData? associatedValue,
 ]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: label == 'ipv6' ? 1 : 0,
     label: label,
@@ -2189,37 +2156,36 @@ WasmComponentValueData _variantValue(
   );
 }
 
-WasmComponentValueData _recordValue(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.record,
+ComponentValueData _recordValue(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.record,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
-WasmComponentValueData _tupleValue(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.tuple,
+ComponentValueData _tupleValue(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.tuple,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
-WasmComponentValueData _integerValue(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integerValue(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );
 }
 
-int _descriptorAccessTimeNanos(WasmComponentValueData value) {
+int _descriptorAccessTimeNanos(ComponentValueData value) {
   return _descriptorTimestampNanos(value, 3);
 }
 
-BigInt _descriptorSize(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.record ||
-      value.items.length != 6) {
+BigInt _descriptorSize(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.record || value.items.length != 6) {
     throw StateError('expected descriptor-stat');
   }
   final size = _integerBigInt(value.items[2].integer);
@@ -2229,23 +2195,22 @@ BigInt _descriptorSize(WasmComponentValueData value) {
   return size;
 }
 
-int _descriptorModificationTimeNanos(WasmComponentValueData value) {
+int _descriptorModificationTimeNanos(ComponentValueData value) {
   return _descriptorTimestampNanos(value, 4);
 }
 
-int _descriptorTimestampNanos(WasmComponentValueData value, int index) {
-  if (value.kind != WasmComponentValueDataKind.record ||
-      value.items.length != 6) {
+int _descriptorTimestampNanos(ComponentValueData value, int index) {
+  if (value.kind != ComponentValueDataKind.record || value.items.length != 6) {
     throw StateError('expected descriptor-stat');
   }
   final option = value.items[index];
-  if (option.kind != WasmComponentValueDataKind.option ||
+  if (option.kind != ComponentValueDataKind.option ||
       !(option.isSome ?? option.index == 1 || option.label == 'some') ||
       option.associatedValue == null) {
     throw StateError('expected descriptor timestamp');
   }
   final instant = option.associatedValue!;
-  if (instant.kind != WasmComponentValueDataKind.record ||
+  if (instant.kind != ComponentValueDataKind.record ||
       instant.items.length != 2) {
     throw StateError('expected instant');
   }
@@ -2257,39 +2222,39 @@ int _descriptorTimestampNanos(WasmComponentValueData value, int index) {
   return (seconds * BigInt.from(1000000000) + nanoseconds).toInt();
 }
 
-String _directoryEntryName(WasmComponentValueData value) {
+String _directoryEntryName(ComponentValueData value) {
   if (value.items.length != 2 ||
-      value.items[1].kind != WasmComponentValueDataKind.string) {
+      value.items[1].kind != ComponentValueDataKind.string) {
     throw StateError('expected directory entry');
   }
   return value.items[1].string!;
 }
 
-WasmComponentValueData _flagsValue(List<String> labels) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.flags,
+ComponentValueData _flagsValue(List<String> labels) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.flags,
     rawBytes: Uint8List(0),
     labels: labels,
   );
 }
 
-WasmComponentValueData _timestampValue(int seconds, int nanoseconds) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+ComponentValueData _timestampValue(int seconds, int nanoseconds) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: 2,
     label: 'timestamp',
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.record,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.record,
       rawBytes: Uint8List(0),
       items: [
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: BigInt.from(seconds),
         ),
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: nanoseconds,
         ),

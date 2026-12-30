@@ -3,17 +3,17 @@ import 'dart:collection';
 
 /// Host-side Component Model async backpressure state.
 ///
-/// WASI 0.3 async backpressure is modeled as a bounded counter. A positive
+/// Component Model async backpressure is modeled as a bounded counter. A positive
 /// count means producers should stop pushing work; waiters complete once the
 /// count returns to zero.
-final class WASIComponentBackpressure {
+final class ComponentBackpressure {
   /// Maximum representable backpressure count.
   static const int maxCount = 0xffff;
 
   int _count = 0;
   List<Completer<void>>? _releaseWaiters;
-  final Queue<_WASIComponentBackpressureEntry> _entries =
-      Queue<_WASIComponentBackpressureEntry>();
+  final Queue<_ComponentBackpressureEntry> _entries =
+      Queue<_ComponentBackpressureEntry>();
 
   /// Current backpressure counter.
   int get count => _count;
@@ -41,7 +41,7 @@ final class WASIComponentBackpressure {
       return true;
     }
 
-    final entry = _WASIComponentBackpressureEntry();
+    final entry = _ComponentBackpressureEntry();
     _entries.addLast(entry);
     _grantNextEntry();
     try {
@@ -61,7 +61,7 @@ final class WASIComponentBackpressure {
           continue;
         }
         if (_entries.isEmpty || !identical(_entries.first, entry)) {
-          throw StateError('WASI component backpressure entry lost its turn.');
+          throw StateError('Component backpressure entry lost its turn.');
         }
         _entries.removeFirst();
         _grantNextEntry();
@@ -92,7 +92,7 @@ final class WASIComponentBackpressure {
   /// Increments the counter and returns the new count.
   int increment() {
     if (_count == maxCount) {
-      throw StateError('WASI component backpressure counter overflow.');
+      throw StateError('Component backpressure counter overflow.');
     }
     _count++;
     return _count;
@@ -101,7 +101,7 @@ final class WASIComponentBackpressure {
   /// Decrements the counter and returns the new count.
   int decrement() {
     if (_count == 0) {
-      throw StateError('WASI component backpressure counter underflow.');
+      throw StateError('Component backpressure counter underflow.');
     }
     _count--;
     if (_count == 0) {
@@ -134,7 +134,7 @@ final class WASIComponentBackpressure {
     }
   }
 
-  void _removeEntry(_WASIComponentBackpressureEntry entry) {
+  void _removeEntry(_ComponentBackpressureEntry entry) {
     final wasFirst = _entries.isNotEmpty && identical(_entries.first, entry);
     if (!_entries.remove(entry)) {
       return;
@@ -145,6 +145,6 @@ final class WASIComponentBackpressure {
   }
 }
 
-final class _WASIComponentBackpressureEntry {
+final class _ComponentBackpressureEntry {
   Completer<void> granted = Completer<void>();
 }

@@ -10,9 +10,9 @@ import 'value_memory.dart';
 /// generation consumes after component validation: decoded function signatures,
 /// canonical options, value memory layouts, and resource-handle uses are
 /// resolved once during component-host preparation.
-final class WASIComponentCanonicalAdapterPlan {
+final class ComponentCanonicalAdapterPlan {
   /// Creates a canonical adapter plan.
-  const WASIComponentCanonicalAdapterPlan({
+  const ComponentCanonicalAdapterPlan({
     required this.canonicalIndex,
     required this.definition,
     required this.functionType,
@@ -31,22 +31,22 @@ final class WASIComponentCanonicalAdapterPlan {
   final int canonicalIndex;
 
   /// Decoded canonical definition for this adapter.
-  final WasmComponentCanonicalDefinition definition;
+  final ComponentCanonicalDefinition definition;
 
   /// Component function type this adapter bridges.
-  final WasmComponentFunctionType functionType;
+  final ComponentFunctionType functionType;
 
   /// Planned adapter parameters.
-  final List<WASIComponentCanonicalAdapterValuePlan> params;
+  final List<ComponentCanonicalAdapterValuePlan> params;
 
   /// Planned adapter result, when present.
-  final WASIComponentCanonicalAdapterValuePlan? result;
+  final ComponentCanonicalAdapterValuePlan? result;
 
   /// Resource handle uses inside this adapter signature.
-  final List<WASIComponentResourceUse> resourceUses;
+  final List<ComponentResourceUse> resourceUses;
 
   /// Canonical string encoding selected by adapter options.
-  final WASIComponentCanonicalStringEncoding stringEncoding;
+  final ComponentCanonicalStringEncoding stringEncoding;
 
   /// Core memory index selected by the adapter, when present.
   final int? memoryIndex;
@@ -64,7 +64,7 @@ final class WASIComponentCanonicalAdapterPlan {
   final bool isAsync;
 
   /// Canonical adapter kind.
-  WasmComponentCanonicalKind get kind => definition.kind;
+  ComponentCanonicalKind get kind => definition.kind;
 
   /// Whether any parameter or result has a dynamic string/list payload.
   bool get hasDynamicPayload =>
@@ -76,9 +76,9 @@ final class WASIComponentCanonicalAdapterPlan {
 }
 
 /// Planned value inside a canonical adapter signature.
-final class WASIComponentCanonicalAdapterValuePlan {
+final class ComponentCanonicalAdapterValuePlan {
   /// Creates an adapter value plan.
-  const WASIComponentCanonicalAdapterValuePlan({
+  const ComponentCanonicalAdapterValuePlan({
     required this.path,
     required this.label,
     required this.type,
@@ -94,16 +94,16 @@ final class WASIComponentCanonicalAdapterValuePlan {
   final String? label;
 
   /// Decoded component value type.
-  final WasmComponentValueType type;
+  final ComponentValueType type;
 
   /// Canonical ABI memory codec for this value shape, when currently supported.
-  final WASIComponentCanonicalValueMemoryCodec? memoryCodec;
+  final ComponentCanonicalValueMemoryCodec? memoryCodec;
 
   /// Canonical ABI flat scalar layout for this value shape, when supported.
-  final WASIComponentCanonicalAdapterFlatValuePlan? flatLayout;
+  final ComponentCanonicalAdapterFlatValuePlan? flatLayout;
 
   /// Resource handle uses inside this value.
-  final List<WASIComponentResourceUse> resourceUses;
+  final List<ComponentResourceUse> resourceUses;
 
   /// Whether this value shape has a supported Canonical ABI memory codec.
   bool get hasMemoryCodec => memoryCodec != null;
@@ -122,157 +122,155 @@ final class WASIComponentCanonicalAdapterValuePlan {
 }
 
 /// Prepared flat Canonical ABI scalar layout for an adapter value.
-final class WASIComponentCanonicalAdapterFlatValuePlan {
+final class ComponentCanonicalAdapterFlatValuePlan {
   /// Primitive scalar flat layout.
-  const WASIComponentCanonicalAdapterFlatValuePlan.primitive(this.primitive)
-    : kind = WASIComponentCanonicalAdapterFlatValueKind.primitive,
+  const ComponentCanonicalAdapterFlatValuePlan.primitive(this.primitive)
+    : kind = ComponentCanonicalAdapterFlatValueKind.primitive,
       memoryCodec = null,
       labels = const <String>[],
       element = null,
       ok = null,
       error = null,
-      cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
+      cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
       handleKind = null,
       resourceTypeIndex = null,
       asyncTypeIndex = null,
-      fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+      fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
 
   /// Flags bitset flat layout.
-  const WASIComponentCanonicalAdapterFlatValuePlan.flags({required this.labels})
-    : kind = WASIComponentCanonicalAdapterFlatValueKind.flags,
+  const ComponentCanonicalAdapterFlatValuePlan.flags({required this.labels})
+    : kind = ComponentCanonicalAdapterFlatValueKind.flags,
       primitive = null,
       memoryCodec = null,
       element = null,
       ok = null,
       error = null,
-      cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
+      cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
       handleKind = null,
       resourceTypeIndex = null,
       asyncTypeIndex = null,
-      fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+      fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
 
   /// Enum discriminant flat layout.
-  const WASIComponentCanonicalAdapterFlatValuePlan.enumeration({
+  const ComponentCanonicalAdapterFlatValuePlan.enumeration({
     required this.labels,
-  }) : kind = WASIComponentCanonicalAdapterFlatValueKind.enumeration,
+  }) : kind = ComponentCanonicalAdapterFlatValueKind.enumeration,
        primitive = null,
        memoryCodec = null,
        element = null,
        ok = null,
        error = null,
-       cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
+       cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
        handleKind = null,
        resourceTypeIndex = null,
        asyncTypeIndex = null,
-       fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+       fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
 
   /// Dynamic list `(ptr, len)` flat layout.
-  const WASIComponentCanonicalAdapterFlatValuePlan.list({
+  const ComponentCanonicalAdapterFlatValuePlan.list({
     required this.element,
     required this.memoryCodec,
-  }) : kind = WASIComponentCanonicalAdapterFlatValueKind.list,
+  }) : kind = ComponentCanonicalAdapterFlatValueKind.list,
        primitive = null,
        labels = const <String>[],
        ok = null,
        error = null,
-       cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
+       cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
        handleKind = null,
        resourceTypeIndex = null,
        asyncTypeIndex = null,
-       fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+       fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
 
   /// Map despecialized to a list of key/value tuples in a `(ptr, len)` pair.
-  const WASIComponentCanonicalAdapterFlatValuePlan.map({
+  const ComponentCanonicalAdapterFlatValuePlan.map({
     required this.element,
     required this.memoryCodec,
-  }) : kind = WASIComponentCanonicalAdapterFlatValueKind.map,
+  }) : kind = ComponentCanonicalAdapterFlatValueKind.map,
        primitive = null,
        labels = const <String>[],
        ok = null,
        error = null,
-       cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
+       cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
        handleKind = null,
        resourceTypeIndex = null,
        asyncTypeIndex = null,
-       fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+       fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
 
   /// Option tag plus payload flat layout.
-  const WASIComponentCanonicalAdapterFlatValuePlan.option({
-    required this.element,
-  }) : kind = WASIComponentCanonicalAdapterFlatValueKind.option,
-       primitive = null,
-       memoryCodec = null,
-       labels = const <String>[],
-       ok = null,
-       error = null,
-       cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
-       handleKind = null,
-       resourceTypeIndex = null,
-       asyncTypeIndex = null,
-       fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+  const ComponentCanonicalAdapterFlatValuePlan.option({required this.element})
+    : kind = ComponentCanonicalAdapterFlatValueKind.option,
+      primitive = null,
+      memoryCodec = null,
+      labels = const <String>[],
+      ok = null,
+      error = null,
+      cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
+      handleKind = null,
+      resourceTypeIndex = null,
+      asyncTypeIndex = null,
+      fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
 
   /// Result tag plus the maximum ok/error payload flat layout.
-  const WASIComponentCanonicalAdapterFlatValuePlan.result({
+  const ComponentCanonicalAdapterFlatValuePlan.result({
     required this.ok,
     required this.error,
-  }) : kind = WASIComponentCanonicalAdapterFlatValueKind.result,
+  }) : kind = ComponentCanonicalAdapterFlatValueKind.result,
        primitive = null,
        memoryCodec = null,
        labels = const <String>[],
        element = null,
-       cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
+       cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
        handleKind = null,
        resourceTypeIndex = null,
        asyncTypeIndex = null,
-       fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+       fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
 
   /// Variant tag plus the maximum case payload flat layout.
-  const WASIComponentCanonicalAdapterFlatValuePlan.variant({
-    required this.cases,
-  }) : kind = WASIComponentCanonicalAdapterFlatValueKind.variant,
-       primitive = null,
-       memoryCodec = null,
-       labels = const <String>[],
-       element = null,
-       ok = null,
-       error = null,
-       handleKind = null,
-       resourceTypeIndex = null,
-       asyncTypeIndex = null,
-       fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
-
-  /// Resource handle represented by a canonical `u32` scalar.
-  const WASIComponentCanonicalAdapterFlatValuePlan.resource({
-    required this.handleKind,
-    required this.resourceTypeIndex,
-  }) : kind = WASIComponentCanonicalAdapterFlatValueKind.resource,
-       primitive = null,
-       memoryCodec = null,
-       labels = const <String>[],
-       element = null,
-       ok = null,
-       error = null,
-       cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
-       asyncTypeIndex = null,
-       fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
-
-  /// Error-context handle represented by a canonical `u32` scalar.
-  const WASIComponentCanonicalAdapterFlatValuePlan.errorContext()
-    : kind = WASIComponentCanonicalAdapterFlatValueKind.errorContext,
+  const ComponentCanonicalAdapterFlatValuePlan.variant({required this.cases})
+    : kind = ComponentCanonicalAdapterFlatValueKind.variant,
       primitive = null,
       memoryCodec = null,
       labels = const <String>[],
       element = null,
       ok = null,
       error = null,
-      cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
       handleKind = null,
       resourceTypeIndex = null,
       asyncTypeIndex = null,
-      fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+      fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
+
+  /// Resource handle represented by a canonical `u32` scalar.
+  const ComponentCanonicalAdapterFlatValuePlan.resource({
+    required this.handleKind,
+    required this.resourceTypeIndex,
+  }) : kind = ComponentCanonicalAdapterFlatValueKind.resource,
+       primitive = null,
+       memoryCodec = null,
+       labels = const <String>[],
+       element = null,
+       ok = null,
+       error = null,
+       cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
+       asyncTypeIndex = null,
+       fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
+
+  /// Error-context handle represented by a canonical `u32` scalar.
+  const ComponentCanonicalAdapterFlatValuePlan.errorContext()
+    : kind = ComponentCanonicalAdapterFlatValueKind.errorContext,
+      primitive = null,
+      memoryCodec = null,
+      labels = const <String>[],
+      element = null,
+      ok = null,
+      error = null,
+      cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
+      handleKind = null,
+      resourceTypeIndex = null,
+      asyncTypeIndex = null,
+      fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
 
   /// Stream or future readable endpoint represented by a canonical `u32`.
-  const WASIComponentCanonicalAdapterFlatValuePlan.asyncValue({
+  const ComponentCanonicalAdapterFlatValuePlan.asyncValue({
     required this.kind,
     required this.asyncTypeIndex,
   }) : primitive = null,
@@ -281,13 +279,13 @@ final class WASIComponentCanonicalAdapterFlatValuePlan {
        element = null,
        ok = null,
        error = null,
-       cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
+       cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
        handleKind = null,
        resourceTypeIndex = null,
-       fields = const <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+       fields = const <ComponentCanonicalAdapterFlatFieldPlan>[];
 
   /// Composite scalar flat layout.
-  const WASIComponentCanonicalAdapterFlatValuePlan.composite({
+  const ComponentCanonicalAdapterFlatValuePlan.composite({
     required this.kind,
     required this.fields,
   }) : primitive = null,
@@ -296,37 +294,37 @@ final class WASIComponentCanonicalAdapterFlatValuePlan {
        element = null,
        ok = null,
        error = null,
-       cases = const <WASIComponentCanonicalAdapterFlatCasePlan>[],
+       cases = const <ComponentCanonicalAdapterFlatCasePlan>[],
        handleKind = null,
        resourceTypeIndex = null,
        asyncTypeIndex = null;
 
   /// Flat layout kind.
-  final WASIComponentCanonicalAdapterFlatValueKind kind;
+  final ComponentCanonicalAdapterFlatValueKind kind;
 
   /// Primitive represented by this layout.
-  final WasmComponentPrimitiveValueType? primitive;
+  final ComponentPrimitiveValueType? primitive;
 
   /// Canonical memory codec needed by dynamic flat layouts.
-  final WASIComponentCanonicalValueMemoryCodec? memoryCodec;
+  final ComponentCanonicalValueMemoryCodec? memoryCodec;
 
   /// Labels used by flags or enum layouts.
   final List<String> labels;
 
   /// Element layout used by dynamic list and despecialized map layouts.
-  final WASIComponentCanonicalAdapterFlatValuePlan? element;
+  final ComponentCanonicalAdapterFlatValuePlan? element;
 
   /// Success payload layout used by result layouts.
-  final WASIComponentCanonicalAdapterFlatValuePlan? ok;
+  final ComponentCanonicalAdapterFlatValuePlan? ok;
 
   /// Error payload layout used by result layouts.
-  final WASIComponentCanonicalAdapterFlatValuePlan? error;
+  final ComponentCanonicalAdapterFlatValuePlan? error;
 
   /// Case layouts used by variant layouts.
-  final List<WASIComponentCanonicalAdapterFlatCasePlan> cases;
+  final List<ComponentCanonicalAdapterFlatCasePlan> cases;
 
   /// Resource ownership flavor used by resource handle layouts.
-  final WASIComponentResourceHandleKind? handleKind;
+  final ComponentResourceHandleKind? handleKind;
 
   /// Component resource type index used by resource handle layouts.
   final int? resourceTypeIndex;
@@ -335,37 +333,37 @@ final class WASIComponentCanonicalAdapterFlatValuePlan {
   final int? asyncTypeIndex;
 
   /// Nested flat fields for composite layouts.
-  final List<WASIComponentCanonicalAdapterFlatFieldPlan> fields;
+  final List<ComponentCanonicalAdapterFlatFieldPlan> fields;
 
   /// Number of flat Canonical ABI scalar values represented by this layout.
   int get flatLength {
     final primitive = this.primitive;
     if (primitive != null) {
-      return primitive == WasmComponentPrimitiveValueType.string ? 2 : 1;
+      return primitive == ComponentPrimitiveValueType.string ? 2 : 1;
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.flags ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.enumeration) {
+    if (kind == ComponentCanonicalAdapterFlatValueKind.flags ||
+        kind == ComponentCanonicalAdapterFlatValueKind.enumeration) {
       return 1;
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.list ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.map) {
+    if (kind == ComponentCanonicalAdapterFlatValueKind.list ||
+        kind == ComponentCanonicalAdapterFlatValueKind.map) {
       return 2;
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.resource ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.errorContext ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.stream ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.future) {
+    if (kind == ComponentCanonicalAdapterFlatValueKind.resource ||
+        kind == ComponentCanonicalAdapterFlatValueKind.errorContext ||
+        kind == ComponentCanonicalAdapterFlatValueKind.stream ||
+        kind == ComponentCanonicalAdapterFlatValueKind.future) {
       return 1;
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.option) {
+    if (kind == ComponentCanonicalAdapterFlatValueKind.option) {
       return 1 + element!.flatLength;
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.result) {
+    if (kind == ComponentCanonicalAdapterFlatValueKind.result) {
       final okLength = ok?.flatLength ?? 0;
       final errorLength = error?.flatLength ?? 0;
       return 1 + (okLength > errorLength ? okLength : errorLength);
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.variant) {
+    if (kind == ComponentCanonicalAdapterFlatValueKind.variant) {
       var maxPayloadLength = 0;
       for (final case_ in cases) {
         final payloadLength = case_.value?.flatLength ?? 0;
@@ -382,78 +380,77 @@ final class WASIComponentCanonicalAdapterFlatValuePlan {
   }
 
   /// Core scalar types produced by Canonical ABI flattening.
-  List<WASIComponentCanonicalAdapterFlatType> get flatTypes {
+  List<ComponentCanonicalAdapterFlatType> get flatTypes {
     final primitive = this.primitive;
     if (primitive != null) {
       return switch (primitive) {
-        WasmComponentPrimitiveValueType.s64 ||
-        WasmComponentPrimitiveValueType.u64 =>
-          const <WASIComponentCanonicalAdapterFlatType>[
-            WASIComponentCanonicalAdapterFlatType.i64,
+        ComponentPrimitiveValueType.s64 || ComponentPrimitiveValueType.u64 =>
+          const <ComponentCanonicalAdapterFlatType>[
+            ComponentCanonicalAdapterFlatType.i64,
           ],
-        WasmComponentPrimitiveValueType.f32 =>
-          const <WASIComponentCanonicalAdapterFlatType>[
-            WASIComponentCanonicalAdapterFlatType.f32,
+        ComponentPrimitiveValueType.f32 =>
+          const <ComponentCanonicalAdapterFlatType>[
+            ComponentCanonicalAdapterFlatType.f32,
           ],
-        WasmComponentPrimitiveValueType.f64 =>
-          const <WASIComponentCanonicalAdapterFlatType>[
-            WASIComponentCanonicalAdapterFlatType.f64,
+        ComponentPrimitiveValueType.f64 =>
+          const <ComponentCanonicalAdapterFlatType>[
+            ComponentCanonicalAdapterFlatType.f64,
           ],
-        WasmComponentPrimitiveValueType.string =>
-          const <WASIComponentCanonicalAdapterFlatType>[
-            WASIComponentCanonicalAdapterFlatType.i32,
-            WASIComponentCanonicalAdapterFlatType.i32,
+        ComponentPrimitiveValueType.string =>
+          const <ComponentCanonicalAdapterFlatType>[
+            ComponentCanonicalAdapterFlatType.i32,
+            ComponentCanonicalAdapterFlatType.i32,
           ],
-        _ => const <WASIComponentCanonicalAdapterFlatType>[
-          WASIComponentCanonicalAdapterFlatType.i32,
+        _ => const <ComponentCanonicalAdapterFlatType>[
+          ComponentCanonicalAdapterFlatType.i32,
         ],
       };
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.flags ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.enumeration ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.resource ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.errorContext ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.stream ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.future) {
-      return const <WASIComponentCanonicalAdapterFlatType>[
-        WASIComponentCanonicalAdapterFlatType.i32,
+    if (kind == ComponentCanonicalAdapterFlatValueKind.flags ||
+        kind == ComponentCanonicalAdapterFlatValueKind.enumeration ||
+        kind == ComponentCanonicalAdapterFlatValueKind.resource ||
+        kind == ComponentCanonicalAdapterFlatValueKind.errorContext ||
+        kind == ComponentCanonicalAdapterFlatValueKind.stream ||
+        kind == ComponentCanonicalAdapterFlatValueKind.future) {
+      return const <ComponentCanonicalAdapterFlatType>[
+        ComponentCanonicalAdapterFlatType.i32,
       ];
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.list ||
-        kind == WASIComponentCanonicalAdapterFlatValueKind.map) {
-      return const <WASIComponentCanonicalAdapterFlatType>[
-        WASIComponentCanonicalAdapterFlatType.i32,
-        WASIComponentCanonicalAdapterFlatType.i32,
+    if (kind == ComponentCanonicalAdapterFlatValueKind.list ||
+        kind == ComponentCanonicalAdapterFlatValueKind.map) {
+      return const <ComponentCanonicalAdapterFlatType>[
+        ComponentCanonicalAdapterFlatType.i32,
+        ComponentCanonicalAdapterFlatType.i32,
       ];
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.option) {
-      return List<WASIComponentCanonicalAdapterFlatType>.unmodifiable([
-        WASIComponentCanonicalAdapterFlatType.i32,
+    if (kind == ComponentCanonicalAdapterFlatValueKind.option) {
+      return List<ComponentCanonicalAdapterFlatType>.unmodifiable([
+        ComponentCanonicalAdapterFlatType.i32,
         ...element!.flatTypes,
       ]);
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.result) {
-      return List<WASIComponentCanonicalAdapterFlatType>.unmodifiable([
-        WASIComponentCanonicalAdapterFlatType.i32,
+    if (kind == ComponentCanonicalAdapterFlatValueKind.result) {
+      return List<ComponentCanonicalAdapterFlatType>.unmodifiable([
+        ComponentCanonicalAdapterFlatType.i32,
         ..._joinVariantPayloadTypes([ok?.flatTypes, error?.flatTypes]),
       ]);
     }
-    if (kind == WASIComponentCanonicalAdapterFlatValueKind.variant) {
-      return List<WASIComponentCanonicalAdapterFlatType>.unmodifiable([
-        WASIComponentCanonicalAdapterFlatType.i32,
+    if (kind == ComponentCanonicalAdapterFlatValueKind.variant) {
+      return List<ComponentCanonicalAdapterFlatType>.unmodifiable([
+        ComponentCanonicalAdapterFlatType.i32,
         ..._joinVariantPayloadTypes([
           for (final case_ in cases) case_.value?.flatTypes,
         ]),
       ]);
     }
-    return List<WASIComponentCanonicalAdapterFlatType>.unmodifiable([
+    return List<ComponentCanonicalAdapterFlatType>.unmodifiable([
       for (final field in fields) ...field.value.flatTypes,
     ]);
   }
 }
 
 /// Core scalar type in a flattened Canonical ABI signature.
-enum WASIComponentCanonicalAdapterFlatType {
+enum ComponentCanonicalAdapterFlatType {
   /// Core `i32`.
   i32,
 
@@ -467,10 +464,10 @@ enum WASIComponentCanonicalAdapterFlatType {
   f64,
 }
 
-List<WASIComponentCanonicalAdapterFlatType> _joinVariantPayloadTypes(
-  Iterable<List<WASIComponentCanonicalAdapterFlatType>?> payloads,
+List<ComponentCanonicalAdapterFlatType> _joinVariantPayloadTypes(
+  Iterable<List<ComponentCanonicalAdapterFlatType>?> payloads,
 ) {
-  final joined = <WASIComponentCanonicalAdapterFlatType?>[];
+  final joined = <ComponentCanonicalAdapterFlatType?>[];
   for (final payload in payloads) {
     if (payload == null) {
       continue;
@@ -486,29 +483,27 @@ List<WASIComponentCanonicalAdapterFlatType> _joinVariantPayloadTypes(
           : _joinFlatTypes(current, payload[index]);
     }
   }
-  return <WASIComponentCanonicalAdapterFlatType>[
-    for (final type in joined) type!,
-  ];
+  return <ComponentCanonicalAdapterFlatType>[for (final type in joined) type!];
 }
 
-WASIComponentCanonicalAdapterFlatType _joinFlatTypes(
-  WASIComponentCanonicalAdapterFlatType left,
-  WASIComponentCanonicalAdapterFlatType right,
+ComponentCanonicalAdapterFlatType _joinFlatTypes(
+  ComponentCanonicalAdapterFlatType left,
+  ComponentCanonicalAdapterFlatType right,
 ) {
   if (left == right) {
     return left;
   }
-  if ((left == WASIComponentCanonicalAdapterFlatType.i32 &&
-          right == WASIComponentCanonicalAdapterFlatType.f32) ||
-      (left == WASIComponentCanonicalAdapterFlatType.f32 &&
-          right == WASIComponentCanonicalAdapterFlatType.i32)) {
-    return WASIComponentCanonicalAdapterFlatType.i32;
+  if ((left == ComponentCanonicalAdapterFlatType.i32 &&
+          right == ComponentCanonicalAdapterFlatType.f32) ||
+      (left == ComponentCanonicalAdapterFlatType.f32 &&
+          right == ComponentCanonicalAdapterFlatType.i32)) {
+    return ComponentCanonicalAdapterFlatType.i32;
   }
-  return WASIComponentCanonicalAdapterFlatType.i64;
+  return ComponentCanonicalAdapterFlatType.i64;
 }
 
 /// Kind of prepared flat Canonical ABI scalar layout.
-enum WASIComponentCanonicalAdapterFlatValueKind {
+enum ComponentCanonicalAdapterFlatValueKind {
   /// Primitive scalar or canonical string `(ptr, len)`.
   primitive,
 
@@ -556,9 +551,9 @@ enum WASIComponentCanonicalAdapterFlatValueKind {
 }
 
 /// Case in a flat Canonical ABI variant layout.
-final class WASIComponentCanonicalAdapterFlatCasePlan {
+final class ComponentCanonicalAdapterFlatCasePlan {
   /// Creates a flat variant case layout.
-  const WASIComponentCanonicalAdapterFlatCasePlan({
+  const ComponentCanonicalAdapterFlatCasePlan({
     required this.label,
     required this.value,
   });
@@ -567,13 +562,13 @@ final class WASIComponentCanonicalAdapterFlatCasePlan {
   final String label;
 
   /// Optional case payload layout.
-  final WASIComponentCanonicalAdapterFlatValuePlan? value;
+  final ComponentCanonicalAdapterFlatValuePlan? value;
 }
 
 /// Nested field in a flat Canonical ABI scalar layout.
-final class WASIComponentCanonicalAdapterFlatFieldPlan {
+final class ComponentCanonicalAdapterFlatFieldPlan {
   /// Creates a flat field layout.
-  const WASIComponentCanonicalAdapterFlatFieldPlan({
+  const ComponentCanonicalAdapterFlatFieldPlan({
     required this.label,
     required this.value,
   });
@@ -582,21 +577,19 @@ final class WASIComponentCanonicalAdapterFlatFieldPlan {
   final String label;
 
   /// Nested value layout.
-  final WASIComponentCanonicalAdapterFlatValuePlan value;
+  final ComponentCanonicalAdapterFlatValuePlan value;
 }
 
 /// Builds canonical `lift`/`lower` adapter plans for [component].
-List<WASIComponentCanonicalAdapterPlan> componentCanonicalAdapterPlans(
-  WasmComponent component, {
-  Iterable<WASIComponentResourceUse>? resourceUses,
+List<ComponentCanonicalAdapterPlan> componentCanonicalAdapterPlans(
+  Component component, {
+  Iterable<ComponentResourceUse>? resourceUses,
 }) {
-  final resourceUseList = resourceUses is List<WASIComponentResourceUse>
+  final resourceUseList = resourceUses is List<ComponentResourceUse>
       ? resourceUses
       : resourceUses?.toList(growable: false) ??
-            WASIComponentResourceHost().componentCanonicalResourceUses(
-              component,
-            );
-  final plans = <WASIComponentCanonicalAdapterPlan>[];
+            ComponentResourceHost().componentCanonicalResourceUses(component);
+  final plans = <ComponentCanonicalAdapterPlan>[];
 
   for (
     var canonicalIndex = 0;
@@ -610,7 +603,7 @@ List<WASIComponentCanonicalAdapterPlan> componentCanonicalAdapterPlans(
     }
     final functionType = context.functionType;
     final definitions = context.typeDefinitions;
-    final uses = List<WASIComponentResourceUse>.unmodifiable(
+    final uses = List<ComponentResourceUse>.unmodifiable(
       resourceUseList.where((use) => use.canonicalIndex == canonicalIndex),
     );
     final resourceIndexes = {
@@ -623,16 +616,15 @@ List<WASIComponentCanonicalAdapterPlan> componentCanonicalAdapterPlans(
       typeScope: context.typeScope,
       resourceTypeIndexFor: (index, scope) =>
           resourceIndexes[scope?.definitionAt(index)] ?? index,
-      asyncTypeIndexFor: (typeIndex, typeScope) =>
-          wasiComponentAsyncValueTypeIndex(
-            component,
-            typeIndex,
-            definitions,
-            sourceTypeScope: typeScope,
-          ),
+      asyncTypeIndexFor: (typeIndex, typeScope) => componentAsyncValueTypeIndex(
+        component,
+        typeIndex,
+        definitions,
+        sourceTypeScope: typeScope,
+      ),
     );
 
-    final params = <WASIComponentCanonicalAdapterValuePlan>[];
+    final params = <ComponentCanonicalAdapterValuePlan>[];
     for (
       var paramIndex = 0;
       paramIndex < functionType.params.length;
@@ -654,13 +646,11 @@ List<WASIComponentCanonicalAdapterPlan> componentCanonicalAdapterPlans(
 
     final resultType = functionType.result;
     plans.add(
-      WASIComponentCanonicalAdapterPlan(
+      ComponentCanonicalAdapterPlan(
         canonicalIndex: canonicalIndex,
         definition: definition,
         functionType: functionType,
-        params: List<WASIComponentCanonicalAdapterValuePlan>.unmodifiable(
-          params,
-        ),
+        params: List<ComponentCanonicalAdapterValuePlan>.unmodifiable(params),
         result: resultType == null
             ? null
             : _valuePlan(
@@ -672,57 +662,56 @@ List<WASIComponentCanonicalAdapterPlan> componentCanonicalAdapterPlans(
                 resourceUses: uses,
               ),
         resourceUses: uses,
-        stringEncoding:
-            WASIComponentCanonicalStringEncoding.fromCanonicalOptions(
-              definition.options,
-            ),
+        stringEncoding: ComponentCanonicalStringEncoding.fromCanonicalOptions(
+          definition.options,
+        ),
         memoryIndex: _canonicalOptionIndex(
           definition,
-          WasmComponentCanonicalOptionKind.memory,
+          ComponentCanonicalOptionKind.memory,
         ),
         reallocIndex: _canonicalOptionIndex(
           definition,
-          WasmComponentCanonicalOptionKind.realloc,
+          ComponentCanonicalOptionKind.realloc,
         ),
         postReturnIndex: _canonicalOptionIndex(
           definition,
-          WasmComponentCanonicalOptionKind.postReturn,
+          ComponentCanonicalOptionKind.postReturn,
         ),
         callbackIndex: _canonicalOptionIndex(
           definition,
-          WasmComponentCanonicalOptionKind.callback,
+          ComponentCanonicalOptionKind.callback,
         ),
         isAsync: _hasCanonicalOption(
           definition,
-          WasmComponentCanonicalOptionKind.async,
+          ComponentCanonicalOptionKind.async,
         ),
       ),
     );
   }
 
-  return List<WASIComponentCanonicalAdapterPlan>.unmodifiable(plans);
+  return List<ComponentCanonicalAdapterPlan>.unmodifiable(plans);
 }
 
-WASIComponentCanonicalAdapterValuePlan _valuePlan({
+ComponentCanonicalAdapterValuePlan _valuePlan({
   required String path,
   required String? label,
-  required WasmComponentValueType type,
-  required List<WasmComponentTypeDefinition> definitions,
+  required ComponentValueType type,
+  required List<ComponentTypeDefinition> definitions,
   required _FlatLayoutResolver flatLayouts,
-  required List<WASIComponentResourceUse> resourceUses,
+  required List<ComponentResourceUse> resourceUses,
 }) {
   final flatLayout = flatLayouts.resolveValueType(type);
-  return WASIComponentCanonicalAdapterValuePlan(
+  return ComponentCanonicalAdapterValuePlan(
     path: path,
     label: label,
     type: type,
-    memoryCodec: WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+    memoryCodec: ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
       type,
       definitions,
       typeScope: flatLayouts.typeScope,
     ),
     flatLayout: flatLayout,
-    resourceUses: List<WASIComponentResourceUse>.unmodifiable(
+    resourceUses: List<ComponentResourceUse>.unmodifiable(
       resourceUses.where((use) => _resourceUseBelongsToPath(use.path, path)),
     ),
   );
@@ -736,34 +725,34 @@ final class _FlatLayoutResolver {
     this.asyncTypeIndexFor,
   });
 
-  final List<WasmComponentTypeDefinition> definitions;
-  final WasmComponentTypeScope? typeScope;
-  final int Function(int index, WasmComponentTypeScope? scope)?
+  final List<ComponentTypeDefinition> definitions;
+  final ComponentTypeScope? typeScope;
+  final int Function(int index, ComponentTypeScope? scope)?
   resourceTypeIndexFor;
-  final int? Function(int typeIndex, WasmComponentTypeScope? typeScope)?
+  final int? Function(int typeIndex, ComponentTypeScope? typeScope)?
   asyncTypeIndexFor;
-  final Map<Object, WASIComponentCanonicalAdapterFlatValuePlan?> _cache =
-      <Object, WASIComponentCanonicalAdapterFlatValuePlan?>{};
+  final Map<Object, ComponentCanonicalAdapterFlatValuePlan?> _cache =
+      <Object, ComponentCanonicalAdapterFlatValuePlan?>{};
   final Set<Object> _visiting = <Object>{};
 
-  WASIComponentCanonicalAdapterFlatValuePlan? resolveValueType(
-    WasmComponentValueType type,
+  ComponentCanonicalAdapterFlatValuePlan? resolveValueType(
+    ComponentValueType type,
   ) => _resolveValueType(type, typeScope);
 
-  WASIComponentCanonicalAdapterFlatValuePlan? _resolveValueType(
-    WasmComponentValueType type,
-    WasmComponentTypeScope? scope,
+  ComponentCanonicalAdapterFlatValuePlan? _resolveValueType(
+    ComponentValueType type,
+    ComponentTypeScope? scope,
   ) {
     switch (type.kind) {
-      case WasmComponentValueTypeKind.primitive:
+      case ComponentValueTypeKind.primitive:
         final primitive = type.primitive;
         if (primitive == null) {
           return null;
         }
-        return primitive == WasmComponentPrimitiveValueType.errorContext
-            ? const WASIComponentCanonicalAdapterFlatValuePlan.errorContext()
-            : WASIComponentCanonicalAdapterFlatValuePlan.primitive(primitive);
-      case WasmComponentValueTypeKind.typeIndex:
+        return primitive == ComponentPrimitiveValueType.errorContext
+            ? const ComponentCanonicalAdapterFlatValuePlan.errorContext()
+            : ComponentCanonicalAdapterFlatValuePlan.primitive(primitive);
+      case ComponentValueTypeKind.typeIndex:
         final typeIndex = type.typeIndex;
         final definitionContext = scope?.definitionContextAt(typeIndex);
         if (typeIndex == null ||
@@ -783,13 +772,13 @@ final class _FlatLayoutResolver {
             definitionContext?.definition ?? definitions[typeIndex];
         final definedValue = definition.definedValue;
         final memoryCodec =
-            WASIComponentCanonicalValueMemoryCodec.fromAdapterValueType(
+            ComponentCanonicalValueMemoryCodec.fromAdapterValueType(
               type,
               definitions,
               typeScope: scope,
             );
         final layout =
-            definition.kind == WasmComponentTypeKind.definedValue &&
+            definition.kind == ComponentTypeKind.definedValue &&
                 definedValue != null
             ? _resolveDefinedValue(
                 typeIndex,
@@ -805,63 +794,60 @@ final class _FlatLayoutResolver {
     }
   }
 
-  WASIComponentCanonicalAdapterFlatValuePlan? _resolveDefinedValue(
+  ComponentCanonicalAdapterFlatValuePlan? _resolveDefinedValue(
     int componentTypeIndex,
-    WasmComponentDefinedValueType type,
-    WASIComponentCanonicalValueMemoryCodec? memoryCodec,
-    WasmComponentTypeScope? scope, {
-    required WasmComponentTypeScope? indexScope,
+    ComponentDefinedValueType type,
+    ComponentCanonicalValueMemoryCodec? memoryCodec,
+    ComponentTypeScope? scope, {
+    required ComponentTypeScope? indexScope,
   }) {
     switch (type.kind) {
-      case WasmComponentDefinedValueTypeKind.primitive:
+      case ComponentDefinedValueTypeKind.primitive:
         final primitive = type.primitive;
         if (primitive == null) {
           return null;
         }
-        return primitive == WasmComponentPrimitiveValueType.errorContext
-            ? const WASIComponentCanonicalAdapterFlatValuePlan.errorContext()
-            : WASIComponentCanonicalAdapterFlatValuePlan.primitive(primitive);
-      case WasmComponentDefinedValueTypeKind.record:
-        final fields = <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+        return primitive == ComponentPrimitiveValueType.errorContext
+            ? const ComponentCanonicalAdapterFlatValuePlan.errorContext()
+            : ComponentCanonicalAdapterFlatValuePlan.primitive(primitive);
+      case ComponentDefinedValueTypeKind.record:
+        final fields = <ComponentCanonicalAdapterFlatFieldPlan>[];
         for (final field in type.fields) {
           final layout = _resolveValueType(field.type, scope);
           if (layout == null) {
             return null;
           }
           fields.add(
-            WASIComponentCanonicalAdapterFlatFieldPlan(
+            ComponentCanonicalAdapterFlatFieldPlan(
               label: field.label,
               value: layout,
             ),
           );
         }
-        return WASIComponentCanonicalAdapterFlatValuePlan.composite(
-          kind: WASIComponentCanonicalAdapterFlatValueKind.record,
-          fields: List<WASIComponentCanonicalAdapterFlatFieldPlan>.unmodifiable(
+        return ComponentCanonicalAdapterFlatValuePlan.composite(
+          kind: ComponentCanonicalAdapterFlatValueKind.record,
+          fields: List<ComponentCanonicalAdapterFlatFieldPlan>.unmodifiable(
             fields,
           ),
         );
-      case WasmComponentDefinedValueTypeKind.tuple:
-        final fields = <WASIComponentCanonicalAdapterFlatFieldPlan>[];
+      case ComponentDefinedValueTypeKind.tuple:
+        final fields = <ComponentCanonicalAdapterFlatFieldPlan>[];
         for (var i = 0; i < type.types.length; i++) {
           final layout = _resolveValueType(type.types[i], scope);
           if (layout == null) {
             return null;
           }
           fields.add(
-            WASIComponentCanonicalAdapterFlatFieldPlan(
-              label: '$i',
-              value: layout,
-            ),
+            ComponentCanonicalAdapterFlatFieldPlan(label: '$i', value: layout),
           );
         }
-        return WASIComponentCanonicalAdapterFlatValuePlan.composite(
-          kind: WASIComponentCanonicalAdapterFlatValueKind.tuple,
-          fields: List<WASIComponentCanonicalAdapterFlatFieldPlan>.unmodifiable(
+        return ComponentCanonicalAdapterFlatValuePlan.composite(
+          kind: ComponentCanonicalAdapterFlatValueKind.tuple,
+          fields: List<ComponentCanonicalAdapterFlatFieldPlan>.unmodifiable(
             fields,
           ),
         );
-      case WasmComponentDefinedValueTypeKind.fixedList:
+      case ComponentDefinedValueTypeKind.fixedList:
         final elementType = type.elementType;
         final fixedLength = type.fixedLength;
         if (elementType == null || fixedLength == null) {
@@ -871,26 +857,25 @@ final class _FlatLayoutResolver {
         if (elementLayout == null) {
           return null;
         }
-        return WASIComponentCanonicalAdapterFlatValuePlan.composite(
-          kind: WASIComponentCanonicalAdapterFlatValueKind.fixedList,
-          fields:
-              List<WASIComponentCanonicalAdapterFlatFieldPlan>.unmodifiable([
-                for (var i = 0; i < fixedLength; i++)
-                  WASIComponentCanonicalAdapterFlatFieldPlan(
-                    label: '$i',
-                    value: elementLayout,
-                  ),
-              ]),
+        return ComponentCanonicalAdapterFlatValuePlan.composite(
+          kind: ComponentCanonicalAdapterFlatValueKind.fixedList,
+          fields: List<ComponentCanonicalAdapterFlatFieldPlan>.unmodifiable([
+            for (var i = 0; i < fixedLength; i++)
+              ComponentCanonicalAdapterFlatFieldPlan(
+                label: '$i',
+                value: elementLayout,
+              ),
+          ]),
         );
-      case WasmComponentDefinedValueTypeKind.flags:
-        return WASIComponentCanonicalAdapterFlatValuePlan.flags(
+      case ComponentDefinedValueTypeKind.flags:
+        return ComponentCanonicalAdapterFlatValuePlan.flags(
           labels: List<String>.unmodifiable(type.labels),
         );
-      case WasmComponentDefinedValueTypeKind.enumeration:
-        return WASIComponentCanonicalAdapterFlatValuePlan.enumeration(
+      case ComponentDefinedValueTypeKind.enumeration:
+        return ComponentCanonicalAdapterFlatValuePlan.enumeration(
           labels: List<String>.unmodifiable(type.labels),
         );
-      case WasmComponentDefinedValueTypeKind.list:
+      case ComponentDefinedValueTypeKind.list:
         final elementType = type.elementType;
         if (elementType == null || memoryCodec == null) {
           return null;
@@ -898,11 +883,11 @@ final class _FlatLayoutResolver {
         final elementLayout = _resolveValueType(elementType, scope);
         return elementLayout == null
             ? null
-            : WASIComponentCanonicalAdapterFlatValuePlan.list(
+            : ComponentCanonicalAdapterFlatValuePlan.list(
                 element: elementLayout,
                 memoryCodec: memoryCodec,
               );
-      case WasmComponentDefinedValueTypeKind.map:
+      case ComponentDefinedValueTypeKind.map:
         final keyType = type.keyType;
         final valueType = type.valueType;
         if (keyType == null || valueType == null || memoryCodec == null) {
@@ -913,24 +898,23 @@ final class _FlatLayoutResolver {
         if (keyLayout == null || valueLayout == null) {
           return null;
         }
-        return WASIComponentCanonicalAdapterFlatValuePlan.map(
-          element: WASIComponentCanonicalAdapterFlatValuePlan.composite(
-            kind: WASIComponentCanonicalAdapterFlatValueKind.tuple,
-            fields:
-                List<WASIComponentCanonicalAdapterFlatFieldPlan>.unmodifiable([
-                  WASIComponentCanonicalAdapterFlatFieldPlan(
-                    label: '0',
-                    value: keyLayout,
-                  ),
-                  WASIComponentCanonicalAdapterFlatFieldPlan(
-                    label: '1',
-                    value: valueLayout,
-                  ),
-                ]),
+        return ComponentCanonicalAdapterFlatValuePlan.map(
+          element: ComponentCanonicalAdapterFlatValuePlan.composite(
+            kind: ComponentCanonicalAdapterFlatValueKind.tuple,
+            fields: List<ComponentCanonicalAdapterFlatFieldPlan>.unmodifiable([
+              ComponentCanonicalAdapterFlatFieldPlan(
+                label: '0',
+                value: keyLayout,
+              ),
+              ComponentCanonicalAdapterFlatFieldPlan(
+                label: '1',
+                value: valueLayout,
+              ),
+            ]),
           ),
           memoryCodec: memoryCodec,
         );
-      case WasmComponentDefinedValueTypeKind.option:
+      case ComponentDefinedValueTypeKind.option:
         final elementType = type.elementType;
         if (elementType == null) {
           return null;
@@ -938,10 +922,10 @@ final class _FlatLayoutResolver {
         final elementLayout = _resolveValueType(elementType, scope);
         return elementLayout == null
             ? null
-            : WASIComponentCanonicalAdapterFlatValuePlan.option(
+            : ComponentCanonicalAdapterFlatValuePlan.option(
                 element: elementLayout,
               );
-      case WasmComponentDefinedValueTypeKind.result:
+      case ComponentDefinedValueTypeKind.result:
         final okType = type.okType;
         final errorType = type.errorType;
         final okLayout = okType == null
@@ -954,12 +938,12 @@ final class _FlatLayoutResolver {
             (errorType != null && errorLayout == null)) {
           return null;
         }
-        return WASIComponentCanonicalAdapterFlatValuePlan.result(
+        return ComponentCanonicalAdapterFlatValuePlan.result(
           ok: okLayout,
           error: errorLayout,
         );
-      case WasmComponentDefinedValueTypeKind.variant:
-        final cases = <WASIComponentCanonicalAdapterFlatCasePlan>[];
+      case ComponentDefinedValueTypeKind.variant:
+        final cases = <ComponentCanonicalAdapterFlatCasePlan>[];
         for (final case_ in type.cases) {
           final caseType = case_.type;
           final layout = caseType == null
@@ -969,32 +953,32 @@ final class _FlatLayoutResolver {
             return null;
           }
           cases.add(
-            WASIComponentCanonicalAdapterFlatCasePlan(
+            ComponentCanonicalAdapterFlatCasePlan(
               label: case_.label,
               value: layout,
             ),
           );
         }
-        return WASIComponentCanonicalAdapterFlatValuePlan.variant(
-          cases: List<WASIComponentCanonicalAdapterFlatCasePlan>.unmodifiable(
+        return ComponentCanonicalAdapterFlatValuePlan.variant(
+          cases: List<ComponentCanonicalAdapterFlatCasePlan>.unmodifiable(
             cases,
           ),
         );
-      case WasmComponentDefinedValueTypeKind.own:
-      case WasmComponentDefinedValueTypeKind.borrow:
+      case ComponentDefinedValueTypeKind.own:
+      case ComponentDefinedValueTypeKind.borrow:
         final resourceTypeIndex = type.typeIndex;
         if (resourceTypeIndex == null || resourceTypeIndex < 0) {
           return null;
         }
-        return WASIComponentCanonicalAdapterFlatValuePlan.resource(
-          handleKind: type.kind == WasmComponentDefinedValueTypeKind.own
-              ? WASIComponentResourceHandleKind.own
-              : WASIComponentResourceHandleKind.borrow,
+        return ComponentCanonicalAdapterFlatValuePlan.resource(
+          handleKind: type.kind == ComponentDefinedValueTypeKind.own
+              ? ComponentResourceHandleKind.own
+              : ComponentResourceHandleKind.borrow,
           resourceTypeIndex:
               resourceTypeIndexFor?.call(resourceTypeIndex, scope) ??
               resourceTypeIndex,
         );
-      case WasmComponentDefinedValueTypeKind.stream:
+      case ComponentDefinedValueTypeKind.stream:
         final asyncTypeIndex = asyncTypeIndexFor?.call(
           componentTypeIndex,
           indexScope,
@@ -1002,11 +986,11 @@ final class _FlatLayoutResolver {
         if (asyncTypeIndexFor != null && asyncTypeIndex == null) {
           return null;
         }
-        return WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-          kind: WASIComponentCanonicalAdapterFlatValueKind.stream,
+        return ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+          kind: ComponentCanonicalAdapterFlatValueKind.stream,
           asyncTypeIndex: asyncTypeIndex ?? componentTypeIndex,
         );
-      case WasmComponentDefinedValueTypeKind.future:
+      case ComponentDefinedValueTypeKind.future:
         final asyncTypeIndex = asyncTypeIndexFor?.call(
           componentTypeIndex,
           indexScope,
@@ -1014,8 +998,8 @@ final class _FlatLayoutResolver {
         if (asyncTypeIndexFor != null && asyncTypeIndex == null) {
           return null;
         }
-        return WASIComponentCanonicalAdapterFlatValuePlan.asyncValue(
-          kind: WASIComponentCanonicalAdapterFlatValueKind.future,
+        return ComponentCanonicalAdapterFlatValuePlan.asyncValue(
+          kind: ComponentCanonicalAdapterFlatValueKind.future,
           asyncTypeIndex: asyncTypeIndex ?? componentTypeIndex,
         );
     }
@@ -1023,10 +1007,10 @@ final class _FlatLayoutResolver {
 }
 
 /// Resolves the Canonical ABI flat layout for a component [type].
-WASIComponentCanonicalAdapterFlatValuePlan? componentCanonicalFlatLayout(
-  WasmComponentValueType type,
-  List<WasmComponentTypeDefinition> definitions, {
-  WasmComponentTypeScope? typeScope,
+ComponentCanonicalAdapterFlatValuePlan? componentCanonicalFlatLayout(
+  ComponentValueType type,
+  List<ComponentTypeDefinition> definitions, {
+  ComponentTypeScope? typeScope,
 }) {
   return _FlatLayoutResolver(
     definitions,
@@ -1038,12 +1022,12 @@ bool _resourceUseBelongsToPath(String resourcePath, String valuePath) {
   return resourcePath == valuePath || resourcePath.startsWith('$valuePath.');
 }
 
-WasmComponentFunctionTypeContext? _canonicalAdapterFunctionTypeContext(
-  WasmComponent component,
-  WasmComponentCanonicalDefinition definition,
+ComponentFunctionTypeContext? _canonicalAdapterFunctionTypeContext(
+  Component component,
+  ComponentCanonicalDefinition definition,
 ) {
   switch (definition.kind) {
-    case WasmComponentCanonicalKind.lift:
+    case ComponentCanonicalKind.lift:
       final definitions = component.componentTypeIndexDefinitions;
       final definitionContext = component.componentTypeIndexScope
           .definitionContextAt(definition.typeIndex);
@@ -1055,12 +1039,12 @@ WasmComponentFunctionTypeContext? _canonicalAdapterFunctionTypeContext(
       );
       return functionType == null
           ? null
-          : WasmComponentFunctionTypeContext(
+          : ComponentFunctionTypeContext(
               functionType: functionType,
               typeDefinitions: scope.definitions,
               typeScope: scope,
             );
-    case WasmComponentCanonicalKind.lower:
+    case ComponentCanonicalKind.lower:
       final functionIndex = definition.functionIndex;
       if (functionIndex == null ||
           functionIndex < 0 ||
@@ -1074,15 +1058,15 @@ WasmComponentFunctionTypeContext? _canonicalAdapterFunctionTypeContext(
   }
 }
 
-WasmComponentFunctionType? _componentFunctionType(
-  List<WasmComponentTypeDefinition> definitions,
+ComponentFunctionType? _componentFunctionType(
+  List<ComponentTypeDefinition> definitions,
   int? typeIndex,
 ) {
   if (typeIndex == null || typeIndex < 0 || typeIndex >= definitions.length) {
     return null;
   }
   final definition = definitions[typeIndex];
-  if (definition.kind != WasmComponentTypeKind.function) {
+  if (definition.kind != ComponentTypeKind.function) {
     return null;
   }
   return definition.function;
@@ -1094,8 +1078,8 @@ String _canonicalParamPath(int canonicalIndex, int paramIndex, String label) {
 }
 
 int? _canonicalOptionIndex(
-  WasmComponentCanonicalDefinition definition,
-  WasmComponentCanonicalOptionKind kind,
+  ComponentCanonicalDefinition definition,
+  ComponentCanonicalOptionKind kind,
 ) {
   for (final option in definition.options) {
     if (option.kind == kind) {
@@ -1106,8 +1090,8 @@ int? _canonicalOptionIndex(
 }
 
 bool _hasCanonicalOption(
-  WasmComponentCanonicalDefinition definition,
-  WasmComponentCanonicalOptionKind kind,
+  ComponentCanonicalDefinition definition,
+  ComponentCanonicalOptionKind kind,
 ) {
   return definition.options.any((option) => option.kind == kind);
 }

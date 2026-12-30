@@ -69,7 +69,7 @@ and run the same number of rounds. Performance varies with CPU and workload.
 
 ## Component Model
 
-`WasmComponentRuntime` links components independently of WASI. Its host
+`ComponentRuntime` links components independently of WASI. Its host
 imports can return Dart futures. Await `settle()` after consuming guest
 streams to observe work after `task.return`. Call `dispose()` to release the
 instance. A trapped instance cannot accept another call. Multiple live
@@ -82,7 +82,7 @@ composition, canonical memory, [maps](component_maps.md), resource
 ownership, stream and future transfer, callback and stackful tasks, workers,
 cancellation and deadlock assertions. The five malformed-text cases are
 checked by the text converter. The runner uses
-`WasmComponent.decode(bytes, allowLegacyAsync: false)` and
+`Component.decode(bytes, allowLegacyAsync: false)` and
 `component.validate(allowNestedNames: false)` for these inputs. The public
 defaults also accept older async encodings and nested names.
 
@@ -225,7 +225,7 @@ the POSIX TCP bind/listen backend.
 
 ## Public API and package verification
 
-`lib/wasm.dart`, `lib/wasi.dart` and `lib/wasd.dart` define the supported
+`lib/wasm.dart`, `lib/component.dart`, `lib/wasi.dart` and `lib/wasd.dart` define the supported
 entrypoints. [The API snapshot](../tool/public_api.lock) covers exported
 declarations and conditional native variants. The checker rejects internal
 types in public fields, arguments and results, including during snapshot updates.

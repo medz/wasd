@@ -278,13 +278,11 @@ const _packages = [
 
 const _informational = 'informational-outbound-responses';
 
-WASIComponentWitDocument _document(
-  String package, {
-  Set<String> features = const {},
-}) => resolveWASIComponentStandardWitTarget(
-  'wasi:$package/imports@0.2.12',
-  features: features,
-)!.document;
+WitDocument _document(String package, {Set<String> features = const {}}) =>
+    resolveWASIComponentStandardWitTarget(
+      'wasi:$package/imports@0.2.12',
+      features: features,
+    )!.document;
 
 Map<String, dynamic> _lock() =>
     jsonDecode(File('tool/wasi_preview2_contract.lock.json').readAsStringSync())

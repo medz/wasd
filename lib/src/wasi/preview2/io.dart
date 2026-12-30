@@ -18,18 +18,18 @@ final class WASIPreview2IoError {
 /// WASI 0.2 `wasi:io/error` host imports.
 final class WASIPreview2IoErrorHost {
   /// Creates an error host backed by [table] or a new component table.
-  WASIPreview2IoErrorHost({WASIComponentResourceTable? table})
-    : table = table ?? WASIComponentResourceTable();
+  WASIPreview2IoErrorHost({ComponentResourceTable? table})
+    : table = table ?? ComponentResourceTable();
 
   /// Component resource table that owns error handles.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
-  late final WASIComponentResourceType<WASIPreview2IoError> _errorType = table
+  late final ComponentResourceType<WASIPreview2IoError> _errorType = table
       .defineType<WASIPreview2IoError>('wasi:io/error@0.2.0.error');
 
   /// Standard `wasi:io/error@0.2.0` import callbacks.
-  late final Map<String, WASIComponentWitAdapterCallback> imports =
-      Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback> imports =
+      Map<String, WitAdapterCallback>.unmodifiable({
         'wasi:io/error@0.2.0.error.to-debug-string': (args) =>
             _debugString(_handle(args.single)),
       });
@@ -312,7 +312,7 @@ final class WASIPreview2OutputStream {
 final class WASIPreview2StreamsHost {
   /// Creates a streams host backed by [table] or shared host tables.
   factory WASIPreview2StreamsHost({
-    WASIComponentResourceTable? table,
+    ComponentResourceTable? table,
     WASIPreview2PollHost? pollHost,
     WASIPreview2IoErrorHost? errorHost,
   }) {
@@ -320,7 +320,7 @@ final class WASIPreview2StreamsHost {
         table ??
         pollHost?.table ??
         errorHost?.table ??
-        WASIComponentResourceTable();
+        ComponentResourceTable();
     if (pollHost != null && !identical(resolvedTable, pollHost.table)) {
       throw ArgumentError.value(
         pollHost,
@@ -349,7 +349,7 @@ final class WASIPreview2StreamsHost {
   });
 
   /// Component resource table that owns stream handles.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
   /// Poll host used by stream `subscribe`.
   final WASIPreview2PollHost pollHost;
@@ -357,35 +357,35 @@ final class WASIPreview2StreamsHost {
   /// Error host used by `stream-error.last-operation-failed`.
   final WASIPreview2IoErrorHost errorHost;
 
-  late final WASIComponentResourceType<WASIPreview2InputStream>
-  _inputStreamType = table.defineType<WASIPreview2InputStream>(
-    'wasi:io/streams@0.2.0.input-stream',
-    onDrop: (stream) {
-      final release = stream._release;
-      if (release != null) {
-        stream.close();
-        stream._release = null;
-        release();
-      }
-    },
-  );
+  late final ComponentResourceType<WASIPreview2InputStream> _inputStreamType =
+      table.defineType<WASIPreview2InputStream>(
+        'wasi:io/streams@0.2.0.input-stream',
+        onDrop: (stream) {
+          final release = stream._release;
+          if (release != null) {
+            stream.close();
+            stream._release = null;
+            release();
+          }
+        },
+      );
 
-  late final WASIComponentResourceType<WASIPreview2OutputStream>
-  _outputStreamType = table.defineType<WASIPreview2OutputStream>(
-    'wasi:io/streams@0.2.0.output-stream',
-    onDrop: (stream) {
-      final release = stream._release;
-      if (release != null) {
-        stream.close();
-        stream._release = null;
-        release();
-      }
-    },
-  );
+  late final ComponentResourceType<WASIPreview2OutputStream> _outputStreamType =
+      table.defineType<WASIPreview2OutputStream>(
+        'wasi:io/streams@0.2.0.output-stream',
+        onDrop: (stream) {
+          final release = stream._release;
+          if (release != null) {
+            stream.close();
+            stream._release = null;
+            release();
+          }
+        },
+      );
 
   /// Standard `wasi:io/streams@0.2.0` import callbacks.
-  late final Map<String, WASIComponentWitAdapterCallback> imports =
-      Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback> imports =
+      Map<String, WitAdapterCallback>.unmodifiable({
         'wasi:io/streams@0.2.0.input-stream.read': (args) =>
             _read(_handle(args[0]), _u64(args[1]), blocking: false),
         'wasi:io/streams@0.2.0.input-stream.blocking-read': (args) =>
@@ -459,7 +459,7 @@ final class WASIPreview2StreamsHost {
     return table.get<WASIPreview2OutputStream>(_outputStreamType, handle);
   }
 
-  FutureOr<WasmComponentValueData> _read(
+  FutureOr<ComponentValueData> _read(
     int handle,
     BigInt length, {
     required bool blocking,
@@ -473,7 +473,7 @@ final class WASIPreview2StreamsHost {
     );
   }
 
-  FutureOr<WasmComponentValueData> _skip(
+  FutureOr<ComponentValueData> _skip(
     int handle,
     BigInt length, {
     required bool blocking,
@@ -497,7 +497,7 @@ final class WASIPreview2StreamsHost {
     return pollable;
   }
 
-  WasmComponentValueData _checkWrite(int handle) {
+  ComponentValueData _checkWrite(int handle) {
     final stream = table.get<WASIPreview2OutputStream>(
       _outputStreamType,
       handle,
@@ -505,7 +505,7 @@ final class WASIPreview2StreamsHost {
     return _u64Result(stream._checkWrite());
   }
 
-  WasmComponentValueData _write(int handle, List<int> bytes) {
+  ComponentValueData _write(int handle, List<int> bytes) {
     final stream = table.get<WASIPreview2OutputStream>(
       _outputStreamType,
       handle,
@@ -513,7 +513,7 @@ final class WASIPreview2StreamsHost {
     return _unitResult(stream._write(bytes));
   }
 
-  WasmComponentValueData _blockingWriteAndFlush(int handle, List<int> bytes) {
+  ComponentValueData _blockingWriteAndFlush(int handle, List<int> bytes) {
     final stream = table.get<WASIPreview2OutputStream>(
       _outputStreamType,
       handle,
@@ -536,7 +536,7 @@ final class WASIPreview2StreamsHost {
     return _unitResult(stream._flush());
   }
 
-  WasmComponentValueData _flush(int handle) {
+  ComponentValueData _flush(int handle) {
     final stream = table.get<WASIPreview2OutputStream>(
       _outputStreamType,
       handle,
@@ -559,7 +559,7 @@ final class WASIPreview2StreamsHost {
     return pollable;
   }
 
-  WasmComponentValueData _writeZeroes(int handle, BigInt length) {
+  ComponentValueData _writeZeroes(int handle, BigInt length) {
     final stream = table.get<WASIPreview2OutputStream>(
       _outputStreamType,
       handle,
@@ -567,10 +567,7 @@ final class WASIPreview2StreamsHost {
     return _unitResult(stream._writeZeroes(length));
   }
 
-  WasmComponentValueData _blockingWriteZeroesAndFlush(
-    int handle,
-    BigInt length,
-  ) {
+  ComponentValueData _blockingWriteZeroesAndFlush(int handle, BigInt length) {
     final stream = table.get<WASIPreview2OutputStream>(
       _outputStreamType,
       handle,
@@ -591,11 +588,7 @@ final class WASIPreview2StreamsHost {
     return _unitResult(stream._flush());
   }
 
-  WasmComponentValueData _splice(
-    int outputHandle,
-    int inputHandle,
-    BigInt len,
-  ) {
+  ComponentValueData _splice(int outputHandle, int inputHandle, BigInt len) {
     final output = table.get<WASIPreview2OutputStream>(
       _outputStreamType,
       outputHandle,
@@ -623,7 +616,7 @@ final class WASIPreview2StreamsHost {
     );
   }
 
-  FutureOr<WasmComponentValueData> _blockingSplice(
+  FutureOr<ComponentValueData> _blockingSplice(
     int outputHandle,
     int inputHandle,
     BigInt len,
@@ -640,29 +633,29 @@ final class WASIPreview2StreamsHost {
     );
   }
 
-  WasmComponentValueData _readResult(_StreamOutcome<List<int>> outcome) {
+  ComponentValueData _readResult(_StreamOutcome<List<int>> outcome) {
     if (!outcome.isOk) {
       return _errorResult(outcome.error!);
     }
     return _ok(_u8ListData(outcome.value!));
   }
 
-  WasmComponentValueData _u64Result(_StreamOutcome<BigInt> outcome) {
+  ComponentValueData _u64Result(_StreamOutcome<BigInt> outcome) {
     if (!outcome.isOk) {
       return _errorResult(outcome.error!);
     }
     return _ok(_integer(outcome.value!));
   }
 
-  WasmComponentValueData _unitResult(_StreamOutcome<void> outcome) {
+  ComponentValueData _unitResult(_StreamOutcome<void> outcome) {
     return outcome.isOk ? _ok() : _errorResult(outcome.error!);
   }
 
-  WasmComponentValueData _errorResult(_StreamFailure error) {
+  ComponentValueData _errorResult(_StreamFailure error) {
     return _result(false, _streamError(error));
   }
 
-  WasmComponentValueData _streamError(_StreamFailure error) {
+  ComponentValueData _streamError(_StreamFailure error) {
     if (error.isClosed) {
       return _variant('closed', 1);
     }
@@ -735,13 +728,13 @@ int _handle(Object? value) {
 }
 
 List<int> _u8List(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.list) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.list) {
     throw StateError('Expected list<u8>.');
   }
   return [
     for (final item in value.items)
-      if (item.kind == WasmComponentValueDataKind.integer)
+      if (item.kind == ComponentValueDataKind.integer)
         _u8(item.integer)
       else
         throw StateError('Expected u8 list item.'),
@@ -757,29 +750,29 @@ int _u8(Object? value) {
   };
 }
 
-WasmComponentValueData _u8ListData(List<int> bytes) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _u8ListData(List<int> bytes) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: [for (final byte in bytes) _integer(byte)],
   );
 }
 
-WasmComponentValueData _integer(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integer(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );
 }
 
-WasmComponentValueData _variant(
+ComponentValueData _variant(
   String label,
   int index, [
-  WasmComponentValueData? associatedValue,
+  ComponentValueData? associatedValue,
 ]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
@@ -787,13 +780,13 @@ WasmComponentValueData _variant(
   );
 }
 
-WasmComponentValueData _ok([WasmComponentValueData? value]) {
+ComponentValueData _ok([ComponentValueData? value]) {
   return _result(true, value);
 }
 
-WasmComponentValueData _result(bool isOk, WasmComponentValueData? value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _result(bool isOk, ComponentValueData? value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: isOk ? 0 : 1,
     label: isOk ? 'ok' : 'error',
@@ -807,22 +800,20 @@ const int _maxU32 = 0xffffffff;
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview2IoErrorResourceTypes on WASIPreview2IoErrorHost {
   /// Returns the actual nominal type owned by this host.
-  WASIComponentResourceType<Object>? canonicalResourceType(
-    String resourceName,
-  ) => switch (resourceName) {
-    'error' => _errorType,
-    _ => null,
-  };
+  ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
+      switch (resourceName) {
+        'error' => _errorType,
+        _ => null,
+      };
 }
 
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview2StreamsResourceTypes on WASIPreview2StreamsHost {
   /// Returns the actual nominal type owned by this host.
-  WASIComponentResourceType<Object>? canonicalResourceType(
-    String resourceName,
-  ) => switch (resourceName) {
-    'input-stream' => _inputStreamType,
-    'output-stream' => _outputStreamType,
-    _ => null,
-  };
+  ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
+      switch (resourceName) {
+        'input-stream' => _inputStreamType,
+        'output-stream' => _outputStreamType,
+        _ => null,
+      };
 }

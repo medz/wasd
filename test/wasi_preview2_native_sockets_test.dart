@@ -5,9 +5,9 @@ import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/src/wasi/preview2/native/sockets.dart' as native;
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 import 'support/preview2_sockets.dart' as p2;
 
@@ -56,7 +56,7 @@ void main() {
         imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       expect(
         p2.resultError(
@@ -65,7 +65,7 @@ void main() {
                 network,
                 p2.ipv4SocketAddress(port: 0),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isNull,
       );
@@ -75,14 +75,14 @@ void main() {
               socket,
               p2.none(),
             ])!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       final result =
           imports['wasi:sockets/udp@0.2.0.incoming-datagram-stream.receive']!(
                 <Object?>[streams.$1, (BigInt.one << 64) - BigInt.one],
               )!
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(p2.resultError(result), isNull);
       expect(result.associatedValue!.items, isEmpty);
@@ -148,13 +148,13 @@ void main() {
         imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final udp = p2.resultHandle(
         imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
               <Object?>[p2.enumValue('ipv4', 0)],
             )!
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       expect(
@@ -164,7 +164,7 @@ void main() {
                 network,
                 p2.ipv4SocketAddress(port: 0),
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'not-supported',
       );
@@ -174,7 +174,7 @@ void main() {
                 tcp,
                 64,
               ])!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'not-supported',
       );
@@ -183,7 +183,7 @@ void main() {
           imports['wasi:sockets/udp@0.2.0.udp-socket.set-unicast-hop-limit']!(
                 <Object?>[udp, 64],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'not-supported',
       );
@@ -214,7 +214,7 @@ void main() {
           imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
                 <Object?>[p2.enumValue('ipv4', 0)],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         expect(
           p2.resultError(
@@ -225,7 +225,7 @@ void main() {
                     p2.ipv4SocketAddress(port: server.port),
                   ],
                 )!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isNull,
         );
@@ -253,12 +253,12 @@ void main() {
                     .imports['wasi:io/streams@0.2.0.output-stream.blocking-write-and-flush']!(
                   <Object?>[
                     tcpStreams.$2,
-                    p2.listValue(<WasmComponentValueData>[
+                    p2.listValue(<ComponentValueData>[
                       for (final byte in sentBeforeShutdown) p2.integer(byte),
                     ]),
                   ],
                 )!
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(p2.resultError(write), isNull);
 
         expect(
@@ -267,7 +267,7 @@ void main() {
                   tcp,
                   p2.enumValue('send', 1),
                 ])!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isNull,
         );
@@ -291,7 +291,7 @@ void main() {
                     BigInt.from(receivedAfterShutdown.length),
                   ],
                 )!
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(p2.resultError(read), isNull);
         expect(
           read.associatedValue!.items
@@ -313,7 +313,7 @@ void main() {
           imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
                 <Object?>[p2.enumValue('ipv4', 0)],
               )!
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         expect(
           p2.resultError(
@@ -322,7 +322,7 @@ void main() {
                   network,
                   p2.ipv4SocketAddress(port: 0),
                 ])!
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isNull,
         );
@@ -331,7 +331,7 @@ void main() {
             imports['wasi:sockets/udp@0.2.0.udp-socket.local-address']!(
                   <Object?>[udp],
                 )!
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(p2.resultError(localAddress), isNull);
         final address = localAddress.associatedValue!;
         expect(address.label, 'ipv4');

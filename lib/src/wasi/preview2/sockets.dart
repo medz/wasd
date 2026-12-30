@@ -61,7 +61,7 @@ final class WASIPreview2IpAddress {
   /// Address segments as 4 IPv4 octets or 8 IPv6 16-bit segments.
   List<int> get parts => _parts;
 
-  WasmComponentValueData _toWit() {
+  ComponentValueData _toWit() {
     return _variantData(
       family == WASIPreview2IpAddressFamily.ipv4 ? 'ipv4' : 'ipv6',
       _tupleData([for (final part in _parts) _integerData(part)]),
@@ -140,7 +140,7 @@ final class WASIPreview2IpSocketAddress {
     return parts.map((part) => part.toRadixString(16)).join(':');
   }
 
-  WasmComponentValueData _toWit() {
+  ComponentValueData _toWit() {
     final parts = address.parts;
     if (address.family == WASIPreview2IpAddressFamily.ipv4) {
       return _variantData(
@@ -163,15 +163,15 @@ final class WASIPreview2IpSocketAddress {
   }
 
   static WASIPreview2IpSocketAddress? _fromWit(Object? value) {
-    if (value is! WasmComponentValueData ||
-        value.kind != WasmComponentValueDataKind.variant ||
+    if (value is! ComponentValueData ||
+        value.kind != ComponentValueDataKind.variant ||
         value.associatedValue == null) {
       return null;
     }
     final label = value.label;
     if (label == 'ipv4' || (label == null && value.index == 0)) {
       final record = value.associatedValue!;
-      if (record.kind != WasmComponentValueDataKind.record ||
+      if (record.kind != ComponentValueDataKind.record ||
           record.items.length != 2) {
         return null;
       }
@@ -190,7 +190,7 @@ final class WASIPreview2IpSocketAddress {
     }
     if (label == 'ipv6' || (label == null && value.index == 1)) {
       final record = value.associatedValue!;
-      if (record.kind != WasmComponentValueDataKind.record ||
+      if (record.kind != ComponentValueDataKind.record ||
           record.items.length != 4) {
         return null;
       }
@@ -544,7 +544,7 @@ final class WASIPreview2UnsupportedSocketsBackend
 base class WASIPreview2SocketsHost {
   /// Creates a sockets host backed by [table] or [pollHost].
   WASIPreview2SocketsHost({
-    WASIComponentResourceTable? table,
+    ComponentResourceTable? table,
     WASIPreview2PollHost? pollHost,
     WASIPreview2StreamsHost? streamsHost,
     WASIPreview2AddressResolver? resolveAddresses,
@@ -577,7 +577,7 @@ base class WASIPreview2SocketsHost {
        _backend = backend;
 
   /// Component resource table that owns sockets resources.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
   /// Poll host used by sockets `subscribe` operations.
   final WASIPreview2PollHost pollHost;
@@ -588,37 +588,35 @@ base class WASIPreview2SocketsHost {
   final WASIPreview2AddressResolver _resolveAddresses;
   final WASIPreview2SocketsBackend _backend;
 
-  late final WASIComponentResourceType<_WASIPreview2Network> _networkType =
-      table.defineType<_WASIPreview2Network>(
-        'wasi:sockets/network@0.2.0.network',
-      );
+  late final ComponentResourceType<_WASIPreview2Network> _networkType = table
+      .defineType<_WASIPreview2Network>('wasi:sockets/network@0.2.0.network');
 
-  late final WASIComponentResourceType<_WASIPreview2ResolveAddressStream>
+  late final ComponentResourceType<_WASIPreview2ResolveAddressStream>
   _resolveAddressStreamType = table
       .defineType<_WASIPreview2ResolveAddressStream>(
         'wasi:sockets/ip-name-lookup@0.2.0.resolve-address-stream',
       );
 
-  late final WASIComponentResourceType<_WASIPreview2TcpSocket> _tcpSocketType =
+  late final ComponentResourceType<_WASIPreview2TcpSocket> _tcpSocketType =
       table.defineType<_WASIPreview2TcpSocket>(
         'wasi:sockets/tcp@0.2.0.tcp-socket',
         onDrop: _dropTcpSocket,
       );
 
-  late final WASIComponentResourceType<_WASIPreview2UdpSocket> _udpSocketType =
+  late final ComponentResourceType<_WASIPreview2UdpSocket> _udpSocketType =
       table.defineType<_WASIPreview2UdpSocket>(
         'wasi:sockets/udp@0.2.0.udp-socket',
         onDrop: _dropUdpSocket,
       );
 
-  late final WASIComponentResourceType<_WASIPreview2IncomingDatagramStream>
+  late final ComponentResourceType<_WASIPreview2IncomingDatagramStream>
   _incomingDatagramStreamType = table
       .defineType<_WASIPreview2IncomingDatagramStream>(
         'wasi:sockets/udp@0.2.0.incoming-datagram-stream',
         onDrop: (stream) => stream.generation.release(),
       );
 
-  late final WASIComponentResourceType<_WASIPreview2OutgoingDatagramStream>
+  late final ComponentResourceType<_WASIPreview2OutgoingDatagramStream>
   _outgoingDatagramStreamType = table
       .defineType<_WASIPreview2OutgoingDatagramStream>(
         'wasi:sockets/udp@0.2.0.outgoing-datagram-stream',
@@ -626,8 +624,8 @@ base class WASIPreview2SocketsHost {
       );
 
   /// Standard `wasi:sockets@0.2.0` import callbacks.
-  late final Map<String, WASIComponentWitAdapterCallback>
-  imports = Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback>
+  imports = Map<String, WitAdapterCallback>.unmodifiable({
     'wasi:sockets/instance-network@0.2.0.instance-network': (_) =>
         _instanceNetwork(),
     'wasi:sockets/ip-name-lookup@0.2.0.resolve-addresses': (args) =>
@@ -781,7 +779,7 @@ base class WASIPreview2SocketsHost {
     );
   }
 
-  WasmComponentValueData _resolve(int networkHandle, String name) {
+  ComponentValueData _resolve(int networkHandle, String name) {
     if (_network(networkHandle) == null) {
       return _errorResult('invalid-argument');
     }
@@ -809,7 +807,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_integerData(handle));
   }
 
-  WasmComponentValueData _resolveNextAddress(int handle) {
+  ComponentValueData _resolveNextAddress(int handle) {
     final stream = _resolveAddressStream(handle);
     if (stream == null) {
       return _errorResult('invalid-argument');
@@ -834,7 +832,7 @@ base class WASIPreview2SocketsHost {
     return pollable;
   }
 
-  WasmComponentValueData _createTcpSocket(Object? familyValue) {
+  ComponentValueData _createTcpSocket(Object? familyValue) {
     final family = _addressFamilyFromData(familyValue);
     if (family == null) {
       return _errorResult('invalid-argument');
@@ -846,7 +844,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_integerData(handle));
   }
 
-  WasmComponentValueData _createUdpSocket(Object? familyValue) {
+  ComponentValueData _createUdpSocket(Object? familyValue) {
     final family = _addressFamilyFromData(familyValue);
     if (family == null) {
       return _errorResult('invalid-argument');
@@ -858,7 +856,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_integerData(handle));
   }
 
-  WasmComponentValueData _tcpStartBind(
+  ComponentValueData _tcpStartBind(
     int handle,
     int networkHandle,
     Object? addressValue,
@@ -887,7 +885,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpFinishBind(int handle) {
+  ComponentValueData _tcpFinishBind(int handle) {
     final socket = _tcpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -913,7 +911,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpStartConnect(
+  ComponentValueData _tcpStartConnect(
     int handle,
     int networkHandle,
     Object? addressValue,
@@ -945,7 +943,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpFinishConnect(int handle) {
+  ComponentValueData _tcpFinishConnect(int handle) {
     final socket = _tcpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -978,7 +976,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_tupleData([_integerData(input), _integerData(output)]));
   }
 
-  WasmComponentValueData _tcpStartListen(int handle) {
+  ComponentValueData _tcpStartListen(int handle) {
     final socket = _tcpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -998,7 +996,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpFinishListen(int handle) {
+  ComponentValueData _tcpFinishListen(int handle) {
     final socket = _tcpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -1022,7 +1020,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpAccept(int handle) {
+  ComponentValueData _tcpAccept(int handle) {
     final socket = _tcpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -1052,7 +1050,7 @@ base class WASIPreview2SocketsHost {
     );
   }
 
-  WasmComponentValueData _tcpLocalAddress(int handle) {
+  ComponentValueData _tcpLocalAddress(int handle) {
     final socket = _tcpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -1061,7 +1059,7 @@ base class WASIPreview2SocketsHost {
     return address == null ? _errorResult('invalid-state') : _ok(address);
   }
 
-  WasmComponentValueData _tcpRemoteAddress(int handle) {
+  ComponentValueData _tcpRemoteAddress(int handle) {
     final socket = _tcpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -1070,7 +1068,7 @@ base class WASIPreview2SocketsHost {
     return address == null ? _errorResult('invalid-state') : _ok(address);
   }
 
-  WasmComponentValueData _tcpShutdown(int handle, Object? shutdownType) {
+  ComponentValueData _tcpShutdown(int handle, Object? shutdownType) {
     final socket = _tcpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -1100,7 +1098,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _udpStartBind(
+  ComponentValueData _udpStartBind(
     int handle,
     int networkHandle,
     Object? addressValue,
@@ -1122,7 +1120,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _udpFinishBind(int handle) {
+  ComponentValueData _udpFinishBind(int handle) {
     final socket = _udpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -1148,7 +1146,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _udpStream(int handle, Object? remoteAddressValue) {
+  ComponentValueData _udpStream(int handle, Object? remoteAddressValue) {
     final socket = _udpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -1184,7 +1182,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_tupleData([_integerData(incoming), _integerData(outgoing)]));
   }
 
-  WasmComponentValueData _udpLocalAddress(int handle) {
+  ComponentValueData _udpLocalAddress(int handle) {
     final socket = _udpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -1193,7 +1191,7 @@ base class WASIPreview2SocketsHost {
     return address == null ? _errorResult('invalid-state') : _ok(address);
   }
 
-  WasmComponentValueData _udpRemoteAddress(int handle) {
+  ComponentValueData _udpRemoteAddress(int handle) {
     final socket = _udpSocket(handle);
     if (socket == null) {
       return _errorResult('invalid-argument');
@@ -1202,7 +1200,7 @@ base class WASIPreview2SocketsHost {
     return address == null ? _errorResult('invalid-state') : _ok(address);
   }
 
-  WasmComponentValueData _receiveDatagrams(int handle, BigInt maxResults) {
+  ComponentValueData _receiveDatagrams(int handle, BigInt maxResults) {
     final stream = _incomingDatagramStream(handle);
     if (stream == null) {
       return _errorResult('invalid-argument');
@@ -1234,7 +1232,7 @@ base class WASIPreview2SocketsHost {
     );
   }
 
-  WasmComponentValueData _checkDatagramSend(int handle) {
+  ComponentValueData _checkDatagramSend(int handle) {
     final stream = _outgoingDatagramStream(handle);
     if (stream == null) {
       return _errorResult('invalid-argument');
@@ -1249,7 +1247,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_integerData(permit));
   }
 
-  WasmComponentValueData _sendDatagrams(int handle, Object? value) {
+  ComponentValueData _sendDatagrams(int handle, Object? value) {
     final stream = _outgoingDatagramStream(handle);
     if (stream == null) {
       return _errorResult('invalid-argument');
@@ -1262,8 +1260,8 @@ base class WASIPreview2SocketsHost {
       throw StateError('send requires a preceding check-send');
     }
     stream.sendPermit = null;
-    if (value is WasmComponentValueData &&
-        value.kind == WasmComponentValueDataKind.list &&
+    if (value is ComponentValueData &&
+        value.kind == ComponentValueDataKind.list &&
         BigInt.from(value.items.length) > permit) {
       throw StateError('send exceeds the preceding check-send permit');
     }
@@ -1302,7 +1300,7 @@ base class WASIPreview2SocketsHost {
     return _requireTcpSocket(handle).state == _TcpSocketState.listening;
   }
 
-  WasmComponentValueData _tcpAddressFamily(int handle) {
+  ComponentValueData _tcpAddressFamily(int handle) {
     return _addressFamilyData(_requireTcpSocket(handle).family);
   }
 
@@ -1318,7 +1316,7 @@ base class WASIPreview2SocketsHost {
     return pollable;
   }
 
-  WasmComponentValueData _udpAddressFamily(int handle) {
+  ComponentValueData _udpAddressFamily(int handle) {
     return _addressFamilyData(_requireUdpSocket(handle).family);
   }
 
@@ -1429,7 +1427,7 @@ base class WASIPreview2SocketsHost {
         (backend as WASIPreview2SocketOptionsBackend).supportsUdpSocketOptions;
   }
 
-  WasmComponentValueData _tcpBoolOption(
+  ComponentValueData _tcpBoolOption(
     int handle,
     bool Function(_WASIPreview2TcpSocket socket) read,
   ) {
@@ -1443,7 +1441,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_boolData(read(socket)));
   }
 
-  WasmComponentValueData _tcpSetBoolOption(
+  ComponentValueData _tcpSetBoolOption(
     int handle,
     bool value,
     void Function(_WASIPreview2TcpSocket socket, bool value) write,
@@ -1459,7 +1457,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpU8Option(
+  ComponentValueData _tcpU8Option(
     int handle,
     int Function(_WASIPreview2TcpSocket socket) read,
   ) {
@@ -1473,7 +1471,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_integerData(read(socket)));
   }
 
-  WasmComponentValueData _tcpSetU8Option(
+  ComponentValueData _tcpSetU8Option(
     int handle,
     int value,
     void Function(_WASIPreview2TcpSocket socket, int value) write,
@@ -1492,7 +1490,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpU32Option(
+  ComponentValueData _tcpU32Option(
     int handle,
     int Function(_WASIPreview2TcpSocket socket) read,
   ) {
@@ -1506,7 +1504,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_integerData(read(socket)));
   }
 
-  WasmComponentValueData _tcpSetU32Option(
+  ComponentValueData _tcpSetU32Option(
     int handle,
     int value,
     void Function(_WASIPreview2TcpSocket socket, int value) write,
@@ -1525,7 +1523,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpU64Option(
+  ComponentValueData _tcpU64Option(
     int handle,
     BigInt Function(_WASIPreview2TcpSocket socket) read,
   ) {
@@ -1539,7 +1537,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_integerData(read(socket)));
   }
 
-  WasmComponentValueData _tcpSetU64Option(
+  ComponentValueData _tcpSetU64Option(
     int handle,
     BigInt value,
     void Function(_WASIPreview2TcpSocket socket, BigInt value) write,
@@ -1558,7 +1556,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _tcpSetPositiveU64(int handle, BigInt value) {
+  ComponentValueData _tcpSetPositiveU64(int handle, BigInt value) {
     return _tcpSetU64Option(
       handle,
       value,
@@ -1566,7 +1564,7 @@ base class WASIPreview2SocketsHost {
     );
   }
 
-  WasmComponentValueData _udpU8Option(
+  ComponentValueData _udpU8Option(
     int handle,
     int Function(_WASIPreview2UdpSocket socket) read,
   ) {
@@ -1580,7 +1578,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_integerData(read(socket)));
   }
 
-  WasmComponentValueData _udpSetU8Option(
+  ComponentValueData _udpSetU8Option(
     int handle,
     int value,
     void Function(_WASIPreview2UdpSocket socket, int value) write,
@@ -1599,7 +1597,7 @@ base class WASIPreview2SocketsHost {
     return _ok();
   }
 
-  WasmComponentValueData _udpU64Option(
+  ComponentValueData _udpU64Option(
     int handle,
     BigInt Function(_WASIPreview2UdpSocket socket) read,
   ) {
@@ -1613,7 +1611,7 @@ base class WASIPreview2SocketsHost {
     return _ok(_integerData(read(socket)));
   }
 
-  WasmComponentValueData _udpSetU64Option(
+  ComponentValueData _udpSetU64Option(
     int handle,
     BigInt value,
     void Function(_WASIPreview2UdpSocket socket, BigInt value) write,
@@ -1759,13 +1757,13 @@ final class _ResolvedSocketsHostParts {
     required this.streamsHost,
   });
 
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
   final WASIPreview2PollHost pollHost;
   final WASIPreview2StreamsHost streamsHost;
 }
 
 _ResolvedSocketsHostParts _resolveSocketsHostParts(
-  WASIComponentResourceTable? table,
+  ComponentResourceTable? table,
   WASIPreview2PollHost? pollHost,
   WASIPreview2StreamsHost? streamsHost,
 ) {
@@ -1773,7 +1771,7 @@ _ResolvedSocketsHostParts _resolveSocketsHostParts(
       table ??
       pollHost?.table ??
       streamsHost?.table ??
-      WASIComponentResourceTable();
+      ComponentResourceTable();
   if (pollHost != null && !identical(resolvedTable, pollHost.table)) {
     throw ArgumentError.value(
       pollHost,
@@ -1912,8 +1910,8 @@ final class _WASIPreview2TcpSocket {
 
   final WASIPreview2IpAddressFamily family;
   _TcpSocketState state = _TcpSocketState.unbound;
-  WasmComponentValueData? localAddress;
-  WasmComponentValueData? remoteAddress;
+  ComponentValueData? localAddress;
+  ComponentValueData? remoteAddress;
   WASIPreview2SocketOperation<WASIPreview2IpSocketAddress>? pendingBind;
   WASIPreview2SocketOperation<WASIPreview2TcpConnection>? pendingConnect;
   WASIPreview2SocketOperation<WASIPreview2TcpListener>? pendingListen;
@@ -1939,8 +1937,8 @@ final class _WASIPreview2UdpSocket {
 
   final WASIPreview2IpAddressFamily family;
   bool bound = false;
-  WasmComponentValueData? localAddress;
-  WasmComponentValueData? remoteAddress;
+  ComponentValueData? localAddress;
+  ComponentValueData? remoteAddress;
   WASIPreview2SocketOperation<WASIPreview2UdpBinding>? pendingBind;
   WASIPreview2UdpBinding? binding;
   int? networkId;
@@ -2541,8 +2539,8 @@ final RegExp _invalidIpv4Candidate = RegExp(
 );
 
 WASIPreview2IpAddressFamily? _addressFamilyFromData(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.enumeration) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.enumeration) {
     return null;
   }
   final label = value.label;
@@ -2562,8 +2560,8 @@ WASIPreview2IpSocketAddress? _ipSocketAddressFromData(Object? value) {
 
 ({bool valid, WASIPreview2IpSocketAddress? address})
 _optionalIpSocketAddressFromData(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.option) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.option) {
     return (valid: false, address: null);
   }
   final isSome = value.isSome ?? value.label == 'some' || value.index == 1;
@@ -2617,8 +2615,8 @@ BigInt _u64(Object? value) {
   };
 }
 
-int? _u16Data(WasmComponentValueData value) {
-  final integer = value.kind == WasmComponentValueDataKind.integer
+int? _u16Data(ComponentValueData value) {
+  final integer = value.kind == ComponentValueDataKind.integer
       ? value.integer
       : null;
   return switch (integer) {
@@ -2629,8 +2627,8 @@ int? _u16Data(WasmComponentValueData value) {
   };
 }
 
-int? _u32Data(WasmComponentValueData value) {
-  final integer = value.kind == WasmComponentValueDataKind.integer
+int? _u32Data(ComponentValueData value) {
+  final integer = value.kind == ComponentValueDataKind.integer
       ? value.integer
       : null;
   return switch (integer) {
@@ -2642,14 +2640,14 @@ int? _u32Data(WasmComponentValueData value) {
   };
 }
 
-List<int>? _u8Tuple(WasmComponentValueData value, int length) {
-  if (value.kind != WasmComponentValueDataKind.tuple ||
+List<int>? _u8Tuple(ComponentValueData value, int length) {
+  if (value.kind != ComponentValueDataKind.tuple ||
       value.items.length != length) {
     return null;
   }
   final parts = <int>[];
   for (final item in value.items) {
-    final integer = item.kind == WasmComponentValueDataKind.integer
+    final integer = item.kind == ComponentValueDataKind.integer
         ? item.integer
         : null;
     final part = switch (integer) {
@@ -2666,8 +2664,8 @@ List<int>? _u8Tuple(WasmComponentValueData value, int length) {
   return parts;
 }
 
-List<int>? _u16Tuple(WasmComponentValueData value, int length) {
-  if (value.kind != WasmComponentValueDataKind.tuple ||
+List<int>? _u16Tuple(ComponentValueData value, int length) {
+  if (value.kind != ComponentValueDataKind.tuple ||
       value.items.length != length) {
     return null;
   }
@@ -2687,14 +2685,13 @@ List<WASIPreview2OutgoingDatagram>? _outgoingDatagramsFromData(
   WASIPreview2IpSocketAddress? streamRemoteAddress,
   WASIPreview2IpAddressFamily family,
 ) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.list) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.list) {
     return null;
   }
   final datagrams = <WASIPreview2OutgoingDatagram>[];
   for (final item in value.items) {
-    if (item.kind != WasmComponentValueDataKind.record ||
-        item.items.length != 2) {
+    if (item.kind != ComponentValueDataKind.record || item.items.length != 2) {
       return null;
     }
     final data = _u8ListFromData(item.items[0]);
@@ -2730,13 +2727,13 @@ List<WASIPreview2OutgoingDatagram>? _outgoingDatagramsFromData(
   return datagrams;
 }
 
-List<int>? _u8ListFromData(WasmComponentValueData value) {
-  if (value.kind != WasmComponentValueDataKind.list) {
+List<int>? _u8ListFromData(ComponentValueData value) {
+  if (value.kind != ComponentValueDataKind.list) {
     return null;
   }
   final bytes = <int>[];
   for (final item in value.items) {
-    final integer = item.kind == WasmComponentValueDataKind.integer
+    final integer = item.kind == ComponentValueDataKind.integer
         ? item.integer
         : null;
     final byte = switch (integer) {
@@ -2799,23 +2796,23 @@ bool _isAnyAddress(WASIPreview2IpAddress address) {
 }
 
 String _caseLabelFromData(Object? value) {
-  if (value is WasmComponentValueData &&
-      (value.kind == WasmComponentValueDataKind.enumeration ||
-          value.kind == WasmComponentValueDataKind.variant)) {
+  if (value is ComponentValueData &&
+      (value.kind == ComponentValueDataKind.enumeration ||
+          value.kind == ComponentValueDataKind.variant)) {
     return value.label ?? 'case-${value.index}';
   }
   return 'unknown';
 }
 
-WasmComponentValueData _addressFamilyData(WASIPreview2IpAddressFamily? family) {
+ComponentValueData _addressFamilyData(WASIPreview2IpAddressFamily? family) {
   return _enumData(
     family == WASIPreview2IpAddressFamily.ipv6 ? 'ipv6' : 'ipv4',
   );
 }
 
-WasmComponentValueData _ok([WasmComponentValueData? associatedValue]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _ok([ComponentValueData? associatedValue]) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
@@ -2824,9 +2821,9 @@ WasmComponentValueData _ok([WasmComponentValueData? associatedValue]) {
   );
 }
 
-WasmComponentValueData _errorResult(String code) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _errorResult(String code) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'error',
@@ -2835,21 +2832,21 @@ WasmComponentValueData _errorResult(String code) {
   );
 }
 
-WasmComponentValueData _enumData(String label) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.enumeration,
+ComponentValueData _enumData(String label) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.enumeration,
     rawBytes: Uint8List(0),
     index: _caseIndex(label),
     label: label,
   );
 }
 
-WasmComponentValueData _variantData(
+ComponentValueData _variantData(
   String label, [
-  WasmComponentValueData? associatedValue,
+  ComponentValueData? associatedValue,
 ]) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: _caseIndex(label),
     label: label,
@@ -2857,9 +2854,9 @@ WasmComponentValueData _variantData(
   );
 }
 
-WasmComponentValueData _some(WasmComponentValueData value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _some(ComponentValueData value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
@@ -2868,9 +2865,9 @@ WasmComponentValueData _some(WasmComponentValueData value) {
   );
 }
 
-WasmComponentValueData _none() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
@@ -2878,45 +2875,45 @@ WasmComponentValueData _none() {
   );
 }
 
-WasmComponentValueData _tupleData(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.tuple,
+ComponentValueData _tupleData(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.tuple,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
-WasmComponentValueData _recordData(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.record,
+ComponentValueData _recordData(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.record,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
-WasmComponentValueData _listData(List<WasmComponentValueData> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _listData(List<ComponentValueData> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     items: items,
   );
 }
 
-WasmComponentValueData _u8ListData(List<int> bytes) {
+ComponentValueData _u8ListData(List<int> bytes) {
   return _listData([for (final byte in bytes) _integerData(byte)]);
 }
 
-WasmComponentValueData _integerData(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integerData(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );
 }
 
-WasmComponentValueData _boolData(bool value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.boolean,
+ComponentValueData _boolData(bool value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.boolean,
     rawBytes: Uint8List(0),
     boolean: value,
   );
@@ -2966,15 +2963,14 @@ const Map<String, int> _networkErrorCodeIndexes = <String, int>{
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview2SocketsResourceTypes on WASIPreview2SocketsHost {
   /// Returns the actual nominal type owned by this host.
-  WASIComponentResourceType<Object>? canonicalResourceType(
-    String resourceName,
-  ) => switch (resourceName) {
-    'network' => _networkType,
-    'resolve-address-stream' => _resolveAddressStreamType,
-    'tcp-socket' => _tcpSocketType,
-    'udp-socket' => _udpSocketType,
-    'incoming-datagram-stream' => _incomingDatagramStreamType,
-    'outgoing-datagram-stream' => _outgoingDatagramStreamType,
-    _ => null,
-  };
+  ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
+      switch (resourceName) {
+        'network' => _networkType,
+        'resolve-address-stream' => _resolveAddressStreamType,
+        'tcp-socket' => _tcpSocketType,
+        'udp-socket' => _udpSocketType,
+        'incoming-datagram-stream' => _incomingDatagramStreamType,
+        'outgoing-datagram-stream' => _outgoingDatagramStreamType,
+        _ => null,
+      };
 }

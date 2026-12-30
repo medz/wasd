@@ -18,8 +18,8 @@ final class WASIPreview3ClocksHost {
   final Stopwatch _monotonicClock;
 
   /// Import callbacks keyed by canonical WIT adapter names.
-  late final Map<String, WASIComponentWitAdapterCallback> imports =
-      Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback> imports =
+      Map<String, WitAdapterCallback>.unmodifiable({
         'wasi:clocks/monotonic-clock@0.3.0.now': (_) => _monotonicNow(),
         'wasi:clocks/monotonic-clock@0.3.0.get-resolution': (_) =>
             BigInt.from(1000),
@@ -70,23 +70,23 @@ final class WASIPreview3ClocksHost {
     }
   }
 
-  WasmComponentValueData _systemNow() {
+  ComponentValueData _systemNow() {
     final now = DateTime.now().toUtc();
     final micros = now.microsecondsSinceEpoch;
     final seconds = micros ~/ Duration.microsecondsPerSecond;
     final nanoseconds =
         (micros.remainder(Duration.microsecondsPerSecond)) * 1000;
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.record,
+    return ComponentValueData(
+      kind: ComponentValueDataKind.record,
       rawBytes: Uint8List(0),
       items: [
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: seconds,
         ),
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: nanoseconds,
         ),
@@ -103,9 +103,9 @@ BigInt _u64(Object? value) {
   };
 }
 
-WasmComponentValueData _none() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',

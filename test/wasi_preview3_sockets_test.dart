@@ -129,7 +129,7 @@ void main() {
 
     test('binds the complete stable sockets WIT world', () {
       final host = WASIPreview3SocketsHost(backend: _FakeSocketsBackend());
-      final document = WASIComponentWitDocument.parse(_socketsWorld);
+      final document = WitDocument.parse(_socketsWorld);
       final versioned = WASIComponentVersionedHost(
         version: WASIVersion.preview3,
       );
@@ -149,15 +149,15 @@ void main() {
               'wasi:sockets/types@0.3.0.tcp-socket.create',
               <Object?>[_family('ipv4')],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
       final listened =
           program.invokeImport(
                 'wasi:sockets/types@0.3.0.tcp-socket.listen',
                 <Object?>[socket],
               )
-              as WasmComponentValueData;
-      final stream = _okValue(listened) as WASIComponentStream<int>;
+              as ComponentValueData;
+      final stream = _okValue(listened) as ComponentStream<int>;
 
       host.table.dropNamed('wasi:sockets/types@0.3.0.tcp-socket', socket);
       stream.readable.drop();
@@ -172,7 +172,7 @@ void main() {
         imports['wasi:sockets/types@0.3.0.tcp-socket.create']!(<Object?>[
               _family('ipv4'),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       expect(
@@ -180,7 +180,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.get-local-address']!(
                 <Object?>[tcp],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -190,7 +190,7 @@ void main() {
                 tcp,
                 _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -200,9 +200,9 @@ void main() {
                 imports['wasi:sockets/types@0.3.0.tcp-socket.get-local-address']!(
                       <Object?>[tcp],
                     )
-                    as WasmComponentValueData,
+                    as ComponentValueData,
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         41000,
       );
@@ -212,7 +212,7 @@ void main() {
                 tcp,
                 _ipv4Socket(port: 9999, a: 127, b: 0, c: 0, d: 1),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -222,7 +222,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.set-hop-limit']!(
                 <Object?>[tcp, 32],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -231,7 +231,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.get-hop-limit']!(
                 <Object?>[tcp],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         32,
       );
@@ -240,7 +240,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.set-hop-limit']!(
                 <Object?>[tcp, 0],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-argument',
       );
@@ -248,7 +248,7 @@ void main() {
         (imports['wasi:sockets/types@0.3.0.tcp-socket.get-address-family']!(
                   <Object?>[tcp],
                 )
-                as WasmComponentValueData)
+                as ComponentValueData)
             .label,
         'ipv4',
       );
@@ -270,7 +270,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.set-hop-limit']!(
                 <Object?>[tcp, 99],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-argument',
       );
@@ -279,7 +279,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.get-hop-limit']!(
                 <Object?>[tcp],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         64,
       );
@@ -288,7 +288,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.udp-socket.set-unicast-hop-limit']!(
                 <Object?>[udp, 98],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-argument',
       );
@@ -297,7 +297,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.udp-socket.get-unicast-hop-limit']!(
                 <Object?>[udp],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         64,
       );
@@ -313,7 +313,7 @@ void main() {
         imports['wasi:sockets/types@0.3.0.tcp-socket.create']!(<Object?>[
               _family('ipv6'),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       expect(
@@ -322,7 +322,7 @@ void main() {
                 tcp,
                 _ipv6Socket(port: 8080, flowInfo: 7, scopeId: 9),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -331,9 +331,9 @@ void main() {
                 imports['wasi:sockets/types@0.3.0.tcp-socket.get-local-address']!(
                       <Object?>[tcp],
                     )
-                    as WasmComponentValueData,
+                    as ComponentValueData,
               )
-              as WasmComponentValueData;
+              as ComponentValueData;
       final record = address.associatedValue!;
       expect(address.label, 'ipv6');
       expect(record.items[1].integer, 7);
@@ -353,7 +353,7 @@ void main() {
                 tcp,
                 _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -363,15 +363,15 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.set-listen-backlog-size']!(
                 <Object?>[tcp, BigInt.from(7)],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
 
       final listened =
           imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(<Object?>[tcp])
-              as WasmComponentValueData;
-      final stream = _okValue(listened) as WASIComponentStream<int>;
+              as ComponentValueData;
+      final stream = _okValue(listened) as ComponentStream<int>;
 
       expect(backend.listenBinding, same(binding));
       expect(backend.listenBacklog, BigInt.from(7));
@@ -401,7 +401,7 @@ void main() {
                 tcp,
                 _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -415,7 +415,7 @@ void main() {
                   _ipv4Socket(port: 8080, a: 127, b: 0, c: 0, d: 1),
                 ],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -443,7 +443,7 @@ void main() {
                     _ipv4Socket(port: 80, a: 192, b: 0, c: 2, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'not-supported',
         );
@@ -455,7 +455,7 @@ void main() {
                     _ipv4Socket(port: 80, a: 192, b: 0, c: 2, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'invalid-state',
         );
@@ -465,7 +465,7 @@ void main() {
                   udp,
                   _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                 ])
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'not-supported',
         );
@@ -487,7 +487,7 @@ void main() {
             await imports['wasi:sockets/types@0.3.0.tcp-socket.connect']!(
                   <Object?>[tcp, remote],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(_isOk(connected), isTrue);
         expect(
           _socketPort(
@@ -495,14 +495,14 @@ void main() {
                   imports['wasi:sockets/types@0.3.0.tcp-socket.get-remote-address']!(
                         <Object?>[tcp],
                       )
-                      as WasmComponentValueData,
+                      as ComponentValueData,
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           8080,
         );
 
-        final outgoing = WASIComponentStream<int>(
+        final outgoing = ComponentStream<int>(
           'tcp-test-send',
           maxBufferedElements: 0,
         );
@@ -511,7 +511,7 @@ void main() {
                   tcp,
                   outgoing.readable,
                 ])
-                as WASIComponentFuture<WasmComponentValueData>;
+                as ComponentFuture<ComponentValueData>;
         expect(
           await outgoing.writable.writeWhenAvailable(<int>[1, 2, 3, 4]),
           4,
@@ -523,7 +523,7 @@ void main() {
         expect(backend.connected.writes, <int>[1, 2, 3, 4]);
         expect(backend.connected.finishSendCount, 1);
 
-        final rejected = WASIComponentStream<int>(
+        final rejected = ComponentStream<int>(
           'tcp-test-rejected-send',
           maxBufferedElements: 0,
         );
@@ -532,7 +532,7 @@ void main() {
                   tcp,
                   rejected.readable,
                 ])
-                as WASIComponentFuture<WasmComponentValueData>;
+                as ComponentFuture<ComponentValueData>;
         expect(
           _errorLabel(await rejectedResult.readable.readWhenReady()),
           'invalid-state',
@@ -544,9 +544,8 @@ void main() {
                   tcp,
                 ])
                 as List<Object?>;
-        final incoming = receive[0] as WASIComponentStream<int>;
-        final receiveResult =
-            receive[1] as WASIComponentFuture<WasmComponentValueData>;
+        final incoming = receive[0] as ComponentStream<int>;
+        final receiveResult = receive[1] as ComponentFuture<ComponentValueData>;
         expect(await incoming.readable.readWhenAvailable(16), <int>[9, 8, 7]);
         expect(_isOk(await receiveResult.readable.readWhenReady()), isTrue);
 
@@ -557,8 +556,7 @@ void main() {
                 as List<Object?>;
         expect(
           _errorLabel(
-            await (secondReceive[1]
-                    as WASIComponentFuture<WasmComponentValueData>)
+            await (secondReceive[1] as ComponentFuture<ComponentValueData>)
                 .readable
                 .readWhenReady(),
           ),
@@ -585,11 +583,11 @@ void main() {
                     _ipv4Socket(port: 8080, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
-        final outgoing = WASIComponentStream<int>(
+        final outgoing = ComponentStream<int>(
           'tcp-abandoned-send',
           maxBufferedElements: 0,
         );
@@ -598,7 +596,7 @@ void main() {
                   tcp,
                   outgoing.readable,
                 ])
-                as WASIComponentFuture<WasmComponentValueData>;
+                as ComponentFuture<ComponentValueData>;
 
         await Future<void>.delayed(Duration.zero);
         if (resultFirst) {
@@ -638,7 +636,7 @@ void main() {
                   _ipv4Socket(port: 8080, a: 127, b: 0, c: 0, d: 1),
                 ],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -649,16 +647,12 @@ void main() {
               as List<Object?>;
 
       expect(
-        await _readExactly(
-          receive[0] as WASIComponentStream<int>,
-          bytes.length,
-        ),
+        await _readExactly(receive[0] as ComponentStream<int>, bytes.length),
         bytes,
       );
       expect(
         _isOk(
-          await (receive[1] as WASIComponentFuture<WasmComponentValueData>)
-              .readable
+          await (receive[1] as ComponentFuture<ComponentValueData>).readable
               .readWhenReady(),
         ),
         isTrue,
@@ -680,7 +674,7 @@ void main() {
                   _ipv4Socket(port: 8080, a: 127, b: 0, c: 0, d: 1),
                 ],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -689,9 +683,8 @@ void main() {
                 tcp,
               ])
               as List<Object?>;
-      final incoming = receive[0] as WASIComponentStream<int>;
-      final receiveResult =
-          receive[1] as WASIComponentFuture<WasmComponentValueData>;
+      final incoming = receive[0] as ComponentStream<int>;
+      final receiveResult = receive[1] as ComponentFuture<ComponentValueData>;
 
       await Future<void>.delayed(Duration.zero);
       incoming.readable.drop();
@@ -701,7 +694,7 @@ void main() {
       expect(backend.connected.receiveClosed, isTrue);
       expect(_isOk(await receiveResult.readable.readWhenReady()), isTrue);
 
-      final outgoing = WASIComponentStream<int>('tcp-send-after-receive-drop');
+      final outgoing = ComponentStream<int>('tcp-send-after-receive-drop');
       outgoing.writable.writeAll(const <int>[4, 5, 6]);
       outgoing.writable.drop();
       final sendResult =
@@ -709,7 +702,7 @@ void main() {
                 tcp,
                 outgoing.readable,
               ])
-              as WASIComponentFuture<WasmComponentValueData>;
+              as ComponentFuture<ComponentValueData>;
       expect(_isOk(await sendResult.readable.readWhenReady()), isTrue);
       expect(backend.connected.writes, const <int>[4, 5, 6]);
 
@@ -735,8 +728,8 @@ void main() {
             imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(<Object?>[
                   tcp,
                 ])
-                as WasmComponentValueData;
-        final stream = _okValue(listened) as WASIComponentStream<int>;
+                as ComponentValueData;
+        final stream = _okValue(listened) as ComponentStream<int>;
         host.table.dropNamed('wasi:sockets/types@0.3.0.tcp-socket', tcp);
         expect(backend.listener.closed, isFalse);
 
@@ -747,9 +740,9 @@ void main() {
                   imports['wasi:sockets/types@0.3.0.tcp-socket.get-local-address']!(
                         <Object?>[accepted],
                       )
-                      as WasmComponentValueData,
+                      as ComponentValueData,
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           5000,
         );
@@ -773,7 +766,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.set-listen-backlog-size']!(
                 <Object?>[server, BigInt.one],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -782,9 +775,9 @@ void main() {
                 imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                       <Object?>[server],
                     )
-                    as WasmComponentValueData,
+                    as ComponentValueData,
               )
-              as WASIComponentStream<int>;
+              as ComponentStream<int>;
       final connections = <_FakeTcpConnection>[
         for (final port in <int>[41001, 41002])
           _FakeTcpConnection(
@@ -840,7 +833,7 @@ void main() {
                   udp,
                   local,
                 ])
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -850,7 +843,7 @@ void main() {
                   udp,
                   remote,
                 ])
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -863,7 +856,7 @@ void main() {
                     _none(),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -874,8 +867,8 @@ void main() {
             await imports['wasi:sockets/types@0.3.0.udp-socket.receive']!(
                   <Object?>[udp],
                 )
-                as WasmComponentValueData;
-        final tuple = _okValue(received) as WasmComponentValueData;
+                as ComponentValueData;
+        final tuple = _okValue(received) as ComponentValueData;
         expect(_byteValues(tuple.items[0]), <int>[7, 8]);
         expect(_socketPort(tuple.items[1]), 9000);
 
@@ -884,7 +877,7 @@ void main() {
             imports['wasi:sockets/types@0.3.0.udp-socket.disconnect']!(
                   <Object?>[udp],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -897,7 +890,7 @@ void main() {
                     _none(),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'invalid-argument',
         );
@@ -927,29 +920,29 @@ void main() {
           host.imports['wasi:sockets/ip-name-lookup@0.3.0.resolve-addresses']!;
 
       final literal =
-          await resolve(<Object?>['127.0.0.1']) as WasmComponentValueData;
-      expect((_okValue(literal) as WasmComponentValueData).items, hasLength(1));
+          await resolve(<Object?>['127.0.0.1']) as ComponentValueData;
+      expect((_okValue(literal) as ComponentValueData).items, hasLength(1));
 
       final named =
-          await resolve(<Object?>['example.com']) as WasmComponentValueData;
-      final addresses = _okValue(named) as WasmComponentValueData;
+          await resolve(<Object?>['example.com']) as ComponentValueData;
+      final addresses = _okValue(named) as ComponentValueData;
       expect(addresses.items, hasLength(1));
       expect(addresses.items.single.label, 'ipv4');
 
       final unicode =
-          await resolve(<Object?>['bücher.example']) as WasmComponentValueData;
+          await resolve(<Object?>['bücher.example']) as ComponentValueData;
       expect(_isOk(unicode), isTrue);
       expect(queries, contains('xn--bcher-kva.example'));
 
       expect(
         _errorLabel(
-          await resolve(<Object?>['bad.example']) as WasmComponentValueData,
+          await resolve(<Object?>['bad.example']) as ComponentValueData,
         ),
         'temporary-resolver-failure',
       );
       expect(
         _errorLabel(
-          await resolve(<Object?>['bad::name']) as WasmComponentValueData,
+          await resolve(<Object?>['bad::name']) as ComponentValueData,
         ),
         'invalid-argument',
       );
@@ -972,7 +965,7 @@ void main() {
                     _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'other',
         );
@@ -982,7 +975,7 @@ void main() {
             await imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                   <Object?>[listening],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(_errorLabel(listenResult), 'other');
 
         final udp = _createSocket(imports, tcp: false);
@@ -994,7 +987,7 @@ void main() {
                     _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'other',
         );
@@ -1006,7 +999,7 @@ void main() {
                     _ipv4Socket(port: 9, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'other',
         );
@@ -1017,7 +1010,7 @@ void main() {
             imports['wasi:sockets/types@0.3.0.tcp-socket.get-local-address']!(
                   <Object?>[binding],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'invalid-state',
         );
@@ -1036,7 +1029,7 @@ void main() {
                     _some(_ipv4Socket(port: 9, a: 127, b: 0, c: 0, d: 1)),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'other',
         );
@@ -1060,7 +1053,7 @@ void main() {
                 client,
                 _ipv4Socket(port: 80, a: 127, b: 0, c: 0, d: 1),
               ])
-              as Future<WasmComponentValueData>;
+              as Future<ComponentValueData>;
       host.table.dropNamed('wasi:sockets/types@0.3.0.tcp-socket', client);
       expect(_errorLabel(await connect), 'invalid-state');
       expect(backend.connections.single.closed, isTrue);
@@ -1072,16 +1065,16 @@ void main() {
                 imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                       <Object?>[firstTcp],
                     )
-                    as WasmComponentValueData,
+                    as ComponentValueData,
               )
-              as WASIComponentStream<int>;
+              as ComponentStream<int>;
       final secondTcp = _createSocket(imports, tcp: true);
       expect(
         _errorLabel(
           imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(<Object?>[
                 secondTcp,
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'address-in-use',
       );
@@ -1096,7 +1089,7 @@ void main() {
                 firstUdp,
                 _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -1107,7 +1100,7 @@ void main() {
                 secondUdp,
                 _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'address-in-use',
       );
@@ -1143,7 +1136,7 @@ void main() {
                 tcp,
                 _ipv4Socket(port: 80, a: 127, b: 0, c: 0, d: 1),
               ])
-              as Future<WasmComponentValueData>;
+              as Future<ComponentValueData>;
 
       host.table.dropNamed('wasi:sockets/types@0.3.0.tcp-socket', tcp);
 
@@ -1162,7 +1155,7 @@ void main() {
                   tcp,
                   _ipv4Socket(port: 80, a: 127, b: 0, c: 0, d: 1),
                 ])
-                as Future<WasmComponentValueData>;
+                as Future<ComponentValueData>;
 
         host.table.dropNamed('wasi:sockets/types@0.3.0.tcp-socket', tcp);
 
@@ -1188,7 +1181,7 @@ void main() {
                     _ipv4Socket(port: 80, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'access-denied',
         );
@@ -1206,9 +1199,9 @@ void main() {
                 imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                       <Object?>[server],
                     )
-                    as WasmComponentValueData,
+                    as ComponentValueData,
               )
-              as WASIComponentStream<int>;
+              as ComponentStream<int>;
 
       backend.listener.close();
       expect(await accepted.readable.readWhenAvailable(1), isEmpty);
@@ -1223,7 +1216,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.get-local-address']!(
                 <Object?>[server],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'invalid-state',
       );
@@ -1235,7 +1228,7 @@ void main() {
                 replacement,
                 _ipv4Socket(port: 41000, a: 127, b: 0, c: 0, d: 1),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -1260,7 +1253,7 @@ void main() {
                   first,
                   _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                 ])
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -1275,7 +1268,7 @@ void main() {
                     _some(_ipv4Socket(port: 9, a: 127, b: 0, c: 0, d: 1)),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'remote-unreachable',
         );
@@ -1284,7 +1277,7 @@ void main() {
             imports['wasi:sockets/types@0.3.0.udp-socket.get-local-address']!(
                   <Object?>[first],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -1295,7 +1288,7 @@ void main() {
             imports['wasi:sockets/types@0.3.0.udp-socket.get-local-address']!(
                   <Object?>[first],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'invalid-state',
         );
@@ -1308,7 +1301,7 @@ void main() {
                     _some(_ipv4Socket(port: 9, a: 127, b: 0, c: 0, d: 1)),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'invalid-state',
         );
@@ -1320,7 +1313,7 @@ void main() {
                   replacement,
                   _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                 ])
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -1341,7 +1334,7 @@ void main() {
                 udp,
                 _ipv4Socket(port: 9, a: 127, b: 0, c: 0, d: 1),
               ])
-              as Future<WasmComponentValueData>;
+              as Future<ComponentValueData>;
       expect(backend.bindCount, 1);
       backend.completeBind();
       expect(_isOk(await connect), isTrue);
@@ -1351,21 +1344,21 @@ void main() {
                 imports['wasi:sockets/types@0.3.0.udp-socket.get-local-address']!(
                       <Object?>[udp],
                     )
-                    as WasmComponentValueData,
+                    as ComponentValueData,
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         43000,
       );
 
-      final sends = <Future<WasmComponentValueData>>[
+      final sends = <Future<ComponentValueData>>[
         for (final byte in <int>[1, 2])
           imports['wasi:sockets/types@0.3.0.udp-socket.send']!(<Object?>[
                 udp,
                 _bytes(<int>[byte]),
                 _none(),
               ])
-              as Future<WasmComponentValueData>,
+              as Future<ComponentValueData>,
       ];
       expect(backend.bindCount, 1);
       final results = await Future.wait(sends);
@@ -1384,7 +1377,7 @@ void main() {
         version: WASIVersion.preview3,
       );
       final program = versioned.bindWitWorld(
-        WASIComponentWitDocument.parse(_socketsWorld),
+        WitDocument.parse(_socketsWorld),
         worldName: 'test',
         imports: host.imports,
       );
@@ -1393,7 +1386,7 @@ void main() {
               'wasi:sockets/types@0.3.0.udp-socket.create',
               <Object?>[_family('ipv4')],
             )
-            as WasmComponentValueData,
+            as ComponentValueData,
       );
 
       final connect = program.invokeImportAsync(
@@ -1402,7 +1395,7 @@ void main() {
       );
       expect(backend.bindCount, 1);
       backend.completeBind();
-      expect(_isOk(await connect as WasmComponentValueData), isTrue);
+      expect(_isOk(await connect as ComponentValueData), isTrue);
       expect(
         _socketPort(
           _okValue(
@@ -1410,9 +1403,9 @@ void main() {
                       'wasi:sockets/types@0.3.0.udp-socket.get-local-address',
                       <Object?>[udp],
                     )
-                    as WasmComponentValueData,
+                    as ComponentValueData,
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         43000,
       );
@@ -1456,7 +1449,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.set-hop-limit']!(
                 <Object?>[tcp, 42],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -1465,7 +1458,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.tcp-socket.get-hop-limit']!(
                 <Object?>[tcp],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         42,
       );
@@ -1474,7 +1467,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.udp-socket.set-unicast-hop-limit']!(
                 <Object?>[udp, 42],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -1483,7 +1476,7 @@ void main() {
           imports['wasi:sockets/types@0.3.0.udp-socket.get-unicast-hop-limit']!(
                 <Object?>[udp],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         42,
       );
@@ -1526,7 +1519,7 @@ void main() {
                   tcp,
                   _ipv6Socket(port: 0, flowInfo: flowInfo, scopeId: scopeId),
                 ])
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(_errorLabel(result), 'not-supported');
         host.table.dropNamed('wasi:sockets/types@0.3.0.tcp-socket', tcp);
       }
@@ -1557,7 +1550,7 @@ void main() {
                   _ipv4Socket(port: server.port, a: 127, b: 0, c: 0, d: 1),
                 ],
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -1579,7 +1572,7 @@ void main() {
             await imports['wasi:sockets/types@0.3.0.tcp-socket.$name']!(
                   <Object?>[tcp, value],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
           reason: name,
@@ -1592,7 +1585,7 @@ void main() {
                 udp,
                 _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         isTrue,
       );
@@ -1607,7 +1600,7 @@ void main() {
             await imports['wasi:sockets/types@0.3.0.udp-socket.$name']!(
                   <Object?>[udp, value],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
           reason: name,
@@ -1634,7 +1627,7 @@ void main() {
                     _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -1643,9 +1636,9 @@ void main() {
                 imports['wasi:sockets/types@0.3.0.udp-socket.get-local-address']!(
                       <Object?>[udp],
                     )
-                    as WasmComponentValueData,
+                    as ComponentValueData,
               )
-              as WasmComponentValueData,
+              as ComponentValueData,
         );
         expect(port, greaterThan(0));
         expect(
@@ -1656,7 +1649,7 @@ void main() {
                     _ipv4Socket(port: 9, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -1666,9 +1659,9 @@ void main() {
                   imports['wasi:sockets/types@0.3.0.udp-socket.get-local-address']!(
                         <Object?>[udp],
                       )
-                      as WasmComponentValueData,
+                      as ComponentValueData,
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           port,
         );
@@ -1680,7 +1673,7 @@ void main() {
                     _none(),
                   ],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(
           _errorLabel(sendResult),
           isNull,
@@ -1704,7 +1697,7 @@ void main() {
         final host = WASIPreview3NativeSocketsHost();
         final imports = host.imports;
         final tcp = _createSocket(imports, tcp: true);
-        WASIComponentStream<int>? accepted;
+        ComponentStream<int>? accepted;
         var dropped = false;
         addTearDown(() {
           accepted?.readable.drop();
@@ -1721,7 +1714,7 @@ void main() {
                     _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
 
         if (!io.Platform.isLinux && !io.Platform.isMacOS) {
           expect(_errorLabel(bound), 'not-supported');
@@ -1751,7 +1744,7 @@ void main() {
                     _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'invalid-state',
         );
@@ -1760,7 +1753,7 @@ void main() {
             imports['wasi:sockets/types@0.3.0.tcp-socket.set-listen-backlog-size']!(
                   <Object?>[tcp, BigInt.one],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -1769,9 +1762,9 @@ void main() {
                   await imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                         <Object?>[tcp],
                       )
-                      as WasmComponentValueData,
+                      as ComponentValueData,
                 )
-                as WASIComponentStream<int>;
+                as ComponentStream<int>;
         expect(await _waitForPort(imports, tcp, tcp: true), port);
         await expectLater(
           io.ServerSocket.bind(io.InternetAddress.loopbackIPv4, port),
@@ -1797,7 +1790,7 @@ void main() {
         final second = WASIPreview3NativeSocketsHost();
         final firstSocket = _createSocket(first.imports, tcp: true);
         final secondSocket = _createSocket(second.imports, tcp: true);
-        WASIComponentStream<int>? accepted;
+        ComponentStream<int>? accepted;
         addTearDown(() {
           accepted?.readable.drop();
           accepted?.writable.drop();
@@ -1817,7 +1810,7 @@ void main() {
                     _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         if (!io.Platform.isLinux && !io.Platform.isMacOS) {
           expect(_errorLabel(bound), 'not-supported');
           return;
@@ -1830,9 +1823,9 @@ void main() {
                           .imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                         <Object?>[firstSocket],
                       )
-                      as WasmComponentValueData,
+                      as ComponentValueData,
                 )
-                as WASIComponentStream<int>;
+                as ComponentStream<int>;
         expect(
           _errorLabel(
             await second.imports['wasi:sockets/types@0.3.0.tcp-socket.bind']!(
@@ -1841,7 +1834,7 @@ void main() {
                     _ipv4Socket(port: port, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           'address-in-use',
         );
@@ -1856,7 +1849,7 @@ void main() {
         final host = WASIPreview3NativeSocketsHost();
         final imports = host.imports;
         final server = _createSocket(imports, tcp: true);
-        WASIComponentStream<int>? accepted;
+        ComponentStream<int>? accepted;
         int? socket;
         addTearDown(() {
           accepted?.readable.drop();
@@ -1873,7 +1866,7 @@ void main() {
                     _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         if (!io.Platform.isLinux && !io.Platform.isMacOS) {
           expect(_errorLabel(bound), 'not-supported');
           return;
@@ -1884,9 +1877,9 @@ void main() {
                   await imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                         <Object?>[server],
                       )
-                      as WasmComponentValueData,
+                      as ComponentValueData,
                 )
-                as WASIComponentStream<int>;
+                as ComponentStream<int>;
         final ready = ReceivePort();
         addTearDown(ready.close);
         final producer = await Isolate.spawn(_produceTcpBytes, (
@@ -1904,7 +1897,7 @@ void main() {
                   socket,
                 ])
                 as List<Object?>;
-        final incoming = receive.first as WASIComponentStream<int>;
+        final incoming = receive.first as ComponentStream<int>;
         final cancelled = Completer<void>();
         var received = 0;
         var receivedAtCancellation = totalBytes;
@@ -1921,7 +1914,7 @@ void main() {
               cancelled.complete();
             });
           }
-        } on WASIComponentAsyncEndpointStateError {
+        } on ComponentAsyncEndpointStateError {
           if (!cancelled.isCompleted) rethrow;
         }
         expect(received, greaterThan(0));
@@ -1955,7 +1948,7 @@ void main() {
                       _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                     ],
                   )
-                  as WasmComponentValueData;
+                  as ComponentValueData;
           if (!io.Platform.isLinux && !io.Platform.isMacOS) {
             expect(_errorLabel(bound), 'not-supported');
             host.table.dropNamed('wasi:sockets/types@0.3.0.tcp-socket', client);
@@ -1967,7 +1960,7 @@ void main() {
                     client,
                     _ipv4Socket(port: peer.port, a: 127, b: 0, c: 0, d: 1),
                   ])
-                  as Future<WasmComponentValueData>;
+                  as Future<ComponentValueData>;
           host.table.dropNamed('wasi:sockets/types@0.3.0.tcp-socket', client);
 
           final replacement = _createSocket(imports, tcp: true);
@@ -1979,7 +1972,7 @@ void main() {
                       _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                     ],
                   )
-                  as WasmComponentValueData,
+                  as ComponentValueData,
             ),
             isTrue,
           );
@@ -1997,19 +1990,19 @@ void main() {
       final host = WASIPreview3NativeSocketsHost();
       final imports = host.imports;
       final server = _createSocket(imports, tcp: true, family: 'ipv6');
-      WASIComponentStream<int>? accepted;
+      ComponentStream<int>? accepted;
       io.ServerSocket? ipv4;
       try {
         final listened =
             await imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                   <Object?>[server],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         if (!_isOk(listened)) {
           markTestSkipped('host does not provide IPv6 loopback sockets');
           return;
         }
-        accepted = _okValue(listened) as WASIComponentStream<int>;
+        accepted = _okValue(listened) as ComponentStream<int>;
         final port = await _waitForPort(imports, server, tcp: true);
 
         ipv4 = await io.ServerSocket.bind(io.InternetAddress.anyIPv4, port);
@@ -2034,7 +2027,7 @@ void main() {
                 _bytes(List<int>.filled(65536, 0)),
                 _some(_ipv4Socket(port: 42, a: 127, b: 0, c: 0, d: 1)),
               ])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'datagram-too-large',
       );
@@ -2060,7 +2053,7 @@ void main() {
                         _ipv4Socket(port: 0, a: 127, b: 0, c: 0, d: 1),
                       ],
                     )
-                    as WasmComponentValueData,
+                    as ComponentValueData,
               ),
               isTrue,
             );
@@ -2071,9 +2064,8 @@ void main() {
             await imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                   <Object?>[server],
                 )
-                as WasmComponentValueData;
-        final acceptedStream =
-            _okValue(listenResult) as WASIComponentStream<int>;
+                as ComponentValueData;
+        final acceptedStream = _okValue(listenResult) as ComponentStream<int>;
         final port = await _waitForPort(imports, server, tcp: true);
 
         expect(
@@ -2084,7 +2076,7 @@ void main() {
                     _ipv4Socket(port: port, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -2101,9 +2093,9 @@ void main() {
                     imports['wasi:sockets/types@0.3.0.tcp-socket.get-remote-address']!(
                           <Object?>[accepted],
                         )
-                        as WasmComponentValueData,
+                        as ComponentValueData,
                   )
-                  as WasmComponentValueData;
+                  as ComponentValueData;
           expect(_socketPort(remote), boundClientPort);
         }
 
@@ -2121,7 +2113,7 @@ void main() {
           100000,
           (index) => index & 0xff,
         );
-        final request = WASIComponentStream<int>('native-tcp-request');
+        final request = ComponentStream<int>('native-tcp-request');
         request.writable.writeAll(requestBytes);
         request.writable.close();
         final requestResult =
@@ -2129,11 +2121,11 @@ void main() {
                   client,
                   request.readable,
                 ])
-                as WASIComponentFuture<WasmComponentValueData>;
+                as ComponentFuture<ComponentValueData>;
 
         expect(
           await _readExactly(
-            serverReceive[0] as WASIComponentStream<int>,
+            serverReceive[0] as ComponentStream<int>,
             requestBytes.length,
           ),
           requestBytes,
@@ -2141,15 +2133,14 @@ void main() {
         expect(_isOk(await requestResult.readable.readWhenReady()), isTrue);
         expect(
           _isOk(
-            await (serverReceive[1]
-                    as WASIComponentFuture<WasmComponentValueData>)
+            await (serverReceive[1] as ComponentFuture<ComponentValueData>)
                 .readable
                 .readWhenReady(),
           ),
           isTrue,
         );
 
-        final response = WASIComponentStream<int>('native-tcp-response');
+        final response = ComponentStream<int>('native-tcp-response');
         response.writable.writeAll(<int>[112, 111, 110, 103]);
         response.writable.close();
         final responseResult =
@@ -2157,9 +2148,9 @@ void main() {
                   accepted,
                   response.readable,
                 ])
-                as WASIComponentFuture<WasmComponentValueData>;
+                as ComponentFuture<ComponentValueData>;
         expect(
-          await (clientReceive[0] as WASIComponentStream<int>).readable
+          await (clientReceive[0] as ComponentStream<int>).readable
               .readWhenAvailable(4),
           <int>[112, 111, 110, 103],
         );
@@ -2186,7 +2177,7 @@ void main() {
             imports['wasi:sockets/types@0.3.0.tcp-socket.set-listen-backlog-size']!(
                   <Object?>[server, BigInt.one],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -2195,9 +2186,9 @@ void main() {
                   await imports['wasi:sockets/types@0.3.0.tcp-socket.listen']!(
                         <Object?>[server],
                       )
-                      as WasmComponentValueData,
+                      as ComponentValueData,
                 )
-                as WASIComponentStream<int>;
+                as ComponentStream<int>;
         final port = await _waitForPort(imports, server, tcp: true);
         final clients = <io.Socket>[];
         final accepted = <int>[];
@@ -2275,7 +2266,7 @@ void main() {
                     _ipv4Socket(port: peer.port, a: 127, b: 0, c: 0, d: 1),
                   ],
                 )
-                as WasmComponentValueData,
+                as ComponentValueData,
           ),
           isTrue,
         );
@@ -2284,7 +2275,7 @@ void main() {
             imports['wasi:sockets/types@0.3.0.udp-socket.receive']!(<Object?>[
                   udp,
                 ])
-                as Future<WasmComponentValueData>;
+                as Future<ComponentValueData>;
         final localPort = await _waitForPort(imports, udp, tcp: false);
         expect(
           peer.send(
@@ -2295,7 +2286,7 @@ void main() {
           4,
         );
         final received = await receivedFuture;
-        final tuple = _okValue(received) as WasmComponentValueData;
+        final tuple = _okValue(received) as ComponentValueData;
         expect(_byteValues(tuple.items[0]), <int>[1, 3, 3, 7]);
 
         final sent =
@@ -2306,7 +2297,7 @@ void main() {
                     _none(),
                   ],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(_isOk(sent), isTrue);
         expect((await peerReceived.future).data, <int>[7, 3, 3, 1]);
       },
@@ -2331,7 +2322,7 @@ void main() {
                     ),
                   ],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         if (!_isOk(bound)) {
           markTestSkipped('host does not provide IPv6 UDP sockets');
           return;
@@ -2355,7 +2346,7 @@ void main() {
             (imports['wasi:sockets/types@0.3.0.udp-socket.receive']!(<Object?>[
                       udp,
                     ])
-                    as Future<WasmComponentValueData>)
+                    as Future<ComponentValueData>)
                 .whenComplete(() => completed = true);
 
         expect(ipv4.send(<int>[4], io.InternetAddress.loopbackIPv4, port), 1);
@@ -2363,7 +2354,7 @@ void main() {
         expect(completed, isFalse);
 
         expect(ipv6.send(<int>[6], io.InternetAddress.loopbackIPv6, port), 1);
-        final tuple = _okValue(await received) as WasmComponentValueData;
+        final tuple = _okValue(await received) as ComponentValueData;
         expect(_byteValues(tuple.items[0]), <int>[6]);
       } finally {
         ipv4?.close();
@@ -2741,7 +2732,7 @@ final class _FakeTcpConnection {
     List<int> incomingBytes = const <int>[9, 8, 7],
     bool incomingClosed = true,
   }) {
-    final incoming = WASIComponentStream<int>('fake-tcp-incoming');
+    final incoming = ComponentStream<int>('fake-tcp-incoming');
     incoming.writable.writeAll(incomingBytes);
     final incomingDone = Completer<WASIPreview3SocketResult<void>>();
     if (incomingClosed) {
@@ -2919,38 +2910,38 @@ int _createSocket(
     imports['wasi:sockets/types@0.3.0.$name.create']!(<Object?>[
           _family(family),
         ])
-        as WasmComponentValueData,
+        as ComponentValueData,
   );
 }
 
 WASIPreview3IpSocketAddress _address({required int port}) =>
     WASIPreview3IpSocketAddress.ipv4(port: port, a: 127, b: 0, c: 0, d: 1);
 
-WasmComponentValueData _family(String label) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.enumeration,
+ComponentValueData _family(String label) => ComponentValueData(
+  kind: ComponentValueDataKind.enumeration,
   rawBytes: Uint8List(0),
   label: label,
 );
 
-WasmComponentValueData _ipv4Socket({
+ComponentValueData _ipv4Socket({
   required int port,
   required int a,
   required int b,
   required int c,
   required int d,
-}) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.variant,
+}) => ComponentValueData(
+  kind: ComponentValueDataKind.variant,
   rawBytes: Uint8List(0),
   label: 'ipv4',
-  associatedValue: WasmComponentValueData(
-    kind: WasmComponentValueDataKind.record,
+  associatedValue: ComponentValueData(
+    kind: ComponentValueDataKind.record,
     rawBytes: Uint8List(0),
-    items: <WasmComponentValueData>[
+    items: <ComponentValueData>[
       _integer(port),
-      WasmComponentValueData(
-        kind: WasmComponentValueDataKind.tuple,
+      ComponentValueData(
+        kind: ComponentValueDataKind.tuple,
         rawBytes: Uint8List(0),
-        items: <WasmComponentValueData>[
+        items: <ComponentValueData>[
           _integer(a),
           _integer(b),
           _integer(c),
@@ -2961,84 +2952,81 @@ WasmComponentValueData _ipv4Socket({
   ),
 );
 
-WasmComponentValueData _ipv6Socket({
+ComponentValueData _ipv6Socket({
   required int port,
   int flowInfo = 0,
   int scopeId = 0,
   List<int> address = const <int>[0x2001, 0x0db8, 0, 0, 0, 0, 0, 1],
-}) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.variant,
+}) => ComponentValueData(
+  kind: ComponentValueDataKind.variant,
   rawBytes: Uint8List(0),
   label: 'ipv6',
-  associatedValue: WasmComponentValueData(
-    kind: WasmComponentValueDataKind.record,
+  associatedValue: ComponentValueData(
+    kind: ComponentValueDataKind.record,
     rawBytes: Uint8List(0),
-    items: <WasmComponentValueData>[
+    items: <ComponentValueData>[
       _integer(port),
       _integer(flowInfo),
-      WasmComponentValueData(
-        kind: WasmComponentValueDataKind.tuple,
+      ComponentValueData(
+        kind: ComponentValueDataKind.tuple,
         rawBytes: Uint8List(0),
-        items: <WasmComponentValueData>[
-          for (final part in address) _integer(part),
-        ],
+        items: <ComponentValueData>[for (final part in address) _integer(part)],
       ),
       _integer(scopeId),
     ],
   ),
 );
 
-WasmComponentValueData _none() => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() => ComponentValueData(
+  kind: ComponentValueDataKind.option,
   rawBytes: Uint8List(0),
   label: 'none',
   isSome: false,
 );
 
-WasmComponentValueData _some(WasmComponentValueData value) =>
-    WasmComponentValueData(
-      kind: WasmComponentValueDataKind.option,
-      rawBytes: Uint8List(0),
-      label: 'some',
-      isSome: true,
-      associatedValue: value,
-    );
-
-WasmComponentValueData _bytes(List<int> bytes) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.list,
+ComponentValueData _some(ComponentValueData value) => ComponentValueData(
+  kind: ComponentValueDataKind.option,
   rawBytes: Uint8List(0),
-  items: <WasmComponentValueData>[for (final byte in bytes) _integer(byte)],
+  label: 'some',
+  isSome: true,
+  associatedValue: value,
 );
 
-WasmComponentValueData _integer(Object value) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.integer,
+ComponentValueData _bytes(List<int> bytes) => ComponentValueData(
+  kind: ComponentValueDataKind.list,
+  rawBytes: Uint8List(0),
+  items: <ComponentValueData>[for (final byte in bytes) _integer(byte)],
+);
+
+ComponentValueData _integer(Object value) => ComponentValueData(
+  kind: ComponentValueDataKind.integer,
   rawBytes: Uint8List(0),
   integer: value,
 );
 
-Object? _okValue(WasmComponentValueData result) {
+Object? _okValue(ComponentValueData result) {
   expect(_isOk(result), isTrue);
   return result.payload;
 }
 
-bool _isOk(WasmComponentValueData result) =>
+bool _isOk(ComponentValueData result) =>
     result.isOk ?? result.label == 'ok' || result.index == 0;
 
-int _resource(WasmComponentValueData result) =>
-    (_okValue(result) as WasmComponentValueData).integer! as int;
+int _resource(ComponentValueData result) =>
+    (_okValue(result) as ComponentValueData).integer! as int;
 
-String? _errorLabel(WasmComponentValueData result) {
+String? _errorLabel(ComponentValueData result) {
   if (_isOk(result)) return null;
   return (result.associatedValue!).label;
 }
 
-int _integerResult(WasmComponentValueData result) =>
-    (_okValue(result) as WasmComponentValueData).integer! as int;
+int _integerResult(ComponentValueData result) =>
+    (_okValue(result) as ComponentValueData).integer! as int;
 
-int _socketPort(WasmComponentValueData address) =>
+int _socketPort(ComponentValueData address) =>
     address.associatedValue!.items.first.integer! as int;
 
-List<int> _byteValues(WasmComponentValueData list) => <int>[
+List<int> _byteValues(ComponentValueData list) => <int>[
   for (final item in list.items) item.integer! as int,
 ];
 
@@ -3053,9 +3041,9 @@ Future<int> _waitForPort(
         imports['wasi:sockets/types@0.3.0.$name.get-local-address']!(<Object?>[
               socket,
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
     if (_isOk(result)) {
-      final address = _okValue(result) as WasmComponentValueData;
+      final address = _okValue(result) as ComponentValueData;
       final port = _socketPort(address);
       if (port != 0) return port;
     }
@@ -3064,10 +3052,7 @@ Future<int> _waitForPort(
   throw StateError('native socket did not bind within one second');
 }
 
-Future<List<int>> _readExactly(
-  WASIComponentStream<int> stream,
-  int length,
-) async {
+Future<List<int>> _readExactly(ComponentStream<int> stream, int length) async {
   final values = <int>[];
   while (values.length < length) {
     final remaining = length - values.length;

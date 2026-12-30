@@ -7,8 +7,8 @@ import 'waitable_set.dart';
 const int _maxU32 = 0xffffffff;
 
 /// Host-side Component Model thread identity.
-final class WASIComponentThread {
-  const WASIComponentThread._({
+final class ComponentThread {
+  const ComponentThread._({
     required this.index,
     required this.context,
     required String name,
@@ -18,7 +18,7 @@ final class WASIComponentThread {
   final int index;
 
   /// Thread-local storage owned by this thread.
-  final WASIComponentContext context;
+  final ComponentContext context;
 
   final String _name;
 
@@ -27,13 +27,13 @@ final class WASIComponentThread {
 }
 
 /// Host for thread identity and thread-local context canonical operations.
-final class WASIComponentThreadHost {
+final class ComponentThreadHost {
   /// Creates a thread host with one implicit current thread.
-  WASIComponentThreadHost({
-    WASIComponentContextHost? contextHost,
-    WASIComponentWaitableHost? waitableHost,
+  ComponentThreadHost({
+    ComponentContextHost? contextHost,
+    ComponentWaitableHost? waitableHost,
     int availableParallelism = 1,
-  }) : contextHost = contextHost ?? WASIComponentContextHost(),
+  }) : contextHost = contextHost ?? ComponentContextHost(),
        _waitableHost = waitableHost {
     RangeError.checkValueInInterval(
       availableParallelism,
@@ -46,37 +46,37 @@ final class WASIComponentThreadHost {
       name: 'implicit-thread',
       context: this.contextHost.currentContext,
     );
-    _currentThread = WASIComponentCurrent<WASIComponentThread>(thread);
+    _currentThread = ComponentCurrent<ComponentThread>(thread);
   }
 
   /// Context host used by current-thread execution.
-  final WASIComponentContextHost contextHost;
-  final WASIComponentWaitableHost? _waitableHost;
+  final ComponentContextHost contextHost;
+  final ComponentWaitableHost? _waitableHost;
 
-  final Map<int, WASIComponentThread> _threads = <int, WASIComponentThread>{};
-  late final WASIComponentCurrent<WASIComponentThread> _currentThread;
+  final Map<int, ComponentThread> _threads = <int, ComponentThread>{};
+  late final ComponentCurrent<ComponentThread> _currentThread;
   late final int _availableParallelism;
   int _nextThreadIndex = 0;
 
   /// Current thread.
-  WASIComponentThread get currentThread => _currentThread.current!;
+  ComponentThread get currentThread => _currentThread.current!;
 
   /// Number of registered threads.
   int get threadCount => _threads.length;
 
   /// Creates a host-managed thread identity for future scheduling.
-  WASIComponentThread createThread({
+  ComponentThread createThread({
     String name = 'thread',
-    WASIComponentContext? context,
+    ComponentContext? context,
   }) {
     return _registerThread(
       name: name,
-      context: context ?? WASIComponentContext(name: '$name-context'),
+      context: context ?? ComponentContext(name: '$name-context'),
     );
   }
 
   /// Runs [callback] with [thread] as the current thread and context.
-  T runWithThread<T>(WASIComponentThread thread, T Function() callback) {
+  T runWithThread<T>(ComponentThread thread, T Function() callback) {
     _requireRegistered(thread);
     return _currentThread.run(
       thread,
@@ -86,7 +86,7 @@ final class WASIComponentThreadHost {
 
   /// Runs [callback] with [thread] as the current thread until it completes.
   Future<T> runWithThreadAsync<T>(
-    WASIComponentThread thread,
+    ComponentThread thread,
     Future<T> Function() callback,
   ) async {
     _requireRegistered(thread);
@@ -114,7 +114,7 @@ final class WASIComponentThreadHost {
     if (cancellable && (_waitableHost?.deliverTaskCancellation() ?? false)) {
       return 1;
     }
-    await WASIComponentGuestCall.yieldTurn();
+    await ComponentGuestCall.yieldTurn();
     if (cancellable && (_waitableHost?.deliverTaskCancellation() ?? false)) {
       return 1;
     }
@@ -122,15 +122,15 @@ final class WASIComponentThreadHost {
   }
 
   /// Binds a decoded canonical thread definition.
-  WASIComponentCanonicalThreadOperation bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalThreadOperation bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition,
   ) {
     if (!_isSupportedThreadCanonicalKind(definition.kind)) {
       throw UnsupportedError(
         'Wasm component canonical ${definition.kind.name} is not a supported thread operation.',
       );
     }
-    return WASIComponentCanonicalThreadOperation._(
+    return ComponentCanonicalThreadOperation._(
       host: this,
       kind: definition.kind,
       shared: definition.isShared,
@@ -139,26 +139,26 @@ final class WASIComponentThreadHost {
   }
 
   /// Binds all decoded supported thread canonical definitions in [component].
-  WASIComponentCanonicalThreadProgram bindCanonicalDefinitions(
-    WasmComponent component,
+  ComponentCanonicalThreadProgram bindCanonicalDefinitions(
+    Component component,
   ) {
-    return WASIComponentCanonicalThreadProgram(
-      operations: List<WASIComponentCanonicalThreadOperation>.unmodifiable([
+    return ComponentCanonicalThreadProgram(
+      operations: List<ComponentCanonicalThreadOperation>.unmodifiable([
         for (final definition in component.canonicalDefinitions)
           bindCanonicalDefinition(definition),
       ]),
     );
   }
 
-  WASIComponentThread _registerThread({
+  ComponentThread _registerThread({
     required String name,
-    required WASIComponentContext context,
+    required ComponentContext context,
   }) {
     if (_nextThreadIndex > _maxU32) {
-      throw StateError('WASI component thread index overflow.');
+      throw StateError('Component thread index overflow.');
     }
     final index = _nextThreadIndex++;
-    final thread = WASIComponentThread._(
+    final thread = ComponentThread._(
       index: index,
       context: context,
       name: name,
@@ -167,32 +167,32 @@ final class WASIComponentThreadHost {
     return thread;
   }
 
-  void _requireRegistered(WASIComponentThread thread) {
+  void _requireRegistered(ComponentThread thread) {
     if (!identical(_threads[thread.index], thread)) {
-      throw StateError('Unknown WASI component thread: ${thread.index}.');
+      throw StateError('Unknown component thread: ${thread.index}.');
     }
   }
 }
 
 /// Executable supported-thread canonical program for a decoded component.
-final class WASIComponentCanonicalThreadProgram {
+final class ComponentCanonicalThreadProgram {
   /// Creates a canonical thread program from ordered [operations].
-  const WASIComponentCanonicalThreadProgram({required this.operations});
+  const ComponentCanonicalThreadProgram({required this.operations});
 
   /// Thread operations in component canonical definition order.
-  final List<WASIComponentCanonicalThreadOperation> operations;
+  final List<ComponentCanonicalThreadOperation> operations;
 
   /// Invokes the canonical thread operation at [canonicalIndex].
   Object? invoke(int canonicalIndex, List<Object?> args) {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.threadIndex:
+      case ComponentCanonicalKind.threadIndex:
         _expectArity(canonicalIndex, args, 0);
         return operation.threadIndex();
-      case WasmComponentCanonicalKind.threadAvailableParallelism:
+      case ComponentCanonicalKind.threadAvailableParallelism:
         _expectArity(canonicalIndex, args, 0);
         return operation.threadAvailableParallelism();
-      case WasmComponentCanonicalKind.threadYield:
+      case ComponentCanonicalKind.threadYield:
         throw UnsupportedError(
           'Wasm component canonical thread.yield is asynchronous; use invokeAsync.',
         );
@@ -207,7 +207,7 @@ final class WASIComponentCanonicalThreadProgram {
   Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args) async {
     final operation = _operationAt(canonicalIndex);
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.threadYield:
+      case ComponentCanonicalKind.threadYield:
         _expectArity(canonicalIndex, args, 0);
         return await operation.threadYield();
       default:
@@ -215,10 +215,10 @@ final class WASIComponentCanonicalThreadProgram {
     }
   }
 
-  WASIComponentCanonicalThreadOperation _operationAt(int canonicalIndex) {
+  ComponentCanonicalThreadOperation _operationAt(int canonicalIndex) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical thread index: $canonicalIndex.',
+        'Unknown component canonical thread index: $canonicalIndex.',
       );
     }
     return operations[canonicalIndex];
@@ -226,18 +226,18 @@ final class WASIComponentCanonicalThreadProgram {
 }
 
 /// Executable form of a supported canonical thread operation.
-final class WASIComponentCanonicalThreadOperation {
-  const WASIComponentCanonicalThreadOperation._({
-    required WASIComponentThreadHost host,
+final class ComponentCanonicalThreadOperation {
+  const ComponentCanonicalThreadOperation._({
+    required ComponentThreadHost host,
     required this.kind,
     required this.shared,
     required this.cancellable,
   }) : _host = host;
 
-  final WASIComponentThreadHost _host;
+  final ComponentThreadHost _host;
 
   /// Canonical thread operation kind.
-  final WasmComponentCanonicalKind kind;
+  final ComponentCanonicalKind kind;
 
   /// Whether the decoded definition used the shared flag.
   final bool shared;
@@ -247,42 +247,42 @@ final class WASIComponentCanonicalThreadOperation {
 
   /// Executes `thread.index`.
   int threadIndex() {
-    _requireKind(WasmComponentCanonicalKind.threadIndex);
+    _requireKind(ComponentCanonicalKind.threadIndex);
     return _host.threadIndex();
   }
 
   /// Executes `thread.available-parallelism`.
   int threadAvailableParallelism() {
-    _requireKind(WasmComponentCanonicalKind.threadAvailableParallelism);
+    _requireKind(ComponentCanonicalKind.threadAvailableParallelism);
     return _host.threadAvailableParallelism();
   }
 
   /// Executes `thread.yield`, returning `0` normally or `1` when cancellation
   /// is delivered.
   Future<int> threadYield() {
-    _requireKind(WasmComponentCanonicalKind.threadYield);
+    _requireKind(ComponentCanonicalKind.threadYield);
     return _host.threadYield(cancellable: cancellable);
   }
 
-  void _requireKind(WasmComponentCanonicalKind expected) {
+  void _requireKind(ComponentCanonicalKind expected) {
     if (kind != expected) {
       throw StateError(
-        'WASI component canonical ${kind.name} cannot execute ${expected.name}.',
+        'Component canonical ${kind.name} cannot execute ${expected.name}.',
       );
     }
   }
 }
 
-bool _isSupportedThreadCanonicalKind(WasmComponentCanonicalKind kind) {
-  return kind == WasmComponentCanonicalKind.threadYield ||
-      kind == WasmComponentCanonicalKind.threadIndex ||
-      kind == WasmComponentCanonicalKind.threadAvailableParallelism;
+bool _isSupportedThreadCanonicalKind(ComponentCanonicalKind kind) {
+  return kind == ComponentCanonicalKind.threadYield ||
+      kind == ComponentCanonicalKind.threadIndex ||
+      kind == ComponentCanonicalKind.threadAvailableParallelism;
 }
 
 void _expectArity(int canonicalIndex, List<Object?> args, int expected) {
   if (args.length != expected) {
     throw StateError(
-      'WASI component canonical thread index $canonicalIndex expected '
+      'Component canonical thread index $canonicalIndex expected '
       '$expected arguments, got ${args.length}.',
     );
   }

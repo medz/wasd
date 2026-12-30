@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/src/wasi/component/standard_wit.dart';
 import 'package:wasd/wasi.dart';
 
@@ -145,10 +146,7 @@ final class _HostReport {
     }
   }
 
-  void components(
-    String version,
-    Map<String, WASIComponentWitAdapterCallback> imports,
-  ) {
+  void components(String version, Map<String, WitAdapterCallback> imports) {
     final preview2 = version == '0.2.12';
     final baseline = preview2 ? '0.2.0' : '0.3.0';
     final before = operations.length;

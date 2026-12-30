@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' as io;
 
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 Future<void> main(List<String> args) async {
   late final _RunnerOptions options;
@@ -33,7 +33,7 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  final stdin = WASIComponentStream<int>('testsuite-stdin');
+  final stdin = ComponentStream<int>('testsuite-stdin');
   final stdinSubscription = pumpPreview3Stdin(io.stdin, stdin.writable);
   try {
     await withPreparedPreview3Preopens(
@@ -44,7 +44,7 @@ Future<void> main(List<String> args) async {
         for (final dir in options.copyDirs) dir.guestPath: dir.hostPath,
       },
       run: (preopens) async {
-        final component = WasmComponent.decode(
+        final component = Component.decode(
           await io.File(componentPath).readAsBytes(),
         );
         final validationErrors = component.validate();
@@ -226,7 +226,7 @@ Future<void> _handlePreview3HttpRequest(
   io.HttpRequest request,
   Preview3HttpServiceHandler handler,
 ) async {
-  final body = WASIComponentStream<int>('testsuite-http-request-body');
+  final body = ComponentStream<int>('testsuite-http-request-body');
   final bodySubscription = request.listen(
     (bytes) {
       if (!body.writable.isClosed &&
@@ -458,7 +458,7 @@ WASIPreview3HttpMethod _requestMethod(String method) {
 /// Pumps [source] bytes into Preview3 [writable] until EOF.
 StreamSubscription<List<int>> pumpPreview3Stdin(
   Stream<List<int>> source,
-  WASIComponentWritableStream<int> writable,
+  ComponentWritableStream<int> writable,
 ) {
   return source.listen(
     (bytes) {
@@ -544,7 +544,7 @@ Future<void> _copyDirectoryContents(
 /// Runs a Preview3 command and flushes output written through Preview2 adapters.
 Future<WASIPreview3CommandResult> runPreview3CommandWithBufferedOutput(
   WASIPreview3ComponentHost host,
-  WasmComponent component, {
+  Component component, {
   io.IOSink? stdout,
   io.IOSink? stderr,
   bool flushCompatibilityOutput = true,

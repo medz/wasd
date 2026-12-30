@@ -18,7 +18,7 @@ void main(List<String> args) {
   final bytes = _benchmarkComponentBytes(options.streams);
   final expectedErrors = options.streams;
   for (var i = 0; i < _warmupIterations; i++) {
-    final errors = WasmComponent.decode(bytes).validate();
+    final errors = Component.decode(bytes).validate();
     if (errors.length != expectedErrors) {
       stderr.writeln(
         'Unexpected validation error count: expected=$expectedErrors '
@@ -32,11 +32,11 @@ void main(List<String> args) {
   var decodedTypeCount = 0;
   final decodeWatch = Stopwatch()..start();
   for (var i = 0; i < options.iterations; i++) {
-    decodedTypeCount += WasmComponent.decode(bytes).typeDefinitions.length;
+    decodedTypeCount += Component.decode(bytes).typeDefinitions.length;
   }
   decodeWatch.stop();
 
-  final component = WasmComponent.decode(bytes);
+  final component = Component.decode(bytes);
   var validationErrorCount = 0;
   final validateWatch = Stopwatch()..start();
   for (var i = 0; i < options.iterations; i++) {

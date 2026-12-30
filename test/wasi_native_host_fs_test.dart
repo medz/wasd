@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasm.dart';
 import 'package:wasd/wasi.dart';
 
@@ -122,22 +123,21 @@ void main() {
             await imports['wasi:filesystem/preopens@0.$minor.0.get-directories']!(
                   const [],
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         final rootFd = root.items.single.items.first.integer!;
-        WasmComponentValueData flags(List<String> names) =>
-            WasmComponentValueData(
-              kind: WasmComponentValueDataKind.flags,
-              rawBytes: Uint8List(0),
-              labels: names,
-            );
-        Future<WasmComponentValueData> invoke(
+        ComponentValueData flags(List<String> names) => ComponentValueData(
+          kind: ComponentValueDataKind.flags,
+          rawBytes: Uint8List(0),
+          labels: names,
+        );
+        Future<ComponentValueData> invoke(
           String operation,
           List<Object?> args,
         ) async =>
             await imports['wasi:filesystem/types@0.$minor.0.descriptor.$operation']!(
                   args,
                 )
-                as WasmComponentValueData;
+                as ComponentValueData;
         Future<Object> openChild() async {
           final opened = await invoke('open-at', [
             rootFd,

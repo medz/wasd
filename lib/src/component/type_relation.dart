@@ -1,10 +1,10 @@
 part of 'model.dart';
 
 typedef _ResourceBindings =
-    Map<WasmComponentTypeDefinition, WasmComponentTypeDefinition>;
+    Map<ComponentTypeDefinition, ComponentTypeDefinition>;
 typedef _TypePair = (
-  WasmComponentTypeDefinitionContext,
-  WasmComponentTypeDefinitionContext,
+  ComponentTypeDefinitionContext,
+  ComponentTypeDefinitionContext,
 );
 
 // Each comparison either succeeds (null) or reports the first differing
@@ -15,10 +15,10 @@ final class _ComponentTypeRelation {
   final _ResourceBindings resources;
 
   String? function(
-    WasmComponentFunctionType expected,
-    WasmComponentFunctionType actual,
-    WasmComponentTypeScope expectedScope,
-    WasmComponentTypeScope actualScope,
+    ComponentFunctionType expected,
+    ComponentFunctionType actual,
+    ComponentTypeScope expectedScope,
+    ComponentTypeScope actualScope,
   ) {
     if (expected.isAsync != actual.isAsync) {
       return 'mismatch in function async qualifier';
@@ -53,12 +53,12 @@ final class _ComponentTypeRelation {
   }
 
   bool typeBound(
-    WasmComponentExternDescriptor descriptor,
-    WasmComponentTypeScope scope,
+    ComponentExternDescriptor descriptor,
+    ComponentTypeScope scope,
     int actual,
   ) {
     final definition = scope.definitionAt(actual);
-    if (descriptor.boundKind == WasmComponentExternBoundKind.subtypeResource) {
+    if (descriptor.boundKind == ComponentExternBoundKind.subtypeResource) {
       return definition?.resource != null;
     }
     final expected = scope.definitionAt(descriptor.typeIndex);
@@ -67,8 +67,8 @@ final class _ComponentTypeRelation {
       return false;
     }
     return value(
-          WasmComponentValueType.typeIndex(descriptor.typeIndex),
-          WasmComponentValueType.typeIndex(actual),
+          ComponentValueType.typeIndex(descriptor.typeIndex),
+          ComponentValueType.typeIndex(actual),
           scope,
           scope,
         ) ==
@@ -76,8 +76,8 @@ final class _ComponentTypeRelation {
   }
 
   String? component(
-    _WasmComponentSignature? expected,
-    _WasmComponentSignature? actual,
+    _ComponentSignature? expected,
+    _ComponentSignature? actual,
   ) {
     if (expected == null || actual == null) return null;
     // Imports are contravariant. Multiple supplied imports may bind to one
@@ -93,13 +93,13 @@ final class _ComponentTypeRelation {
       for (final resource in imports.values) resource: resource,
     }).instance(
       expected.exports,
-      _WasmComponentTypeSubstitution(imports).exports(actual.exports),
+      _ComponentTypeSubstitution(imports).exports(actual.exports),
     );
   }
 
   String? instance(
-    _WasmComponentInstanceExportMap? expected,
-    _WasmComponentInstanceExportMap? actual,
+    _ComponentInstanceExportMap? expected,
+    _ComponentInstanceExportMap? actual,
   ) {
     if (expected == null || actual == null) return null;
     for (final entry in expected.entries) {
@@ -129,15 +129,15 @@ final class _ComponentTypeRelation {
         final b = right.typeDefinitionContext;
         if (a != null && b != null) {
           issue = value(
-            const WasmComponentValueType.typeIndex(0),
-            const WasmComponentValueType.typeIndex(0),
-            WasmComponentTypeScope._([a]),
-            WasmComponentTypeScope._([b]),
+            const ComponentValueType.typeIndex(0),
+            const ComponentValueType.typeIndex(0),
+            ComponentTypeScope._([a]),
+            ComponentTypeScope._([b]),
           );
         }
-      } else if (left.sort.kind == WasmComponentSortKind.instance) {
+      } else if (left.sort.kind == ComponentSortKind.instance) {
         issue = instance(left.instanceExports, right.instanceExports);
-      } else if (left.sort.kind == WasmComponentSortKind.component) {
+      } else if (left.sort.kind == ComponentSortKind.component) {
         issue = component(left.componentSignature, right.componentSignature);
       } else if (left.module != null && right.module != null) {
         issue = left.module!.mismatch(right.module!);
@@ -166,10 +166,10 @@ final class _ComponentTypeRelation {
   }
 
   String? value(
-    WasmComponentValueType expected,
-    WasmComponentValueType actual,
-    WasmComponentTypeScope expectedScope,
-    WasmComponentTypeScope actualScope, [
+    ComponentValueType expected,
+    ComponentValueType actual,
+    ComponentTypeScope expectedScope,
+    ComponentTypeScope actualScope, [
     Set<_TypePair>? checked,
   ]) {
     if (identical(expectedScope, actualScope) &&
@@ -201,8 +201,8 @@ final class _ComponentTypeRelation {
     if (a == null || b == null || left == null || right == null) {
       return 'unresolved value type';
     }
-    if (left.kind == WasmComponentDefinedValueTypeKind.own ||
-        left.kind == WasmComponentDefinedValueTypeKind.borrow) {
+    if (left.kind == ComponentDefinedValueTypeKind.own ||
+        left.kind == ComponentDefinedValueTypeKind.borrow) {
       final resource = a.typeScope.definitionAt(left.typeIndex);
       return resource != null &&
               identical(
@@ -216,7 +216,7 @@ final class _ComponentTypeRelation {
     // repeatedly, e.g. a chain of pairs of identical tuple types.
     final pairs = checked ?? <_TypePair>{};
     if (!pairs.add((a, b))) return null;
-    String? compare(WasmComponentValueType? x, WasmComponentValueType? y) =>
+    String? compare(ComponentValueType? x, ComponentValueType? y) =>
         x == null || y == null
         ? (x == y ? null : 'mismatch in optional payload')
         : value(x, y, a.typeScope, b.typeScope, pairs);
@@ -229,7 +229,7 @@ final class _ComponentTypeRelation {
         compare(left.keyType, right.keyType) ??
         compare(left.valueType, right.valueType);
     if (element != null) return element;
-    if (left.kind == WasmComponentDefinedValueTypeKind.result) {
+    if (left.kind == ComponentDefinedValueTypeKind.result) {
       for (final (name, x, y) in [
         ('ok', left.okType, right.okType),
         ('err', left.errorType, right.errorType),
@@ -246,7 +246,7 @@ final class _ComponentTypeRelation {
     }
     if (left.labels.length != right.labels.length ||
         left.labels.indexed.any((e) => e.$2 != right.labels[e.$1])) {
-      final kind = left.kind == WasmComponentDefinedValueTypeKind.flags
+      final kind = left.kind == ComponentDefinedValueTypeKind.flags
           ? 'flags'
           : 'enum';
       return 'mismatch in $kind elements';

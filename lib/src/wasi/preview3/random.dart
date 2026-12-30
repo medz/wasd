@@ -21,8 +21,8 @@ final class WASIPreview3RandomHost {
   (BigInt, BigInt)? _insecureSeed;
 
   /// Import callbacks keyed by canonical WIT adapter names.
-  late final Map<String, WASIComponentWitAdapterCallback> imports =
-      Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback> imports =
+      Map<String, WitAdapterCallback>.unmodifiable({
         'wasi:random/random@0.3.0.get-random-bytes': (args) =>
             _secureRandomBytes(args.single),
         'wasi:random/random@0.3.0.get-random-u64': (_) => _secureRandomU64(),
@@ -34,12 +34,12 @@ final class WASIPreview3RandomHost {
             _insecureSeedTuple(),
       });
 
-  WasmComponentValueData _randomBytes(Object? maxLenValue, math.Random random) {
+  ComponentValueData _randomBytes(Object? maxLenValue, math.Random random) {
     final length = _boundedLength(maxLenValue);
     return _bytesData(_randomRawBytes(length, random));
   }
 
-  WasmComponentValueData _secureRandomBytes(Object? maxLenValue) {
+  ComponentValueData _secureRandomBytes(Object? maxLenValue) {
     final length = _boundedLength(maxLenValue);
     final injected = _secureRandom;
     final bytes = injected == null
@@ -56,14 +56,14 @@ final class WASIPreview3RandomHost {
     return _u64FromBytes(secure_random.secureRandomBytes(8));
   }
 
-  WasmComponentValueData _bytesData(Uint8List bytes) {
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.list,
+  ComponentValueData _bytesData(Uint8List bytes) {
+    return ComponentValueData(
+      kind: ComponentValueDataKind.list,
       rawBytes: Uint8List.fromList(bytes),
       items: [
         for (final byte in bytes)
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.integer,
+          ComponentValueData(
+            kind: ComponentValueDataKind.integer,
             rawBytes: Uint8List(0),
             integer: byte,
           ),
@@ -71,13 +71,13 @@ final class WASIPreview3RandomHost {
     );
   }
 
-  WasmComponentValueData _insecureSeedTuple() {
+  ComponentValueData _insecureSeedTuple() {
     final seed = _insecureSeed ??= (
       _nextU64(_insecureRandom),
       _nextU64(_insecureRandom),
     );
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.tuple,
+    return ComponentValueData(
+      kind: ComponentValueDataKind.tuple,
       rawBytes: Uint8List(0),
       items: [_u64Data(seed.$1), _u64Data(seed.$2)],
     );
@@ -119,9 +119,9 @@ BigInt _u64FromBytes(Uint8List bytes) {
   return value;
 }
 
-WasmComponentValueData _u64Data(BigInt value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _u64Data(BigInt value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );

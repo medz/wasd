@@ -3,7 +3,7 @@ import 'integer_bounds.dart';
 import 'resource_table.dart';
 
 /// Core representation type for a component resource.
-enum WASIComponentResourceRepresentation {
+enum ComponentResourceRepresentation {
   /// No decoded representation constraint is known.
   unconstrained(null),
 
@@ -19,26 +19,26 @@ enum WASIComponentResourceRepresentation {
   /// Core `f64` representation.
   f64(0x7c);
 
-  const WASIComponentResourceRepresentation(this.coreValueTypeCode);
+  const ComponentResourceRepresentation(this.coreValueTypeCode);
 
   /// Component binary core value type code, when known.
   final int? coreValueTypeCode;
 
   /// Returns the representation for a component core value type [code].
-  static WASIComponentResourceRepresentation fromCoreValueTypeCode(int? code) {
+  static ComponentResourceRepresentation fromCoreValueTypeCode(int? code) {
     for (final representation in values) {
       if (representation.coreValueTypeCode == code) {
         return representation;
       }
     }
     throw StateError(
-      'Unsupported WASI component resource representation type: $code.',
+      'Unsupported component resource representation type: $code.',
     );
   }
 }
 
 /// Ownership flavor of a resource handle in a canonical adapter signature.
-enum WASIComponentResourceHandleKind {
+enum ComponentResourceHandleKind {
   /// Owned resource handle.
   own,
 
@@ -46,24 +46,24 @@ enum WASIComponentResourceHandleKind {
   borrow,
 }
 
-/// Binds component resource type indexes to a WASI component resource table.
+/// Binds component resource type indexes to a component resource table.
 ///
-/// This is the first execution-facing layer above [WASIComponentResourceTable]:
+/// This is the first execution-facing layer above [ComponentResourceTable]:
 /// decoded canonical resource definitions are resolved against table-local
 /// nominal resource types, then exposed as executable resource operations.
-final class WASIComponentResourceHost {
+final class ComponentResourceHost {
   /// Creates a resource host backed by [table] or a new resource table.
-  WASIComponentResourceHost({WASIComponentResourceTable? table})
-    : table = table ?? WASIComponentResourceTable();
+  ComponentResourceHost({ComponentResourceTable? table})
+    : table = table ?? ComponentResourceTable();
 
   /// Resource table used by this host.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
   final Map<int, _RegisteredResourceType> _resourceTypes =
       <int, _RegisteredResourceType>{};
 
   /// Defines the host resource type for a component type index.
-  WASIComponentResourceType<T> defineResourceType<T extends Object>(
+  ComponentResourceType<T> defineResourceType<T extends Object>(
     int componentTypeIndex,
     String name, {
     void Function(T resource)? onDrop,
@@ -71,15 +71,14 @@ final class WASIComponentResourceHost {
     return _defineResourceType<T>(
       componentTypeIndex,
       name,
-      representation: WASIComponentResourceRepresentation.unconstrained,
+      representation: ComponentResourceRepresentation.unconstrained,
       onDrop: onDrop,
     );
   }
 
   /// Defines a host resource type from a decoded component resource type.
-  WASIComponentResourceType<T>
-  defineResourceTypeFromComponent<T extends Object>(
-    WasmComponent component,
+  ComponentResourceType<T> defineResourceTypeFromComponent<T extends Object>(
+    Component component,
     int componentTypeIndex,
     String name, {
     void Function(T resource)? onDrop,
@@ -94,10 +93,10 @@ final class WASIComponentResourceHost {
   }
 
   /// Returns the component resource type bindings in component type-index order.
-  List<WASIComponentResourceBinding> componentResourceBindings(
-    WasmComponent component,
+  List<ComponentResourceBinding> componentResourceBindings(
+    Component component,
   ) {
-    final bindings = <WASIComponentResourceBinding>[];
+    final bindings = <ComponentResourceBinding>[];
     final definitions = component.componentTypeIndexDefinitions;
     for (
       var componentTypeIndex = 0;
@@ -106,12 +105,11 @@ final class WASIComponentResourceHost {
     ) {
       final definition = definitions[componentTypeIndex];
       final resource = definition.resource;
-      if (definition.kind != WasmComponentTypeKind.resource ||
-          resource == null) {
+      if (definition.kind != ComponentTypeKind.resource || resource == null) {
         continue;
       }
       bindings.add(
-        WASIComponentResourceBinding(
+        ComponentResourceBinding(
           componentTypeIndex: componentTypeIndex,
           name: 'resource[$componentTypeIndex]',
           representation: _resourceRepresentation(resource),
@@ -119,7 +117,7 @@ final class WASIComponentResourceHost {
         ),
       );
     }
-    return List<WASIComponentResourceBinding>.unmodifiable(bindings);
+    return List<ComponentResourceBinding>.unmodifiable(bindings);
   }
 
   /// Reports resource handles used by canonical `lift` and `lower` adapters.
@@ -127,17 +125,16 @@ final class WASIComponentResourceHost {
   /// This is a planning API for component hosts: it walks the decoded
   /// canonical adapter function signatures and returns every `own` or `borrow`
   /// resource handle with the decoded resource binding when one is available.
-  List<WASIComponentResourceUse> componentCanonicalResourceUses(
-    WasmComponent component, {
-    Iterable<WASIComponentResourceBinding>? resourceBindings,
+  List<ComponentResourceUse> componentCanonicalResourceUses(
+    Component component, {
+    Iterable<ComponentResourceBinding>? resourceBindings,
   }) {
-    final componentBindingsByTypeIndex = <int, WASIComponentResourceBinding>{
+    final componentBindingsByTypeIndex = <int, ComponentResourceBinding>{
       for (final binding
           in resourceBindings ?? componentResourceBindings(component))
         binding.componentTypeIndex: binding,
     };
-    final componentTypeIndexes =
-        Map<WasmComponentTypeDefinition, int>.identity();
+    final componentTypeIndexes = Map<ComponentTypeDefinition, int>.identity();
     final componentDefinitions = component.componentTypeIndexDefinitions;
     for (var index = 0; index < componentDefinitions.length; index++) {
       componentTypeIndexes.putIfAbsent(
@@ -146,11 +143,11 @@ final class WASIComponentResourceHost {
       );
     }
     final bindingsByDefinition =
-        <WasmComponentTypeDefinition, WASIComponentResourceBinding>{
+        <ComponentTypeDefinition, ComponentResourceBinding>{
           for (final entry in componentTypeIndexes.entries)
             entry.key: ?componentBindingsByTypeIndex[entry.value],
         };
-    final uses = <WASIComponentResourceUse>[];
+    final uses = <ComponentResourceUse>[];
 
     for (
       var canonicalIndex = 0;
@@ -168,11 +165,11 @@ final class WASIComponentResourceHost {
       final functionType = context.functionType;
       final definitions = context.typeDefinitions;
       final nestedResourceIndexes =
-          Map<WasmComponentTypeDefinition, int>.identity();
+          Map<ComponentTypeDefinition, int>.identity();
       // Nested signatures may reuse the same numeric index for distinct
       // resources. Keep their nominal definitions distinct in adapter layouts.
       var nextResourceIndex = componentDefinitions.length;
-      int resourceIndex(WasmComponentTypeDefinition resource) =>
+      int resourceIndex(ComponentTypeDefinition resource) =>
           componentTypeIndexes[resource] ??
           nestedResourceIndexes.putIfAbsent(
             resource,
@@ -212,15 +209,14 @@ final class WASIComponentResourceHost {
       );
     }
 
-    return List<WASIComponentResourceUse>.unmodifiable(uses);
+    return List<ComponentResourceUse>.unmodifiable(uses);
   }
 
   /// Defines all decoded component resource types from one component scan.
-  List<WASIComponentResourceType<T>>
-  defineComponentResourceTypes<T extends Object>(
-    WasmComponent component, {
-    String Function(WASIComponentResourceBinding binding)? nameForBinding,
-    void Function(WASIComponentResourceBinding binding, T resource)? onDrop,
+  List<ComponentResourceType<T>> defineComponentResourceTypes<T extends Object>(
+    Component component, {
+    String Function(ComponentResourceBinding binding)? nameForBinding,
+    void Function(ComponentResourceBinding binding, T resource)? onDrop,
   }) {
     return defineResourceBindings<T>(
       componentResourceBindings(component),
@@ -230,16 +226,16 @@ final class WASIComponentResourceHost {
   }
 
   /// Defines resource types from a prepared component resource binding list.
-  List<WASIComponentResourceType<T>> defineResourceBindings<T extends Object>(
-    Iterable<WASIComponentResourceBinding> bindings, {
-    String Function(WASIComponentResourceBinding binding)? nameForBinding,
-    void Function(WASIComponentResourceBinding binding, T resource)? onDrop,
+  List<ComponentResourceType<T>> defineResourceBindings<T extends Object>(
+    Iterable<ComponentResourceBinding> bindings, {
+    String Function(ComponentResourceBinding binding)? nameForBinding,
+    void Function(ComponentResourceBinding binding, T resource)? onDrop,
   }) {
-    final bindingList = bindings is List<WASIComponentResourceBinding>
+    final bindingList = bindings is List<ComponentResourceBinding>
         ? bindings
         : bindings.toList(growable: false);
     checkResourceBindingsAvailable(bindingList);
-    final types = <WASIComponentResourceType<T>>[];
+    final types = <ComponentResourceType<T>>[];
     for (final binding in bindingList) {
       types.add(
         _defineResourceType<T>(
@@ -252,16 +248,16 @@ final class WASIComponentResourceHost {
         ),
       );
     }
-    return List<WASIComponentResourceType<T>>.unmodifiable(types);
+    return List<ComponentResourceType<T>>.unmodifiable(types);
   }
 
   /// Creates an instance-local resource binding without mutating index state.
-  WASIComponentResourceBindingSet<T> createResourceBindingSet<T extends Object>(
-    Iterable<WASIComponentResourceBinding> bindings, {
-    String Function(WASIComponentResourceBinding binding)? nameForBinding,
-    void Function(WASIComponentResourceBinding binding, T resource)? onDrop,
+  ComponentResourceBindingSet<T> createResourceBindingSet<T extends Object>(
+    Iterable<ComponentResourceBinding> bindings, {
+    String Function(ComponentResourceBinding binding)? nameForBinding,
+    void Function(ComponentResourceBinding binding, T resource)? onDrop,
   }) {
-    final bindingList = bindings is List<WASIComponentResourceBinding>
+    final bindingList = bindings is List<ComponentResourceBinding>
         ? bindings
         : bindings.toList(growable: false);
     _checkResourceBindingDescriptors(bindingList);
@@ -271,12 +267,12 @@ final class WASIComponentResourceHost {
       final name = nameForBinding?.call(binding) ?? binding.name;
       if (!seenNames.add(name)) {
         throw StateError(
-          'WASI component resource name $name is bound more than once.',
+          'Component resource name $name is bound more than once.',
         );
       }
       resolvedNames.add(name);
     }
-    final types = <WASIComponentResourceType<T>>[];
+    final types = <ComponentResourceType<T>>[];
     final registered = <int, _RegisteredResourceType>{};
     for (var index = 0; index < bindingList.length; index++) {
       final binding = bindingList[index];
@@ -290,9 +286,9 @@ final class WASIComponentResourceHost {
         binding.representation,
       );
     }
-    return WASIComponentResourceBindingSet<T>._(
+    return ComponentResourceBindingSet<T>._(
       table: table,
-      resourceTypes: List<WASIComponentResourceType<T>>.unmodifiable(types),
+      resourceTypes: List<ComponentResourceType<T>>.unmodifiable(types),
       registeredTypes: Map<int, _RegisteredResourceType>.unmodifiable(
         registered,
       ),
@@ -304,9 +300,9 @@ final class WASIComponentResourceHost {
   /// Instance-local bindings should use [createResourceBindingSet], which does
   /// not reserve component-local type indexes on the shared host.
   void checkResourceBindingsAvailable(
-    Iterable<WASIComponentResourceBinding> bindings,
+    Iterable<ComponentResourceBinding> bindings,
   ) {
-    final bindingList = bindings is List<WASIComponentResourceBinding>
+    final bindingList = bindings is List<ComponentResourceBinding>
         ? bindings
         : bindings.toList(growable: false);
     _checkResourceBindingDescriptors(bindingList);
@@ -314,40 +310,40 @@ final class WASIComponentResourceHost {
       final componentTypeIndex = binding.componentTypeIndex;
       if (_resourceTypes.containsKey(componentTypeIndex)) {
         throw StateError(
-          'WASI component resource type index $componentTypeIndex is already bound.',
+          'Component resource type index $componentTypeIndex is already bound.',
         );
       }
     }
   }
 
   void _checkResourceBindingDescriptors(
-    Iterable<WASIComponentResourceBinding> bindings,
+    Iterable<ComponentResourceBinding> bindings,
   ) {
     final seen = <int>{};
     for (final binding in bindings) {
       final componentTypeIndex = binding.componentTypeIndex;
       if (componentTypeIndex < 0) {
         throw StateError(
-          'WASI component resource type index $componentTypeIndex is invalid.',
+          'Component resource type index $componentTypeIndex is invalid.',
         );
       }
       if (!seen.add(componentTypeIndex)) {
         throw StateError(
-          'WASI component resource type index $componentTypeIndex is bound more than once.',
+          'Component resource type index $componentTypeIndex is bound more than once.',
         );
       }
     }
   }
 
-  WASIComponentResourceType<T> _defineResourceType<T extends Object>(
+  ComponentResourceType<T> _defineResourceType<T extends Object>(
     int componentTypeIndex,
     String name, {
-    required WASIComponentResourceRepresentation representation,
+    required ComponentResourceRepresentation representation,
     void Function(T resource)? onDrop,
   }) {
     if (_resourceTypes.containsKey(componentTypeIndex)) {
       throw StateError(
-        'WASI component resource type index $componentTypeIndex is already bound.',
+        'Component resource type index $componentTypeIndex is already bound.',
       );
     }
     final type = table.defineType<T>(name, onDrop: onDrop);
@@ -359,8 +355,8 @@ final class WASIComponentResourceHost {
   }
 
   /// Binds a decoded canonical resource definition to an executable operation.
-  WASIComponentCanonicalResourceOperation bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalResourceOperation bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition,
   ) {
     if (!_isResourceCanonicalKind(definition.kind)) {
       throw UnsupportedError(
@@ -370,11 +366,9 @@ final class WASIComponentResourceHost {
     final typeIndex = definition.typeIndex;
     final resourceType = typeIndex == null ? null : _resourceTypes[typeIndex];
     if (typeIndex == null || resourceType == null) {
-      throw StateError(
-        'Unknown WASI component resource type index: $typeIndex.',
-      );
+      throw StateError('Unknown component resource type index: $typeIndex.');
     }
-    return WASIComponentCanonicalResourceOperation._(
+    return ComponentCanonicalResourceOperation._(
       table: table,
       kind: definition.kind,
       componentTypeIndex: typeIndex,
@@ -383,11 +377,11 @@ final class WASIComponentResourceHost {
   }
 
   /// Binds all decoded canonical resource definitions in [component].
-  WASIComponentCanonicalResourceProgram bindCanonicalDefinitions(
-    WasmComponent component,
+  ComponentCanonicalResourceProgram bindCanonicalDefinitions(
+    Component component,
   ) {
-    return WASIComponentCanonicalResourceProgram(
-      operations: List<WASIComponentCanonicalResourceOperation>.unmodifiable([
+    return ComponentCanonicalResourceProgram(
+      operations: List<ComponentCanonicalResourceOperation>.unmodifiable([
         for (final definition in component.canonicalDefinitions)
           bindCanonicalDefinition(definition),
       ]),
@@ -396,9 +390,9 @@ final class WASIComponentResourceHost {
 }
 
 /// A decoded component resource type that can be bound to a host type.
-final class WASIComponentResourceBinding {
+final class ComponentResourceBinding {
   /// Creates a resource binding descriptor.
-  const WASIComponentResourceBinding({
+  const ComponentResourceBinding({
     required this.componentTypeIndex,
     required this.name,
     required this.representation,
@@ -412,7 +406,7 @@ final class WASIComponentResourceBinding {
   final String name;
 
   /// Core representation constraint decoded for this resource.
-  final WASIComponentResourceRepresentation representation;
+  final ComponentResourceRepresentation representation;
 
   /// Whether this resource was introduced without a concrete core
   /// representation.
@@ -420,24 +414,24 @@ final class WASIComponentResourceBinding {
 }
 
 /// Resource types and canonical bindings owned by one component instance.
-final class WASIComponentResourceBindingSet<T extends Object> {
-  const WASIComponentResourceBindingSet._({
+final class ComponentResourceBindingSet<T extends Object> {
+  const ComponentResourceBindingSet._({
     required this.table,
     required this.resourceTypes,
     required Map<int, _RegisteredResourceType> registeredTypes,
   }) : _registeredTypes = registeredTypes;
 
   /// Shared resource table that stores handles created by this binding.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
   /// Nominal resource types defined for this component instance.
-  final List<WASIComponentResourceType<T>> resourceTypes;
+  final List<ComponentResourceType<T>> resourceTypes;
 
   final Map<int, _RegisteredResourceType> _registeredTypes;
 
   /// Binds [definition] against this instance's local type index space.
-  WASIComponentCanonicalResourceOperation bindCanonicalDefinition(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalResourceOperation bindCanonicalDefinition(
+    ComponentCanonicalDefinition definition,
   ) {
     if (!_isResourceCanonicalKind(definition.kind)) {
       throw UnsupportedError(
@@ -447,11 +441,9 @@ final class WASIComponentResourceBindingSet<T extends Object> {
     final typeIndex = definition.typeIndex;
     final resourceType = typeIndex == null ? null : _registeredTypes[typeIndex];
     if (typeIndex == null || resourceType == null) {
-      throw StateError(
-        'Unknown WASI component resource type index: $typeIndex.',
-      );
+      throw StateError('Unknown component resource type index: $typeIndex.');
     }
-    return WASIComponentCanonicalResourceOperation._(
+    return ComponentCanonicalResourceOperation._(
       table: table,
       kind: definition.kind,
       componentTypeIndex: typeIndex,
@@ -461,9 +453,9 @@ final class WASIComponentResourceBindingSet<T extends Object> {
 }
 
 /// One resource handle occurrence in a canonical adapter signature.
-final class WASIComponentResourceUse {
+final class ComponentResourceUse {
   /// Creates a decoded resource-use descriptor.
-  const WASIComponentResourceUse({
+  const ComponentResourceUse({
     required this.canonicalIndex,
     required this.canonicalKind,
     required this.path,
@@ -477,57 +469,57 @@ final class WASIComponentResourceUse {
   final int canonicalIndex;
 
   /// Canonical definition kind containing this handle.
-  final WasmComponentCanonicalKind canonicalKind;
+  final ComponentCanonicalKind canonicalKind;
 
   /// Stable debug path to the handle within the canonical adapter signature.
   final String path;
 
   /// Whether this is an owned or borrowed handle.
-  final WASIComponentResourceHandleKind handleKind;
+  final ComponentResourceHandleKind handleKind;
 
   /// Component type index, or an adapter-local index for a nested resource.
   final int resourceTypeIndex;
 
   /// Nominal resource definition retained when a signature crosses type scopes.
-  final WasmComponentTypeDefinition? resourceTypeDefinition;
+  final ComponentTypeDefinition? resourceTypeDefinition;
 
   /// Decoded resource binding, or `null` when the component is not valid
   /// enough to resolve the handle to a resource type.
-  final WASIComponentResourceBinding? binding;
+  final ComponentResourceBinding? binding;
 }
 
 /// Executable resource-only canonical program for a decoded component.
-final class WASIComponentCanonicalResourceProgram {
+final class ComponentCanonicalResourceProgram {
   /// Creates a canonical resource program from ordered [operations].
-  const WASIComponentCanonicalResourceProgram({required this.operations});
+  const ComponentCanonicalResourceProgram({required this.operations});
 
   /// Resource operations in component canonical definition order.
-  final List<WASIComponentCanonicalResourceOperation> operations;
+  final List<ComponentCanonicalResourceOperation> operations;
 
   /// Invokes the canonical resource operation at [canonicalIndex].
   Object? invoke(int canonicalIndex, List<Object?> args) {
     if (canonicalIndex < 0 || canonicalIndex >= operations.length) {
       throw StateError(
-        'Unknown WASI component canonical resource index: $canonicalIndex.',
+        'Unknown component canonical resource index: $canonicalIndex.',
       );
     }
     final operation = operations[canonicalIndex];
     switch (operation.kind) {
-      case WasmComponentCanonicalKind.resourceNew:
+      case ComponentCanonicalKind.resourceNew:
         _expectArity(canonicalIndex, args, 1);
         final representation = args.single;
         if (representation == null) {
           throw StateError(
-            'WASI component canonical resource.new requires a representation.',
+            'Component canonical resource.new requires a representation.',
           );
         }
         return operation.resourceNew(representation);
-      case WasmComponentCanonicalKind.resourceRep:
+      case ComponentCanonicalKind.resourceRep:
         _expectArity(canonicalIndex, args, 1);
         return operation.resourceRep(
           _expectHandle(canonicalIndex, args.single),
         );
-      case WasmComponentCanonicalKind.resourceDrop:
+      case ComponentCanonicalKind.resourceDrop:
         _expectArity(canonicalIndex, args, 1);
         operation.resourceDrop(_expectHandle(canonicalIndex, args.single));
         return null;
@@ -540,8 +532,8 @@ final class WASIComponentCanonicalResourceProgram {
 }
 
 /// Executable form of a canonical resource operation.
-final class WASIComponentCanonicalResourceOperation {
-  const WASIComponentCanonicalResourceOperation._({
+final class ComponentCanonicalResourceOperation {
+  const ComponentCanonicalResourceOperation._({
     required this.table,
     required this.kind,
     required this.componentTypeIndex,
@@ -549,10 +541,10 @@ final class WASIComponentCanonicalResourceOperation {
   }) : _resourceType = resourceType;
 
   /// Resource table used by this operation.
-  final WASIComponentResourceTable table;
+  final ComponentResourceTable table;
 
   /// Canonical resource operation kind.
-  final WasmComponentCanonicalKind kind;
+  final ComponentCanonicalKind kind;
 
   /// Component type index the operation targets.
   final int componentTypeIndex;
@@ -561,54 +553,54 @@ final class WASIComponentCanonicalResourceOperation {
 
   /// Executes `resource.new`.
   int resourceNew(Object representation) {
-    _requireKind(WasmComponentCanonicalKind.resourceNew);
+    _requireKind(ComponentCanonicalKind.resourceNew);
     return _resourceType.resourceNew(table, representation);
   }
 
   /// Executes `resource.rep`.
   Object resourceRep(int handle) {
-    _requireKind(WasmComponentCanonicalKind.resourceRep);
+    _requireKind(ComponentCanonicalKind.resourceRep);
     return _resourceType.resourceRep(table, handle);
   }
 
   /// Executes `resource.drop`.
   void resourceDrop(int handle) {
-    _requireKind(WasmComponentCanonicalKind.resourceDrop);
+    _requireKind(ComponentCanonicalKind.resourceDrop);
     _resourceType.resourceDrop(table, handle);
   }
 
-  void _requireKind(WasmComponentCanonicalKind expected) {
+  void _requireKind(ComponentCanonicalKind expected) {
     if (kind != expected) {
       throw StateError(
-        'WASI component canonical ${kind.name} cannot execute ${expected.name}.',
+        'Component canonical ${kind.name} cannot execute ${expected.name}.',
       );
     }
   }
 }
 
-bool _isResourceCanonicalKind(WasmComponentCanonicalKind kind) =>
-    kind == WasmComponentCanonicalKind.resourceNew ||
-    kind == WasmComponentCanonicalKind.resourceRep ||
-    kind == WasmComponentCanonicalKind.resourceDrop;
+bool _isResourceCanonicalKind(ComponentCanonicalKind kind) =>
+    kind == ComponentCanonicalKind.resourceNew ||
+    kind == ComponentCanonicalKind.resourceRep ||
+    kind == ComponentCanonicalKind.resourceDrop;
 
-WasmComponentFunctionTypeContext? _canonicalAdapterFunctionTypeContext(
-  WasmComponent component,
-  WasmComponentCanonicalDefinition definition,
+ComponentFunctionTypeContext? _canonicalAdapterFunctionTypeContext(
+  Component component,
+  ComponentCanonicalDefinition definition,
 ) {
   switch (definition.kind) {
-    case WasmComponentCanonicalKind.lift:
+    case ComponentCanonicalKind.lift:
       final context = component.componentTypeIndexScope.definitionContextAt(
         definition.typeIndex,
       );
       final functionType = context?.definition.function;
       return functionType == null
           ? null
-          : WasmComponentFunctionTypeContext(
+          : ComponentFunctionTypeContext(
               functionType: functionType,
               typeDefinitions: context!.typeScope.definitions,
               typeScope: context.typeScope,
             );
-    case WasmComponentCanonicalKind.lower:
+    case ComponentCanonicalKind.lower:
       final functionIndex = definition.functionIndex;
       if (functionIndex == null ||
           functionIndex < 0 ||
@@ -628,20 +620,18 @@ String _canonicalParamPath(int canonicalIndex, int paramIndex, String label) {
 }
 
 void _collectResourceUses(
-  WasmComponentValueType? valueType,
-  List<WasmComponentTypeDefinition> definitions,
-  Map<WasmComponentTypeDefinition, WASIComponentResourceBinding>
-  bindingsByDefinition, {
-  required WasmComponentTypeScope? typeScope,
-  required int Function(WasmComponentTypeDefinition resource) resourceIndex,
+  ComponentValueType? valueType,
+  List<ComponentTypeDefinition> definitions,
+  Map<ComponentTypeDefinition, ComponentResourceBinding> bindingsByDefinition, {
+  required ComponentTypeScope? typeScope,
+  required int Function(ComponentTypeDefinition resource) resourceIndex,
   required int canonicalIndex,
-  required WasmComponentCanonicalKind canonicalKind,
+  required ComponentCanonicalKind canonicalKind,
   required String path,
-  required List<WASIComponentResourceUse> uses,
+  required List<ComponentResourceUse> uses,
   required Set<Object> visiting,
 }) {
-  if (valueType == null ||
-      valueType.kind == WasmComponentValueTypeKind.primitive) {
+  if (valueType == null || valueType.kind == ComponentValueTypeKind.primitive) {
     return;
   }
 
@@ -657,7 +647,7 @@ void _collectResourceUses(
 
   final definition = context?.definition ?? definitions[typeIndex];
   final definedValue = definition.definedValue;
-  if (definition.kind == WasmComponentTypeKind.definedValue &&
+  if (definition.kind == ComponentTypeKind.definedValue &&
       definedValue != null) {
     _collectDefinedValueResourceUses(
       definedValue,
@@ -676,21 +666,20 @@ void _collectResourceUses(
 }
 
 void _collectDefinedValueResourceUses(
-  WasmComponentDefinedValueType definedValue,
-  List<WasmComponentTypeDefinition> definitions,
-  Map<WasmComponentTypeDefinition, WASIComponentResourceBinding>
-  bindingsByDefinition, {
-  required WasmComponentTypeScope? typeScope,
-  required int Function(WasmComponentTypeDefinition resource) resourceIndex,
+  ComponentDefinedValueType definedValue,
+  List<ComponentTypeDefinition> definitions,
+  Map<ComponentTypeDefinition, ComponentResourceBinding> bindingsByDefinition, {
+  required ComponentTypeScope? typeScope,
+  required int Function(ComponentTypeDefinition resource) resourceIndex,
   required int canonicalIndex,
-  required WasmComponentCanonicalKind canonicalKind,
+  required ComponentCanonicalKind canonicalKind,
   required String path,
-  required List<WASIComponentResourceUse> uses,
+  required List<ComponentResourceUse> uses,
   required Set<Object> visiting,
 }) {
   switch (definedValue.kind) {
-    case WasmComponentDefinedValueTypeKind.own:
-    case WasmComponentDefinedValueTypeKind.borrow:
+    case ComponentDefinedValueTypeKind.own:
+    case ComponentDefinedValueTypeKind.borrow:
       final resourceTypeIndex = definedValue.typeIndex;
       if (resourceTypeIndex == null || resourceTypeIndex < 0) {
         return;
@@ -701,13 +690,13 @@ void _collectDefinedValueResourceUses(
               ? definitions[resourceTypeIndex]
               : null);
       uses.add(
-        WASIComponentResourceUse(
+        ComponentResourceUse(
           canonicalIndex: canonicalIndex,
           canonicalKind: canonicalKind,
           path: path,
-          handleKind: definedValue.kind == WasmComponentDefinedValueTypeKind.own
-              ? WASIComponentResourceHandleKind.own
-              : WASIComponentResourceHandleKind.borrow,
+          handleKind: definedValue.kind == ComponentDefinedValueTypeKind.own
+              ? ComponentResourceHandleKind.own
+              : ComponentResourceHandleKind.borrow,
           resourceTypeIndex: resourceDefinition == null
               ? resourceTypeIndex
               : resourceIndex(resourceDefinition),
@@ -716,7 +705,7 @@ void _collectDefinedValueResourceUses(
         ),
       );
       return;
-    case WasmComponentDefinedValueTypeKind.record:
+    case ComponentDefinedValueTypeKind.record:
       for (final field in definedValue.fields) {
         _collectResourceUses(
           field.type,
@@ -732,7 +721,7 @@ void _collectDefinedValueResourceUses(
         );
       }
       return;
-    case WasmComponentDefinedValueTypeKind.variant:
+    case ComponentDefinedValueTypeKind.variant:
       for (var i = 0; i < definedValue.cases.length; i++) {
         final case_ = definedValue.cases[i];
         _collectResourceUses(
@@ -749,7 +738,7 @@ void _collectDefinedValueResourceUses(
         );
       }
       return;
-    case WasmComponentDefinedValueTypeKind.map:
+    case ComponentDefinedValueTypeKind.map:
       _collectResourceUses(
         definedValue.keyType,
         definitions,
@@ -775,11 +764,11 @@ void _collectDefinedValueResourceUses(
         visiting: visiting,
       );
       return;
-    case WasmComponentDefinedValueTypeKind.list:
-    case WasmComponentDefinedValueTypeKind.fixedList:
-    case WasmComponentDefinedValueTypeKind.option:
-    case WasmComponentDefinedValueTypeKind.stream:
-    case WasmComponentDefinedValueTypeKind.future:
+    case ComponentDefinedValueTypeKind.list:
+    case ComponentDefinedValueTypeKind.fixedList:
+    case ComponentDefinedValueTypeKind.option:
+    case ComponentDefinedValueTypeKind.stream:
+    case ComponentDefinedValueTypeKind.future:
       _collectResourceUses(
         definedValue.elementType,
         definitions,
@@ -793,7 +782,7 @@ void _collectDefinedValueResourceUses(
         visiting: visiting,
       );
       return;
-    case WasmComponentDefinedValueTypeKind.tuple:
+    case ComponentDefinedValueTypeKind.tuple:
       for (var i = 0; i < definedValue.types.length; i++) {
         _collectResourceUses(
           definedValue.types[i],
@@ -809,7 +798,7 @@ void _collectDefinedValueResourceUses(
         );
       }
       return;
-    case WasmComponentDefinedValueTypeKind.result:
+    case ComponentDefinedValueTypeKind.result:
       _collectResourceUses(
         definedValue.okType,
         definitions,
@@ -835,9 +824,9 @@ void _collectDefinedValueResourceUses(
         visiting: visiting,
       );
       return;
-    case WasmComponentDefinedValueTypeKind.primitive:
-    case WasmComponentDefinedValueTypeKind.flags:
-    case WasmComponentDefinedValueTypeKind.enumeration:
+    case ComponentDefinedValueTypeKind.primitive:
+    case ComponentDefinedValueTypeKind.flags:
+    case ComponentDefinedValueTypeKind.enumeration:
       return;
   }
 }
@@ -845,90 +834,90 @@ void _collectDefinedValueResourceUses(
 final class _RegisteredResourceType<T extends Object> {
   const _RegisteredResourceType(this.type, this.representation);
 
-  final WASIComponentResourceType<T> type;
-  final WASIComponentResourceRepresentation representation;
+  final ComponentResourceType<T> type;
+  final ComponentResourceRepresentation representation;
 
-  int resourceNew(WASIComponentResourceTable table, Object representation) {
+  int resourceNew(ComponentResourceTable table, Object representation) {
     _validateRepresentation(type.name, this.representation, representation);
     if (representation is! T) {
       throw StateError(
-        'WASI component resource ${type.name} expected $T representation.',
+        'Component resource ${type.name} expected $T representation.',
       );
     }
     return table.resourceNew<T>(type, representation);
   }
 
-  Object resourceRep(WASIComponentResourceTable table, int handle) {
+  Object resourceRep(ComponentResourceTable table, int handle) {
     return table.resourceRep<T>(type, handle);
   }
 
-  void resourceDrop(WASIComponentResourceTable table, int handle) {
+  void resourceDrop(ComponentResourceTable table, int handle) {
     table.resourceDrop<T>(type, handle);
   }
 }
 
-WasmComponentResourceType _decodedResourceType(
-  WasmComponent component,
+ComponentResourceDefinition _decodedResourceType(
+  Component component,
   int componentTypeIndex,
 ) {
   if (componentTypeIndex < 0 ||
       componentTypeIndex >= component.componentTypeIndexDefinitions.length) {
     throw StateError(
-      'Unknown WASI component resource type index: $componentTypeIndex.',
+      'Unknown component resource type index: $componentTypeIndex.',
     );
   }
   final definition =
       component.componentTypeIndexDefinitions[componentTypeIndex];
   final resource = definition.resource;
-  if (definition.kind != WasmComponentTypeKind.resource || resource == null) {
+  if (definition.kind != ComponentTypeKind.resource || resource == null) {
     throw StateError(
-      'WASI component type index $componentTypeIndex is not a resource type.',
+      'component type index $componentTypeIndex is not a resource type.',
     );
   }
   return resource;
 }
 
-WASIComponentResourceRepresentation _resourceRepresentation(
-  WasmComponentResourceType resource,
+ComponentResourceRepresentation _resourceRepresentation(
+  ComponentResourceDefinition resource,
 ) {
   return resource.isAbstract
-      ? WASIComponentResourceRepresentation.unconstrained
-      : WASIComponentResourceRepresentation.fromCoreValueTypeCode(
+      ? ComponentResourceRepresentation.unconstrained
+      : ComponentResourceRepresentation.fromCoreValueTypeCode(
           resource.representationTypeCode,
         );
 }
 
 void _validateRepresentation(
   String name,
-  WASIComponentResourceRepresentation representation,
+  ComponentResourceRepresentation representation,
   Object value,
 ) {
   switch (representation) {
-    case WASIComponentResourceRepresentation.unconstrained:
+    case ComponentResourceRepresentation.unconstrained:
       return;
-    case WASIComponentResourceRepresentation.i32:
+    case ComponentResourceRepresentation.i32:
       if (value is int && value >= -0x80000000 && value <= 0x7fffffff) {
         return;
       }
-    case WASIComponentResourceRepresentation.i64:
-      if (wasiComponentIsI64Int(value)) {
+    case ComponentResourceRepresentation.i64:
+      if (componentIsI64Int(value)) {
         return;
       }
-    case WASIComponentResourceRepresentation.f32:
-    case WASIComponentResourceRepresentation.f64:
+    case ComponentResourceRepresentation.f32:
+    case ComponentResourceRepresentation.f64:
       if (value is num) {
         return;
       }
   }
   throw StateError(
-    'WASI component resource $name expected ${representation.name} representation.',
+    'Component resource $name expected ${representation.name} representation.',
   );
 }
 
 void _expectArity(int canonicalIndex, List<Object?> args, int expected) {
   if (args.length != expected) {
     throw StateError(
-      'WASI component canonical resource index $canonicalIndex expected '
+      'Component canonical resource index $canonicalIndex expected '
       '$expected arguments, got ${args.length}.',
     );
   }
@@ -939,22 +928,21 @@ int _expectHandle(int canonicalIndex, Object? value) {
     return value;
   }
   throw StateError(
-    'WASI component canonical resource index $canonicalIndex expected an i32 handle.',
+    'Component canonical resource index $canonicalIndex expected an i32 handle.',
   );
 }
 
 /// Explicit host registrations supplied through the existing resource API.
-extension WASIComponentCanonicalRegisteredResourceTypes
-    on WASIComponentResourceHost {
+extension ComponentCanonicalRegisteredResourceTypes on ComponentResourceHost {
   /// Reads only explicit registrations; diagnostic names never define identity.
-  WASIComponentResourceType<Object>? canonicalRegisteredTypeAt(int index) =>
+  ComponentResourceType<Object>? canonicalRegisteredTypeAt(int index) =>
       _resourceTypes[index]?.type;
 }
 
 /// Internal nominal lookup for the concrete definitions of one instance.
-extension WASIComponentCanonicalResourceBindingTypes<T extends Object>
-    on WASIComponentResourceBindingSet<T> {
+extension ComponentCanonicalResourceBindingTypes<T extends Object>
+    on ComponentResourceBindingSet<T> {
   /// Returns the already-created token for this local resource definition.
-  WASIComponentResourceType<Object> canonicalResourceTypeAt(int index) =>
+  ComponentResourceType<Object> canonicalResourceTypeAt(int index) =>
       _registeredTypes[index]!.type;
 }

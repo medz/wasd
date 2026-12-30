@@ -35,7 +35,7 @@ final class WASIPreview3ComponentHost {
   /// access. Preview2 compatibility imports share the grants. Explicit hosts,
   /// address resolvers and handler callbacks retain their own policies.
   factory WASIPreview3ComponentHost({
-    WASIComponentHost? componentHost,
+    ComponentHost? componentHost,
     Set<WASINetworkAccess> network = const {},
     WASIPreview2ComponentHost? preview2CompatibilityHost,
     WASIPreview3CliHost? cliHost,
@@ -48,7 +48,7 @@ final class WASIPreview3ComponentHost {
     Map<String, String> env = const <String, String>{},
     String? initialCwd,
     List<int> stdinData = const <int>[],
-    WASIComponentReadableStream<int>? stdin,
+    ComponentReadableStream<int>? stdin,
     WASIPreview3CliOutputHandler? stdout,
     WASIPreview3CliOutputHandler? stderr,
     Map<String, String> preopens = const <String, String>{},
@@ -149,7 +149,7 @@ final class WASIPreview3ComponentHost {
   /// This factory requires `dart:io` and wires all standard Preview3 hosts and
   /// the Preview2 compatibility adapters through one component resource table.
   factory WASIPreview3ComponentHost.native({
-    WASIComponentHost? componentHost,
+    ComponentHost? componentHost,
     Set<WASINetworkAccess> network = const {},
     WASIPreview2ComponentHost? preview2CompatibilityHost,
     WASIPreview3CliHost? cliHost,
@@ -162,7 +162,7 @@ final class WASIPreview3ComponentHost {
     Map<String, String> env = const <String, String>{},
     String? initialCwd,
     List<int> stdinData = const <int>[],
-    WASIComponentReadableStream<int>? stdin,
+    ComponentReadableStream<int>? stdin,
     WASIPreview3CliOutputHandler? stdout,
     WASIPreview3CliOutputHandler? stderr,
     Map<String, String> preopens = const <String, String>{},
@@ -243,7 +243,7 @@ final class WASIPreview3ComponentHost {
   WASIComponentVersionProfile get profile => versionedHost.profile;
 
   /// Shared component host.
-  WASIComponentHost get componentHost => versionedHost.componentHost;
+  ComponentHost get componentHost => versionedHost.componentHost;
 
   /// Preview2 imports used by adapters embedded in Preview3 components.
   WASIPreview2ComponentHost get preview2CompatibilityHost =>
@@ -276,7 +276,7 @@ final class WASIPreview3ComponentHost {
   }
 
   /// Standard Preview3 callbacks and Preview2 compatibility imports.
-  late final Map<String, WASIComponentWitAdapterCallback> standardImports =
+  late final Map<String, WitAdapterCallback> standardImports =
       versionedImports(preview3Versions, {
         ..._preview2CompatibilityHost.standardImports,
         ..._randomHost.imports,
@@ -289,7 +289,7 @@ final class WASIPreview3ComponentHost {
 
   /// Prepares [component] for Preview3 component-host binding.
   WASIComponentVersionedBindingPlan prepareComponent(
-    WasmComponent component, {
+    Component component, {
     bool validate = true,
   }) {
     return versionedHost.prepareComponent(component, validate: validate);
@@ -297,7 +297,7 @@ final class WASIPreview3ComponentHost {
 
   /// Prepares a WIT world for Preview3 adapter binding.
   WASIComponentVersionedWitWorldPlan prepareWitWorld(
-    WASIComponentWitDocument document, {
+    WitDocument document, {
     String? worldName,
   }) {
     return versionedHost.prepareWitWorld(document, worldName: worldName);
@@ -308,33 +308,33 @@ final class WASIPreview3ComponentHost {
   /// Built-in standard WASI imports are supplied by default and can be
   /// overridden by passing the same key in [imports]. Overrides affect only
   /// that exact versioned key; aliases are built before overrides are applied.
-  WASIComponentWitAdapterProgram bindWitWorld(
-    WASIComponentWitDocument document, {
+  WitAdapterProgram bindWitWorld(
+    WitDocument document, {
     String? worldName,
-    Map<String, WASIComponentWitAdapterCallback> imports =
-        const <String, WASIComponentWitAdapterCallback>{},
-    Map<String, WASIComponentWitAdapterCallback> exports =
-        const <String, WASIComponentWitAdapterCallback>{},
+    Map<String, WitAdapterCallback> imports =
+        const <String, WitAdapterCallback>{},
+    Map<String, WitAdapterCallback> exports =
+        const <String, WitAdapterCallback>{},
   }) {
     return versionedHost.bindWitWorld(
       document,
       worldName: worldName,
-      imports: <String, WASIComponentWitAdapterCallback>{
-        ...normalizeWASIComponentWitCallbacks(standardImports),
-        ...normalizeWASIComponentWitCallbacks(imports),
+      imports: <String, WitAdapterCallback>{
+        ...normalizeWitCallbacks(standardImports),
+        ...normalizeWitCallbacks(imports),
       },
       exports: exports,
     );
   }
 
   /// Prepares and binds Preview3 canonical `lift`/`lower` adapter operations.
-  WASIComponentCanonicalAdapterProgram bindAdapters(
-    WasmComponent component, {
+  ComponentCanonicalAdapterProgram bindAdapters(
+    Component component, {
     bool validate = true,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
   }) {
     return versionedHost.bindAdapters(
       component,
@@ -345,20 +345,20 @@ final class WASIPreview3ComponentHost {
   }
 
   /// Prepares and binds [component] through the Preview3 profile.
-  WASIComponentHostBinding bindComponent(
-    WasmComponent component, {
+  ComponentHostBinding bindComponent(
+    Component component, {
     bool validate = true,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    String Function(WASIComponentResourceBinding binding)? resourceName,
-    void Function(WASIComponentResourceBinding binding, Object resource)?
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    String Function(ComponentResourceBinding binding)? resourceName,
+    void Function(ComponentResourceBinding binding, Object resource)?
     onResourceDrop,
-    String Function(WASIComponentAsyncValueBinding binding)? asyncValueName,
-    int? Function(WASIComponentAsyncValueBinding binding)?
+    String Function(ComponentAsyncValueBinding binding)? asyncValueName,
+    int? Function(ComponentAsyncValueBinding binding)?
     maxBufferedElementsForStream,
-    void Function(WASIComponentAsyncValueBinding binding)? onAsyncValueDrop,
+    void Function(ComponentAsyncValueBinding binding)? onAsyncValueDrop,
   }) {
     return versionedHost.bindComponent(
       component,
@@ -388,8 +388,8 @@ WASIPreview2OutputStream? _preview2OutputStream(
   );
 }
 
-WASIComponentHost _resolvePreview3ComponentHost({
-  required WASIComponentHost? componentHost,
+ComponentHost _resolvePreview3ComponentHost({
+  required ComponentHost? componentHost,
   required WASIPreview2ComponentHost? preview2CompatibilityHost,
   required WASIPreview3CliHost? cliHost,
   required WASIPreview3FilesystemHost? filesystemHost,
@@ -407,7 +407,7 @@ WASIComponentHost _resolvePreview3ComponentHost({
   }
   final resolvedComponentHost =
       componentHost ?? preview2CompatibilityHost?.componentHost;
-  final tables = <({String name, WASIComponentResourceTable table})>[
+  final tables = <({String name, ComponentResourceTable table})>[
     if (resolvedComponentHost != null)
       (name: 'componentHost', table: resolvedComponentHost.table),
     if (cliHost != null) (name: 'cliHost', table: cliHost.table),
@@ -432,17 +432,17 @@ WASIComponentHost _resolvePreview3ComponentHost({
     return resolvedComponentHost;
   }
   if (tables.isEmpty) {
-    return WASIComponentHost();
+    return ComponentHost();
   }
-  return WASIComponentHost(
-    canonicalHost: WASIComponentCanonicalHost(table: tables.first.table),
+  return ComponentHost(
+    canonicalHost: ComponentCanonicalHost(table: tables.first.table),
   );
 }
 
 /// Internal standard-contract access to this host's resource identities.
 extension WASIPreview3ComponentResourceTypes on WASIPreview3ComponentHost {
   /// Resolves a standard WIT contract to its actual host-owned nominal type.
-  WASIComponentResourceType<Object>? canonicalResourceType(
+  ComponentResourceType<Object>? canonicalResourceType(
     String interfaceName,
     String resourceName,
   ) {

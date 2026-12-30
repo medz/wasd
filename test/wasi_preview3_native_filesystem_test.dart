@@ -18,7 +18,7 @@ void main() {
       () => default_hosts_stub.createDefaultPreview3FilesystemHost(
         preopens: const <String, String>{'/': '/tmp'},
         canMutate: false,
-        table: WASIComponentResourceTable(),
+        table: ComponentResourceTable(),
       ),
       throwsUnsupportedError,
     );
@@ -26,7 +26,7 @@ void main() {
       () => default_hosts_stub.createDefaultPreview3FilesystemHost(
         preopens: const <String, String>{},
         canMutate: true,
-        table: WASIComponentResourceTable(),
+        table: ComponentResourceTable(),
       ),
       throwsUnsupportedError,
     );
@@ -63,7 +63,7 @@ void main() {
               _variant('no-change'),
               _timestamp(-1, 999999000),
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
 
     expect(result.isOk, isTrue);
     expect(
@@ -96,7 +96,7 @@ void main() {
                 root,
                 'alias.txt',
               ])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
@@ -111,7 +111,7 @@ void main() {
     );
     expect(
       (await _invoke(host, 'descriptor.unlink-file-at', [root, 'source.txt'])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
@@ -123,7 +123,7 @@ void main() {
               _variant('no-change'),
               _timestamp(1234567890, 0),
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
 
     expect(modificationResult.isOk, isTrue);
     final afterModification = alias.statSync();
@@ -139,7 +139,7 @@ void main() {
               _timestamp(1234567891, 0),
               _variant('no-change'),
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
 
     expect(accessResult.isOk, isTrue);
     final afterAccess = alias.statSync();
@@ -180,7 +180,7 @@ void main() {
                   root,
                   'alias.txt',
                 ])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
@@ -203,7 +203,7 @@ void main() {
                 _variant('no-change'),
                 _timestamp(1234567892, 0),
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(result.isOk, isTrue);
       expect(
@@ -237,8 +237,8 @@ void main() {
                 BigInt.zero,
               ])
               as List<Object?>;
-      final stream = read[0] as WASIComponentStream<int>;
-      final result = read[1] as WASIComponentFuture<WasmComponentValueData>;
+      final stream = read[0] as ComponentStream<int>;
+      final result = read[1] as ComponentFuture<ComponentValueData>;
       expect(stream.maxBufferedElements, 65536);
       final received = <int>[];
       while (true) {
@@ -257,7 +257,7 @@ void main() {
           flags: _flags(['write', 'file-integrity-sync']),
         ),
       );
-      final source = WASIComponentStream<int>('native-file-write');
+      final source = ComponentStream<int>('native-file-write');
       source.writable
         ..write(0x7f)
         ..close();
@@ -267,18 +267,18 @@ void main() {
                 source,
                 BigInt.zero,
               ])
-              as WASIComponentFuture<WasmComponentValueData>;
+              as ComponentFuture<ComponentValueData>;
       expect((await writeResult.readable.readWhenReady()).isOk, isTrue);
       expect(file.readAsBytesSync().first, 0x7f);
       expect(
         (await _invoke(host, 'descriptor.sync', [writeHandle])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
       expect(
         (await _invoke(host, 'descriptor.sync-data', [writeHandle])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
@@ -290,7 +290,7 @@ void main() {
                   'large.bin',
                   'link.bin',
                 ])
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(symlink.isOk, isTrue);
         final noFollow =
             await _invoke(host, 'descriptor.stat-at', [
@@ -298,14 +298,14 @@ void main() {
                   _flags([]),
                   'link.bin',
                 ])
-                as WasmComponentValueData;
+                as ComponentValueData;
         final follow =
             await _invoke(host, 'descriptor.stat-at', [
                   root,
                   _flags(['symlink-follow']),
                   'link.bin',
                 ])
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(_stat(noFollow).items.first.label, 'symbolic-link');
         expect(_stat(noFollow).items[2].integer, BigInt.from(9));
         expect(_stat(follow).items.first.label, 'regular-file');
@@ -335,7 +335,7 @@ void main() {
     ]) {
       expect(
         _errorLabel(
-          await _invoke(host, function, [root, '']) as WasmComponentValueData,
+          await _invoke(host, function, [root, '']) as ComponentValueData,
         ),
         'no-entry',
       );
@@ -346,7 +346,7 @@ void main() {
     ]) {
       expect(
         _errorLabel(
-          await _invoke(host, function, [root, '..']) as WasmComponentValueData,
+          await _invoke(host, function, [root, '..']) as ComponentValueData,
         ),
         'not-permitted',
       );
@@ -358,7 +358,7 @@ void main() {
       expect(
         _errorLabel(
           await _invoke(host, function, [root, _flags([]), ''])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ),
         'no-entry',
       );
@@ -426,14 +426,14 @@ void main() {
       for (final path in ['readable.cleanup', 'writable.cleanup']) {
         expect(
           (await _invoke(host, 'descriptor.unlink-file-at', [root, path])
-                  as WasmComponentValueData)
+                  as ComponentValueData)
               .isOk,
           isTrue,
         );
       }
       expect(await _readDescriptor(host, readHandle), 'readable'.codeUnits);
 
-      final replacement = WASIComponentStream<int>('write-only-unlinked');
+      final replacement = ComponentStream<int>('write-only-unlinked');
       replacement.writable
         ..writeAll('XYZ'.codeUnits)
         ..close();
@@ -443,27 +443,27 @@ void main() {
                 replacement,
                 BigInt.one,
               ])
-              as WASIComponentFuture<WasmComponentValueData>;
+              as ComponentFuture<ComponentValueData>;
       expect((await writeResult.readable.readWhenReady()).isOk, isTrue);
       expect(
         (await _invoke(host, 'descriptor.set-size', [
                   writeHandle,
                   BigInt.from(4),
                 ])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
       expect(
         (await _invoke(host, 'descriptor.sync', [writeHandle])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
       expect(
         _stat(
           await _invoke(host, 'descriptor.stat', [writeHandle])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ).items[2].integer,
         BigInt.from(4),
       );
@@ -515,14 +515,13 @@ void main() {
                 root,
                 'metadata.cleanup',
               ])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
     expect(
       _stat(
-        await _invoke(host, 'descriptor.stat', [handle])
-            as WasmComponentValueData,
+        await _invoke(host, 'descriptor.stat', [handle]) as ComponentValueData,
       ).items[1].integer,
       BigInt.zero,
     );
@@ -566,8 +565,7 @@ void main() {
     File(path).writeAsStringSync('replacement');
     expect(
       _stat(
-        await _invoke(host, 'descriptor.stat', [opened])
-            as WasmComponentValueData,
+        await _invoke(host, 'descriptor.stat', [opened]) as ComponentValueData,
       ).items[2].integer,
       BigInt.from('abcdef'.length),
     );
@@ -608,7 +606,7 @@ void main() {
       isTrue,
     );
     final read = await _readDescriptor(host, opened);
-    final update = WASIComponentStream<int>('externally-replaced-write');
+    final update = ComponentStream<int>('externally-replaced-write');
     update.writable
       ..writeAll('XY'.codeUnits)
       ..close();
@@ -618,34 +616,33 @@ void main() {
               update,
               BigInt.one,
             ])
-            as WASIComponentFuture<WasmComponentValueData>;
+            as ComponentFuture<ComponentValueData>;
     expect((await writeResult.readable.readWhenReady()).isOk, isTrue);
-    final append = WASIComponentStream<int>('externally-replaced-append');
+    final append = ComponentStream<int>('externally-replaced-append');
     append.writable
       ..writeAll('!'.codeUnits)
       ..close();
     final appendResult =
         await _invoke(host, 'descriptor.append-via-stream', [opened, append])
-            as WASIComponentFuture<WasmComponentValueData>;
+            as ComponentFuture<ComponentValueData>;
     expect((await appendResult.readable.readWhenReady()).isOk, isTrue);
     expect(File(detachedPath).readAsStringSync(), 'aXYdef!');
     expect(
       (await _invoke(host, 'descriptor.set-size', [opened, BigInt.from(4)])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
     expect(
       _stat(
-        await _invoke(host, 'descriptor.stat', [opened])
-            as WasmComponentValueData,
+        await _invoke(host, 'descriptor.stat', [opened]) as ComponentValueData,
       ).items[2].integer,
       BigInt.from(4),
     );
     expect(
       _stat(
         await _invoke(host, 'descriptor.stat', [replacementHandle])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ).items[2].integer,
       BigInt.from('replacement'.length),
     );
@@ -653,14 +650,13 @@ void main() {
     final replacementContents = File(path).readAsStringSync();
     File(path).deleteSync();
     expect(
-      (await _invoke(host, 'descriptor.sync', [opened])
-              as WasmComponentValueData)
+      (await _invoke(host, 'descriptor.sync', [opened]) as ComponentValueData)
           .isOk,
       isTrue,
     );
     expect(
       (await _invoke(host, 'descriptor.sync-data', [opened])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
@@ -700,14 +696,14 @@ void main() {
                 root,
                 'reused.cleanup',
               ])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
     expect(
       _stat(
         await _invoke(host, 'descriptor.stat', [original])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ).items[1].integer,
       BigInt.zero,
     );
@@ -773,7 +769,7 @@ void main() {
                   root,
                   'target.txt',
                 ])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
@@ -785,7 +781,7 @@ void main() {
       expect(
         _stat(
           await _invoke(host, 'descriptor.stat', [target])
-              as WasmComponentValueData,
+              as ComponentValueData,
         ).items[2].integer,
         BigInt.from(3),
       );
@@ -793,7 +789,7 @@ void main() {
 
     expect(
       (await _invoke(host, 'descriptor.rename-at', [root, 'old', root, 'new'])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
@@ -803,10 +799,10 @@ void main() {
               _flags([]),
               'file.txt',
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
     expect(_stat(childStat).items.first.label, 'regular-file');
     expect(await _readDescriptor(host, child), 'child'.codeUnits);
-    final update = WASIComponentStream<int>('renamed-child-write');
+    final update = ComponentStream<int>('renamed-child-write');
     update.writable
       ..writeAll('!'.codeUnits)
       ..close();
@@ -816,7 +812,7 @@ void main() {
               update,
               BigInt.from(5),
             ])
-            as WASIComponentFuture<WasmComponentValueData>;
+            as ComponentFuture<ComponentValueData>;
     expect((await updateResult.readable.readWhenReady()).isOk, isTrue);
     expect(
       File('${directory.path}/new/sub/file.txt').readAsStringSync(),
@@ -846,7 +842,7 @@ void main() {
     expect(
       _errorLabel(
         await _invoke(host, 'descriptor.remove-directory-at', [root, 'held'])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'unsupported',
     );
@@ -854,13 +850,13 @@ void main() {
     host.table.dropNamed('wasi:filesystem/types@0.3.0.descriptor', held);
     expect(
       (await _invoke(host, 'descriptor.remove-directory-at', [root, 'held'])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
     expect(
       (await _invoke(host, 'descriptor.create-directory-at', [root, 'held'])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
@@ -876,7 +872,7 @@ void main() {
               root,
               'target',
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'unsupported',
     );
@@ -939,7 +935,7 @@ void main() {
                 root,
                 'casealias.cleanup',
               ])
-              as WasmComponentValueData;
+              as ComponentValueData;
       if (Platform.isWindows) {
         expect(_errorLabel(unlink), 'unsupported');
         host.table.dropNamed(
@@ -951,7 +947,7 @@ void main() {
                     root,
                     'casealias.cleanup',
                   ])
-                  as WasmComponentValueData)
+                  as ComponentValueData)
               .isOk,
           isTrue,
         );
@@ -979,7 +975,7 @@ void main() {
                   root,
                   'renamecase.cleanup',
                 ])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
@@ -1027,7 +1023,7 @@ void main() {
               root,
               'numericcase.cleanup',
             ])
-            as WasmComponentValueData;
+            as ComponentValueData;
     if (Platform.isWindows) {
       expect(_errorLabel(unlink), 'unsupported');
     } else {
@@ -1117,73 +1113,69 @@ void main() {
     expect(
       _errorLabel(
         await _invoke(host, 'descriptor.unlink-file-at', [root, 'open.cleanup'])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'unsupported',
     );
     host.table.dropNamed('wasi:filesystem/types@0.3.0.descriptor', handle);
     expect(
       (await _invoke(host, 'descriptor.unlink-file-at', [root, 'open.cleanup'])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
   });
 
-  test(
-    'rejects trailing-slash symlink traversal beyond the preopen',
-    () async {
-      final directory = Directory.systemTemp.createTempSync('wasd-p3-rmdir-');
-      addTearDown(() => directory.deleteSync(recursive: true));
-      File('${directory.path}/a.txt').writeAsStringSync('a');
-      Link('${directory.path}/parent.cleanup').createSync('..');
-      Link('${directory.path}/file.cleanup').createSync('a.txt');
-      final host = WASIPreview3NativeFilesystemHost(
-        preopens: {'/': directory.path},
-        canMutate: true,
-      );
-      final root = await _preopen(host);
+  test('rejects trailing-slash symlink traversal beyond the preopen', () async {
+    final directory = Directory.systemTemp.createTempSync('wasd-p3-rmdir-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    File('${directory.path}/a.txt').writeAsStringSync('a');
+    Link('${directory.path}/parent.cleanup').createSync('..');
+    Link('${directory.path}/file.cleanup').createSync('a.txt');
+    final host = WASIPreview3NativeFilesystemHost(
+      preopens: {'/': directory.path},
+      canMutate: true,
+    );
+    final root = await _preopen(host);
 
-      expect(
-        _errorLabel(
-          await _invoke(host, 'descriptor.remove-directory-at', [
-                root,
-                'parent.cleanup',
-              ])
-              as WasmComponentValueData,
-        ),
-        'not-directory',
-      );
-      expect(
-        _errorLabel(
-          await _invoke(host, 'descriptor.remove-directory-at', [
-                root,
-                'parent.cleanup/',
-              ])
-              as WasmComponentValueData,
-        ),
-        'not-permitted',
-      );
-      expect(
-        _errorLabel(
-          await _invoke(host, 'descriptor.remove-directory-at', [
-                root,
-                'file.cleanup/',
-              ])
-              as WasmComponentValueData,
-        ),
-        'not-directory',
-      );
-      expect(
-        _errorLabel(
-          await _invoke(host, 'descriptor.remove-directory-at', [root, 'a.txt'])
-              as WasmComponentValueData,
-        ),
-        'not-directory',
-      );
-    },
-    skip: Platform.isWindows ? 'POSIX symlink semantics.' : false,
-  );
+    expect(
+      _errorLabel(
+        await _invoke(host, 'descriptor.remove-directory-at', [
+              root,
+              'parent.cleanup',
+            ])
+            as ComponentValueData,
+      ),
+      'not-directory',
+    );
+    expect(
+      _errorLabel(
+        await _invoke(host, 'descriptor.remove-directory-at', [
+              root,
+              'parent.cleanup/',
+            ])
+            as ComponentValueData,
+      ),
+      'not-permitted',
+    );
+    expect(
+      _errorLabel(
+        await _invoke(host, 'descriptor.remove-directory-at', [
+              root,
+              'file.cleanup/',
+            ])
+            as ComponentValueData,
+      ),
+      'not-directory',
+    );
+    expect(
+      _errorLabel(
+        await _invoke(host, 'descriptor.remove-directory-at', [root, 'a.txt'])
+            as ComponentValueData,
+      ),
+      'not-directory',
+    );
+  }, skip: Platform.isWindows ? 'POSIX symlink semantics.' : false);
 
   test('matches official native mutation error semantics', () async {
     final directory = Directory.systemTemp.createTempSync('wasd-p3-errors-');
@@ -1208,7 +1200,7 @@ void main() {
               BigInt.zero,
               _enum('normal'),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'bad-descriptor',
     );
@@ -1219,14 +1211,14 @@ void main() {
                 BigInt.one,
                 _enum('normal'),
               ])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
     expect(
       _errorLabel(
         await _invoke(host, 'descriptor.set-size', [readOnly, BigInt.one])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'access',
     );
@@ -1237,7 +1229,7 @@ void main() {
               _variant('now'),
               _variant('no-change'),
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'access',
     );
@@ -1250,7 +1242,7 @@ void main() {
               root,
               'link.cleanup',
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'not-permitted',
     );
@@ -1263,7 +1255,7 @@ void main() {
               root,
               'exists.cleanup',
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'exist',
     );
@@ -1276,7 +1268,7 @@ void main() {
               root,
               '..',
             ])
-            as WasmComponentValueData,
+            as ComponentValueData,
       ),
       'not-permitted',
     );
@@ -1287,7 +1279,7 @@ void main() {
                 root,
                 'a.txt',
               ])
-              as WasmComponentValueData)
+              as ComponentValueData)
           .isOk,
       isTrue,
     );
@@ -1309,11 +1301,11 @@ void main() {
                   root,
                   'open.cleanup',
                 ])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
-      final replacement = WASIComponentStream<int>('unlinked-file-write');
+      final replacement = ComponentStream<int>('unlinked-file-write');
       replacement.writable
         ..writeAll(<int>[9, 8])
         ..close();
@@ -1323,7 +1315,7 @@ void main() {
                 replacement,
                 BigInt.one,
               ])
-              as WASIComponentFuture<WasmComponentValueData>;
+              as ComponentFuture<ComponentValueData>;
       expect((await writeResult.readable.readWhenReady()).isOk, isTrue);
 
       final read =
@@ -1333,7 +1325,7 @@ void main() {
               ])
               as List<Object?>;
       final contents = <int>[];
-      final stream = read[0] as WASIComponentStream<int>;
+      final stream = read[0] as ComponentStream<int>;
       while (true) {
         final chunk = await stream.readable.readWhenAvailable(16);
         if (chunk.isEmpty) break;
@@ -1341,7 +1333,7 @@ void main() {
       }
       expect(contents, <int>[111, 9, 8, 110]);
       expect(
-        (await (read[1] as WASIComponentFuture<WasmComponentValueData>).readable
+        (await (read[1] as ComponentFuture<ComponentValueData>).readable
                 .readWhenReady())
             .isOk,
         isTrue,
@@ -1351,14 +1343,14 @@ void main() {
                   openWritable,
                   BigInt.from(23),
                 ])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
       for (final handle in [openWritable, openReadable]) {
         final stat =
             await _invoke(host, 'descriptor.stat', [handle])
-                as WasmComponentValueData;
+                as ComponentValueData;
         expect(_stat(stat).items[2].integer, BigInt.from(23));
       }
 
@@ -1368,7 +1360,7 @@ void main() {
                   'a.txt',
                   'target.cleanup',
                 ])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
@@ -1379,7 +1371,7 @@ void main() {
                   root,
                   'target.cleanup',
                 ])
-                as WasmComponentValueData)
+                as ComponentValueData)
             .isOk,
         isTrue,
       );
@@ -1395,14 +1387,14 @@ Future<List<int>> _readDescriptor(
       await _invoke(host, 'descriptor.read-via-stream', [handle, BigInt.zero])
           as List<Object?>;
   final bytes = <int>[];
-  final stream = read[0] as WASIComponentStream<int>;
+  final stream = read[0] as ComponentStream<int>;
   while (true) {
     final chunk = await stream.readable.readWhenAvailable(16);
     if (chunk.isEmpty) break;
     bytes.addAll(chunk);
   }
   expect(
-    (await (read[1] as WASIComponentFuture<WasmComponentValueData>).readable
+    (await (read[1] as ComponentFuture<ComponentValueData>).readable
             .readWhenReady())
         .isOk,
     isTrue,
@@ -1421,16 +1413,16 @@ Future<int> _preopen(WASIPreview3NativeFilesystemHost host) async {
       await host.imports['wasi:filesystem/preopens@0.3.0.get-directories']!(
             const <Object?>[],
           )
-          as WasmComponentValueData;
+          as ComponentValueData;
   return directories.items.single.items.first.integer! as int;
 }
 
-Future<WasmComponentValueData> _open(
+Future<ComponentValueData> _open(
   WASIPreview3NativeFilesystemHost host,
   int root,
   String path, {
-  WasmComponentValueData? openFlags,
-  required WasmComponentValueData flags,
+  ComponentValueData? openFlags,
+  required ComponentValueData flags,
 }) async =>
     await _invoke(host, 'descriptor.open-at', [
           root,
@@ -1439,25 +1431,25 @@ Future<WasmComponentValueData> _open(
           openFlags ?? _flags([]),
           flags,
         ])
-        as WasmComponentValueData;
+        as ComponentValueData;
 
-int _okHandle(WasmComponentValueData result) {
+int _okHandle(ComponentValueData result) {
   expect(result.isOk, isTrue);
   return result.associatedValue!.integer! as int;
 }
 
-WasmComponentValueData _flags(List<String> labels) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.flags,
+ComponentValueData _flags(List<String> labels) => ComponentValueData(
+  kind: ComponentValueDataKind.flags,
   rawBytes: Uint8List(0),
   labels: labels,
 );
 
-WasmComponentValueData _stat(WasmComponentValueData result) {
+ComponentValueData _stat(ComponentValueData result) {
   expect(result.isOk, isTrue);
   return result.associatedValue!;
 }
 
-String _errorLabel(WasmComponentValueData result) {
+String _errorLabel(ComponentValueData result) {
   expect(result.isOk, isFalse);
   return result.associatedValue!.label!;
 }
@@ -1468,38 +1460,38 @@ Future<List<String>> _descriptorFlags(
 ) async {
   final result =
       await _invoke(host, 'descriptor.get-flags', [handle])
-          as WasmComponentValueData;
+          as ComponentValueData;
   expect(result.isOk, isTrue);
   return result.associatedValue!.labels;
 }
 
-WasmComponentValueData _enum(String label) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.enumeration,
+ComponentValueData _enum(String label) => ComponentValueData(
+  kind: ComponentValueDataKind.enumeration,
   rawBytes: Uint8List(0),
   label: label,
 );
 
-WasmComponentValueData _timestamp(int seconds, int nanoseconds) => _variant(
+ComponentValueData _timestamp(int seconds, int nanoseconds) => _variant(
   'timestamp',
-  WasmComponentValueData(
-    kind: WasmComponentValueDataKind.record,
+  ComponentValueData(
+    kind: ComponentValueDataKind.record,
     rawBytes: Uint8List(0),
     items: [_integer(BigInt.from(seconds)), _integer(nanoseconds)],
   ),
 );
 
-WasmComponentValueData _variant(
+ComponentValueData _variant(
   String label, [
-  WasmComponentValueData? associatedValue,
-]) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.variant,
+  ComponentValueData? associatedValue,
+]) => ComponentValueData(
+  kind: ComponentValueDataKind.variant,
   rawBytes: Uint8List(0),
   label: label,
   associatedValue: associatedValue,
 );
 
-WasmComponentValueData _integer(Object value) => WasmComponentValueData(
-  kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integer(Object value) => ComponentValueData(
+  kind: ComponentValueDataKind.integer,
   rawBytes: Uint8List(0),
   integer: value,
 );

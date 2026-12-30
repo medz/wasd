@@ -489,7 +489,7 @@ WASIPreview3TcpConnection _tcpConnection(io.Socket socket) {
     if (!incomingDone.isCompleted) incomingDone.complete(result);
   }
 
-  late final WASIComponentStream<int> incoming;
+  late final ComponentStream<int> incoming;
   void closeReceive() {
     if (closed || receiveClosed) return;
     receiveClosed = true;
@@ -498,7 +498,7 @@ WASIPreview3TcpConnection _tcpConnection(io.Socket socket) {
     unawaited(subscription.cancel());
   }
 
-  incoming = WASIComponentStream<int>(
+  incoming = ComponentStream<int>(
     'native-tcp-${socket.remoteAddress.address}:${socket.remotePort}',
     maxBufferedElements: 65536,
     onDrop: closeReceive,
@@ -747,7 +747,7 @@ final class _NativeUdpBinding
 }
 
 Future<void> _writeAll(
-  WASIComponentWritableStream<int> writable,
+  ComponentWritableStream<int> writable,
   List<int> values,
 ) async {
   var offset = 0;

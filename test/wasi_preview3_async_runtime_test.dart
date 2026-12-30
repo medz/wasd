@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 void main() {
   group('WASI Preview3 async component runtime', () {
@@ -182,13 +182,13 @@ void main() {
           component.canonicalDefinitions.map((definition) => definition.kind),
           [
             for (var index = 0; index < 2; index++) ...[
-              WasmComponentCanonicalKind.futureCancelWrite,
-              WasmComponentCanonicalKind.futureCancelRead,
-              WasmComponentCanonicalKind.futureDropWritable,
-              WasmComponentCanonicalKind.futureDropReadable,
-              WasmComponentCanonicalKind.futureNew,
-              WasmComponentCanonicalKind.futureWrite,
-              WasmComponentCanonicalKind.futureRead,
+              ComponentCanonicalKind.futureCancelWrite,
+              ComponentCanonicalKind.futureCancelRead,
+              ComponentCanonicalKind.futureDropWritable,
+              ComponentCanonicalKind.futureDropReadable,
+              ComponentCanonicalKind.futureNew,
+              ComponentCanonicalKind.futureWrite,
+              ComponentCanonicalKind.futureRead,
             ],
           ],
         );
@@ -198,7 +198,7 @@ void main() {
   });
 }
 
-Future<WasmComponent> _compileComponentWat(String name, String source) async {
+Future<Component> _compileComponentWat(String name, String source) async {
   final directory = await Directory.systemTemp.createTemp('wasd_wasip3_async_');
   addTearDown(() async {
     if (await directory.exists()) {
@@ -232,7 +232,7 @@ Future<WasmComponent> _compileComponentWat(String name, String source) async {
     0,
     reason: '${validation.stdout}\n${validation.stderr}',
   );
-  return WasmComponent.decode(await wasm.readAsBytes());
+  return Component.decode(await wasm.readAsBytes());
 }
 
 const String _asyncExitCommandWat = r'''

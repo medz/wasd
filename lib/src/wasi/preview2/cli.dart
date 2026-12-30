@@ -159,8 +159,8 @@ final class WASIPreview2CliHost {
   Uint8List get stderrBytes => Uint8List.fromList(stderrStream.bytes);
 
   /// Import callbacks keyed by canonical WIT adapter names.
-  late final Map<String, WASIComponentWitAdapterCallback> imports =
-      Map<String, WASIComponentWitAdapterCallback>.unmodifiable({
+  late final Map<String, WitAdapterCallback> imports =
+      Map<String, WitAdapterCallback>.unmodifiable({
         'wasi:cli/environment@0.2.0.get-environment': (_) => _environmentData(),
         'wasi:cli/environment@0.2.0.get-arguments': (_) => _argumentsData(),
         'wasi:cli/environment@0.2.0.initial-cwd': (_) => _initialCwdData(),
@@ -197,14 +197,14 @@ final class WASIPreview2CliHost {
           );
   }
 
-  WasmComponentValueData _environmentData() {
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.list,
+  ComponentValueData _environmentData() {
+    return ComponentValueData(
+      kind: ComponentValueDataKind.list,
       rawBytes: Uint8List(0),
       items: [
         for (final entry in env.entries)
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.tuple,
+          ComponentValueData(
+            kind: ComponentValueDataKind.tuple,
             rawBytes: Uint8List(0),
             items: [_stringData(entry.key), _stringData(entry.value)],
           ),
@@ -212,21 +212,21 @@ final class WASIPreview2CliHost {
     );
   }
 
-  WasmComponentValueData _argumentsData() {
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.list,
+  ComponentValueData _argumentsData() {
+    return ComponentValueData(
+      kind: ComponentValueDataKind.list,
       rawBytes: Uint8List(0),
       items: [for (final arg in args) _stringData(arg)],
     );
   }
 
-  WasmComponentValueData _initialCwdData() {
+  ComponentValueData _initialCwdData() {
     final cwd = initialCwd;
     if (cwd == null) {
       return _none();
     }
-    return WasmComponentValueData(
-      kind: WasmComponentValueDataKind.option,
+    return ComponentValueData(
+      kind: ComponentValueDataKind.option,
       rawBytes: Uint8List(0),
       index: 1,
       label: 'some',
@@ -241,8 +241,8 @@ final class WASIPreview2CliHost {
 }
 
 bool _isResultOk(Object? value) {
-  if (value is! WasmComponentValueData ||
-      value.kind != WasmComponentValueDataKind.result) {
+  if (value is! ComponentValueData ||
+      value.kind != ComponentValueDataKind.result) {
     return false;
   }
   bool? selected;
@@ -280,17 +280,17 @@ bool _isResultOk(Object? value) {
   return selected ?? false;
 }
 
-WasmComponentValueData _stringData(String value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.string,
+ComponentValueData _stringData(String value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.string,
     rawBytes: Uint8List(0),
     string: value,
   );
 }
 
-WasmComponentValueData _none() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
@@ -298,18 +298,18 @@ WasmComponentValueData _none() {
   );
 }
 
-WasmComponentValueData _optionalHandle(int? handle) {
+ComponentValueData _optionalHandle(int? handle) {
   if (handle == null) {
     return _none();
   }
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
     isSome: true,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.integer,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.integer,
       rawBytes: Uint8List(0),
       integer: handle,
     ),
@@ -319,11 +319,10 @@ WasmComponentValueData _optionalHandle(int? handle) {
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview2CliResourceTypes on WASIPreview2CliHost {
   /// Returns the actual nominal type owned by this host.
-  WASIComponentResourceType<Object>? canonicalResourceType(
-    String resourceName,
-  ) => switch (resourceName) {
-    'terminal-input' => _terminalInputType,
-    'terminal-output' => _terminalOutputType,
-    _ => null,
-  };
+  ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
+      switch (resourceName) {
+        'terminal-input' => _terminalInputType,
+        'terminal-output' => _terminalOutputType,
+        _ => null,
+      };
 }

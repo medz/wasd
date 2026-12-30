@@ -6,24 +6,24 @@ import 'canonical_host.dart';
 import 'resource_host.dart';
 import 'resource_table.dart';
 
-/// Component host adapter over shared WASI component primitives.
+/// Component host adapter over shared component primitives.
 ///
 /// This adapter coordinates decoded component validation, resource type
 /// binding, and canonical builtin binding.
-final class WASIComponentHost {
+final class ComponentHost {
   /// Creates a component host over [canonicalHost] or a new shared host.
-  WASIComponentHost({WASIComponentCanonicalHost? canonicalHost})
-    : canonicalHost = canonicalHost ?? WASIComponentCanonicalHost();
+  ComponentHost({ComponentCanonicalHost? canonicalHost})
+    : canonicalHost = canonicalHost ?? ComponentCanonicalHost();
 
   /// Shared canonical host used by this component adapter.
-  final WASIComponentCanonicalHost canonicalHost;
+  final ComponentCanonicalHost canonicalHost;
 
   /// Shared resource table used by all component hosts.
-  WASIComponentResourceTable get table => canonicalHost.table;
+  ComponentResourceTable get table => canonicalHost.table;
 
   /// Prepares a decoded component for host binding without side effects.
-  WASIComponentHostBindingPlan prepareComponent(
-    WasmComponent component, {
+  ComponentHostBindingPlan prepareComponent(
+    Component component, {
     bool validate = true,
   }) {
     final canonicalPlan = canonicalHost.prepareComponent(
@@ -32,27 +32,27 @@ final class WASIComponentHost {
     );
     final resourceBindings = canonicalPlan.validationErrors.isEmpty
         ? canonicalHost.resourceHost.componentResourceBindings(component)
-        : const <WASIComponentResourceBinding>[];
+        : const <ComponentResourceBinding>[];
     final resourceUses = canonicalPlan.validationErrors.isEmpty
         ? canonicalHost.resourceHost.componentCanonicalResourceUses(
             component,
             resourceBindings: resourceBindings,
           )
-        : const <WASIComponentResourceUse>[];
+        : const <ComponentResourceUse>[];
     final adapterPlans = canonicalPlan.validationErrors.isEmpty
         ? componentCanonicalAdapterPlans(component, resourceUses: resourceUses)
-        : const <WASIComponentCanonicalAdapterPlan>[];
+        : const <ComponentCanonicalAdapterPlan>[];
     final asyncValueBindings = canonicalPlan.validationErrors.isEmpty
         ? canonicalHost.asyncHost.componentAsyncValueBindings(component)
-        : const <WASIComponentAsyncValueBinding>[];
+        : const <ComponentAsyncValueBinding>[];
     final bindingErrors = canonicalPlan.validationErrors.isEmpty
         ? _componentHostBindingErrors(
             canonicalPlan.canonicalDefinitions,
             adapterPlans,
             asyncValueBindings,
           )
-        : const <WASIComponentHostBindingError>[];
-    return WASIComponentHostBindingPlan._(
+        : const <ComponentHostBindingError>[];
+    return ComponentHostBindingPlan._(
       host: this,
       canonicalPlan: canonicalPlan,
       resourceBindings: resourceBindings,
@@ -64,20 +64,20 @@ final class WASIComponentHost {
   }
 
   /// Prepares and binds [component].
-  WASIComponentHostBinding bindComponent(
-    WasmComponent component, {
+  ComponentHostBinding bindComponent(
+    Component component, {
     bool validate = true,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    String Function(WASIComponentResourceBinding binding)? resourceName,
-    void Function(WASIComponentResourceBinding binding, Object resource)?
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    String Function(ComponentResourceBinding binding)? resourceName,
+    void Function(ComponentResourceBinding binding, Object resource)?
     onResourceDrop,
-    String Function(WASIComponentAsyncValueBinding binding)? asyncValueName,
-    int? Function(WASIComponentAsyncValueBinding binding)?
+    String Function(ComponentAsyncValueBinding binding)? asyncValueName,
+    int? Function(ComponentAsyncValueBinding binding)?
     maxBufferedElementsForStream,
-    void Function(WASIComponentAsyncValueBinding binding)? onAsyncValueDrop,
+    void Function(ComponentAsyncValueBinding binding)? onAsyncValueDrop,
   }) {
     return prepareComponent(component, validate: validate).bind(
       coreFunctions: coreFunctions,
@@ -92,9 +92,9 @@ final class WASIComponentHost {
 }
 
 /// Prepared component host binding report.
-final class WASIComponentHostBindingPlan {
-  WASIComponentHostBindingPlan._({
-    required WASIComponentHost host,
+final class ComponentHostBindingPlan {
+  ComponentHostBindingPlan._({
+    required ComponentHost host,
     required this.canonicalPlan,
     required this.resourceBindings,
     required this.resourceUses,
@@ -103,39 +103,37 @@ final class WASIComponentHostBindingPlan {
     required this.bindingErrors,
   }) : _host = host;
 
-  final WASIComponentHost _host;
+  final ComponentHost _host;
   bool _isBound = false;
-  WASIComponentAsyncValueBindingSet? _instanceAsyncBindings;
-  WASIComponentAsyncEndpointBindings? _runtimeEndpointBindings;
-  WASIComponentAsyncEndpointBindings Function(
-    WASIComponentAsyncEndpointBindings,
-  )?
+  ComponentAsyncValueBindingSet? _instanceAsyncBindings;
+  ComponentAsyncEndpointBindings? _runtimeEndpointBindings;
+  ComponentAsyncEndpointBindings Function(ComponentAsyncEndpointBindings)?
   _runtimeBindings;
 
   /// Prepared canonical binding plan for the same component.
-  final WASIComponentCanonicalBindingPlan canonicalPlan;
+  final ComponentCanonicalBindingPlan canonicalPlan;
 
   /// Component resource bindings captured before host binding.
-  final List<WASIComponentResourceBinding> resourceBindings;
+  final List<ComponentResourceBinding> resourceBindings;
 
   /// Canonical adapter resource-handle uses captured before host binding.
-  final List<WASIComponentResourceUse> resourceUses;
+  final List<ComponentResourceUse> resourceUses;
 
   /// Canonical `lift`/`lower` adapter plans captured before host binding.
-  final List<WASIComponentCanonicalAdapterPlan> adapterPlans;
+  final List<ComponentCanonicalAdapterPlan> adapterPlans;
 
   /// Component async stream/future bindings captured before host binding.
-  final List<WASIComponentAsyncValueBinding> asyncValueBindings;
+  final List<ComponentAsyncValueBinding> asyncValueBindings;
 
   /// Host-specific binding gaps that must be wired before binding.
-  final List<WASIComponentHostBindingError> bindingErrors;
+  final List<ComponentHostBindingError> bindingErrors;
 
   /// Component validation errors that must be fixed before binding.
-  List<WasmComponentValidationError> get validationErrors =>
+  List<ComponentValidationError> get validationErrors =>
       canonicalPlan.validationErrors;
 
   /// Unsupported canonical definitions that this host cannot bind.
-  List<WASIComponentCanonicalHostUnsupportedDefinition>
+  List<ComponentCanonicalHostUnsupportedDefinition>
   get unsupportedDefinitions => canonicalPlan.unsupportedDefinitions;
 
   /// Whether [bind] can build a component host binding without throwing.
@@ -148,14 +146,14 @@ final class WASIComponentHostBindingPlan {
       bindingErrors.isEmpty;
 
   /// Binds direct primitive canonical `lift`/`lower` adapter operations.
-  WASIComponentCanonicalAdapterProgram bindAdapters({
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
+  ComponentCanonicalAdapterProgram bindAdapters({
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
   }) {
     if (validationErrors.isNotEmpty) {
-      throw WASIComponentCanonicalHostValidationException(validationErrors);
+      throw ComponentCanonicalHostValidationException(validationErrors);
     }
     return _host.canonicalHost.adapterHost.bindCanonicalAdapterPlans(
       adapterPlans,
@@ -170,33 +168,31 @@ final class WASIComponentHostBindingPlan {
   ///
   /// [instanceLocalAsyncValues] keeps decoded async type indexes private to
   /// this binding. The default retains the host's explicit low-level registry.
-  WASIComponentHostBinding bind({
+  ComponentHostBinding bind({
     bool instanceLocalAsyncValues = false,
-    Map<int, WASIComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    Map<int, WASIComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, WASIComponentCanonicalAdapterCallback>{},
-    String Function(WASIComponentResourceBinding binding)? resourceName,
-    void Function(WASIComponentResourceBinding binding, Object resource)?
+    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
+        const <int, ComponentCanonicalAdapterCallback>{},
+    String Function(ComponentResourceBinding binding)? resourceName,
+    void Function(ComponentResourceBinding binding, Object resource)?
     onResourceDrop,
-    String Function(WASIComponentAsyncValueBinding binding)? asyncValueName,
-    int? Function(WASIComponentAsyncValueBinding binding)?
+    String Function(ComponentAsyncValueBinding binding)? asyncValueName,
+    int? Function(ComponentAsyncValueBinding binding)?
     maxBufferedElementsForStream,
-    void Function(WASIComponentAsyncValueBinding binding)? onAsyncValueDrop,
+    void Function(ComponentAsyncValueBinding binding)? onAsyncValueDrop,
   }) {
     if (validationErrors.isNotEmpty) {
-      throw WASIComponentCanonicalHostValidationException(validationErrors);
+      throw ComponentCanonicalHostValidationException(validationErrors);
     }
     if (unsupportedDefinitions.isNotEmpty) {
-      throw WASIComponentCanonicalHostUnsupportedException(
-        unsupportedDefinitions,
-      );
+      throw ComponentCanonicalHostUnsupportedException(unsupportedDefinitions);
     }
     if (bindingErrors.isNotEmpty) {
-      throw WASIComponentHostBindingException(bindingErrors);
+      throw ComponentHostBindingException(bindingErrors);
     }
     if (_isBound) {
-      throw StateError('WASI component host binding plan was already bound.');
+      throw StateError('Component host binding plan was already bound.');
     }
     _isBound = true;
     final asyncHost = _host.canonicalHost.asyncHost;
@@ -251,7 +247,7 @@ final class WASIComponentHostBindingPlan {
     );
     _instanceAsyncBindings = asyncValueBindingSet;
     _runtimeEndpointBindings = endpointBindings;
-    return WASIComponentHostBinding._(
+    return ComponentHostBinding._(
       host: _host,
       resourceTypes: resourceBindingSet.resourceTypes,
       resourceBindingSet: resourceBindingSet,
@@ -262,9 +258,9 @@ final class WASIComponentHostBindingPlan {
 }
 
 /// A component host binding gap found before mutating host state.
-final class WASIComponentHostBindingError {
+final class ComponentHostBindingError {
   /// Creates a component host binding error.
-  const WASIComponentHostBindingError({
+  const ComponentHostBindingError({
     required this.canonicalIndex,
     required this.definition,
     required this.reason,
@@ -274,13 +270,13 @@ final class WASIComponentHostBindingError {
   final int canonicalIndex;
 
   /// Canonical definition that this component host cannot currently wire.
-  final WasmComponentCanonicalDefinition definition;
+  final ComponentCanonicalDefinition definition;
 
   /// Why this component host cannot bind [definition].
   final String reason;
 
   /// Canonical kind that cannot be bound.
-  WasmComponentCanonicalKind get kind => definition.kind;
+  ComponentCanonicalKind get kind => definition.kind;
 
   @override
   String toString() {
@@ -289,18 +285,17 @@ final class WASIComponentHostBindingError {
 }
 
 /// Thrown when the component host lacks required binding state.
-final class WASIComponentHostBindingException implements Exception {
+final class ComponentHostBindingException implements Exception {
   /// Creates an exception from component host binding [errors].
-  WASIComponentHostBindingException(
-    Iterable<WASIComponentHostBindingError> errors,
-  ) : errors = List<WASIComponentHostBindingError>.unmodifiable(errors);
+  ComponentHostBindingException(Iterable<ComponentHostBindingError> errors)
+    : errors = List<ComponentHostBindingError>.unmodifiable(errors);
 
   /// Binding errors that blocked host mutation.
-  final List<WASIComponentHostBindingError> errors;
+  final List<ComponentHostBindingError> errors;
 
   @override
   String toString() {
-    final buffer = StringBuffer('WASI component host cannot bind component');
+    final buffer = StringBuffer('Component host cannot bind component');
     for (final error in errors) {
       buffer
         ..write('\n')
@@ -311,40 +306,39 @@ final class WASIComponentHostBindingException implements Exception {
 }
 
 /// Bound component host state.
-final class WASIComponentHostBinding {
-  const WASIComponentHostBinding._({
+final class ComponentHostBinding {
+  const ComponentHostBinding._({
     required this.host,
     required this.resourceTypes,
-    required WASIComponentResourceBindingSet<Object> resourceBindingSet,
+    required ComponentResourceBindingSet<Object> resourceBindingSet,
     required this.asyncValueBindings,
     required this.program,
   }) : _resourceBindingSet = resourceBindingSet;
 
   /// Component host that owns this binding.
-  final WASIComponentHost host;
+  final ComponentHost host;
 
   /// Resource types defined for this component binding.
-  final List<WASIComponentResourceType<Object>> resourceTypes;
+  final List<ComponentResourceType<Object>> resourceTypes;
 
-  final WASIComponentResourceBindingSet<Object> _resourceBindingSet;
+  final ComponentResourceBindingSet<Object> _resourceBindingSet;
 
   /// Async value bindings defined for this component binding.
-  final List<WASIComponentAsyncValueBinding> asyncValueBindings;
+  final List<ComponentAsyncValueBinding> asyncValueBindings;
 
   /// Canonical-indexed builtin program for this component.
-  final WASIComponentCanonicalProgram program;
+  final ComponentCanonicalProgram program;
 }
 
 /// Installs an internal boundary before the plan creates its adapter operations.
-extension WASIComponentCanonicalHostPlanBindings
-    on WASIComponentHostBindingPlan {
+extension ComponentCanonicalHostPlanBindings on ComponentHostBindingPlan {
   /// Completes the host plan with the instance's cooperative scheduler.
-  WASIComponentHostBindingPlan withScheduler(
+  ComponentHostBindingPlan withScheduler(
     Object? Function(int, List<Object?>) invoke,
   ) {
     final plan = canonicalPlan.withScheduler(invoke);
     if (identical(plan, canonicalPlan)) return this;
-    return WASIComponentHostBindingPlan._(
+    return ComponentHostBindingPlan._(
       host: _host,
       canonicalPlan: plan,
       resourceBindings: resourceBindings,
@@ -357,9 +351,7 @@ extension WASIComponentCanonicalHostPlanBindings
 
   /// Uses the existing local registry as the host backing of this instance.
   void bindCanonicalHandles(
-    WASIComponentAsyncEndpointBindings Function(
-      WASIComponentAsyncEndpointBindings,
-    )
+    ComponentAsyncEndpointBindings Function(ComponentAsyncEndpointBindings)
     create,
   ) {
     if (_isBound) throw StateError('Component binding plan is already bound.');
@@ -368,18 +360,18 @@ extension WASIComponentCanonicalHostPlanBindings
 }
 
 /// Internal lookup of a concrete definition's runtime nominal token.
-extension WASIComponentCanonicalHostBindingAccess on WASIComponentHostBinding {
+extension ComponentCanonicalHostBindingAccess on ComponentHostBinding {
   /// Resolves a local definition without exposing its mutable binding registry.
-  WASIComponentResourceType<Object> canonicalResourceTypeAt(int index) =>
+  ComponentResourceType<Object> canonicalResourceTypeAt(int index) =>
       _resourceBindingSet.canonicalResourceTypeAt(index);
 }
 
-List<WASIComponentHostBindingError> _componentHostBindingErrors(
-  List<WasmComponentCanonicalDefinition> definitions,
-  List<WASIComponentCanonicalAdapterPlan> adapterPlans,
-  List<WASIComponentAsyncValueBinding> asyncValueBindings,
+List<ComponentHostBindingError> _componentHostBindingErrors(
+  List<ComponentCanonicalDefinition> definitions,
+  List<ComponentCanonicalAdapterPlan> adapterPlans,
+  List<ComponentAsyncValueBinding> asyncValueBindings,
 ) {
-  final errors = <WASIComponentHostBindingError>[];
+  final errors = <ComponentHostBindingError>[];
   final adapterPlanIndexes = {
     for (final plan in adapterPlans) plan.canonicalIndex,
   };
@@ -392,11 +384,11 @@ List<WASIComponentHostBindingError> _componentHostBindingErrors(
     if (_componentHostNeedsAdapterOperation(definition.kind) &&
         !adapterPlanIndexes.contains(index)) {
       errors.add(
-        WASIComponentHostBindingError(
+        ComponentHostBindingError(
           canonicalIndex: index,
           definition: definition,
           reason:
-              'component host cannot derive an executable canonical adapter plan',
+              'Component host cannot derive an executable canonical adapter plan',
         ),
       );
       continue;
@@ -408,11 +400,11 @@ List<WASIComponentHostBindingError> _componentHostBindingErrors(
           : asyncBindingsByTypeIndex[typeIndex];
       if (binding == null) {
         errors.add(
-          WASIComponentHostBindingError(
+          ComponentHostBindingError(
             canonicalIndex: index,
             definition: definition,
             reason:
-                'component host cannot derive a supported stream/future async value binding',
+                'Component host cannot derive a supported stream/future async value binding',
           ),
         );
         continue;
@@ -420,150 +412,150 @@ List<WASIComponentHostBindingError> _componentHostBindingErrors(
       if (_componentHostNeedsAsyncMemoryLayout(definition.kind) &&
           !_componentHostSupportsAsyncMemoryCopy(definition.kind, binding)) {
         errors.add(
-          WASIComponentHostBindingError(
+          ComponentHostBindingError(
             canonicalIndex: index,
             definition: definition,
             reason:
-                'component host cannot derive a supported stream/future memory representation',
+                'Component host cannot derive a supported stream/future memory representation',
           ),
         );
       }
     }
   }
-  return List<WASIComponentHostBindingError>.unmodifiable(errors);
+  return List<ComponentHostBindingError>.unmodifiable(errors);
 }
 
-bool _componentHostNeedsAdapterOperation(WasmComponentCanonicalKind kind) {
+bool _componentHostNeedsAdapterOperation(ComponentCanonicalKind kind) {
   return switch (kind) {
-    WasmComponentCanonicalKind.lift || WasmComponentCanonicalKind.lower => true,
+    ComponentCanonicalKind.lift || ComponentCanonicalKind.lower => true,
     _ => false,
   };
 }
 
 bool _componentHostSupportsAsyncMemoryCopy(
-  WasmComponentCanonicalKind kind,
-  WASIComponentAsyncValueBinding binding,
+  ComponentCanonicalKind kind,
+  ComponentAsyncValueBinding binding,
 ) {
   if (binding.isUnit || binding.memoryLayout != null) {
     return true;
   }
   final isPrimitiveStringCopy =
-      (kind == WasmComponentCanonicalKind.streamRead ||
-          kind == WasmComponentCanonicalKind.streamWrite ||
-          kind == WasmComponentCanonicalKind.futureRead ||
-          kind == WasmComponentCanonicalKind.futureWrite) &&
-      binding.primitive == WasmComponentPrimitiveValueType.string;
+      (kind == ComponentCanonicalKind.streamRead ||
+          kind == ComponentCanonicalKind.streamWrite ||
+          kind == ComponentCanonicalKind.futureRead ||
+          kind == ComponentCanonicalKind.futureWrite) &&
+      binding.primitive == ComponentPrimitiveValueType.string;
   return isPrimitiveStringCopy;
 }
 
-bool _componentHostNeedsAsyncValueBinding(WasmComponentCanonicalKind kind) {
+bool _componentHostNeedsAsyncValueBinding(ComponentCanonicalKind kind) {
   switch (kind) {
-    case WasmComponentCanonicalKind.streamForward:
-    case WasmComponentCanonicalKind.streamNew:
-    case WasmComponentCanonicalKind.streamRead:
-    case WasmComponentCanonicalKind.streamWrite:
-    case WasmComponentCanonicalKind.streamCancelRead:
-    case WasmComponentCanonicalKind.streamCancelWrite:
-    case WasmComponentCanonicalKind.streamDropReadable:
-    case WasmComponentCanonicalKind.streamDropWritable:
-    case WasmComponentCanonicalKind.futureForward:
-    case WasmComponentCanonicalKind.futureNew:
-    case WasmComponentCanonicalKind.futureRead:
-    case WasmComponentCanonicalKind.futureWrite:
-    case WasmComponentCanonicalKind.futureCancelRead:
-    case WasmComponentCanonicalKind.futureCancelWrite:
-    case WasmComponentCanonicalKind.futureDropReadable:
-    case WasmComponentCanonicalKind.futureDropWritable:
+    case ComponentCanonicalKind.streamForward:
+    case ComponentCanonicalKind.streamNew:
+    case ComponentCanonicalKind.streamRead:
+    case ComponentCanonicalKind.streamWrite:
+    case ComponentCanonicalKind.streamCancelRead:
+    case ComponentCanonicalKind.streamCancelWrite:
+    case ComponentCanonicalKind.streamDropReadable:
+    case ComponentCanonicalKind.streamDropWritable:
+    case ComponentCanonicalKind.futureForward:
+    case ComponentCanonicalKind.futureNew:
+    case ComponentCanonicalKind.futureRead:
+    case ComponentCanonicalKind.futureWrite:
+    case ComponentCanonicalKind.futureCancelRead:
+    case ComponentCanonicalKind.futureCancelWrite:
+    case ComponentCanonicalKind.futureDropReadable:
+    case ComponentCanonicalKind.futureDropWritable:
       return true;
-    case WasmComponentCanonicalKind.lift:
-    case WasmComponentCanonicalKind.lower:
-    case WasmComponentCanonicalKind.resourceNew:
-    case WasmComponentCanonicalKind.resourceDrop:
-    case WasmComponentCanonicalKind.resourceRep:
-    case WasmComponentCanonicalKind.backpressureInc:
-    case WasmComponentCanonicalKind.backpressureDec:
-    case WasmComponentCanonicalKind.taskReturn:
-    case WasmComponentCanonicalKind.taskCancel:
-    case WasmComponentCanonicalKind.contextGet:
-    case WasmComponentCanonicalKind.contextSet:
-    case WasmComponentCanonicalKind.threadYield:
-    case WasmComponentCanonicalKind.subtaskCancel:
-    case WasmComponentCanonicalKind.subtaskDrop:
-    case WasmComponentCanonicalKind.errorContextNew:
-    case WasmComponentCanonicalKind.errorContextDebugMessage:
-    case WasmComponentCanonicalKind.errorContextDrop:
-    case WasmComponentCanonicalKind.waitableSetNew:
-    case WasmComponentCanonicalKind.waitableSetWait:
-    case WasmComponentCanonicalKind.waitableSetPoll:
-    case WasmComponentCanonicalKind.waitableSetDrop:
-    case WasmComponentCanonicalKind.waitableJoin:
-    case WasmComponentCanonicalKind.threadIndex:
-    case WasmComponentCanonicalKind.threadNewIndirect:
-    case WasmComponentCanonicalKind.threadResumeLater:
-    case WasmComponentCanonicalKind.threadSuspend:
-    case WasmComponentCanonicalKind.threadSuspendThenResume:
-    case WasmComponentCanonicalKind.threadYieldThenResume:
-    case WasmComponentCanonicalKind.threadSuspendThenPromote:
-    case WasmComponentCanonicalKind.threadYieldThenPromote:
-    case WasmComponentCanonicalKind.threadSpawnRef:
-    case WasmComponentCanonicalKind.threadSpawnIndirect:
-    case WasmComponentCanonicalKind.threadAvailableParallelism:
+    case ComponentCanonicalKind.lift:
+    case ComponentCanonicalKind.lower:
+    case ComponentCanonicalKind.resourceNew:
+    case ComponentCanonicalKind.resourceDrop:
+    case ComponentCanonicalKind.resourceRep:
+    case ComponentCanonicalKind.backpressureInc:
+    case ComponentCanonicalKind.backpressureDec:
+    case ComponentCanonicalKind.taskReturn:
+    case ComponentCanonicalKind.taskCancel:
+    case ComponentCanonicalKind.contextGet:
+    case ComponentCanonicalKind.contextSet:
+    case ComponentCanonicalKind.threadYield:
+    case ComponentCanonicalKind.subtaskCancel:
+    case ComponentCanonicalKind.subtaskDrop:
+    case ComponentCanonicalKind.errorContextNew:
+    case ComponentCanonicalKind.errorContextDebugMessage:
+    case ComponentCanonicalKind.errorContextDrop:
+    case ComponentCanonicalKind.waitableSetNew:
+    case ComponentCanonicalKind.waitableSetWait:
+    case ComponentCanonicalKind.waitableSetPoll:
+    case ComponentCanonicalKind.waitableSetDrop:
+    case ComponentCanonicalKind.waitableJoin:
+    case ComponentCanonicalKind.threadIndex:
+    case ComponentCanonicalKind.threadNewIndirect:
+    case ComponentCanonicalKind.threadResumeLater:
+    case ComponentCanonicalKind.threadSuspend:
+    case ComponentCanonicalKind.threadSuspendThenResume:
+    case ComponentCanonicalKind.threadYieldThenResume:
+    case ComponentCanonicalKind.threadSuspendThenPromote:
+    case ComponentCanonicalKind.threadYieldThenPromote:
+    case ComponentCanonicalKind.threadSpawnRef:
+    case ComponentCanonicalKind.threadSpawnIndirect:
+    case ComponentCanonicalKind.threadAvailableParallelism:
       return false;
   }
 }
 
-bool _componentHostNeedsAsyncMemoryLayout(WasmComponentCanonicalKind kind) {
+bool _componentHostNeedsAsyncMemoryLayout(ComponentCanonicalKind kind) {
   switch (kind) {
-    case WasmComponentCanonicalKind.streamRead:
-    case WasmComponentCanonicalKind.streamWrite:
-    case WasmComponentCanonicalKind.futureRead:
-    case WasmComponentCanonicalKind.futureWrite:
+    case ComponentCanonicalKind.streamRead:
+    case ComponentCanonicalKind.streamWrite:
+    case ComponentCanonicalKind.futureRead:
+    case ComponentCanonicalKind.futureWrite:
       return true;
-    case WasmComponentCanonicalKind.lift:
-    case WasmComponentCanonicalKind.lower:
-    case WasmComponentCanonicalKind.resourceNew:
-    case WasmComponentCanonicalKind.resourceDrop:
-    case WasmComponentCanonicalKind.resourceRep:
-    case WasmComponentCanonicalKind.backpressureInc:
-    case WasmComponentCanonicalKind.backpressureDec:
-    case WasmComponentCanonicalKind.taskReturn:
-    case WasmComponentCanonicalKind.taskCancel:
-    case WasmComponentCanonicalKind.contextGet:
-    case WasmComponentCanonicalKind.contextSet:
-    case WasmComponentCanonicalKind.threadYield:
-    case WasmComponentCanonicalKind.subtaskCancel:
-    case WasmComponentCanonicalKind.subtaskDrop:
-    case WasmComponentCanonicalKind.streamForward:
-    case WasmComponentCanonicalKind.streamNew:
-    case WasmComponentCanonicalKind.streamCancelRead:
-    case WasmComponentCanonicalKind.streamCancelWrite:
-    case WasmComponentCanonicalKind.streamDropReadable:
-    case WasmComponentCanonicalKind.streamDropWritable:
-    case WasmComponentCanonicalKind.futureForward:
-    case WasmComponentCanonicalKind.futureNew:
-    case WasmComponentCanonicalKind.futureCancelRead:
-    case WasmComponentCanonicalKind.futureCancelWrite:
-    case WasmComponentCanonicalKind.futureDropReadable:
-    case WasmComponentCanonicalKind.futureDropWritable:
-    case WasmComponentCanonicalKind.errorContextNew:
-    case WasmComponentCanonicalKind.errorContextDebugMessage:
-    case WasmComponentCanonicalKind.errorContextDrop:
-    case WasmComponentCanonicalKind.waitableSetNew:
-    case WasmComponentCanonicalKind.waitableSetWait:
-    case WasmComponentCanonicalKind.waitableSetPoll:
-    case WasmComponentCanonicalKind.waitableSetDrop:
-    case WasmComponentCanonicalKind.waitableJoin:
-    case WasmComponentCanonicalKind.threadIndex:
-    case WasmComponentCanonicalKind.threadNewIndirect:
-    case WasmComponentCanonicalKind.threadResumeLater:
-    case WasmComponentCanonicalKind.threadSuspend:
-    case WasmComponentCanonicalKind.threadSuspendThenResume:
-    case WasmComponentCanonicalKind.threadYieldThenResume:
-    case WasmComponentCanonicalKind.threadSuspendThenPromote:
-    case WasmComponentCanonicalKind.threadYieldThenPromote:
-    case WasmComponentCanonicalKind.threadSpawnRef:
-    case WasmComponentCanonicalKind.threadSpawnIndirect:
-    case WasmComponentCanonicalKind.threadAvailableParallelism:
+    case ComponentCanonicalKind.lift:
+    case ComponentCanonicalKind.lower:
+    case ComponentCanonicalKind.resourceNew:
+    case ComponentCanonicalKind.resourceDrop:
+    case ComponentCanonicalKind.resourceRep:
+    case ComponentCanonicalKind.backpressureInc:
+    case ComponentCanonicalKind.backpressureDec:
+    case ComponentCanonicalKind.taskReturn:
+    case ComponentCanonicalKind.taskCancel:
+    case ComponentCanonicalKind.contextGet:
+    case ComponentCanonicalKind.contextSet:
+    case ComponentCanonicalKind.threadYield:
+    case ComponentCanonicalKind.subtaskCancel:
+    case ComponentCanonicalKind.subtaskDrop:
+    case ComponentCanonicalKind.streamForward:
+    case ComponentCanonicalKind.streamNew:
+    case ComponentCanonicalKind.streamCancelRead:
+    case ComponentCanonicalKind.streamCancelWrite:
+    case ComponentCanonicalKind.streamDropReadable:
+    case ComponentCanonicalKind.streamDropWritable:
+    case ComponentCanonicalKind.futureForward:
+    case ComponentCanonicalKind.futureNew:
+    case ComponentCanonicalKind.futureCancelRead:
+    case ComponentCanonicalKind.futureCancelWrite:
+    case ComponentCanonicalKind.futureDropReadable:
+    case ComponentCanonicalKind.futureDropWritable:
+    case ComponentCanonicalKind.errorContextNew:
+    case ComponentCanonicalKind.errorContextDebugMessage:
+    case ComponentCanonicalKind.errorContextDrop:
+    case ComponentCanonicalKind.waitableSetNew:
+    case ComponentCanonicalKind.waitableSetWait:
+    case ComponentCanonicalKind.waitableSetPoll:
+    case ComponentCanonicalKind.waitableSetDrop:
+    case ComponentCanonicalKind.waitableJoin:
+    case ComponentCanonicalKind.threadIndex:
+    case ComponentCanonicalKind.threadNewIndirect:
+    case ComponentCanonicalKind.threadResumeLater:
+    case ComponentCanonicalKind.threadSuspend:
+    case ComponentCanonicalKind.threadSuspendThenResume:
+    case ComponentCanonicalKind.threadYieldThenResume:
+    case ComponentCanonicalKind.threadSuspendThenPromote:
+    case ComponentCanonicalKind.threadYieldThenPromote:
+    case ComponentCanonicalKind.threadSpawnRef:
+    case ComponentCanonicalKind.threadSpawnIndirect:
+    case ComponentCanonicalKind.threadAvailableParallelism:
       return false;
   }
 }

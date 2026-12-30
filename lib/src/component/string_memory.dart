@@ -6,7 +6,7 @@ import 'model.dart';
 import '../wasm/memory.dart' as wasm;
 
 /// Canonical string encoding used by Component Model memory adapters.
-enum WASIComponentCanonicalStringEncoding {
+enum ComponentCanonicalStringEncoding {
   /// UTF-8 canonical string encoding.
   utf8,
 
@@ -17,33 +17,33 @@ enum WASIComponentCanonicalStringEncoding {
   latin1Utf16;
 
   /// Resolves the string encoding selected by decoded canonical options.
-  static WASIComponentCanonicalStringEncoding fromCanonicalOptions(
-    List<WasmComponentCanonicalOption> options,
+  static ComponentCanonicalStringEncoding fromCanonicalOptions(
+    List<ComponentCanonicalOption> options,
   ) {
     for (final option in options) {
       switch (option.kind) {
-        case WasmComponentCanonicalOptionKind.stringEncodingUtf8:
-          return WASIComponentCanonicalStringEncoding.utf8;
-        case WasmComponentCanonicalOptionKind.stringEncodingUtf16:
-          return WASIComponentCanonicalStringEncoding.utf16;
-        case WasmComponentCanonicalOptionKind.stringEncodingLatin1Utf16:
-          return WASIComponentCanonicalStringEncoding.latin1Utf16;
-        case WasmComponentCanonicalOptionKind.memory:
-        case WasmComponentCanonicalOptionKind.realloc:
-        case WasmComponentCanonicalOptionKind.postReturn:
-        case WasmComponentCanonicalOptionKind.async:
-        case WasmComponentCanonicalOptionKind.callback:
+        case ComponentCanonicalOptionKind.stringEncodingUtf8:
+          return ComponentCanonicalStringEncoding.utf8;
+        case ComponentCanonicalOptionKind.stringEncodingUtf16:
+          return ComponentCanonicalStringEncoding.utf16;
+        case ComponentCanonicalOptionKind.stringEncodingLatin1Utf16:
+          return ComponentCanonicalStringEncoding.latin1Utf16;
+        case ComponentCanonicalOptionKind.memory:
+        case ComponentCanonicalOptionKind.realloc:
+        case ComponentCanonicalOptionKind.postReturn:
+        case ComponentCanonicalOptionKind.async:
+        case ComponentCanonicalOptionKind.callback:
           break;
       }
     }
-    return WASIComponentCanonicalStringEncoding.utf8;
+    return ComponentCanonicalStringEncoding.utf8;
   }
 }
 
 /// Result of writing a canonical string to component memory.
-final class WASIComponentMemoryString {
+final class ComponentMemoryString {
   /// Creates a memory string range.
-  const WASIComponentMemoryString({
+  const ComponentMemoryString({
     required this.pointer,
     required this.canonicalLength,
     required this.byteLength,
@@ -63,7 +63,7 @@ final class WASIComponentMemoryString {
 }
 
 /// Canonical-style realloc callback used when lifting strings into memory.
-typedef WASIComponentCanonicalRealloc =
+typedef ComponentCanonicalRealloc =
     int Function(int oldPointer, int oldSize, int alignment, int newSize);
 
 const int _u32Max = 0xffffffff;
@@ -73,11 +73,11 @@ const int _memoryStringRecordByteLength = 8;
 const int _memoryStringRecordAlignment = 4;
 
 /// Reads a canonical string payload from [memory].
-String readWASIComponentCanonicalString(
+String readComponentCanonicalString(
   wasm.Memory memory,
   int pointer,
   int canonicalLength,
-  WASIComponentCanonicalStringEncoding encoding,
+  ComponentCanonicalStringEncoding encoding,
 ) {
   RangeError.checkNotNegative(pointer, 'pointer');
   _checkU32(canonicalLength, 'length');
@@ -87,9 +87,9 @@ String readWASIComponentCanonicalString(
   _checkMemoryRange(bytes, pointer, byteLength, 'pointer + length');
   final slice = Uint8List.sublistView(bytes, pointer, pointer + byteLength);
   return switch (encoding) {
-    WASIComponentCanonicalStringEncoding.utf8 => utf8.decode(slice),
-    WASIComponentCanonicalStringEncoding.utf16 => _decodeUtf16Le(slice),
-    WASIComponentCanonicalStringEncoding.latin1Utf16 =>
+    ComponentCanonicalStringEncoding.utf8 => utf8.decode(slice),
+    ComponentCanonicalStringEncoding.utf16 => _decodeUtf16Le(slice),
+    ComponentCanonicalStringEncoding.latin1Utf16 =>
       _isLatin1Utf16Tagged(canonicalLength)
           ? _decodeUtf16Le(slice)
           : String.fromCharCodes(slice),
@@ -97,16 +97,16 @@ String readWASIComponentCanonicalString(
 }
 
 /// Reads a canonical `(ptr, len)` string record from [memory].
-String readWASIComponentCanonicalStringRecord(
+String readComponentCanonicalStringRecord(
   wasm.Memory memory,
   int pointer,
-  WASIComponentCanonicalStringEncoding encoding,
+  ComponentCanonicalStringEncoding encoding,
 ) {
-  checkWASIComponentCanonicalStringRecordRange(memory, pointer, 1);
+  checkComponentCanonicalStringRecordRange(memory, pointer, 1);
   final data = ByteData.view(memory.buffer);
   final stringPointer = data.getUint32(pointer, Endian.little);
   final canonicalLength = data.getUint32(pointer + 4, Endian.little);
-  return readWASIComponentCanonicalString(
+  return readComponentCanonicalString(
     memory,
     stringPointer,
     canonicalLength,
@@ -115,7 +115,7 @@ String readWASIComponentCanonicalStringRecord(
 }
 
 /// Validates that [elementCount] contiguous `(ptr, len)` records fit in memory.
-void checkWASIComponentCanonicalStringRecordRange(
+void checkComponentCanonicalStringRecordRange(
   wasm.Memory memory,
   int pointer,
   int elementCount,
@@ -133,11 +133,11 @@ void checkWASIComponentCanonicalStringRecordRange(
 }
 
 /// Writes a canonical string payload into [memory] through [realloc].
-WASIComponentMemoryString writeWASIComponentCanonicalString(
+ComponentMemoryString writeComponentCanonicalString(
   wasm.Memory memory,
-  WASIComponentCanonicalRealloc realloc,
+  ComponentCanonicalRealloc realloc,
   String value,
-  WASIComponentCanonicalStringEncoding encoding,
+  ComponentCanonicalStringEncoding encoding,
 ) {
   final encoded = _encodeCanonicalString(value, encoding);
   final pointer = realloc(0, 0, encoded.alignment, encoded.bytes.length);
@@ -147,7 +147,7 @@ WASIComponentMemoryString writeWASIComponentCanonicalString(
   final bytes = Uint8List.view(memory.buffer);
   _checkMemoryRange(bytes, pointer, encoded.bytes.length, 'pointer + length');
   bytes.setRange(pointer, pointer + encoded.bytes.length, encoded.bytes);
-  return WASIComponentMemoryString(
+  return ComponentMemoryString(
     pointer: pointer,
     canonicalLength: encoded.canonicalLength,
     byteLength: encoded.bytes.length,
@@ -155,10 +155,10 @@ WASIComponentMemoryString writeWASIComponentCanonicalString(
 }
 
 /// Writes a canonical `(ptr, len)` string record into [memory].
-void writeWASIComponentMemoryStringRecord(
+void writeComponentMemoryStringRecord(
   wasm.Memory memory,
   int pointer,
-  WASIComponentMemoryString result,
+  ComponentMemoryString result,
 ) {
   RangeError.checkNotNegative(pointer, 'pointer');
   _checkAligned(pointer, _memoryStringRecordAlignment, 'pointer');
@@ -176,22 +176,22 @@ void writeWASIComponentMemoryStringRecord(
   data.setUint32(pointer + 4, result.canonicalLength, Endian.little);
 }
 
-int _canonicalStringAlignment(WASIComponentCanonicalStringEncoding encoding) {
+int _canonicalStringAlignment(ComponentCanonicalStringEncoding encoding) {
   return switch (encoding) {
-    WASIComponentCanonicalStringEncoding.utf8 => 1,
-    WASIComponentCanonicalStringEncoding.utf16 => 2,
-    WASIComponentCanonicalStringEncoding.latin1Utf16 => 2,
+    ComponentCanonicalStringEncoding.utf8 => 1,
+    ComponentCanonicalStringEncoding.utf16 => 2,
+    ComponentCanonicalStringEncoding.latin1Utf16 => 2,
   };
 }
 
 int _canonicalStringByteLength(
   int canonicalLength,
-  WASIComponentCanonicalStringEncoding encoding,
+  ComponentCanonicalStringEncoding encoding,
 ) {
   return switch (encoding) {
-    WASIComponentCanonicalStringEncoding.utf8 => canonicalLength,
-    WASIComponentCanonicalStringEncoding.utf16 => canonicalLength * 2,
-    WASIComponentCanonicalStringEncoding.latin1Utf16 =>
+    ComponentCanonicalStringEncoding.utf8 => canonicalLength,
+    ComponentCanonicalStringEncoding.utf16 => canonicalLength * 2,
+    ComponentCanonicalStringEncoding.latin1Utf16 =>
       _isLatin1Utf16Tagged(canonicalLength)
           ? (canonicalLength & _latin1Utf16LengthMask) * 2
           : canonicalLength,
@@ -200,13 +200,14 @@ int _canonicalStringByteLength(
 
 _EncodedCanonicalString _encodeCanonicalString(
   String value,
-  WASIComponentCanonicalStringEncoding encoding,
+  ComponentCanonicalStringEncoding encoding,
 ) {
   return switch (encoding) {
-    WASIComponentCanonicalStringEncoding.utf8 => _encodeUtf8String(value),
-    WASIComponentCanonicalStringEncoding.utf16 => _encodeUtf16String(value),
-    WASIComponentCanonicalStringEncoding.latin1Utf16 =>
-      _encodeLatin1Utf16String(value),
+    ComponentCanonicalStringEncoding.utf8 => _encodeUtf8String(value),
+    ComponentCanonicalStringEncoding.utf16 => _encodeUtf16String(value),
+    ComponentCanonicalStringEncoding.latin1Utf16 => _encodeLatin1Utf16String(
+      value,
+    ),
   };
 }
 

@@ -11,17 +11,14 @@ import 'package:wasd/src/component/model.dart';
 void main() {
   group('WIT escaped identifier adapters', () {
     test('binds canonical keyword names and parameter labels', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface demo {
   %type: func(%flags: u32);
   %interface: func(%type: string);
 }
 world command { import demo; }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
-        document,
-        document.worlds.single,
-      );
+      final functions = witWorldFunctions(document, document.worlds.single);
       expect(functions.map((f) => f.qualifiedName), [
         'demo.type',
         'demo.interface',
@@ -30,7 +27,7 @@ world command { import demo; }
         'flags',
         'type',
       ]);
-      final program = WASIComponentWitAdapterProgram.bind(
+      final program = WitAdapterProgram.bind(
         functions,
         imports: {'demo.type': (_) => null, 'demo.interface': (_) => null},
       );
@@ -39,18 +36,15 @@ world command { import demo; }
     });
 
     test('resolves escaped resource references to their declaring owner', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface demo {
   resource token;
   inspect: func(value: borrow<%token>) -> %token;
 }
 world command { import demo; }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
-        document,
-        document.worlds.single,
-      );
-      expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+      final functions = witWorldFunctions(document, document.worlds.single);
+      expect(witAdapterBindingErrors(functions), isEmpty);
       final owner = document.interfaces.single.resources.single;
       final signature = functions.single.signature;
       expect(signature.params.single.type.resourceIdentity, same(owner));
@@ -64,7 +58,7 @@ world command { import demo; }
       test(
         'keeps explicit primitive-name aliases distinct imported=$imported',
         () {
-          final document = WASIComponentWitDocument.parse('''
+          final document = WitDocument.parse('''
 ${imported ? 'interface types { type %u32 = string; }' : ''}
 interface values {
   ${imported ? 'use types.{%u32};' : 'type %u32 = string;'}
@@ -72,25 +66,22 @@ interface values {
 }
 world command { import values; }
 ''');
-          final functions = wasiComponentWitWorldFunctions(
-            document,
-            document.worlds.single,
-          );
-          expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+          final functions = witWorldFunctions(document, document.worlds.single);
+          expect(witAdapterBindingErrors(functions), isEmpty);
           final signature = functions.single.signature;
           expect(
             signature.params[0].type.primitive,
-            WasmComponentPrimitiveValueType.string,
+            ComponentPrimitiveValueType.string,
           );
           expect(
             signature.params[1].type.primitive,
-            WasmComponentPrimitiveValueType.u32,
+            ComponentPrimitiveValueType.u32,
           );
           expect(
             signature.result!.primitive,
-            WasmComponentPrimitiveValueType.string,
+            ComponentPrimitiveValueType.string,
           );
-          final program = WASIComponentWitAdapterProgram.bind(
+          final program = WitAdapterProgram.bind(
             functions,
             imports: {'values.inspect': (args) => args.first},
           );
@@ -105,7 +96,7 @@ world command { import values; }
 
     for (final key in ['demo.type', 'demo.%type']) {
       test('accepts the callback spelling $key for canonical invocation', () {
-        final program = WASIComponentWitAdapterProgram.bind(
+        final program = WitAdapterProgram.bind(
           _escapedCallbackFunctions(),
           imports: {key: (args) => args.single},
         );
@@ -119,7 +110,7 @@ world command { import values; }
         Object? first(List<Object?> _) => 11;
         Object? second(List<Object?> _) => 22;
         expect(
-          () => WASIComponentWitAdapterProgram.bind(
+          () => WitAdapterProgram.bind(
             _escapedCallbackFunctions(),
             imports: reversed
                 ? {'demo.%type': second, 'demo.type': first}
@@ -132,7 +123,7 @@ world command { import values; }
 
     test('accepts callback aliases that refer to the identical function', () {
       Object? callback(List<Object?> args) => args.single;
-      final program = WASIComponentWitAdapterProgram.bind(
+      final program = WitAdapterProgram.bind(
         _escapedCallbackFunctions(),
         imports: {'demo.type': callback, 'demo.%type': callback},
       );
@@ -144,7 +135,7 @@ world command { import values; }
   group('WIT constructor identities', () {
     for (final isStatic in [false, true]) {
       test('invokes separate constructor callbacks static=$isStatic', () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface demo {
   resource token {
     constructor(value: u32);
@@ -153,10 +144,7 @@ interface demo {
 }
 world command { import demo; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
-          document,
-          document.worlds.single,
-        );
+        final functions = witWorldFunctions(document, document.worlds.single);
         expect(functions.map((function) => function.qualifiedName), [
           'demo.token.constructor',
           'demo.token.%constructor',
@@ -183,10 +171,7 @@ world command { import demo; }
           },
         ]) {
           calls.clear();
-          final program = WASIComponentWitAdapterProgram.bind(
-            functions,
-            imports: callbacks,
-          );
+          final program = WitAdapterProgram.bind(functions, imports: callbacks);
           expect(program.invokeImport('demo.token.constructor', [7]), 41);
           expect(
             program.invokeImport('demo.token.%constructor', [
@@ -214,7 +199,7 @@ world command { import demo; }
     }
 
     test('resolves escaped free constructor and resource-name prefixes', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface %demo {
   %constructor: func(value: u32) -> u32;
   resource %constructor {
@@ -224,8 +209,8 @@ interface %demo {
 }
 world command { import %demo; }
 ''');
-      final program = WASIComponentWitAdapterProgram.bind(
-        wasiComponentWitWorldFunctions(document, document.worlds.single),
+      final program = WitAdapterProgram.bind(
+        witWorldFunctions(document, document.worlds.single),
         imports: {
           '%demo.%constructor': (args) => args.single,
           '%demo.%constructor.constructor': (args) =>
@@ -243,12 +228,12 @@ world command { import %demo; }
     test(
       'never treats an absent constructor method as a resource constructor',
       () async {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface demo { resource token { constructor(); } }
 world command { import demo; }
 ''');
-        final program = WASIComponentWitAdapterProgram.bind(
-          wasiComponentWitWorldFunctions(document, document.worlds.single),
+        final program = WitAdapterProgram.bind(
+          witWorldFunctions(document, document.worlds.single),
           imports: {'demo.token.constructor': (_) => 41},
         );
         expect(program.invokeImport('demo.token.constructor', []), 41);
@@ -266,14 +251,11 @@ world command { import demo; }
     );
 
     test('free constructor aliases retain same-layer conflict checks', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface demo { %constructor: func() -> u32; }
 world command { import demo; }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
-        document,
-        document.worlds.single,
-      );
+      final functions = witWorldFunctions(document, document.worlds.single);
       Object? first(List<Object?> _) => 1;
       Object? second(List<Object?> _) => 2;
       for (final callbacks in [
@@ -281,14 +263,11 @@ world command { import demo; }
         {'demo.%constructor': second, 'demo.constructor': first},
       ]) {
         expect(
-          () => WASIComponentWitAdapterProgram.bind(
-            functions,
-            imports: callbacks,
-          ),
+          () => WitAdapterProgram.bind(functions, imports: callbacks),
           throwsStateError,
         );
       }
-      final program = WASIComponentWitAdapterProgram.bind(
+      final program = WitAdapterProgram.bind(
         functions,
         imports: {'demo.constructor': first, 'demo.%constructor': first},
       );
@@ -298,7 +277,7 @@ world command { import demo; }
     test(
       'canonical dependency callbacks keep async constructor identities separate',
       () async {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 package probe:constructors@1.0.0;
 interface dep {
   %constructor: async func(value: u32) -> u32;
@@ -310,11 +289,8 @@ interface dep {
 interface api { use dep.{token}; run: func(value: borrow<token>); }
 world command { import api; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
-          document,
-          document.worlds.single,
-        );
-        final callbacks = <String, WASIComponentWitAdapterCallback>{
+        final functions = witWorldFunctions(document, document.worlds.single);
+        final callbacks = <String, WitAdapterCallback>{
           'probe:constructors/dep@1.0.0.%constructor': (args) async =>
               100 + (args.single! as int),
           'probe:constructors/dep@1.0.0.token.constructor': (_) async => 41,
@@ -322,10 +298,7 @@ world command { import api; }
               200 + (args.last! as int),
           'api.run': (_) => null,
         };
-        final program = WASIComponentWitAdapterProgram.bind(
-          functions,
-          imports: callbacks,
-        );
+        final program = WitAdapterProgram.bind(functions, imports: callbacks);
         expect(await program.invokeImportAsync('%dep.%constructor', [7]), 107);
         expect(await program.invokeImportAsync('dep.constructor', [8]), 108);
         expect(
@@ -345,7 +318,7 @@ world command { import api; }
           throwsStateError,
         );
 
-        final overridden = WASIComponentWitAdapterProgram.bind(
+        final overridden = WitAdapterProgram.bind(
           functions,
           imports: {
             ...callbacks,
@@ -369,7 +342,7 @@ world command { import api; }
     );
 
     test('still rejects conflicting aliases of ordinary escaped functions', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface demo {
   %constructor: func() -> u32;
   %type: func() -> u32;
@@ -377,8 +350,8 @@ interface demo {
 world command { import demo; }
 ''');
       expect(
-        () => WASIComponentWitAdapterProgram.bind(
-          wasiComponentWitWorldFunctions(document, document.worlds.single),
+        () => WitAdapterProgram.bind(
+          witWorldFunctions(document, document.worlds.single),
           imports: {
             'demo.%constructor': (_) => 1,
             'demo.type': (_) => 2,
@@ -398,23 +371,20 @@ world command { import demo; }
 
   group('WIT named interface adapters', () {
     test('nested include with can rename a plain empty interface binding', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface store {}
 world base { import cache: store; }
 world middle { include base with { cache as primary } }
 world command { include middle with { primary as renamed } }
 ''');
       expect(
-        wasiComponentWitWorldFunctions(
-          document,
-          document.worldNamed('command')!,
-        ),
+        witWorldFunctions(document, document.worldNamed('command')!),
         isEmpty,
       );
     });
 
     test('invokes distinct labels and keeps external IDs as metadata', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 package acme:db;
 interface store { get: func() -> u32; }
 world command {
@@ -423,7 +393,7 @@ world command {
   export result: store;
 }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
       );
@@ -432,7 +402,7 @@ world command {
         'two.get',
         'result.get',
       ]);
-      final program = WASIComponentWitAdapterProgram.bind(
+      final program = WitAdapterProgram.bind(
         functions,
         imports: {'one.get': (_) => _u32(11), 'two.get': (_) => _u32(22)},
         exports: {'result.get': (_) => _u32(33)},
@@ -444,7 +414,7 @@ world command {
     });
 
     test('include with renames callbacks and preserves interface metadata', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 package acme:db;
 interface store { @external-id("Read") get: func() -> u32; }
 world base { @external-id("DB") import cache: store; }
@@ -453,7 +423,7 @@ world command {
   include base with { cache as renamed }
 }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
       );
@@ -464,7 +434,7 @@ world command {
       expect(functions.last.item.target.text, 'store');
       expect(functions.last.item.externalId, 'DB');
       expect(functions.last.function.externalId, 'Read');
-      final program = WASIComponentWitAdapterProgram.bind(
+      final program = WitAdapterProgram.bind(
         functions,
         imports: {'cache.get': (_) => _u32(1), 'renamed.get': (_) => _u32(2)},
       );
@@ -472,28 +442,25 @@ world command {
     });
 
     test('resolves a named qualified target using its interface path', () {
-      final dependency = WASIComponentWitDocument.parse('''
+      final dependency = WitDocument.parse('''
 package acme:db@1.0.0;
 interface store { get: func() -> u32; }
 ''');
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 world command { import remote: acme:db/store@1.0.0; }
 ''');
       final seen = <String>[];
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
         resolveTarget: (target) {
           seen.add(target);
-          return WASIComponentWitResolvedTarget(
-            document: dependency,
-            memberName: 'store',
-          );
+          return WitResolvedTarget(document: dependency, memberName: 'store');
         },
       );
       expect(seen, ['acme:db/store@1.0.0']);
       expect(functions.single.qualifiedName, 'remote.get');
-      final program = WASIComponentWitAdapterProgram.bind(
+      final program = WitAdapterProgram.bind(
         functions,
         imports: {'remote.get': (_) => 42},
       );
@@ -502,17 +469,14 @@ world command { import remote: acme:db/store@1.0.0; }
 
     test('include with rejects interface names and missing labels', () {
       for (final rename in ['store as other', 'missing as other']) {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface store { get: func() -> u32; }
 world base { import store; }
 world command { include base with { $rename } }
 ''');
         expect(
-          () => wasiComponentWitWorldFunctions(
-            document,
-            document.worldNamed('command')!,
-          ),
-          throwsA(isA<WASIComponentWitTargetResolutionException>()),
+          () => witWorldFunctions(document, document.worldNamed('command')!),
+          throwsA(isA<WitTargetResolutionException>()),
         );
       }
     });
@@ -520,7 +484,7 @@ world command { include base with { $rename } }
     test(
       'copies local resources per named instance and shares used resources',
       () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface shared { resource bucket; }
 interface store {
   use shared.{bucket as shared-bucket};
@@ -530,11 +494,11 @@ interface store {
 world base { import cache: store; }
 world command { include base with { cache as one } import two: store; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
+        final functions = witWorldFunctions(
           document,
           document.worldNamed('command')!,
         );
-        WASIComponentWitFunctionBinding named(String name) =>
+        WitFunctionBinding named(String name) =>
             functions.singleWhere((function) => function.qualifiedName == name);
         final one = named('one.bucket.constructor').signature.result!;
         final two = named('two.bucket.constructor').signature.result!;
@@ -558,7 +522,7 @@ world command { include base with { cache as one } import two: store; }
         final selected = renamed ? 'selected-token' : 'token';
         final bridgeUse = renamed ? 'token as $intermediate' : 'token';
         final apiUse = renamed ? '$intermediate as $selected' : 'token';
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface definitions { resource token; }
 interface bridge { use definitions.{$bridgeUse}; }
 interface api {
@@ -567,11 +531,11 @@ interface api {
 }
 world command { import api; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
+        final functions = witWorldFunctions(
           document,
           document.worldNamed('command')!,
         );
-        expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+        expect(witAdapterBindingErrors(functions), isEmpty);
         final signature = functions.single.signature;
         final borrowed = signature.params.single.type;
         final owned = signature.result!;
@@ -584,7 +548,7 @@ world command { import api; }
         expect(borrowed.isBorrowedResource, isTrue);
         expect(owned.isBorrowedResource, isFalse);
         var calls = 0;
-        final program = WASIComponentWitAdapterProgram.bind(
+        final program = WitAdapterProgram.bind(
           functions,
           imports: {
             'api.roundtrip': (args) {
@@ -604,19 +568,19 @@ world command { import api; }
     }
 
     test('resolves stable io streams error to its declaring resource', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface filesystem {
   use wasi:io/streams@0.2.12.{error as stream-error};
   inspect: func(value: borrow<stream-error>) -> stream-error;
 }
 world command { import filesystem; }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
         resolveTarget: resolveWASIComponentStandardWitTarget,
       );
-      expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+      expect(witAdapterBindingErrors(functions), isEmpty);
       final owner = resolveWASIComponentStandardWitTarget(
         'wasi:io/error@0.2.12',
       )!.document.interfaceNamed('error')!.resourceNamed('error');
@@ -634,7 +598,7 @@ world command { import filesystem; }
     });
 
     test('keeps same-named declaring resources nominally distinct', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface left { resource token; }
 interface right { resource token; }
 interface left-bridge { use left.{token}; }
@@ -647,11 +611,11 @@ interface api {
 }
 world command { import api; }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
       );
-      expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+      expect(witAdapterBindingErrors(functions), isEmpty);
       final signature = functions.single.signature;
       final left = signature.params[0].type.resourceIdentity;
       final right = signature.params[1].type.resourceIdentity;
@@ -670,7 +634,7 @@ world command { import api; }
   type second = first;
 ''';
         final selected = throughUse ? 'imported-token' : 'second';
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 ${throughUse ? 'interface definitions { $definitions }' : ''}
 interface api {
   ${throughUse ? 'use definitions.{second as imported-token};' : definitions}
@@ -678,11 +642,11 @@ interface api {
 }
 world command { import api; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
+        final functions = witWorldFunctions(
           document,
           document.worldNamed('command')!,
         );
-        expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+        expect(witAdapterBindingErrors(functions), isEmpty);
         final owner = document
             .interfaceNamed(throughUse ? 'definitions' : 'api')!
             .resourceNamed('token');
@@ -706,7 +670,7 @@ world command { import api; }
   resource token;
   type handle = $handle<token>;
 ''';
-            final document = WASIComponentWitDocument.parse('''
+            final document = WitDocument.parse('''
 ${throughUse ? 'interface definitions { $definitions }' : ''}
 interface api {
   ${throughUse ? 'use definitions.{handle};' : definitions}
@@ -715,17 +679,17 @@ interface api {
 }
 world command { import api; }
 ''');
-            final functions = wasiComponentWitWorldFunctions(
+            final functions = witWorldFunctions(
               document,
               document.worldNamed('command')!,
             );
-            final errors = wasiComponentWitAdapterBindingErrors(functions);
+            final errors = witAdapterBindingErrors(functions);
             expect(errors, hasLength(1));
             expect(errors.single.function.qualifiedName, 'api.inspect');
             expect(errors.single.reason, isNotEmpty);
             expect(errors.single.reason.length, lessThan(512));
             var calls = 0;
-            final program = WASIComponentWitAdapterProgram.bind(
+            final program = WitAdapterProgram.bind(
               functions,
               imports: {
                 for (final function in functions)
@@ -758,7 +722,7 @@ world command { import api; }
     test(
       'unrenamed borrowed aliases retain the existing owned resource name',
       () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface definitions { resource token; type alias = token; }
 interface api {
   use definitions.{alias};
@@ -766,11 +730,11 @@ interface api {
 }
 world command { import api; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
+        final functions = witWorldFunctions(
           document,
           document.worldNamed('command')!,
         );
-        expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+        expect(witAdapterBindingErrors(functions), isEmpty);
         final signature = functions.single.signature;
         final borrowed = signature.params.single.type;
         final owned = signature.result!;
@@ -785,7 +749,7 @@ world command { import api; }
       test(
         'shares local and qualified package resource views partial=$partial',
         () {
-          final document = WASIComponentWitDocument.parse('''
+          final document = WitDocument.parse('''
 world command {
   import acme:store/front@1.0.0;
   import acme:store/back@1.0.0;
@@ -812,15 +776,15 @@ interface back {
                 ? '$package $back'
                 : '$package $front $back',
           };
-          final functions = wasiComponentWitWorldFunctions(
+          final functions = witWorldFunctions(
             document,
             document.worldNamed('command')!,
-            resolveTarget: (target) => WASIComponentWitResolvedTarget(
-              document: WASIComponentWitDocument.parse(sources[target]!),
+            resolveTarget: (target) => WitResolvedTarget(
+              document: WitDocument.parse(sources[target]!),
               memberName: target.contains('/front@') ? 'front' : 'back',
             ),
           );
-          expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+          expect(witAdapterBindingErrors(functions), isEmpty);
           final via = functions
               .singleWhere(
                 (f) => f.qualifiedName == 'acme:store/front@1.0.0.via',
@@ -840,7 +804,7 @@ interface back {
     }
 
     test('shares qualified resource identity when the resolver reparses', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface api {
   use acme:relay/types@1.0.0.{token};
   use acme:origin/types@2.0.0.{token as other-token};
@@ -869,16 +833,16 @@ package acme:origin@2.0.0;
 interface types { resource token; }
 ''',
       };
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
-        resolveTarget: (target) => WASIComponentWitResolvedTarget(
-          document: WASIComponentWitDocument.parse(sources[target]!),
+        resolveTarget: (target) => WitResolvedTarget(
+          document: WitDocument.parse(sources[target]!),
           memberName: 'types',
         ),
       );
-      expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
-      WASIComponentWitAdapterSignature signature(String name) => functions
+      expect(witAdapterBindingErrors(functions), isEmpty);
+      WitAdapterSignature signature(String name) => functions
           .singleWhere((function) => function.qualifiedName == name)
           .signature;
       final pair = signature('api.pair');
@@ -900,7 +864,7 @@ interface types { resource token; }
     test(
       'fresh qualified resources stay shared across distinct local copies',
       () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface store {
   resource local;
   type local-alias = local;
@@ -910,18 +874,18 @@ interface store {
 }
 world command { import one: store; import two: store; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
+        final functions = witWorldFunctions(
           document,
           document.worldNamed('command')!,
-          resolveTarget: (_) => WASIComponentWitResolvedTarget(
-            document: WASIComponentWitDocument.parse('''
+          resolveTarget: (_) => WitResolvedTarget(
+            document: WitDocument.parse('''
 package acme:origin@1.0.0;
 interface types { resource token; }
 '''),
             memberName: 'types',
           ),
         );
-        expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
+        expect(witAdapterBindingErrors(functions), isEmpty);
         final one = functions[0].signature;
         final two = functions[1].signature;
         final local = one.params[0].type.resourceIdentity;
@@ -941,7 +905,7 @@ interface types { resource token; }
     test('retains local copy identities through cyclic boundary reexports', () {
       // Full WIT validation rejects this interface cycle. The boundary parser
       // accepts it, so its resolved metadata must still keep each local copy.
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface shared { resource token; }
 interface store {
   resource token;
@@ -953,12 +917,12 @@ interface store {
 interface helper { use store.{token}; }
 world command { import one: store; import two: store; }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
       );
-      expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
-      WASIComponentWitAdapterSignature signature(String name) => functions
+      expect(witAdapterBindingErrors(functions), isEmpty);
+      WitAdapterSignature signature(String name) => functions
           .singleWhere((function) => function.qualifiedName == name)
           .signature;
       final one = signature('one.roundtrip');
@@ -979,7 +943,7 @@ world command { import one: store; import two: store; }
     });
 
     test('rejects a qualified cycle when the resolver reparses documents', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface api {
   use acme:first/bridge@1.0.0.{token};
   inspect: func(value: borrow<token>);
@@ -997,20 +961,20 @@ interface bridge { use acme:first/bridge@1.0.0.{token}; }
 ''',
       };
       var resolutions = 0;
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
         resolveTarget: (target) {
           if (++resolutions > 4) {
             throw StateError('Resource cycle did not terminate.');
           }
-          return WASIComponentWitResolvedTarget(
-            document: WASIComponentWitDocument.parse(sources[target]!),
+          return WitResolvedTarget(
+            document: WitDocument.parse(sources[target]!),
             memberName: 'bridge',
           );
         },
       );
-      final errors = wasiComponentWitAdapterBindingErrors(functions);
+      final errors = witAdapterBindingErrors(functions);
       expect(errors, hasLength(1));
       expect(errors.single.reason, contains('recursive'));
       expect(errors.single.reason.length, lessThan(512));
@@ -1050,7 +1014,7 @@ interface bridge { use definitions.{token}; }
       ),
     }.entries) {
       test('rejects ${entry.key} before invoking a callback', () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 ${entry.value.$1}
 interface api {
   use bridge.{token};
@@ -1058,16 +1022,16 @@ interface api {
 }
 world command { import api; }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
+        final functions = witWorldFunctions(
           document,
           document.worldNamed('command')!,
         );
-        final errors = wasiComponentWitAdapterBindingErrors(functions);
+        final errors = witAdapterBindingErrors(functions);
         expect(errors, hasLength(1));
         expect(errors.single.reason, contains(entry.value.$2));
         expect(errors.single.reason.length, lessThan(512));
         var calls = 0;
-        final program = WASIComponentWitAdapterProgram.bind(
+        final program = WitAdapterProgram.bind(
           functions,
           imports: {
             'api.inspect': (_) {
@@ -1102,7 +1066,7 @@ world command { import api; }
       expect(map.itemValues, hasLength(2));
       expect(
         map.itemValues.map(
-          (item) => (item! as WasmComponentValueData).itemValues.first,
+          (item) => (item! as ComponentValueData).itemValues.first,
         ),
         <Object?>['same', 'same'],
       );
@@ -1114,7 +1078,7 @@ world command { import api; }
         calls++;
         return args.single;
       });
-      for (final map in <WasmComponentValueData>[
+      for (final map in <ComponentValueData>[
         _runtimeList(const <Object?>[]),
         _runtimeMap(<Object?>[
           _runtimeList(<Object?>['key', _u32(1)]),
@@ -1124,8 +1088,8 @@ world command { import api; }
           _runtimePair('key', _runtimeList(<Object?>[_u32(-1)])),
         ]),
         _runtimeMap(<Object?>[
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.tuple,
+          ComponentValueData(
+            kind: ComponentValueDataKind.tuple,
             rawBytes: Uint8List(0),
             runtimeItems: const <Object?>['key'],
           ),
@@ -1161,23 +1125,23 @@ world command { import api; }
     });
 
     test('accepts component value tuple entries', () {
-      final map = WasmComponentValueData(
-        kind: WasmComponentValueDataKind.map,
+      final map = ComponentValueData(
+        kind: ComponentValueDataKind.map,
         rawBytes: Uint8List(0),
-        items: <WasmComponentValueData>[
-          WasmComponentValueData(
-            kind: WasmComponentValueDataKind.tuple,
+        items: <ComponentValueData>[
+          ComponentValueData(
+            kind: ComponentValueDataKind.tuple,
             rawBytes: Uint8List(0),
-            items: <WasmComponentValueData>[
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.string,
+            items: <ComponentValueData>[
+              ComponentValueData(
+                kind: ComponentValueDataKind.string,
                 rawBytes: Uint8List(0),
                 string: 'key',
               ),
-              WasmComponentValueData(
-                kind: WasmComponentValueDataKind.list,
+              ComponentValueData(
+                kind: ComponentValueDataKind.list,
                 rawBytes: Uint8List(0),
-                items: <WasmComponentValueData>[_u32(5)],
+                items: <ComponentValueData>[_u32(5)],
               ),
             ],
           ),
@@ -1201,23 +1165,23 @@ world command { import api; }
         accept: (args) => args.single,
         collect: (_) => _runtimeList(const <Object?>[]),
       );
-      final stream = WASIComponentStream<int>('record-stream');
+      final stream = ComponentStream<int>('record-stream');
       final record = _runtimeRecord(<Object?>[stream.readable, _u32(7)]);
 
       final result =
           program.invokeImport('runtime.accept', <Object?>[record])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(result, same(record));
       expect(result.items, isEmpty);
       expect(result.itemValues, hasLength(2));
       expect(result.itemValues.first, same(stream.readable));
-      expect((result.itemValues.last as WasmComponentValueData).integer, 7);
+      expect((result.itemValues.last as ComponentValueData).integer, 7);
     });
 
     test('validates future endpoints inside lists', () {
-      final first = WASIComponentFuture<int>('first-future');
-      final second = WASIComponentFuture<int>('second-future');
+      final first = ComponentFuture<int>('first-future');
+      final second = ComponentFuture<int>('second-future');
       final futures = _runtimeList(<Object?>[first.readable, second.readable]);
       final program = _bindRuntimeCompositeWorld(
         accept: (args) => args.single,
@@ -1226,7 +1190,7 @@ world command { import api; }
 
       final result =
           program.invokeImport('runtime.collect', const <Object?>[])
-              as WasmComponentValueData;
+              as ComponentValueData;
 
       expect(result, same(futures));
       expect(result.items, isEmpty);
@@ -1238,18 +1202,16 @@ world command { import api; }
   });
 }
 
-List<WASIComponentWitFunctionBinding> _escapedCallbackFunctions() {
-  final document = WASIComponentWitDocument.parse('''
+List<WitFunctionBinding> _escapedCallbackFunctions() {
+  final document = WitDocument.parse('''
 interface demo { %type: func(value: u32) -> u32; }
 world command { import demo; }
 ''');
-  return wasiComponentWitWorldFunctions(document, document.worlds.single);
+  return witWorldFunctions(document, document.worlds.single);
 }
 
-WASIComponentWitAdapterProgram _bindMapWorld(
-  WASIComponentWitAdapterCallback update,
-) {
-  final document = WASIComponentWitDocument.parse('''
+WitAdapterProgram _bindMapWorld(WitAdapterCallback update) {
+  final document = WitDocument.parse('''
 interface tables {
   type key = string;
   record batch { values: list<map<key, list<u32>>> }
@@ -1257,36 +1219,36 @@ interface tables {
 }
 world command { import tables; }
 ''');
-  final functions = wasiComponentWitWorldFunctions(
+  final functions = witWorldFunctions(
     document,
     document.worldNamed('command')!,
   );
-  expect(wasiComponentWitAdapterBindingErrors(functions), isEmpty);
-  return WASIComponentWitAdapterProgram.bind(
+  expect(witAdapterBindingErrors(functions), isEmpty);
+  return WitAdapterProgram.bind(
     functions,
-    imports: <String, WASIComponentWitAdapterCallback>{'tables.update': update},
+    imports: <String, WitAdapterCallback>{'tables.update': update},
   );
 }
 
-WasmComponentValueData _runtimeMap(List<Object?> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.map,
+ComponentValueData _runtimeMap(List<Object?> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.map,
     rawBytes: Uint8List(0),
     runtimeItems: List<Object?>.unmodifiable(items),
   );
 }
 
-WasmComponentValueData _runtimePair(Object? key, Object? value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.tuple,
+ComponentValueData _runtimePair(Object? key, Object? value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.tuple,
     rawBytes: Uint8List(0),
     runtimeItems: <Object?>[key, value],
   );
 }
 
-WASIComponentWitAdapterProgram _bindRuntimeCompositeWorld({
-  required WASIComponentWitAdapterCallback accept,
-  required WASIComponentWitAdapterCallback collect,
+WitAdapterProgram _bindRuntimeCompositeWorld({
+  required WitAdapterCallback accept,
+  required WitAdapterCallback collect,
 }) {
   const source = '''
 package acme:runtime@0.3.0;
@@ -1306,37 +1268,37 @@ world command {
 }
 ''';
   final plan = WASIPreview3ComponentHost().prepareWitWorld(
-    WASIComponentWitDocument.parse(source),
+    WitDocument.parse(source),
     worldName: 'command',
   );
   expect(plan.canBindAdapters, isTrue, reason: plan.bindingErrors.toString());
   return plan.bindAdapters(
-    imports: <String, WASIComponentWitAdapterCallback>{
+    imports: <String, WitAdapterCallback>{
       'runtime.accept': accept,
       'runtime.collect': collect,
     },
   );
 }
 
-WasmComponentValueData _runtimeRecord(List<Object?> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.record,
+ComponentValueData _runtimeRecord(List<Object?> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.record,
     rawBytes: Uint8List(0),
     runtimeItems: List<Object?>.unmodifiable(items),
   );
 }
 
-WasmComponentValueData _runtimeList(List<Object?> items) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _runtimeList(List<Object?> items) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
     runtimeItems: List<Object?>.unmodifiable(items),
   );
 }
 
-WasmComponentValueData _u32(int value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _u32(int value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );

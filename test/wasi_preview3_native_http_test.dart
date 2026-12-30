@@ -35,7 +35,7 @@ void main() {
 
       final host = WASIPreview3NativeHttpHost();
       addTearDown(host.close);
-      final body = WASIComponentStream<int>('request-body');
+      final body = ComponentStream<int>('request-body');
       body.writable.writeAll(<int>[1, 2, 3, 4]);
       body.writable.close();
       final requestAndTransmission =
@@ -48,8 +48,7 @@ void main() {
               as List<Object?>;
       final request = requestAndTransmission.first! as int;
       final transmission =
-          requestAndTransmission[1]!
-              as WASIComponentFuture<WasmComponentValueData>;
+          requestAndTransmission[1]! as ComponentFuture<ComponentValueData>;
       _expectOk(
         host.imports['wasi:http/types@0.3.0.request.set-method']!(<Object?>[
           request,
@@ -126,7 +125,7 @@ void main() {
           ],
         ),
       );
-      final trailers = WASIComponentFuture<WasmComponentValueData>('trailers');
+      final trailers = ComponentFuture<ComponentValueData>('trailers');
       trailers.writable.complete(_ok(_some(_integer(trailerFields))));
       final created =
           host.imports['wasi:http/types@0.3.0.request.new']!(<Object?>[
@@ -167,7 +166,7 @@ void main() {
 
       final host = WASIPreview3NativeHttpHost();
       addTearDown(host.close);
-      final body = WASIComponentStream<int>('short-request-body');
+      final body = ComponentStream<int>('short-request-body');
       body.writable
         ..write(1)
         ..close();
@@ -186,8 +185,7 @@ void main() {
               ])!
               as List<Object?>;
       final request = created.first! as int;
-      final transmission =
-          created[1]! as WASIComponentFuture<WasmComponentValueData>;
+      final transmission = created[1]! as ComponentFuture<ComponentValueData>;
       _setTarget(host, request, server.port);
 
       final sent = _result(
@@ -221,7 +219,7 @@ void main() {
 
     final host = WASIPreview3NativeHttpHost();
     addTearDown(host.close);
-    final body = WASIComponentStream<int>(
+    final body = ComponentStream<int>(
       'dropped-request-body',
       maxBufferedElements: 0,
     );
@@ -234,13 +232,12 @@ void main() {
             ])!
             as List<Object?>;
     final request = created.first! as int;
-    final transmission =
-        created[1]! as WASIComponentFuture<WasmComponentValueData>;
+    final transmission = created[1]! as ComponentFuture<ComponentValueData>;
     _setTarget(host, request, server.port);
 
     final pendingSend =
         host.imports['wasi:http/client@0.3.0.send']!(<Object?>[request])
-            as Future<WasmComponentValueData>;
+            as Future<ComponentValueData>;
     await Future<void>.delayed(Duration.zero);
     body.writable.drop();
     final sent = _result(await pendingSend);
@@ -260,7 +257,7 @@ void main() {
         client: _TestHttpClient(ioRequest),
       );
       addTearDown(host.close);
-      final body = WASIComponentStream<Object?>('malformed-request-body');
+      final body = ComponentStream<Object?>('malformed-request-body');
       body.writable
         ..write('not-a-byte')
         ..close();
@@ -273,8 +270,7 @@ void main() {
               ])!
               as List<Object?>;
       final request = created.first! as int;
-      final transmission =
-          created[1]! as WASIComponentFuture<WasmComponentValueData>;
+      final transmission = created[1]! as ComponentFuture<ComponentValueData>;
       _setTarget(host, request, 80);
 
       final sent = _result(
@@ -594,7 +590,7 @@ void _setTarget(WASIPreview3HttpHost host, int request, int port) {
   );
 }
 
-Future<List<int>> _drain(WASIComponentStream<int> stream) async {
+Future<List<int>> _drain(ComponentStream<int> stream) async {
   final bytes = <int>[];
   while (true) {
     final chunk = await stream.readable.readWhenAvailable(8192);
@@ -609,15 +605,15 @@ void _expectOk(Object? value) {
   expect(_result(value).isOk, isTrue);
 }
 
-WASIComponentFuture<WasmComponentValueData> _trailersFuture() {
-  final future = WASIComponentFuture<WasmComponentValueData>('trailers');
+ComponentFuture<ComponentValueData> _trailersFuture() {
+  final future = ComponentFuture<ComponentValueData>('trailers');
   future.writable.complete(_ok(_none()));
   return future;
 }
 
-WasmComponentValueData _ok(WasmComponentValueData? payload) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _ok(ComponentValueData? payload) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
@@ -626,9 +622,9 @@ WasmComponentValueData _ok(WasmComponentValueData? payload) {
   );
 }
 
-WasmComponentValueData _none() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
@@ -636,9 +632,9 @@ WasmComponentValueData _none() {
   );
 }
 
-WasmComponentValueData _some(WasmComponentValueData payload) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _some(ComponentValueData payload) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
@@ -647,9 +643,9 @@ WasmComponentValueData _some(WasmComponentValueData payload) {
   );
 }
 
-WasmComponentValueData _somePayload(Object payload) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _somePayload(Object payload) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
@@ -658,51 +654,51 @@ WasmComponentValueData _somePayload(Object payload) {
   );
 }
 
-WasmComponentValueData _variant(String label, int index) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+ComponentValueData _variant(String label, int index) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
   );
 }
 
-WasmComponentValueData _string(String value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.string,
+ComponentValueData _string(String value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.string,
     rawBytes: Uint8List(0),
     string: value,
   );
 }
 
-WasmComponentValueData _integer(Object value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integer(Object value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );
 }
 
-WasmComponentValueData _result(Object? value) {
-  final data = value! as WasmComponentValueData;
-  expect(data.kind, WasmComponentValueDataKind.result);
+ComponentValueData _result(Object? value) {
+  final data = value! as ComponentValueData;
+  expect(data.kind, ComponentValueDataKind.result);
   return data;
 }
 
-WasmComponentValueData _option(Object? value) {
-  final data = value! as WasmComponentValueData;
-  expect(data.kind, WasmComponentValueDataKind.option);
+ComponentValueData _option(Object? value) {
+  final data = value! as ComponentValueData;
+  expect(data.kind, ComponentValueDataKind.option);
   return data;
 }
 
-WasmComponentValueData _variantData(Object? value) {
-  final data = value! as WasmComponentValueData;
-  expect(data.kind, WasmComponentValueDataKind.variant);
+ComponentValueData _variantData(Object? value) {
+  final data = value! as ComponentValueData;
+  expect(data.kind, ComponentValueDataKind.variant);
   return data;
 }
 
 int _handle(Object? value) {
-  final data = value! as WasmComponentValueData;
+  final data = value! as ComponentValueData;
   return (data.integer! as num).toInt();
 }
 

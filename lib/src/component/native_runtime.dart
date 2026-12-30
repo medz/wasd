@@ -32,9 +32,9 @@ import 'resource_trap.dart';
 final _coreStartKey = Object();
 
 /// A Component Model link or execution error.
-base class WasmComponentExecutionException implements Exception {
+base class ComponentExecutionException implements Exception {
   /// Describes the failed operation.
-  const WasmComponentExecutionException(this.message);
+  const ComponentExecutionException(this.message);
 
   /// Human-readable failure message.
   final String message;
@@ -48,17 +48,17 @@ base class WasmComponentExecutionException implements Exception {
 /// Calls initialize the component once. Keep the runtime alive while consuming
 /// guest streams. Call [settle] after the last invocation and [dispose] when
 /// finished, including after an error.
-abstract interface class WasmComponentRuntime {
+abstract interface class ComponentRuntime {
   /// Creates a runtime for [component] without requiring a WASI profile.
   ///
   /// [imports] binds a function name or an `interface.function` key to a
   /// synchronous or asynchronous callback. A Core start must be synchronous
   /// and cannot invoke these callbacks. All nested Core modules use [store].
-  factory WasmComponentRuntime({
-    required WasmComponent component,
+  factory ComponentRuntime({
+    required Component component,
     WasmStore? store,
     Map<String, FutureOr<Object?> Function(List<Object?>)> imports,
-  }) = ComponentRuntime;
+  }) = LinkedComponent;
 
   /// Instantiates the component once, including its start and nested starts.
   Future<void> initialize();
@@ -105,33 +105,32 @@ final class ComponentLinker {
   final WasmStore? store;
 
   /// Host for canonical resources and asynchronous operations.
-  final WASIComponentHost host;
+  final ComponentHost host;
 
   /// Imported function callbacks.
-  final Map<String, WASIComponentWitAdapterCallback> imports;
+  final Map<String, WitAdapterCallback> imports;
 
   /// Prepares an already validated component.
-  final WASIComponentHostBindingPlan Function(WasmComponent) prepare;
+  final ComponentHostBindingPlan Function(Component) prepare;
 
   /// Resolves imported resource types in this host.
-  final WASIComponentResourceType<Object>? Function(String, String)?
-  resourceType;
+  final ComponentResourceType<Object>? Function(String, String)? resourceType;
 
   /// Synchronous import support.
   final ComponentImportMode mode;
 }
 
 /// Core-backed executor used by the generic and versioned entrypoints.
-final class ComponentRuntime implements WasmComponentRuntime {
+final class LinkedComponent implements ComponentRuntime {
   /// Creates an unversioned runtime, optionally sharing a caller-owned host.
-  factory ComponentRuntime({
-    required WasmComponent component,
-    WASIComponentHost? host,
+  factory LinkedComponent({
+    required Component component,
+    ComponentHost? host,
     WasmStore? store,
-    Map<String, WASIComponentWitAdapterCallback> imports = const {},
+    Map<String, WitAdapterCallback> imports = const {},
   }) {
-    final environment = host ?? WASIComponentHost();
-    return ComponentRuntime.linked(
+    final environment = host ?? ComponentHost();
+    return LinkedComponent.linked(
       component: component,
       linker: ComponentLinker(
         host: environment,
@@ -144,7 +143,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
   }
 
   /// Creates a root instance with a custom linker.
-  ComponentRuntime.linked({
+  LinkedComponent.linked({
     required this.component,
     required ComponentLinker linker,
   }) : _linker = linker,
@@ -152,10 +151,10 @@ final class ComponentRuntime implements WasmComponentRuntime {
        _outerRuntime = null,
        _parentStore = null;
 
-  ComponentRuntime._nested({
+  LinkedComponent._nested({
     required this.component,
-    required ComponentRuntime parent,
-    required ComponentRuntime outerRuntime,
+    required LinkedComponent parent,
+    required LinkedComponent outerRuntime,
     required _NestedComponentArguments arguments,
   }) : _linker = parent._linker,
        _nestedArguments = arguments,
@@ -163,16 +162,15 @@ final class ComponentRuntime implements WasmComponentRuntime {
        _parentStore = parent._store;
 
   /// Component decoded for this execution.
-  final WasmComponent component;
+  final Component component;
   final ComponentLinker _linker;
-  final ComponentRuntime? _outerRuntime;
-  final WASIComponentGuestStore? _parentStore;
-  late final WASIComponentGuestStore _store =
-      _parentStore ?? WASIComponentGuestStore();
+  final LinkedComponent? _outerRuntime;
+  final ComponentGuestStore? _parentStore;
+  late final ComponentGuestStore _store = _parentStore ?? ComponentGuestStore();
   final _NestedComponentArguments? _nestedArguments;
 
   /// Host shared by nested instances.
-  WASIComponentHost get host => _linker.host;
+  ComponentHost get host => _linker.host;
 
   final _liftDefinitionKey = Object();
   final _threadGroupKey = Object();
@@ -187,55 +185,47 @@ final class ComponentRuntime implements WasmComponentRuntime {
   final List<_ComponentFunction> _componentFunctions = <_ComponentFunction>[];
   final List<_ComponentInstance> _componentInstances = <_ComponentInstance>[];
   final List<_ComponentDefinition> _components = [];
-  final List<WasmComponentTypeDefinition> _visibleTypes =
-      <WasmComponentTypeDefinition>[];
+  final List<ComponentTypeDefinition> _visibleTypes =
+      <ComponentTypeDefinition>[];
   final List<String?> _visibleResourceTypeNames = <String?>[];
-  final List<WASIComponentCanonicalResourceIdentity?> _visibleResources = [];
-  final Map<
-    WasmComponentTypeDefinitionContext,
-    WASIComponentCanonicalResourceIdentity
-  >
+  final List<ComponentCanonicalResourceIdentity?> _visibleResources = [];
+  final Map<ComponentTypeDefinitionContext, ComponentCanonicalResourceIdentity>
   _resourceIdentities = {};
-  final Map<WASIComponentCanonicalResourceIdentity, String> _resourceTypeNames =
-      {};
-  final Map<String, WASIComponentCanonicalResourceIdentity> _exportedResources =
-      {};
-  final Map<int, WASIComponentCanonicalAdapterPlan> _runtimeAdapterPlans = {};
-  final List<WASIComponentCanonicalResourceIdentity> _hostResourceIdentities =
-      [];
-  late final WASIComponentCanonicalHandles _handles =
-      WASIComponentCanonicalHandles(
-        table: host.table,
-        errorContexts: host.canonicalHost.errorContextHost,
-        contextHost: host.canonicalHost.contextHost,
-        resourceIdentity: _runtimeResourceIdentity,
-        adapterResourceIdentity: _adapterResourceIdentity,
-        collectErrorCarriers: _collectAdapterErrorCarriers,
-      );
+  final Map<ComponentCanonicalResourceIdentity, String> _resourceTypeNames = {};
+  final Map<String, ComponentCanonicalResourceIdentity> _exportedResources = {};
+  final Map<int, ComponentCanonicalAdapterPlan> _runtimeAdapterPlans = {};
+  final List<ComponentCanonicalResourceIdentity> _hostResourceIdentities = [];
+  late final ComponentCanonicalHandles _handles = ComponentCanonicalHandles(
+    table: host.table,
+    errorContexts: host.canonicalHost.errorContextHost,
+    contextHost: host.canonicalHost.contextHost,
+    resourceIdentity: _runtimeResourceIdentity,
+    adapterResourceIdentity: _adapterResourceIdentity,
+    collectErrorCarriers: _collectAdapterErrorCarriers,
+  );
   final Map<String, _ComponentFunction> _exportedFunctions =
       <String, _ComponentFunction>{};
   final Map<String, _ComponentInstance> _exportedInstances =
       <String, _ComponentInstance>{};
   final Map<String, _ComponentDefinition> _exportedComponents = {};
   final Map<String, ValidatedModule> _exportedCoreModules = {};
-  final Map<String, WasmComponentTypeDefinition> _exportedTypes = {};
+  final Map<String, ComponentTypeDefinition> _exportedTypes = {};
   final Map<String, String> _exportedResourceTypeNames = {};
   final Map<ir_memory.WasmMemory, native_memory.Memory> _memoryWrappers =
       <ir_memory.WasmMemory, native_memory.Memory>{};
-  final Map<int, WASIComponentCanonicalAdapterCallback> _adapterCoreCallbacks =
-      <int, WASIComponentCanonicalAdapterCallback>{};
-  final Map<int, WASIComponentCanonicalAdapterCallback>
-  _synchronousAdapterCoreCallbacks =
-      <int, WASIComponentCanonicalAdapterCallback>{};
-  final Map<int, WASIComponentCanonicalAdapterCallback>
-  _adapterComponentCallbacks = <int, WASIComponentCanonicalAdapterCallback>{};
-  final Map<int, WASIComponentCanonicalAdapterCallback>
+  final Map<int, ComponentCanonicalAdapterCallback> _adapterCoreCallbacks =
+      <int, ComponentCanonicalAdapterCallback>{};
+  final Map<int, ComponentCanonicalAdapterCallback>
+  _synchronousAdapterCoreCallbacks = <int, ComponentCanonicalAdapterCallback>{};
+  final Map<int, ComponentCanonicalAdapterCallback> _adapterComponentCallbacks =
+      <int, ComponentCanonicalAdapterCallback>{};
+  final Map<int, ComponentCanonicalAdapterCallback>
   _synchronousAdapterComponentCallbacks =
-      <int, WASIComponentCanonicalAdapterCallback>{};
+      <int, ComponentCanonicalAdapterCallback>{};
 
-  late final WASIComponentHostBinding _binding;
-  late final WASIComponentCanonicalAdapterProgram _adapterProgram;
-  late final WASIComponentCanonicalAdapterProgram _synchronousAdapterProgram;
+  late final ComponentHostBinding _binding;
+  late final ComponentCanonicalAdapterProgram _adapterProgram;
+  late final ComponentCanonicalAdapterProgram _synchronousAdapterProgram;
   var _decodedTypeDefinitionCount = 0;
   var _initialized = false;
   Future<void>? _initialization;
@@ -247,7 +237,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
     if (_initialized) return _initialization!;
     if (Zone.current[this] == true) {
       return Future<void>.error(
-        const WasmComponentExecutionException(
+        const ComponentExecutionException(
           'Reentrant Component initialization is not supported.',
         ),
       );
@@ -292,7 +282,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
     await initialize();
     final function = _exportedFunction(name, interface);
     if (function == null) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Component function export `${interface == null ? name : '$interface.$name'}` not found.',
       );
     }
@@ -336,14 +326,14 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   void _checkHostResourceIdentities() {
     if (_hostResourceIdentities.any((identity) => identity.type == null)) {
-      throw const WasmComponentExecutionException(
+      throw const ComponentExecutionException(
         'Unregistered abstract host resource: alias its provider type and bind that component type index with resourceHost.defineResourceType before execution.',
       );
     }
   }
 
   void _bindRegisteredHostResource(
-    WASIComponentCanonicalResourceIdentity? identity,
+    ComponentCanonicalResourceIdentity? identity,
     int index,
   ) {
     if (identity == null || identity.type != null) return;
@@ -353,7 +343,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
   }
 
   void _addVisibleResourceIdentity(
-    WASIComponentCanonicalResourceIdentity? identity,
+    ComponentCanonicalResourceIdentity? identity,
   ) {
     final index = _visibleResources.length;
     _visibleResources.add(identity);
@@ -380,7 +370,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
     _initializeAdapterCallbacks(plan.adapterPlans);
     plan.bindCanonicalHandles((bindings) {
       _handles.asyncBindings = bindings;
-      if (bindings is WASIComponentAsyncValueBindingSet) {
+      if (bindings is ComponentAsyncValueBindingSet) {
         _handles.bindAsyncValues(
           bindings,
           plan.asyncValueBindings,
@@ -389,9 +379,9 @@ final class ComponentRuntime implements WasmComponentRuntime {
       }
       for (final binding in plan.asyncValueBindings) {
         _handles.endpointKinds[binding.componentTypeIndex] =
-            binding.kind == WASIComponentAsyncValueBindingKind.stream
-            ? WASIComponentCanonicalHandleKind.streamReadable
-            : WASIComponentCanonicalHandleKind.futureReadable;
+            binding.kind == ComponentAsyncValueBindingKind.stream
+            ? ComponentCanonicalHandleKind.streamReadable
+            : ComponentCanonicalHandleKind.futureReadable;
       }
       return _handles;
     });
@@ -428,10 +418,10 @@ final class ComponentRuntime implements WasmComponentRuntime {
     );
   }
 
-  WASIComponentHostBindingPlan _checkComponent() {
+  ComponentHostBindingPlan _checkComponent() {
     final validationErrors = component.validate();
     if (validationErrors.isNotEmpty) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         _formatErrors(
           'wasd-component-runtime validation failed',
           validationErrors,
@@ -440,14 +430,14 @@ final class ComponentRuntime implements WasmComponentRuntime {
     }
     for (final type in component.componentTypeIndexDefinitions) {
       if (type.resource?.isAsync == true) {
-        throw const WasmComponentExecutionException(
+        throw const ComponentExecutionException(
           'Asynchronous resource destructors are not executable yet.',
         );
       }
     }
     final plan = _linker.prepare(component).withScheduler(_scheduleThread);
     if (plan.canBindWithAdapters) return plan;
-    throw WasmComponentExecutionException(
+    throw ComponentExecutionException(
       _formatErrors('wasd-component-runtime bind preflight failed', [
         ...plan.unsupportedDefinitions,
         ...plan.bindingErrors,
@@ -455,17 +445,15 @@ final class ComponentRuntime implements WasmComponentRuntime {
     );
   }
 
-  void _initializeAdapterCallbacks(
-    List<WASIComponentCanonicalAdapterPlan> plans,
-  ) {
+  void _initializeAdapterCallbacks(List<ComponentCanonicalAdapterPlan> plans) {
     for (final plan in plans) {
       switch (plan.kind) {
-        case WasmComponentCanonicalKind.lift:
+        case ComponentCanonicalKind.lift:
           final index = plan.definition.coreFunctionIndex;
           if (index != null) {
             _adapterCoreCallbacks[index] = (args) {
               if (index < 0 || index >= _coreFunctions.length) {
-                throw WasmComponentExecutionException(
+                throw ComponentExecutionException(
                   'Canonical lift references unavailable core function $index.',
                 );
               }
@@ -473,7 +461,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
             };
             _synchronousAdapterCoreCallbacks[index] = (args) {
               if (index < 0 || index >= _coreFunctions.length) {
-                throw WasmComponentExecutionException(
+                throw ComponentExecutionException(
                   'Canonical lift references unavailable core function $index.',
                 );
               }
@@ -485,7 +473,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
             _adapterCoreCallbacks[postReturnIndex] = (args) {
               if (postReturnIndex < 0 ||
                   postReturnIndex >= _coreFunctions.length) {
-                throw WasmComponentExecutionException(
+                throw ComponentExecutionException(
                   'Canonical lift references unavailable post-return core '
                   'function $postReturnIndex.',
                 );
@@ -495,7 +483,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
             _synchronousAdapterCoreCallbacks[postReturnIndex] = (args) {
               if (postReturnIndex < 0 ||
                   postReturnIndex >= _coreFunctions.length) {
-                throw WasmComponentExecutionException(
+                throw ComponentExecutionException(
                   'Canonical lift references unavailable post-return core '
                   'function $postReturnIndex.',
                 );
@@ -503,12 +491,12 @@ final class ComponentRuntime implements WasmComponentRuntime {
               return _coreFunctions[postReturnIndex].invokeSynchronously(args);
             };
           }
-        case WasmComponentCanonicalKind.lower:
+        case ComponentCanonicalKind.lower:
           final index = plan.definition.functionIndex;
           if (index != null) {
             _adapterComponentCallbacks[index] = (args) {
               if (index < 0 || index >= _componentFunctions.length) {
-                throw WasmComponentExecutionException(
+                throw ComponentExecutionException(
                   'Canonical lower references unavailable component function $index.',
                 );
               }
@@ -516,7 +504,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
             };
             _synchronousAdapterComponentCallbacks[index] = (args) {
               if (index < 0 || index >= _componentFunctions.length) {
-                throw WasmComponentExecutionException(
+                throw ComponentExecutionException(
                   'Canonical lower references unavailable component function $index.',
                 );
               }
@@ -533,45 +521,45 @@ final class ComponentRuntime implements WasmComponentRuntime {
     for (final event in component.definitionEvents) {
       _store.check();
       switch (event.kind) {
-        case WasmComponentDefinitionKind.coreModule:
+        case ComponentDefinitionKind.coreModule:
           _coreModules.add(component.compiledCoreModule(event.index));
-        case WasmComponentDefinitionKind.coreInstance:
+        case ComponentDefinitionKind.coreInstance:
           _coreInstances.add(
             await _instantiateCoreInstance(
               component.coreInstances[event.index],
             ),
           );
-        case WasmComponentDefinitionKind.typeCount:
+        case ComponentDefinitionKind.typeCount:
           _includeTypeDefinitionsTo(event.index);
-        case WasmComponentDefinitionKind.import:
+        case ComponentDefinitionKind.import:
           _addComponentImport(component.imports[event.index]);
-        case WasmComponentDefinitionKind.alias:
+        case ComponentDefinitionKind.alias:
           _addAlias(component.aliases[event.index]);
-        case WasmComponentDefinitionKind.canonical:
+        case ComponentDefinitionKind.canonical:
           _addCanonical(
             event.index,
             component.canonicalDefinitions[event.index],
           );
-        case WasmComponentDefinitionKind.instance:
+        case ComponentDefinitionKind.instance:
           _componentInstances.add(
             await _instantiateComponentInstance(
               component.instances[event.index],
             ),
           );
-        case WasmComponentDefinitionKind.export:
+        case ComponentDefinitionKind.export:
           _addExport(component.exports[event.index]);
-        case WasmComponentDefinitionKind.start:
+        case ComponentDefinitionKind.start:
           await _startFunction(component.starts[event.index]).invoke(const []);
-        case WasmComponentDefinitionKind.component:
+        case ComponentDefinitionKind.component:
           _components.add(
             _ComponentDefinition(
               component.nestedComponentInContext(event.index),
               this,
             ),
           );
-        case WasmComponentDefinitionKind.coreType:
-        case WasmComponentDefinitionKind.type:
-        case WasmComponentDefinitionKind.value:
+        case ComponentDefinitionKind.coreType:
+        case ComponentDefinitionKind.type:
+        case ComponentDefinitionKind.value:
           break;
       }
     }
@@ -589,8 +577,8 @@ final class ComponentRuntime implements WasmComponentRuntime {
       _visibleTypes.add(type);
       _visibleResourceTypeNames.add(null);
       _addVisibleResourceIdentity(
-        type.kind == WasmComponentTypeKind.resource
-            ? WASIComponentCanonicalResourceIdentity(
+        type.kind == ComponentTypeKind.resource
+            ? ComponentCanonicalResourceIdentity(
                 _binding.canonicalResourceTypeAt(index),
                 _handles,
               )
@@ -600,51 +588,51 @@ final class ComponentRuntime implements WasmComponentRuntime {
     _decodedTypeDefinitionCount = count;
   }
 
-  void _addComponentImport(WasmComponentImport import) {
+  void _addComponentImport(ComponentImport import) {
     final name = import.name;
     final supplied = _nestedArguments;
     if (supplied != null) {
       switch (import.descriptor.kind) {
-        case WasmComponentExternKind.function:
+        case ComponentExternKind.function:
           _componentFunctions.add(
             supplied.functions[name] ??
-                (throw WasmComponentExecutionException(
+                (throw ComponentExecutionException(
                   'Missing nested component function argument `$name`.',
                 )),
           );
-        case WasmComponentExternKind.instance:
+        case ComponentExternKind.instance:
           _componentInstances.add(
             supplied.instances[name] ??
-                (throw WasmComponentExecutionException(
+                (throw ComponentExecutionException(
                   'Missing nested component instance argument `$name`.',
                 )),
           );
-        case WasmComponentExternKind.componentType:
+        case ComponentExternKind.componentType:
           final type = supplied.types[name];
           if (type == null) {
-            throw WasmComponentExecutionException(
+            throw ComponentExecutionException(
               'Missing nested component type argument `$name`.',
             );
           }
           _visibleTypes.add(type.definition);
           _visibleResourceTypeNames.add(type.resourceTypeName);
           _addVisibleResourceIdentity(type.resourceIdentity);
-        case WasmComponentExternKind.coreModule:
+        case ComponentExternKind.coreModule:
           _coreModules.add(
             supplied.coreModules[name] ??
-                (throw WasmComponentExecutionException(
+                (throw ComponentExecutionException(
                   'Missing nested core module argument `$name`.',
                 )),
           );
-        case WasmComponentExternKind.component:
+        case ComponentExternKind.component:
           _components.add(
             supplied.components[name] ??
-                (throw WasmComponentExecutionException(
+                (throw ComponentExecutionException(
                   'Missing nested component argument `$name`.',
                 )),
           );
-        case WasmComponentExternKind.value:
-          throw WasmComponentExecutionException(
+        case ComponentExternKind.value:
+          throw ComponentExecutionException(
             'Unsupported nested component import `$name` of kind '
             '`${import.descriptor.kind.name}`.',
           );
@@ -652,7 +640,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       return;
     }
     switch (import.descriptor.kind) {
-      case WasmComponentExternKind.function:
+      case ComponentExternKind.function:
         final context = component.componentTypeIndexScope.definitionContextAt(
           import.descriptor.typeIndex,
         );
@@ -668,19 +656,18 @@ final class ComponentRuntime implements WasmComponentRuntime {
                   ),
           ),
         );
-      case WasmComponentExternKind.instance:
+      case ComponentExternKind.instance:
         _componentInstances.add(
           _hostComponentInstance(name, import.descriptor),
         );
-      case WasmComponentExternKind.coreModule:
-        throw WasmComponentExecutionException(
+      case ComponentExternKind.coreModule:
+        throw ComponentExecutionException(
           'Imported core modules are not supported yet: $name.',
         );
-      case WasmComponentExternKind.componentType:
+      case ComponentExternKind.componentType:
         final type = _typeExportDefinition(import.descriptor, _visibleTypes);
         if (type != null &&
-            import.descriptor.boundKind ==
-                WasmComponentExternBoundKind.equality) {
+            import.descriptor.boundKind == ComponentExternBoundKind.equality) {
           final sourceIndex = import.descriptor.typeIndex!;
           _visibleTypes.add(type);
           _visibleResourceTypeNames.add(_visibleResourceTypeNames[sourceIndex]);
@@ -690,18 +677,18 @@ final class ComponentRuntime implements WasmComponentRuntime {
         final registered = host.canonicalHost.resourceHost
             .canonicalRegisteredTypeAt(_visibleTypes.length);
         if (type?.resource == null || registered == null) {
-          throw WasmComponentExecutionException(
+          throw ComponentExecutionException(
             'Unregistered abstract host resource `$name`; bind its component type index with resourceHost.defineResourceType.',
           );
         }
         _visibleTypes.add(type!);
         _visibleResourceTypeNames.add(null);
         _addVisibleResourceIdentity(
-          WASIComponentCanonicalResourceIdentity(registered, null),
+          ComponentCanonicalResourceIdentity(registered, null),
         );
-      case WasmComponentExternKind.component:
-      case WasmComponentExternKind.value:
-        throw WasmComponentExecutionException(
+      case ComponentExternKind.component:
+      case ComponentExternKind.value:
+        throw ComponentExecutionException(
           'Unsupported component import `$name` of kind '
           '${import.descriptor.kind.name}.',
         );
@@ -710,7 +697,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   _ComponentInstance _hostComponentInstance(
     String interfaceName,
-    WasmComponentExternDescriptor descriptor,
+    ComponentExternDescriptor descriptor,
   ) {
     final context = component.componentTypeIndexScope.definitionContextAt(
       descriptor.typeIndex,
@@ -719,34 +706,34 @@ final class ComponentRuntime implements WasmComponentRuntime {
     final instanceType = type?.instance;
     final typeScope = context?.instanceTypeScope;
     if (type == null ||
-        type.kind != WasmComponentTypeKind.instance ||
+        type.kind != ComponentTypeKind.instance ||
         instanceType == null ||
         typeScope == null) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Component import `$interfaceName` does not reference an instance type.',
       );
     }
     final functions = <String, _ComponentFunction>{};
-    final types = <String, WasmComponentTypeDefinition>{};
+    final types = <String, ComponentTypeDefinition>{};
     final resourceTypeNames = <String, String>{};
-    final resources = <String, WASIComponentCanonicalResourceIdentity>{};
-    final localResources = <WASIComponentCanonicalResourceIdentity?>[];
+    final resources = <String, ComponentCanonicalResourceIdentity>{};
+    final localResources = <ComponentCanonicalResourceIdentity?>[];
     final localResourceTypeNames = <String?>[];
     for (final declaration in instanceType.declarations) {
       final export = declaration.export;
       switch (declaration.kind) {
-        case WasmComponentTypeDeclarationKind.type:
+        case ComponentTypeDeclarationKind.type:
           final type = declaration.type;
           if (type != null) {
             localResourceTypeNames.add(null);
             localResources.add(null);
           }
-        case WasmComponentTypeDeclarationKind.export:
+        case ComponentTypeDeclarationKind.export:
           if (export == null) {
             continue;
           }
           final name = export.name;
-          if (export.descriptor.kind == WasmComponentExternKind.function) {
+          if (export.descriptor.kind == ComponentExternKind.function) {
             final functionContext = typeScope.definitionContextAt(
               export.descriptor.typeIndex,
             )!;
@@ -759,7 +746,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
             );
             continue;
           }
-          if (export.descriptor.kind != WasmComponentExternKind.componentType) {
+          if (export.descriptor.kind != ComponentExternKind.componentType) {
             continue;
           }
           final type = typeScope.definitionAt(localResources.length);
@@ -767,13 +754,13 @@ final class ComponentRuntime implements WasmComponentRuntime {
             types[name] = type;
             final hostType =
                 export.descriptor.boundKind ==
-                    WasmComponentExternBoundKind.subtypeResource
+                    ComponentExternBoundKind.subtypeResource
                 ? _linker.resourceType?.call(interfaceName, name)
                 : null;
             final resourceTypeName = switch (export.descriptor.boundKind) {
-              WasmComponentExternBoundKind.subtypeResource =>
+              ComponentExternBoundKind.subtypeResource =>
                 hostType?.name ?? '$interfaceName.$name',
-              WasmComponentExternBoundKind.equality =>
+              ComponentExternBoundKind.equality =>
                 localResourceTypeNames[export.descriptor.typeIndex!],
               _ => null,
             };
@@ -783,9 +770,9 @@ final class ComponentRuntime implements WasmComponentRuntime {
             final identity = type.resource == null
                 ? null
                 : export.descriptor.boundKind ==
-                      WasmComponentExternBoundKind.equality
+                      ComponentExternBoundKind.equality
                 ? localResources[export.descriptor.typeIndex!]
-                : WASIComponentCanonicalResourceIdentity(hostType, null);
+                : ComponentCanonicalResourceIdentity(hostType, null);
             if (identity != null) _hostResourceIdentities.add(identity);
             if (identity != null) resources[name] = identity;
             if (identity != null) {
@@ -800,19 +787,19 @@ final class ComponentRuntime implements WasmComponentRuntime {
             localResources.add(identity);
             localResourceTypeNames.add(resourceTypeName);
           }
-        case WasmComponentTypeDeclarationKind.import:
-        case WasmComponentTypeDeclarationKind.coreType:
+        case ComponentTypeDeclarationKind.import:
+        case ComponentTypeDeclarationKind.coreType:
           break;
-        case WasmComponentTypeDeclarationKind.alias:
+        case ComponentTypeDeclarationKind.alias:
           final alias = declaration.alias;
-          if (alias?.sort.coreKind == WasmComponentCoreSortKind.type) break;
+          if (alias?.sort.coreKind == ComponentCoreSortKind.type) break;
           final aliasContext = typeScope.definitionContextAt(
             localResources.length,
           );
-          if (alias?.sort.kind != WasmComponentSortKind.componentType ||
-              alias?.target.kind != WasmComponentAliasTargetKind.outer ||
+          if (alias?.sort.kind != ComponentSortKind.componentType ||
+              alias?.target.kind != ComponentAliasTargetKind.outer ||
               aliasContext == null) {
-            throw WasmComponentExecutionException(
+            throw ComponentExecutionException(
               'Unsupported type alias in component import `$interfaceName`.',
             );
           }
@@ -829,21 +816,21 @@ final class ComponentRuntime implements WasmComponentRuntime {
     );
   }
 
-  WasmComponentTypeDefinition? _typeExportDefinition(
-    WasmComponentExternDescriptor descriptor,
-    List<WasmComponentTypeDefinition> localTypes,
+  ComponentTypeDefinition? _typeExportDefinition(
+    ComponentExternDescriptor descriptor,
+    List<ComponentTypeDefinition> localTypes,
   ) {
-    if (descriptor.kind != WasmComponentExternKind.componentType) {
+    if (descriptor.kind != ComponentExternKind.componentType) {
       return null;
     }
-    if (descriptor.boundKind == WasmComponentExternBoundKind.subtypeResource) {
-      return const WasmComponentTypeDefinition(
-        kind: WasmComponentTypeKind.resource,
-        resource: WasmComponentResourceType.abstract(),
+    if (descriptor.boundKind == ComponentExternBoundKind.subtypeResource) {
+      return const ComponentTypeDefinition(
+        kind: ComponentTypeKind.resource,
+        resource: ComponentResourceDefinition.abstract(),
       );
     }
     final index = descriptor.typeIndex;
-    if (descriptor.boundKind != WasmComponentExternBoundKind.equality ||
+    if (descriptor.boundKind != ComponentExternBoundKind.equality ||
         index == null ||
         index < 0 ||
         index >= localTypes.length) {
@@ -854,7 +841,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   _ComponentFunction _hostComponentFunction(
     String key, {
-    List<WASIComponentCanonicalResourceIdentity> Function()? resources,
+    List<ComponentCanonicalResourceIdentity> Function()? resources,
   }) {
     var resolvedKey = key;
     var callback = _linker.imports[resolvedKey];
@@ -871,7 +858,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       }
     }
     if (callback == null) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Missing component import callback `$key`.',
       );
     }
@@ -892,59 +879,59 @@ final class ComponentRuntime implements WasmComponentRuntime {
       // core start) must reject them before the callback can launch a Future.
       invokeSync: _linker.mode != ComponentImportMode.asynchronous
           ? null
-          : (_) => throw WasmComponentExecutionException(
+          : (_) => throw ComponentExecutionException(
               'Generic import callback `$resolvedKey` cannot be invoked synchronously.',
             ),
     );
   }
 
-  void _addAlias(WasmComponentAlias alias) {
+  void _addAlias(ComponentAlias alias) {
     switch (alias.target.kind) {
-      case WasmComponentAliasTargetKind.coreExport:
+      case ComponentAliasTargetKind.coreExport:
         final instanceIndex = alias.target.coreInstanceIndex;
         final name = alias.target.name;
         if (instanceIndex == null ||
             name == null ||
             instanceIndex < 0 ||
             instanceIndex >= _coreInstances.length) {
-          throw WasmComponentExecutionException(
+          throw ComponentExecutionException(
             'Invalid core export alias target.',
           );
         }
         _addCoreSort(alias.sort.coreKind, _coreInstances[instanceIndex], name);
-      case WasmComponentAliasTargetKind.export:
+      case ComponentAliasTargetKind.export:
         final instanceIndex = alias.target.instanceIndex;
         final name = alias.target.name;
         if (instanceIndex == null ||
             name == null ||
             instanceIndex < 0 ||
             instanceIndex >= _componentInstances.length) {
-          throw WasmComponentExecutionException(
+          throw ComponentExecutionException(
             'Invalid component export alias target.',
           );
         }
         _addComponentSort(alias.sort, _componentInstances[instanceIndex], name);
-      case WasmComponentAliasTargetKind.outer:
+      case ComponentAliasTargetKind.outer:
         // Core types are fully resolved during validation.
-        if (alias.sort.coreKind == WasmComponentCoreSortKind.type) return;
+        if (alias.sort.coreKind == ComponentCoreSortKind.type) return;
         var outer = this;
         for (var depth = 0; depth < alias.target.componentDepth!; depth++) {
           outer =
               outer._outerRuntime ??
-              (throw const WasmComponentExecutionException(
+              (throw const ComponentExecutionException(
                 'Outer alias has no enclosing component.',
               ));
         }
-        if (alias.sort.kind == WasmComponentSortKind.component) {
+        if (alias.sort.kind == ComponentSortKind.component) {
           _components.add(outer._components[alias.target.index!]);
           return;
         }
-        if (alias.sort.kind == WasmComponentSortKind.core &&
-            alias.sort.coreKind == WasmComponentCoreSortKind.module) {
+        if (alias.sort.kind == ComponentSortKind.core &&
+            alias.sort.coreKind == ComponentCoreSortKind.module) {
           _coreModules.add(outer._coreModules[alias.target.index!]);
           return;
         }
-        if (alias.sort.kind == WasmComponentSortKind.componentType) {
+        if (alias.sort.kind == ComponentSortKind.componentType) {
           final type = component.componentTypeIndexScope.definitionAt(
             _visibleTypes.length,
           );
@@ -963,60 +950,60 @@ final class ComponentRuntime implements WasmComponentRuntime {
             return;
           }
         }
-        throw const WasmComponentExecutionException(
+        throw const ComponentExecutionException(
           'Outer aliases are not executable yet.',
         );
     }
   }
 
   void _addCoreSort(
-    WasmComponentCoreSortKind? kind,
+    ComponentCoreSortKind? kind,
     _CoreInstance instance,
     String name,
   ) {
     final export = instance.exports[name];
     if (export == null) {
-      throw WasmComponentExecutionException('Core export `$name` not found.');
+      throw ComponentExecutionException('Core export `$name` not found.');
     }
     switch (kind) {
-      case WasmComponentCoreSortKind.function:
+      case ComponentCoreSortKind.function:
         _coreFunctions.add(export.requireFunction(name));
-      case WasmComponentCoreSortKind.memory:
+      case ComponentCoreSortKind.memory:
         _coreMemories.add(export.requireMemory(name));
-      case WasmComponentCoreSortKind.table:
+      case ComponentCoreSortKind.table:
         _coreTables.add(export.requireTable(name));
-      case WasmComponentCoreSortKind.global:
+      case ComponentCoreSortKind.global:
         _coreGlobals.add(export.requireGlobal(name));
-      case WasmComponentCoreSortKind.tag:
+      case ComponentCoreSortKind.tag:
         _coreTags.add(export.requireTag(name));
-      case WasmComponentCoreSortKind.type:
-      case WasmComponentCoreSortKind.module:
-      case WasmComponentCoreSortKind.instance:
+      case ComponentCoreSortKind.type:
+      case ComponentCoreSortKind.module:
+      case ComponentCoreSortKind.instance:
       case null:
-        throw WasmComponentExecutionException(
+        throw ComponentExecutionException(
           'Unsupported core alias sort `$kind` for `$name`.',
         );
     }
   }
 
   void _addComponentSort(
-    WasmComponentSort sort,
+    ComponentSort sort,
     _ComponentInstance instance,
     String name,
   ) {
     switch (sort.kind) {
-      case WasmComponentSortKind.function:
+      case ComponentSortKind.function:
         final function = instance.functions[name];
         if (function == null) {
-          throw WasmComponentExecutionException(
+          throw ComponentExecutionException(
             'Component function export `$name` not found.',
           );
         }
         _componentFunctions.add(function);
-      case WasmComponentSortKind.componentType:
+      case ComponentSortKind.componentType:
         final type = instance.types[name];
         if (type == null) {
-          throw WasmComponentExecutionException(
+          throw ComponentExecutionException(
             'Component type export `$name` not found; available exports: '
             '${instance.types.keys.join(', ')}.',
           );
@@ -1026,34 +1013,34 @@ final class ComponentRuntime implements WasmComponentRuntime {
         _visibleTypes.add(type);
         _visibleResourceTypeNames.add(instance.resourceTypeNames[name]);
         _addVisibleResourceIdentity(identity);
-      case WasmComponentSortKind.instance:
+      case ComponentSortKind.instance:
         _componentInstances.add(
           instance.instances[name] ??
-              (throw WasmComponentExecutionException(
+              (throw ComponentExecutionException(
                 'Component instance export `$name` not found.',
               )),
         );
-      case WasmComponentSortKind.component:
+      case ComponentSortKind.component:
         _components.add(
           instance.components[name] ??
-              (throw WasmComponentExecutionException(
+              (throw ComponentExecutionException(
                 'Component export `$name` not found.',
               )),
         );
-      case WasmComponentSortKind.core:
-        if (sort.coreKind != WasmComponentCoreSortKind.module) {
-          throw const WasmComponentExecutionException(
+      case ComponentSortKind.core:
+        if (sort.coreKind != ComponentCoreSortKind.module) {
+          throw const ComponentExecutionException(
             'A component instance can only export core modules.',
           );
         }
         _coreModules.add(
           instance.coreModules[name] ??
-              (throw WasmComponentExecutionException(
+              (throw ComponentExecutionException(
                 'Core module export `$name` not found.',
               )),
         );
-      case WasmComponentSortKind.value:
-        throw WasmComponentExecutionException(
+      case ComponentSortKind.value:
+        throw ComponentExecutionException(
           'Unsupported component alias sort `${sort.kind.name}` for `$name`.',
         );
     }
@@ -1061,16 +1048,16 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   void _addCanonical(
     int canonicalIndex,
-    WasmComponentCanonicalDefinition definition,
+    ComponentCanonicalDefinition definition,
   ) {
     final isAsync = _canonicalFunctionIsAsync(definition);
     switch (definition.kind) {
-      case WasmComponentCanonicalKind.lower:
+      case ComponentCanonicalKind.lower:
         final functionIndex = definition.functionIndex;
         if (functionIndex == null ||
             functionIndex < 0 ||
             functionIndex >= _componentFunctions.length) {
-          throw WasmComponentExecutionException(
+          throw ComponentExecutionException(
             'Canonical lower $canonicalIndex references an unknown function.',
           );
         }
@@ -1079,18 +1066,18 @@ final class ComponentRuntime implements WasmComponentRuntime {
             name: 'canonical[$canonicalIndex].lower',
             invoke: (args) => _invokeLower(canonicalIndex, definition, args),
             invokeSync: isAsync
-                ? (_) => throw const WasmComponentExecutionException(
+                ? (_) => throw const ComponentExecutionException(
                     'Canonical async lower cannot execute during synchronous initialization.',
                   )
                 : (args) => _invokeLowerSync(canonicalIndex, definition, args),
           ),
         );
-      case WasmComponentCanonicalKind.lift:
+      case ComponentCanonicalKind.lift:
         final coreFunctionIndex = definition.coreFunctionIndex;
         if (coreFunctionIndex == null ||
             coreFunctionIndex < 0 ||
             coreFunctionIndex >= _coreFunctions.length) {
-          throw WasmComponentExecutionException(
+          throw ComponentExecutionException(
             'Canonical lift $canonicalIndex references an unknown core function.',
           );
         }
@@ -1125,7 +1112,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
               null,
             ).result(),
             invokeSync: isAsync
-                ? (_) => throw WasmComponentExecutionException(
+                ? (_) => throw ComponentExecutionException(
                     'Canonical async lift $canonicalIndex cannot be invoked synchronously.',
                   )
                 : (args) => _handles.withThread(
@@ -1140,8 +1127,8 @@ final class ComponentRuntime implements WasmComponentRuntime {
                   ),
           ),
         );
-      case WasmComponentCanonicalKind.resourceNew:
-      case WasmComponentCanonicalKind.resourceRep:
+      case ComponentCanonicalKind.resourceNew:
+      case ComponentCanonicalKind.resourceRep:
         _coreFunctions.add(
           _CoreFunction(
             name: 'canonical[$canonicalIndex].${definition.kind.name}',
@@ -1149,7 +1136,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
             invokeSync: (args) => _invokeResourceBuiltin(canonicalIndex, args),
           ),
         );
-      case WasmComponentCanonicalKind.resourceDrop:
+      case ComponentCanonicalKind.resourceDrop:
         _coreFunctions.add(
           _CoreFunction(
             name: 'canonical[$canonicalIndex].resourceDrop',
@@ -1157,50 +1144,50 @@ final class ComponentRuntime implements WasmComponentRuntime {
             invokeSync: (args) => _invokeResourceBuiltin(canonicalIndex, args),
           ),
         );
-      case WasmComponentCanonicalKind.backpressureInc:
-      case WasmComponentCanonicalKind.backpressureDec:
-      case WasmComponentCanonicalKind.taskReturn:
-      case WasmComponentCanonicalKind.taskCancel:
-      case WasmComponentCanonicalKind.contextGet:
-      case WasmComponentCanonicalKind.contextSet:
-      case WasmComponentCanonicalKind.threadYield:
-      case WasmComponentCanonicalKind.subtaskCancel:
-      case WasmComponentCanonicalKind.subtaskDrop:
-      case WasmComponentCanonicalKind.streamForward:
-      case WasmComponentCanonicalKind.streamNew:
-      case WasmComponentCanonicalKind.streamRead:
-      case WasmComponentCanonicalKind.streamWrite:
-      case WasmComponentCanonicalKind.streamCancelRead:
-      case WasmComponentCanonicalKind.streamCancelWrite:
-      case WasmComponentCanonicalKind.streamDropReadable:
-      case WasmComponentCanonicalKind.streamDropWritable:
-      case WasmComponentCanonicalKind.futureForward:
-      case WasmComponentCanonicalKind.futureNew:
-      case WasmComponentCanonicalKind.futureRead:
-      case WasmComponentCanonicalKind.futureWrite:
-      case WasmComponentCanonicalKind.futureCancelRead:
-      case WasmComponentCanonicalKind.futureCancelWrite:
-      case WasmComponentCanonicalKind.futureDropReadable:
-      case WasmComponentCanonicalKind.futureDropWritable:
-      case WasmComponentCanonicalKind.errorContextNew:
-      case WasmComponentCanonicalKind.errorContextDebugMessage:
-      case WasmComponentCanonicalKind.errorContextDrop:
-      case WasmComponentCanonicalKind.waitableSetNew:
-      case WasmComponentCanonicalKind.waitableSetWait:
-      case WasmComponentCanonicalKind.waitableSetPoll:
-      case WasmComponentCanonicalKind.waitableSetDrop:
-      case WasmComponentCanonicalKind.waitableJoin:
-      case WasmComponentCanonicalKind.threadNewIndirect:
-      case WasmComponentCanonicalKind.threadResumeLater:
-      case WasmComponentCanonicalKind.threadSuspend:
-      case WasmComponentCanonicalKind.threadSuspendThenResume:
-      case WasmComponentCanonicalKind.threadYieldThenResume:
-      case WasmComponentCanonicalKind.threadSuspendThenPromote:
-      case WasmComponentCanonicalKind.threadYieldThenPromote:
-      case WasmComponentCanonicalKind.threadIndex:
-      case WasmComponentCanonicalKind.threadAvailableParallelism:
+      case ComponentCanonicalKind.backpressureInc:
+      case ComponentCanonicalKind.backpressureDec:
+      case ComponentCanonicalKind.taskReturn:
+      case ComponentCanonicalKind.taskCancel:
+      case ComponentCanonicalKind.contextGet:
+      case ComponentCanonicalKind.contextSet:
+      case ComponentCanonicalKind.threadYield:
+      case ComponentCanonicalKind.subtaskCancel:
+      case ComponentCanonicalKind.subtaskDrop:
+      case ComponentCanonicalKind.streamForward:
+      case ComponentCanonicalKind.streamNew:
+      case ComponentCanonicalKind.streamRead:
+      case ComponentCanonicalKind.streamWrite:
+      case ComponentCanonicalKind.streamCancelRead:
+      case ComponentCanonicalKind.streamCancelWrite:
+      case ComponentCanonicalKind.streamDropReadable:
+      case ComponentCanonicalKind.streamDropWritable:
+      case ComponentCanonicalKind.futureForward:
+      case ComponentCanonicalKind.futureNew:
+      case ComponentCanonicalKind.futureRead:
+      case ComponentCanonicalKind.futureWrite:
+      case ComponentCanonicalKind.futureCancelRead:
+      case ComponentCanonicalKind.futureCancelWrite:
+      case ComponentCanonicalKind.futureDropReadable:
+      case ComponentCanonicalKind.futureDropWritable:
+      case ComponentCanonicalKind.errorContextNew:
+      case ComponentCanonicalKind.errorContextDebugMessage:
+      case ComponentCanonicalKind.errorContextDrop:
+      case ComponentCanonicalKind.waitableSetNew:
+      case ComponentCanonicalKind.waitableSetWait:
+      case ComponentCanonicalKind.waitableSetPoll:
+      case ComponentCanonicalKind.waitableSetDrop:
+      case ComponentCanonicalKind.waitableJoin:
+      case ComponentCanonicalKind.threadNewIndirect:
+      case ComponentCanonicalKind.threadResumeLater:
+      case ComponentCanonicalKind.threadSuspend:
+      case ComponentCanonicalKind.threadSuspendThenResume:
+      case ComponentCanonicalKind.threadYieldThenResume:
+      case ComponentCanonicalKind.threadSuspendThenPromote:
+      case ComponentCanonicalKind.threadYieldThenPromote:
+      case ComponentCanonicalKind.threadIndex:
+      case ComponentCanonicalKind.threadAvailableParallelism:
         final canonicalMemory = _canonicalMemory(definition);
-        final memory = definition.kind == WasmComponentCanonicalKind.taskReturn
+        final memory = definition.kind == ComponentCanonicalKind.taskReturn
             ? _taskReturnUsesResultPointer(definition)
                   ? canonicalMemory
                   : null
@@ -1214,27 +1201,26 @@ final class ComponentRuntime implements WasmComponentRuntime {
         }) {
           _store.check();
           switch (definition.kind) {
-            case WasmComponentCanonicalKind.contextGet ||
-                WasmComponentCanonicalKind.contextSet ||
-                WasmComponentCanonicalKind.backpressureInc ||
-                WasmComponentCanonicalKind.backpressureDec:
+            case ComponentCanonicalKind.contextGet ||
+                ComponentCanonicalKind.contextSet ||
+                ComponentCanonicalKind.backpressureInc ||
+                ComponentCanonicalKind.backpressureDec:
               break;
             default:
               _requireMayLeave(canonicalIndex);
           }
-          if (definition.kind == WasmComponentCanonicalKind.threadIndex) {
+          if (definition.kind == ComponentCanonicalKind.threadIndex) {
             return _handles.currentThread;
           }
-          if (definition.kind == WasmComponentCanonicalKind.taskReturn) {
+          if (definition.kind == ComponentCanonicalKind.taskReturn) {
             _requireTaskReturn(canonicalIndex, definition);
           }
-          if (definition.kind == WasmComponentCanonicalKind.taskCancel) {
+          if (definition.kind == ComponentCanonicalKind.taskCancel) {
             _handles.requireNoCallBorrows();
           }
           final hostArgs = _canonicalHostArgs(definition, args);
           final resultPointer =
-              definition.kind ==
-                  WasmComponentCanonicalKind.errorContextDebugMessage
+              definition.kind == ComponentCanonicalKind.errorContextDebugMessage
               ? (hostArgs.removeLast() as int).toUnsigned(32)
               : null;
           final FutureOr<Object?> result;
@@ -1274,14 +1260,14 @@ final class ComponentRuntime implements WasmComponentRuntime {
               args,
               immediate:
                   isAsync &&
-                  definition.kind != WasmComponentCanonicalKind.subtaskCancel,
+                  definition.kind != ComponentCanonicalKind.subtaskCancel,
             ),
             invokeSync: (args) => invoke(args, immediate: true),
           ),
         );
-      case WasmComponentCanonicalKind.threadSpawnRef:
-      case WasmComponentCanonicalKind.threadSpawnIndirect:
-        throw WasmComponentExecutionException(
+      case ComponentCanonicalKind.threadSpawnRef:
+      case ComponentCanonicalKind.threadSpawnIndirect:
+        throw ComponentExecutionException(
           'Canonical $canonicalIndex uses unsupported '
           '${definition.kind.name}.',
         );
@@ -1290,9 +1276,9 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   Object? _scheduleThread(int index, List<Object?> args) {
     final definition = component.canonicalDefinitions[index];
-    final current = WASIComponentGuestCall.current!;
+    final current = ComponentGuestCall.current!;
     final kind = definition.kind;
-    if (kind == WasmComponentCanonicalKind.threadNewIndirect) {
+    if (kind == ComponentCanonicalKind.threadNewIndirect) {
       final table = _coreTables[definition.tableIndex!];
       final offset = args[0];
       final function = table[offset is BigInt ? offset.toInt() : offset as int];
@@ -1333,31 +1319,30 @@ final class ComponentRuntime implements WasmComponentRuntime {
     final target = args.isEmpty
         ? null
         : _handles.threads.get(args.single as int);
-    if (kind == WasmComponentCanonicalKind.threadResumeLater) {
+    if (kind == ComponentCanonicalKind.threadResumeLater) {
       target!.resumeLater();
       return null;
     }
     final yielding =
-        kind == WasmComponentCanonicalKind.threadYieldThenResume ||
-        kind == WasmComponentCanonicalKind.threadYieldThenPromote;
+        kind == ComponentCanonicalKind.threadYieldThenResume ||
+        kind == ComponentCanonicalKind.threadYieldThenPromote;
     final promote =
-        kind == WasmComponentCanonicalKind.threadSuspendThenPromote ||
-        kind == WasmComponentCanonicalKind.threadYieldThenPromote;
+        kind == ComponentCanonicalKind.threadSuspendThenPromote ||
+        kind == ComponentCanonicalKind.threadYieldThenPromote;
     return current
         .switchThread(yielding: yielding, target: target, promote: promote)
         .then((_) => 0);
   }
 
   List<Object?> _canonicalHostArgs(
-    WasmComponentCanonicalDefinition definition,
+    ComponentCanonicalDefinition definition,
     List<Object?> args,
   ) {
     switch (definition.kind) {
-      case WasmComponentCanonicalKind.streamNew ||
-          WasmComponentCanonicalKind.futureNew:
+      case ComponentCanonicalKind.streamNew || ComponentCanonicalKind.futureNew:
         _handles.requireCapacity(2);
-      case WasmComponentCanonicalKind.waitableSetNew ||
-          WasmComponentCanonicalKind.errorContextNew:
+      case ComponentCanonicalKind.waitableSetNew ||
+          ComponentCanonicalKind.errorContextNew:
         _handles.requireCapacity(1);
       default:
         break;
@@ -1366,74 +1351,74 @@ final class ComponentRuntime implements WasmComponentRuntime {
     // Addresses and element counts are unsigned even when the copy has
     // zero-sized payloads and the guest supplies an unused high address.
     switch (definition.kind) {
-      case WasmComponentCanonicalKind.streamRead ||
-          WasmComponentCanonicalKind.streamWrite ||
-          WasmComponentCanonicalKind.futureRead ||
-          WasmComponentCanonicalKind.futureWrite ||
-          WasmComponentCanonicalKind.waitableSetWait ||
-          WasmComponentCanonicalKind.waitableSetPoll:
+      case ComponentCanonicalKind.streamRead ||
+          ComponentCanonicalKind.streamWrite ||
+          ComponentCanonicalKind.futureRead ||
+          ComponentCanonicalKind.futureWrite ||
+          ComponentCanonicalKind.waitableSetWait ||
+          ComponentCanonicalKind.waitableSetPoll:
         for (var i = 1; i < result.length; i++) {
           result[i] = (result[i] as int).toUnsigned(32);
         }
       default:
         break;
     }
-    final stream = definition.kind == WasmComponentCanonicalKind.streamForward;
-    if (stream || definition.kind == WasmComponentCanonicalKind.futureForward) {
+    final stream = definition.kind == ComponentCanonicalKind.streamForward;
+    if (stream || definition.kind == ComponentCanonicalKind.futureForward) {
       result[0] = _handles.host(
         result[0] as int,
         kind: stream
-            ? WASIComponentCanonicalHandleKind.streamReadable
-            : WASIComponentCanonicalHandleKind.futureReadable,
+            ? ComponentCanonicalHandleKind.streamReadable
+            : ComponentCanonicalHandleKind.futureReadable,
       );
       if (args[0] == args[1]) {
-        throw WASIComponentResourceTrap.unknownHandle(args[1] as int);
+        throw ComponentResourceTrap.unknownHandle(args[1] as int);
       }
       result[1] = _handles.host(
         result[1] as int,
         kind: stream
-            ? WASIComponentCanonicalHandleKind.streamWritable
-            : WASIComponentCanonicalHandleKind.futureWritable,
+            ? ComponentCanonicalHandleKind.streamWritable
+            : ComponentCanonicalHandleKind.futureWritable,
       );
       return result;
     }
-    if (definition.kind == WasmComponentCanonicalKind.waitableJoin) {
+    if (definition.kind == ComponentCanonicalKind.waitableJoin) {
       result[0] = _handles.host(result[0] as int);
       if (result[1] != 0) {
         result[1] = _handles.host(
           result[1] as int,
-          kind: WASIComponentCanonicalHandleKind.waitableSet,
+          kind: ComponentCanonicalHandleKind.waitableSet,
         );
       }
       return result;
     }
     final kind = switch (definition.kind) {
-      WasmComponentCanonicalKind.streamRead ||
-      WasmComponentCanonicalKind.streamCancelRead ||
-      WasmComponentCanonicalKind.streamDropReadable =>
-        WASIComponentCanonicalHandleKind.streamReadable,
-      WasmComponentCanonicalKind.streamWrite ||
-      WasmComponentCanonicalKind.streamCancelWrite ||
-      WasmComponentCanonicalKind.streamDropWritable =>
-        WASIComponentCanonicalHandleKind.streamWritable,
-      WasmComponentCanonicalKind.futureRead ||
-      WasmComponentCanonicalKind.futureCancelRead ||
-      WasmComponentCanonicalKind.futureDropReadable =>
-        WASIComponentCanonicalHandleKind.futureReadable,
-      WasmComponentCanonicalKind.futureWrite ||
-      WasmComponentCanonicalKind.futureCancelWrite ||
-      WasmComponentCanonicalKind.futureDropWritable =>
-        WASIComponentCanonicalHandleKind.futureWritable,
-      WasmComponentCanonicalKind.waitableSetDrop ||
-      WasmComponentCanonicalKind.waitableSetWait ||
-      WasmComponentCanonicalKind.waitableSetPoll =>
-        WASIComponentCanonicalHandleKind.waitableSet,
-      WasmComponentCanonicalKind.subtaskDrop ||
-      WasmComponentCanonicalKind.subtaskCancel =>
-        WASIComponentCanonicalHandleKind.subtask,
-      WasmComponentCanonicalKind.errorContextDrop ||
-      WasmComponentCanonicalKind.errorContextDebugMessage =>
-        WASIComponentCanonicalHandleKind.errorContext,
+      ComponentCanonicalKind.streamRead ||
+      ComponentCanonicalKind.streamCancelRead ||
+      ComponentCanonicalKind.streamDropReadable =>
+        ComponentCanonicalHandleKind.streamReadable,
+      ComponentCanonicalKind.streamWrite ||
+      ComponentCanonicalKind.streamCancelWrite ||
+      ComponentCanonicalKind.streamDropWritable =>
+        ComponentCanonicalHandleKind.streamWritable,
+      ComponentCanonicalKind.futureRead ||
+      ComponentCanonicalKind.futureCancelRead ||
+      ComponentCanonicalKind.futureDropReadable =>
+        ComponentCanonicalHandleKind.futureReadable,
+      ComponentCanonicalKind.futureWrite ||
+      ComponentCanonicalKind.futureCancelWrite ||
+      ComponentCanonicalKind.futureDropWritable =>
+        ComponentCanonicalHandleKind.futureWritable,
+      ComponentCanonicalKind.waitableSetDrop ||
+      ComponentCanonicalKind.waitableSetWait ||
+      ComponentCanonicalKind.waitableSetPoll =>
+        ComponentCanonicalHandleKind.waitableSet,
+      ComponentCanonicalKind.subtaskDrop ||
+      ComponentCanonicalKind.subtaskCancel =>
+        ComponentCanonicalHandleKind.subtask,
+      ComponentCanonicalKind.errorContextDrop ||
+      ComponentCanonicalKind.errorContextDebugMessage =>
+        ComponentCanonicalHandleKind.errorContext,
       _ => null,
     };
     if (kind != null) {
@@ -1443,48 +1428,48 @@ final class ComponentRuntime implements WasmComponentRuntime {
   }
 
   Object? _canonicalGuestResult(
-    WasmComponentCanonicalDefinition definition,
+    ComponentCanonicalDefinition definition,
     List<Object?> args,
     Object? result,
     native_memory.Memory? memory,
   ) {
     final kind = definition.kind;
     switch (kind) {
-      case WasmComponentCanonicalKind.streamNew:
-      case WasmComponentCanonicalKind.futureNew:
-        final pair = WASIComponentAsyncEndpointHandles.unpack(result as int);
-        final stream = kind == WasmComponentCanonicalKind.streamNew;
+      case ComponentCanonicalKind.streamNew:
+      case ComponentCanonicalKind.futureNew:
+        final pair = ComponentAsyncEndpointHandles.unpack(result as int);
+        final stream = kind == ComponentCanonicalKind.streamNew;
         final read = _handles.add(
           pair.readable,
           stream
-              ? WASIComponentCanonicalHandleKind.streamReadable
-              : WASIComponentCanonicalHandleKind.futureReadable,
+              ? ComponentCanonicalHandleKind.streamReadable
+              : ComponentCanonicalHandleKind.futureReadable,
         );
         final write = _handles.add(
           pair.writable,
           stream
-              ? WASIComponentCanonicalHandleKind.streamWritable
-              : WASIComponentCanonicalHandleKind.futureWritable,
+              ? ComponentCanonicalHandleKind.streamWritable
+              : ComponentCanonicalHandleKind.futureWritable,
         );
-        return WASIComponentAsyncEndpointHandles(
+        return ComponentAsyncEndpointHandles(
           readable: read,
           writable: write,
         ).packed;
-      case WasmComponentCanonicalKind.waitableSetNew:
+      case ComponentCanonicalKind.waitableSetNew:
         return _handles.add(
           result as int,
-          WASIComponentCanonicalHandleKind.waitableSet,
+          ComponentCanonicalHandleKind.waitableSet,
         );
-      case WasmComponentCanonicalKind.errorContextNew:
+      case ComponentCanonicalKind.errorContextNew:
         return _handles.add(
           result as int,
-          WASIComponentCanonicalHandleKind.errorContext,
+          ComponentCanonicalHandleKind.errorContext,
         );
-      case WasmComponentCanonicalKind.waitableSetWait:
-      case WasmComponentCanonicalKind.waitableSetPoll:
+      case ComponentCanonicalKind.waitableSetWait:
+      case ComponentCanonicalKind.waitableSetPoll:
         if (memory != null &&
             result != 0 &&
-            result != WASIComponentWaitableEventCode.taskCancelled.value) {
+            result != ComponentWaitableEventCode.taskCancelled.value) {
           final data = ByteData.view(memory.buffer);
           final pointer = args[1] as int;
           data.setUint32(
@@ -1494,26 +1479,26 @@ final class ComponentRuntime implements WasmComponentRuntime {
           );
         }
         return result;
-      case WasmComponentCanonicalKind.streamDropReadable:
-      case WasmComponentCanonicalKind.streamDropWritable:
-      case WasmComponentCanonicalKind.futureDropReadable:
-      case WasmComponentCanonicalKind.futureDropWritable:
-      case WasmComponentCanonicalKind.subtaskDrop:
-      case WasmComponentCanonicalKind.waitableSetDrop:
-      case WasmComponentCanonicalKind.errorContextDrop:
+      case ComponentCanonicalKind.streamDropReadable:
+      case ComponentCanonicalKind.streamDropWritable:
+      case ComponentCanonicalKind.futureDropReadable:
+      case ComponentCanonicalKind.futureDropWritable:
+      case ComponentCanonicalKind.subtaskDrop:
+      case ComponentCanonicalKind.waitableSetDrop:
+      case ComponentCanonicalKind.errorContextDrop:
         return result;
       default:
         return result;
     }
   }
 
-  List<WASIComponentCanonicalResourceIdentity> _functionResourceIdentities(
-    WasmComponentFunctionType function,
-    WasmComponentTypeScope typeScope,
+  List<ComponentCanonicalResourceIdentity> _functionResourceIdentities(
+    ComponentFunctionType function,
+    ComponentTypeScope typeScope,
   ) {
-    final result = <WASIComponentCanonicalResourceIdentity>[];
-    final active = <WasmComponentTypeDefinitionContext>{};
-    void visit(WasmComponentValueType? value, WasmComponentTypeScope scope) {
+    final result = <ComponentCanonicalResourceIdentity>[];
+    final active = <ComponentTypeDefinitionContext>{};
+    void visit(ComponentValueType? value, ComponentTypeScope scope) {
       final index = value?.typeIndex;
       if (index == null) return;
       final context = scope.definitionContextAt(index);
@@ -1523,12 +1508,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
       if (!active.add(context)) {
         throw StateError('Cyclic runtime host value type.');
       }
-      void child(WasmComponentValueType? value) =>
-          visit(value, context.typeScope);
+      void child(ComponentValueType? value) => visit(value, context.typeScope);
       try {
         switch (type.kind) {
-          case WasmComponentDefinedValueTypeKind.own:
-          case WasmComponentDefinedValueTypeKind.borrow:
+          case ComponentDefinedValueTypeKind.own:
+          case ComponentDefinedValueTypeKind.borrow:
             final resource = context.typeScope.definitionContextAt(
               type.typeIndex,
             );
@@ -1537,33 +1521,33 @@ final class ComponentRuntime implements WasmComponentRuntime {
               throw StateError('Missing runtime host resource type.');
             }
             result.add(identity);
-          case WasmComponentDefinedValueTypeKind.record:
+          case ComponentDefinedValueTypeKind.record:
             for (final field in type.fields) {
               child(field.type);
             }
-          case WasmComponentDefinedValueTypeKind.variant:
+          case ComponentDefinedValueTypeKind.variant:
             for (final item in type.cases) {
               child(item.type);
             }
-          case WasmComponentDefinedValueTypeKind.tuple:
+          case ComponentDefinedValueTypeKind.tuple:
             for (final item in type.types) {
               child(item);
             }
-          case WasmComponentDefinedValueTypeKind.result:
+          case ComponentDefinedValueTypeKind.result:
             child(type.okType);
             child(type.errorType);
-          case WasmComponentDefinedValueTypeKind.list:
-          case WasmComponentDefinedValueTypeKind.fixedList:
-          case WasmComponentDefinedValueTypeKind.option:
-          case WasmComponentDefinedValueTypeKind.stream:
-          case WasmComponentDefinedValueTypeKind.future:
+          case ComponentDefinedValueTypeKind.list:
+          case ComponentDefinedValueTypeKind.fixedList:
+          case ComponentDefinedValueTypeKind.option:
+          case ComponentDefinedValueTypeKind.stream:
+          case ComponentDefinedValueTypeKind.future:
             child(type.elementType);
-          case WasmComponentDefinedValueTypeKind.map:
+          case ComponentDefinedValueTypeKind.map:
             child(type.keyType);
             child(type.valueType);
-          case WasmComponentDefinedValueTypeKind.primitive:
-          case WasmComponentDefinedValueTypeKind.flags:
-          case WasmComponentDefinedValueTypeKind.enumeration:
+          case ComponentDefinedValueTypeKind.primitive:
+          case ComponentDefinedValueTypeKind.flags:
+          case ComponentDefinedValueTypeKind.enumeration:
             break;
         }
       } finally {
@@ -1578,16 +1562,16 @@ final class ComponentRuntime implements WasmComponentRuntime {
     return result;
   }
 
-  WASIComponentCanonicalResourceIdentity _runtimeResourceIdentity(int index) =>
+  ComponentCanonicalResourceIdentity _runtimeResourceIdentity(int index) =>
       _visibleResources[index] ??
       (throw StateError('Unknown runtime resource type: $index.'));
 
-  WASIComponentCanonicalResourceIdentity _adapterResourceIdentity(
+  ComponentCanonicalResourceIdentity _adapterResourceIdentity(
     int canonicalIndex,
     int index,
   ) {
     final plan = _runtimeAdapterPlans[canonicalIndex]!;
-    if (plan.kind == WasmComponentCanonicalKind.lift) {
+    if (plan.kind == ComponentCanonicalKind.lift) {
       return _runtimeResourceIdentity(index);
     }
     final function = _componentFunctions[plan.definition.functionIndex!];
@@ -1596,7 +1580,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       if (resources.length != plan.resourceUses.length) {
         throw StateError('Runtime function resource signature mismatch.');
       }
-      WASIComponentCanonicalResourceIdentity? result;
+      ComponentCanonicalResourceIdentity? result;
       for (var i = 0; i < plan.resourceUses.length; i++) {
         if (plan.resourceUses[i].resourceTypeIndex != index) continue;
         if (result != null && !identical(result, resources[i])) {
@@ -1613,14 +1597,13 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   bool _collectAdapterErrorCarriers(int canonicalIndex) {
     final plan = _runtimeAdapterPlans[canonicalIndex]!;
-    if (plan.kind != WasmComponentCanonicalKind.lower ||
+    if (plan.kind != ComponentCanonicalKind.lower ||
         _componentFunctions[plan.definition.functionIndex!].isHost) {
       return false;
     }
-    bool contains(WASIComponentCanonicalAdapterFlatValuePlan? layout) =>
+    bool contains(ComponentCanonicalAdapterFlatValuePlan? layout) =>
         layout != null &&
-        (layout.kind ==
-                WASIComponentCanonicalAdapterFlatValueKind.errorContext ||
+        (layout.kind == ComponentCanonicalAdapterFlatValueKind.errorContext ||
             layout.fields.any((field) => contains(field.value)) ||
             layout.cases.any((item) => contains(item.value)) ||
             contains(layout.element) ||
@@ -1630,8 +1613,8 @@ final class ComponentRuntime implements WasmComponentRuntime {
         contains(plan.result?.flatLayout);
   }
 
-  WASIComponentCanonicalResourceIdentity _asyncResourceIdentity(
-    WASIComponentAsyncValueBinding binding,
+  ComponentCanonicalResourceIdentity _asyncResourceIdentity(
+    ComponentAsyncValueBinding binding,
     int index,
   ) {
     if (binding.componentTypeIndex <
@@ -1640,7 +1623,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
         _visibleResources[index] != null) {
       return _runtimeResourceIdentity(index);
     }
-    bool contains(WASIComponentCanonicalAdapterFlatValuePlan? layout) {
+    bool contains(ComponentCanonicalAdapterFlatValuePlan? layout) {
       if (layout == null) return false;
       if (layout.asyncTypeIndex == binding.componentTypeIndex) return true;
       return layout.fields.any((field) => contains(field.value)) ||
@@ -1650,7 +1633,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
           contains(layout.error);
     }
 
-    WASIComponentCanonicalResourceIdentity? result;
+    ComponentCanonicalResourceIdentity? result;
     for (final plan in _runtimeAdapterPlans.values) {
       if (!plan.params.any((value) => contains(value.flatLayout)) &&
           !contains(plan.result?.flatLayout)) {
@@ -1672,7 +1655,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   Object? _invokeResourceBuiltin(int canonicalIndex, List<Object?> args) {
     final definition = component.canonicalDefinitions[canonicalIndex];
-    if (definition.kind != WasmComponentCanonicalKind.resourceRep) {
+    if (definition.kind != ComponentCanonicalKind.resourceRep) {
       _requireMayLeave(canonicalIndex);
     }
     if (args.length != 1 || args.single is! int) {
@@ -1681,11 +1664,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
     final value = args.single as int;
     final index = definition.typeIndex!;
     switch (definition.kind) {
-      case WasmComponentCanonicalKind.resourceNew:
+      case ComponentCanonicalKind.resourceNew:
         return _handles.newResource(index, value);
-      case WasmComponentCanonicalKind.resourceRep:
+      case ComponentCanonicalKind.resourceRep:
         return _handles.resourceRep(index, value.toUnsigned(32));
-      case WasmComponentCanonicalKind.resourceDrop:
+      case ComponentCanonicalKind.resourceDrop:
         _handles.resourceDrop(index, value.toUnsigned(32));
         return null;
       default:
@@ -1695,14 +1678,14 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   void _requireTaskReturn(
     int canonicalIndex,
-    WasmComponentCanonicalDefinition definition,
+    ComponentCanonicalDefinition definition,
   ) {
     final active =
         Zone.current[_liftDefinitionKey]
             as ({
               int canonicalIndex,
-              WasmComponentCanonicalDefinition definition,
-              WASIComponentTask? task,
+              ComponentCanonicalDefinition definition,
+              ComponentTask? task,
             })?;
     if (active == null ||
         !_canonicalFunctionIsAsync(active.definition) ||
@@ -1737,7 +1720,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
     final memory = _canonicalMemory(definition);
     if (memory != null &&
             !identical(memory, _canonicalMemory(active.definition)) ||
-        WASIComponentCanonicalStringEncoding.fromCanonicalOptions(
+        ComponentCanonicalStringEncoding.fromCanonicalOptions(
               definition.options,
             ) !=
             _runtimeAdapterPlans[active.canonicalIndex]!.stringEncoding) {
@@ -1747,11 +1730,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
     }
   }
 
-  WASIComponentGuestCall _startLift(
+  ComponentGuestCall _startLift(
     int canonicalIndex,
-    WasmComponentCanonicalDefinition definition,
+    ComponentCanonicalDefinition definition,
     List<Object?> Function() loadArgs,
-    WASIComponentSubtask? subtask,
+    ComponentSubtask? subtask,
     void Function(Object? value)? onResolve,
   ) {
     final isAsync = _canonicalFunctionIsAsync(definition);
@@ -1759,10 +1742,10 @@ final class ComponentRuntime implements WasmComponentRuntime {
         isAsync || _runtimeAdapterPlans[canonicalIndex]!.functionType.isAsync;
     final callbackIndex = _canonicalOptionIndex(
       definition,
-      WasmComponentCanonicalOptionKind.callback,
+      ComponentCanonicalOptionKind.callback,
     );
     if (callbackIndex != null && callbackIndex >= _coreFunctions.length) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Canonical async lift $canonicalIndex requires a valid callback.',
       );
     }
@@ -1776,13 +1759,13 @@ final class ComponentRuntime implements WasmComponentRuntime {
     final group = _ThreadGroup(() {
       if (task != null) host.waitableHost.releaseTask(task);
       if (!_store.stopped && isAsync && !task!.state.isResolved) {
-        throw WasmComponentExecutionException(
+        throw ComponentExecutionException(
           'Canonical async lift $canonicalIndex exited before task.return.',
         );
       }
     });
     final lease = host.table.retainCanonicalScope();
-    late WASIComponentGuestCall call;
+    late ComponentGuestCall call;
     call = _store.start(
       instance: this,
       // A stackful async lift can yield without locking sibling entries.
@@ -1859,7 +1842,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
                     );
                 // Stackful async lifts call task.return and have no Core result.
                 if (callbackIndex == null && initial != null) {
-                  throw WasmComponentExecutionException(
+                  throw ComponentExecutionException(
                     'Stackful async lift $canonicalIndex returned an unexpected Core result.',
                   );
                 }
@@ -1881,12 +1864,11 @@ final class ComponentRuntime implements WasmComponentRuntime {
                           ? null
                           : _handles.host(
                               packed >>> 4,
-                              kind:
-                                  WASIComponentCanonicalHandleKind.waitableSet,
+                              kind: ComponentCanonicalHandleKind.waitableSet,
                             ),
                       () =>
                           task.cancellationState ==
-                          WASIComponentTaskCancellationState.pending,
+                          ComponentTaskCancellationState.pending,
                     ),
                   );
                   packed = _asyncCallbackResult(
@@ -1919,7 +1901,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   Object? _invokeLowerSync(
     int canonicalIndex,
-    WasmComponentCanonicalDefinition definition,
+    ComponentCanonicalDefinition definition,
     List<Object?> args,
   ) {
     _store.check();
@@ -1936,7 +1918,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   Future<Object?> _invokeLower(
     int canonicalIndex,
-    WasmComponentCanonicalDefinition definition,
+    ComponentCanonicalDefinition definition,
     List<Object?> coreArgs,
   ) async {
     final function = _componentFunctions[definition.functionIndex!];
@@ -1954,9 +1936,9 @@ final class ComponentRuntime implements WasmComponentRuntime {
     }
     final callerZone = Zone.current;
     final subtask = isAsync
-        ? WASIComponentSubtask(name: 'canonical[$canonicalIndex].lower')
+        ? ComponentSubtask(name: 'canonical[$canonicalIndex].lower')
         : null;
-    WASIComponentCanonicalAsyncLowerCall? lowering;
+    ComponentCanonicalAsyncLowerCall? lowering;
     List<Object?>? flatResult;
     final execution = start(
       () => callerZone.run(() {
@@ -1990,7 +1972,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       if (subtask!.resolved) return subtask.deliverCanonicalResolve();
       final handle = _handles.add(
         host.canonicalHost.subtaskHost.insertSubtask(subtask),
-        WASIComponentCanonicalHandleKind.subtask,
+        ComponentCanonicalHandleKind.subtask,
       );
       return subtask.state.code | (handle << 4);
     } finally {
@@ -2005,18 +1987,18 @@ final class ComponentRuntime implements WasmComponentRuntime {
     }
   }
 
-  WASIComponentGuestCall _startHostCall(
+  ComponentGuestCall _startHostCall(
     String name,
-    WASIComponentWitAdapterCallback callback,
+    WitAdapterCallback callback,
     List<Object?> Function() loadArgs,
-    WASIComponentSubtask? subtask,
+    ComponentSubtask? subtask,
     void Function(Object? value)? onResolve,
-    WASIComponentCanonicalAsyncLowerCall? Function() lowering,
+    ComponentCanonicalAsyncLowerCall? Function() lowering,
   ) {
     final host = this.host.canonicalHost;
     final task = host.taskHost.createTask(name: name, subtask: subtask);
     final lease = host.table.retainCanonicalScope();
-    late WASIComponentGuestCall call;
+    late ComponentGuestCall call;
     call = _store.start(
       instance: callback,
       guest: false,
@@ -2096,7 +2078,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       _ => null,
     };
     if (scalar == null) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Canonical async lift $canonicalIndex callback did not return one i32.',
       );
     }
@@ -2104,28 +2086,23 @@ final class ComponentRuntime implements WasmComponentRuntime {
   }
 
   native_memory.Memory? _canonicalMemory(
-    WasmComponentCanonicalDefinition definition,
+    ComponentCanonicalDefinition definition,
   ) {
     final memoryIndex =
         definition.memoryIndex ??
-        _canonicalOptionIndex(
-          definition,
-          WasmComponentCanonicalOptionKind.memory,
-        );
+        _canonicalOptionIndex(definition, ComponentCanonicalOptionKind.memory);
     if (memoryIndex == null) {
       return null;
     }
     if (memoryIndex < 0 || memoryIndex >= _coreMemories.length) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Canonical ${definition.kind.name} references unknown memory $memoryIndex.',
       );
     }
     return _coreMemories[memoryIndex].memory;
   }
 
-  bool _taskReturnUsesResultPointer(
-    WasmComponentCanonicalDefinition definition,
-  ) {
+  bool _taskReturnUsesResultPointer(ComponentCanonicalDefinition definition) {
     final resultType = definition.result?.valueType;
     if (resultType == null) {
       return false;
@@ -2136,25 +2113,25 @@ final class ComponentRuntime implements WasmComponentRuntime {
       typeScope: component.componentTypeIndexScope,
     );
     if (layout == null) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Canonical task.return result has an unsupported flat layout.',
       );
     }
     return layout.flatLength > 16;
   }
 
-  WASIComponentCanonicalRealloc? _canonicalRealloc(
-    WasmComponentCanonicalDefinition definition,
+  ComponentCanonicalRealloc? _canonicalRealloc(
+    ComponentCanonicalDefinition definition,
   ) {
     final reallocIndex = _canonicalOptionIndex(
       definition,
-      WasmComponentCanonicalOptionKind.realloc,
+      ComponentCanonicalOptionKind.realloc,
     );
     if (reallocIndex == null) {
       return null;
     }
     if (reallocIndex < 0 || reallocIndex >= _coreFunctions.length) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Canonical ${definition.kind.name} references unknown realloc $reallocIndex.',
       );
     }
@@ -2174,8 +2151,8 @@ final class ComponentRuntime implements WasmComponentRuntime {
   }
 
   int? _canonicalOptionIndex(
-    WasmComponentCanonicalDefinition definition,
-    WasmComponentCanonicalOptionKind kind,
+    ComponentCanonicalDefinition definition,
+    ComponentCanonicalOptionKind kind,
   ) {
     for (final option in definition.options) {
       if (option.kind == kind) {
@@ -2185,10 +2162,10 @@ final class ComponentRuntime implements WasmComponentRuntime {
     return null;
   }
 
-  bool _canonicalFunctionIsAsync(WasmComponentCanonicalDefinition definition) =>
+  bool _canonicalFunctionIsAsync(ComponentCanonicalDefinition definition) =>
       definition.isAsync ||
       definition.options.any(
-        (option) => option.kind == WasmComponentCanonicalOptionKind.async,
+        (option) => option.kind == ComponentCanonicalOptionKind.async,
       );
 
   Future<void> _runCoreStart(Future<void> Function() start) async {
@@ -2209,15 +2186,15 @@ final class ComponentRuntime implements WasmComponentRuntime {
   }
 
   Future<_CoreInstance> _instantiateCoreInstance(
-    WasmComponentCoreInstance instance,
+    ComponentCoreInstance instance,
   ) async {
     switch (instance.kind) {
-      case WasmComponentCoreInstanceKind.instantiate:
+      case ComponentCoreInstanceKind.instantiate:
         final moduleIndex = instance.moduleIndex;
         if (moduleIndex == null ||
             moduleIndex < 0 ||
             moduleIndex >= _coreModules.length) {
-          throw WasmComponentExecutionException(
+          throw ComponentExecutionException(
             'Core instance references an unknown module.',
           );
         }
@@ -2236,7 +2213,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
           allowSynchronousImports:
               _linker.mode == ComponentImportMode.synchronous,
         );
-      case WasmComponentCoreInstanceKind.inlineExports:
+      case ComponentCoreInstanceKind.inlineExports:
         return _CoreInstance(
           exports: Map.unmodifiable({
             for (final export in instance.exports)
@@ -2248,13 +2225,13 @@ final class ComponentRuntime implements WasmComponentRuntime {
 
   ir_imports.WasmImports _coreImportsFor(
     ir_module.WasmModule module,
-    List<WasmComponentCoreInstantiationArgument> arguments,
+    List<ComponentCoreInstantiationArgument> arguments,
   ) {
     final argumentInstances = <String, _CoreInstance>{};
     for (final argument in arguments) {
       final instanceIndex = argument.instanceIndex;
       if (instanceIndex < 0 || instanceIndex >= _coreInstances.length) {
-        throw WasmComponentExecutionException(
+        throw ComponentExecutionException(
           'Core instantiation argument `${argument.name}` references an unknown instance.',
         );
       }
@@ -2273,7 +2250,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
       final instance = argumentInstances[import.module];
       final export = instance?.exports[import.name];
       if (export == null) {
-        throw WasmComponentExecutionException(
+        throw ComponentExecutionException(
           'Missing core import `${import.module}::${import.name}`.',
         );
       }
@@ -2311,88 +2288,85 @@ final class ComponentRuntime implements WasmComponentRuntime {
     );
   }
 
-  _CoreExport _coreExportForSort(WasmComponentCoreSortIndex sort) {
+  _CoreExport _coreExportForSort(ComponentCoreSortIndex sort) {
     return switch (sort.kind) {
-      WasmComponentCoreSortKind.function => _CoreExport.function(
+      ComponentCoreSortKind.function => _CoreExport.function(
         _coreFunctions[sort.index],
       ),
-      WasmComponentCoreSortKind.memory => _CoreExport.memory(
+      ComponentCoreSortKind.memory => _CoreExport.memory(
         _coreMemories[sort.index],
       ),
-      WasmComponentCoreSortKind.table => _CoreExport.table(
-        _coreTables[sort.index],
-      ),
-      WasmComponentCoreSortKind.global => _CoreExport.global(
+      ComponentCoreSortKind.table => _CoreExport.table(_coreTables[sort.index]),
+      ComponentCoreSortKind.global => _CoreExport.global(
         _coreGlobals[sort.index],
       ),
-      WasmComponentCoreSortKind.tag => _CoreExport.tag(_coreTags[sort.index]),
-      WasmComponentCoreSortKind.type ||
-      WasmComponentCoreSortKind.module ||
-      WasmComponentCoreSortKind.instance =>
-        throw WasmComponentExecutionException(
-          'Unsupported inline core export sort `${sort.kind.name}`.',
-        ),
+      ComponentCoreSortKind.tag => _CoreExport.tag(_coreTags[sort.index]),
+      ComponentCoreSortKind.type ||
+      ComponentCoreSortKind.module ||
+      ComponentCoreSortKind.instance => throw ComponentExecutionException(
+        'Unsupported inline core export sort `${sort.kind.name}`.',
+      ),
     };
   }
 
   Future<_ComponentInstance> _instantiateComponentInstance(
-    WasmComponentInstance instance,
+    ComponentInstance instance,
   ) async {
     switch (instance.kind) {
-      case WasmComponentInstanceKind.inlineExports:
+      case ComponentInstanceKind.inlineExports:
         return _ComponentInstance(
           coreModules: Map.unmodifiable({
             for (final export in instance.exports)
-              if (export.sort.kind == WasmComponentSortKind.core &&
-                  export.sort.coreKind == WasmComponentCoreSortKind.module)
+              if (export.sort.kind == ComponentSortKind.core &&
+                  export.sort.coreKind == ComponentCoreSortKind.module)
                 export.name: _coreModules[export.sort.index],
           }),
           components: Map.unmodifiable({
             for (final export in instance.exports)
-              if (export.sort.kind == WasmComponentSortKind.component)
+              if (export.sort.kind == ComponentSortKind.component)
                 export.name: _components[export.sort.index],
           }),
           instances: Map.unmodifiable({
             for (final export in instance.exports)
-              if (export.sort.kind == WasmComponentSortKind.instance)
+              if (export.sort.kind == ComponentSortKind.instance)
                 export.name: _componentInstances[export.sort.index],
           }),
           functions: Map.unmodifiable({
             for (final export in instance.exports)
-              if (export.sort.kind == WasmComponentSortKind.function)
+              if (export.sort.kind == ComponentSortKind.function)
                 export.name: _componentFunctions[export.sort.index],
           }),
           types: Map.unmodifiable({
             for (final export in instance.exports)
-              if (export.sort.kind == WasmComponentSortKind.componentType)
+              if (export.sort.kind == ComponentSortKind.componentType)
                 export.name: _visibleTypes[export.sort.index],
           }),
           resources: Map.unmodifiable({
             for (final export in instance.exports)
-              if (export.sort.kind == WasmComponentSortKind.componentType &&
+              if (export.sort.kind == ComponentSortKind.componentType &&
                   _visibleResources[export.sort.index] != null)
                 export.name: _visibleResources[export.sort.index]!,
           }),
           resourceTypeNames: Map.unmodifiable({
             for (final export in instance.exports)
-              if (export.sort.kind == WasmComponentSortKind.componentType &&
+              if (export.sort.kind == ComponentSortKind.componentType &&
                   _visibleResourceTypeNames[export.sort.index] != null)
                 export.name: _visibleResourceTypeNames[export.sort.index]!,
           }),
         );
-      case WasmComponentInstanceKind.instantiate:
+      case ComponentInstanceKind.instantiate:
         final child = _createNestedRuntime(instance);
         await child.initialize();
         return child._instanceExports();
     }
   }
 
-  ComponentRuntime _createNestedRuntime(WasmComponentInstance instance) {
+  LinkedComponent _createNestedRuntime(ComponentInstance instance) {
     final componentIndex = instance.componentIndex;
     if (componentIndex == null ||
         componentIndex < 0 ||
         componentIndex >= _components.length) {
-      throw const WasmComponentExecutionException(
+      throw const ComponentExecutionException(
         'Nested component instance references an unknown component.',
       );
     }
@@ -2405,37 +2379,37 @@ final class ComponentRuntime implements WasmComponentRuntime {
     final suppliedComponents = <String, _ComponentDefinition>{};
     for (final argument in instance.arguments) {
       switch (argument.sort.kind) {
-        case WasmComponentSortKind.function:
+        case ComponentSortKind.function:
           suppliedFunctions[argument.name] =
               _componentFunctions[argument.sort.index];
-        case WasmComponentSortKind.instance:
+        case ComponentSortKind.instance:
           suppliedInstances[argument.name] =
               _componentInstances[argument.sort.index];
-        case WasmComponentSortKind.componentType:
+        case ComponentSortKind.componentType:
           suppliedTypes[argument.name] = _NestedComponentType(
             definition: _visibleTypes[argument.sort.index],
             resourceTypeName: _visibleResourceTypeNames[argument.sort.index],
             resourceIdentity: _visibleResources[argument.sort.index],
           );
-        case WasmComponentSortKind.core:
-          if (argument.sort.coreKind != WasmComponentCoreSortKind.module) {
-            throw const WasmComponentExecutionException(
+        case ComponentSortKind.core:
+          if (argument.sort.coreKind != ComponentCoreSortKind.module) {
+            throw const ComponentExecutionException(
               'A component argument can only supply a core module.',
             );
           }
           suppliedCoreModules[argument.name] =
               _coreModules[argument.sort.index];
-        case WasmComponentSortKind.component:
+        case ComponentSortKind.component:
           suppliedComponents[argument.name] = _components[argument.sort.index];
-        case WasmComponentSortKind.value:
-          throw WasmComponentExecutionException(
+        case ComponentSortKind.value:
+          throw ComponentExecutionException(
             'Unsupported nested component argument sort '
             '`${argument.sort.kind.name}` for `${argument.name}`.',
           );
       }
     }
 
-    return ComponentRuntime._nested(
+    return LinkedComponent._nested(
       component: nested,
       parent: this,
       outerRuntime: definition.outer,
@@ -2461,14 +2435,14 @@ final class ComponentRuntime implements WasmComponentRuntime {
     );
   }
 
-  void _addExport(WasmComponentExport export) {
+  void _addExport(ComponentExport export) {
     final name = export.name;
     switch (export.sort.kind) {
-      case WasmComponentSortKind.function:
+      case ComponentSortKind.function:
         final function = _componentFunctions[export.sort.index];
         _exportedFunctions[name] = function;
         _componentFunctions.add(function);
-      case WasmComponentSortKind.instance:
+      case ComponentSortKind.instance:
         final actual = _componentInstances[export.sort.index];
         final instance = export.descriptor == null
             ? actual
@@ -2477,7 +2451,7 @@ final class ComponentRuntime implements WasmComponentRuntime {
               );
         _exportedInstances[name] = instance;
         _componentInstances.add(instance);
-      case WasmComponentSortKind.componentType:
+      case ComponentSortKind.componentType:
         _exportedTypes[name] = _visibleTypes[export.sort.index];
         final resourceTypeName = _visibleResourceTypeNames[export.sort.index];
         if (resourceTypeName != null) {
@@ -2490,51 +2464,51 @@ final class ComponentRuntime implements WasmComponentRuntime {
           _visibleResourceTypeNames[export.sort.index],
         );
         _addVisibleResourceIdentity(runtimeResource);
-      case WasmComponentSortKind.component:
+      case ComponentSortKind.component:
         _exportedComponents[name] = _components[export.sort.index];
         _components.add(_components[export.sort.index]);
-      case WasmComponentSortKind.core:
-        if (export.sort.coreKind == WasmComponentCoreSortKind.module) {
+      case ComponentSortKind.core:
+        if (export.sort.coreKind == ComponentCoreSortKind.module) {
           _exportedCoreModules[name] = _coreModules[export.sort.index];
         }
         _addCoreExportIndex(export.sort);
-      case WasmComponentSortKind.value:
-        throw WasmComponentExecutionException(
+      case ComponentSortKind.value:
+        throw ComponentExecutionException(
           'Component value export `$name` is not executable yet.',
         );
     }
   }
 
-  void _addCoreExportIndex(WasmComponentSortIndex sort) {
+  void _addCoreExportIndex(ComponentSortIndex sort) {
     switch (sort.coreKind) {
-      case WasmComponentCoreSortKind.function:
+      case ComponentCoreSortKind.function:
         _coreFunctions.add(_coreFunctions[sort.index]);
-      case WasmComponentCoreSortKind.table:
+      case ComponentCoreSortKind.table:
         _coreTables.add(_coreTables[sort.index]);
-      case WasmComponentCoreSortKind.memory:
+      case ComponentCoreSortKind.memory:
         _coreMemories.add(_coreMemories[sort.index]);
-      case WasmComponentCoreSortKind.global:
+      case ComponentCoreSortKind.global:
         _coreGlobals.add(_coreGlobals[sort.index]);
-      case WasmComponentCoreSortKind.tag:
+      case ComponentCoreSortKind.tag:
         _coreTags.add(_coreTags[sort.index]);
-      case WasmComponentCoreSortKind.module:
+      case ComponentCoreSortKind.module:
         _coreModules.add(_coreModules[sort.index]);
-      case WasmComponentCoreSortKind.instance:
+      case ComponentCoreSortKind.instance:
         _coreInstances.add(_coreInstances[sort.index]);
-      case WasmComponentCoreSortKind.type:
-        throw const WasmComponentExecutionException(
+      case ComponentCoreSortKind.type:
+        throw const ComponentExecutionException(
           'Core type exports are not executable yet.',
         );
       case null:
-        throw const WasmComponentExecutionException(
+        throw const ComponentExecutionException(
           'Core export is missing its core sort.',
         );
     }
   }
 
-  _ComponentFunction _startFunction(WasmComponentStart start) {
+  _ComponentFunction _startFunction(ComponentStart start) {
     if (start.arguments.isNotEmpty || start.resultCount != 0) {
-      throw const WasmComponentExecutionException(
+      throw const ComponentExecutionException(
         'Component starts with values are not executable yet.',
       );
     }
@@ -2577,9 +2551,7 @@ final class _CoreFunction {
     if (synchronous != null) {
       return synchronous(args);
     }
-    throw WasmComponentExecutionException(
-      'Core function `$name` is async-only.',
-    );
+    throw ComponentExecutionException('Core function `$name` is async-only.');
   }
 }
 
@@ -2682,7 +2654,7 @@ final class _CoreExport {
   _CoreFunction requireFunction(String name) {
     final value = function;
     if (value == null) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Core export `$name` is not a function.',
       );
     }
@@ -2692,9 +2664,7 @@ final class _CoreExport {
   _CoreMemory requireMemory(String name) {
     final value = memory;
     if (value == null) {
-      throw WasmComponentExecutionException(
-        'Core export `$name` is not a memory.',
-      );
+      throw ComponentExecutionException('Core export `$name` is not a memory.');
     }
     return value;
   }
@@ -2702,9 +2672,7 @@ final class _CoreExport {
   ir_table.WasmTable requireTable(String name) {
     final value = table;
     if (value == null) {
-      throw WasmComponentExecutionException(
-        'Core export `$name` is not a table.',
-      );
+      throw ComponentExecutionException('Core export `$name` is not a table.');
     }
     return value;
   }
@@ -2712,9 +2680,7 @@ final class _CoreExport {
   RuntimeGlobal requireGlobal(String name) {
     final value = global;
     if (value == null) {
-      throw WasmComponentExecutionException(
-        'Core export `$name` is not a global.',
-      );
+      throw ComponentExecutionException('Core export `$name` is not a global.');
     }
     return value;
   }
@@ -2722,9 +2688,7 @@ final class _CoreExport {
   ir_imports.WasmTagImport requireTag(String name) {
     final value = tag;
     if (value == null) {
-      throw WasmComponentExecutionException(
-        'Core export `$name` is not a tag.',
-      );
+      throw ComponentExecutionException('Core export `$name` is not a tag.');
     }
     return value;
   }
@@ -2741,16 +2705,16 @@ final class _ComponentFunction {
     this.validateArgs,
   });
 
-  final WASIComponentGuestCall Function(
+  final ComponentGuestCall Function(
     List<Object?> Function() loadArgs,
-    WASIComponentSubtask? subtask,
+    ComponentSubtask? subtask,
     void Function(Object? value)? onResolve,
-    WASIComponentCanonicalAsyncLowerCall? Function() lowering,
+    ComponentCanonicalAsyncLowerCall? Function() lowering,
   )?
   start;
   final void Function(List<Object?> args)? validateArgs;
   final bool isHost;
-  final List<WASIComponentCanonicalResourceIdentity> Function()? resources;
+  final List<ComponentCanonicalResourceIdentity> Function()? resources;
   final String name;
   final FutureOr<Object?> Function(List<Object?> args) invoke;
   final Object? Function(List<Object?> args)? invokeSync;
@@ -2762,7 +2726,7 @@ final class _ComponentFunction {
     }
     final result = invoke(args);
     if (result is Future) {
-      throw WasmComponentExecutionException(
+      throw ComponentExecutionException(
         'Component function `$name` is async-only.',
       );
     }
@@ -2773,8 +2737,8 @@ final class _ComponentFunction {
 final class _ComponentDefinition {
   const _ComponentDefinition(this.component, this.outer);
 
-  final WasmComponent component;
-  final ComponentRuntime outer;
+  final Component component;
+  final LinkedComponent outer;
 }
 
 final class _ComponentInstance {
@@ -2792,9 +2756,9 @@ final class _ComponentInstance {
   final Map<String, _ComponentDefinition> components;
   final Map<String, _ComponentInstance> instances;
   final Map<String, _ComponentFunction> functions;
-  final Map<String, WasmComponentTypeDefinition> types;
+  final Map<String, ComponentTypeDefinition> types;
   final Map<String, String> resourceTypeNames;
-  final Map<String, WASIComponentCanonicalResourceIdentity> resources;
+  final Map<String, ComponentCanonicalResourceIdentity> resources;
 
   // Projection changes the public namespace, never the objects it points to.
   _ComponentInstance project(ComponentInstanceProjection shape) {
@@ -2840,9 +2804,9 @@ final class _NestedComponentType {
     this.resourceIdentity,
   });
 
-  final WasmComponentTypeDefinition definition;
+  final ComponentTypeDefinition definition;
   final String? resourceTypeName;
-  final WASIComponentCanonicalResourceIdentity? resourceIdentity;
+  final ComponentCanonicalResourceIdentity? resourceIdentity;
 }
 
 Object? _coreHostResult(List<Object?> flatResults) {

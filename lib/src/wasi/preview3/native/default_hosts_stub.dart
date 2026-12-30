@@ -7,7 +7,7 @@ import '../../../component/resource_table.dart';
 WASIPreview3FilesystemHost createDefaultPreview3FilesystemHost({
   required Map<String, String> preopens,
   required bool canMutate,
-  required WASIComponentResourceTable table,
+  required ComponentResourceTable table,
 }) {
   if (preopens.isNotEmpty || canMutate) {
     throw UnsupportedError(
@@ -20,12 +20,12 @@ WASIPreview3FilesystemHost createDefaultPreview3FilesystemHost({
 
 /// Creates the default portable Preview3 sockets host.
 WASIPreview3SocketsHost createDefaultPreview3SocketsHost({
-  required WASIComponentResourceTable table,
+  required ComponentResourceTable table,
   WASIPreview3AddressResolver? resolveAddresses,
 }) => WASIPreview3SocketsHost(table: table, resolveAddresses: resolveAddresses);
 
 /// Creates the default portable Preview3 HTTP host.
 WASIPreview3HttpHost createDefaultPreview3HttpHost({
-  required WASIComponentResourceTable table,
+  required ComponentResourceTable table,
   WASIPreview3HttpBackend? handlerBackend,
 }) => WASIPreview3HttpHost(table: table, handlerBackend: handlerBackend);

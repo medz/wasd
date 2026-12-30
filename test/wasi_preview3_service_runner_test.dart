@@ -3,9 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/src/component/native_runtime.dart' as native_runtime;
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 void main() {
   group('WASI Preview3 HTTP service linking', () {
@@ -113,17 +113,17 @@ void main() {
           'unregistered_provider',
           _resourceDropWat('one', 'request'),
         );
-        final host = WASIComponentHost();
+        final host = ComponentHost();
         final type = host.table.defineType<Object>('one.request');
         final handle = host.table.insert(type, Object());
-        final runtime = native_runtime.ComponentRuntime(
+        final runtime = native_runtime.LinkedComponent(
           component: component,
           host: host,
         );
         await expectLater(
           runtime.invokeExport('drop', [handle]),
           throwsA(
-            isA<WasmComponentExecutionException>().having(
+            isA<ComponentExecutionException>().having(
               (error) => error.message,
               'message',
               contains('Unregistered abstract host resource'),
@@ -140,7 +140,7 @@ void main() {
         '031_plain_resource_names',
         _resourceDropWat('one', 'request'),
       );
-      final host = WASIComponentHost();
+      final host = ComponentHost();
       var firstDrops = 0;
       var secondDrops = 0;
       final first = host.canonicalHost.resourceHost.defineResourceType<Object>(
@@ -154,7 +154,7 @@ void main() {
       );
       final firstHandle = host.table.insert(first, Object());
       final secondHandle = host.table.insert(second, Object());
-      final runtime = native_runtime.ComponentRuntime(
+      final runtime = native_runtime.LinkedComponent(
         component: component,
         host: host,
       );
@@ -192,12 +192,12 @@ void main() {
             '031_unknown_resource',
             _resourceDropWat(interface, resource),
           );
-          final host = WASIComponentHost();
+          final host = ComponentHost();
           final expectedType = host.canonicalHost.resourceHost
               .defineResourceType<Object>(1, '$interface.$resource');
           final type = host.table.defineType<Object>(legacy);
           final handle = host.table.insert(type, Object());
-          final runtime = native_runtime.ComponentRuntime(
+          final runtime = native_runtime.LinkedComponent(
             component: component,
             host: host,
           );
@@ -268,7 +268,7 @@ void main() {
           'forged_request',
           _serviceWat(returnsError: true),
         );
-        final componentHost = WASIComponentHost();
+        final componentHost = ComponentHost();
         final httpHost = _InvalidRequestHost(componentHost.table);
         final host = WASIPreview3ComponentHost(
           componentHost: componentHost,
@@ -299,7 +299,7 @@ void main() {
         'http_service_response',
         _serviceWat(returnsError: false),
       );
-      final componentHost = WASIComponentHost();
+      final componentHost = ComponentHost();
       final httpHost = _ResponseHost(componentHost.table);
       final host = WASIPreview3ComponentHost(
         componentHost: componentHost,
@@ -324,7 +324,7 @@ void main() {
         'http_service_response_trailers',
         _serviceWat(returnsError: false),
       );
-      final componentHost = WASIComponentHost();
+      final componentHost = ComponentHost();
       final httpHost = _TrailerResponseHost(componentHost.table);
       final host = WASIPreview3ComponentHost(
         componentHost: componentHost,
@@ -361,7 +361,7 @@ void main() {
           'http_service_pending_trailers',
           _serviceWat(returnsError: false),
         );
-        final componentHost = WASIComponentHost();
+        final componentHost = ComponentHost();
         final httpHost = _PendingTrailerResponseHost(componentHost.table);
         final host = WASIPreview3ComponentHost(
           componentHost: componentHost,
@@ -409,7 +409,7 @@ void main() {
           'http_service_cancelled_response',
           _serviceWat(returnsError: false),
         );
-        final componentHost = WASIComponentHost();
+        final componentHost = ComponentHost();
         final httpHost = _PendingTrailerResponseHost(componentHost.table);
         final host = WASIPreview3ComponentHost(
           componentHost: componentHost,
@@ -448,7 +448,7 @@ void main() {
           'http-service.wasm',
         );
         expect(fixture.existsSync(), isTrue, reason: fixture.path);
-        final component = WasmComponent.decode(await fixture.readAsBytes());
+        final component = Component.decode(await fixture.readAsBytes());
         final host = WASIPreview3ComponentHost.native();
         addTearDown(host.close);
         final runner = WASIPreview3ServiceRunner(host);
@@ -511,14 +511,14 @@ String _resourceDropWat(String interface, String resource) =>
         .replaceAll('RESOURCE', resource);
 
 base class _ResponseHost extends WASIPreview3HttpHost {
-  _ResponseHost(WASIComponentResourceTable table) : super(table: table);
+  _ResponseHost(ComponentResourceTable table) : super(table: table);
 
   final response = WASIPreview3HttpResponse.noTrailers(
     headers: WASIPreview3HttpFields(),
   )..statusCode = 204;
 
   @override
-  Map<String, WASIComponentWitAdapterCallback> get imports => {
+  Map<String, WitAdapterCallback> get imports => {
     ...super.imports,
     'fixture-response': (_) => createResponse(),
   };
@@ -536,12 +536,12 @@ final class _InvalidRequestHost extends _ResponseHost {
 }
 
 final class _TrailerResponseHost extends WASIPreview3HttpHost {
-  _TrailerResponseHost(WASIComponentResourceTable table) : super(table: table);
+  _TrailerResponseHost(ComponentResourceTable table) : super(table: table);
 
-  late final WASIComponentFuture<WasmComponentValueData> transmission;
+  late final ComponentFuture<ComponentValueData> transmission;
 
   @override
-  Map<String, WASIComponentWitAdapterCallback> get imports => {
+  Map<String, WitAdapterCallback> get imports => {
     ...super.imports,
     'fixture-response': (_) => createResponse(),
   };
@@ -554,7 +554,7 @@ final class _TrailerResponseHost extends WASIPreview3HttpHost {
         ],
       ),
     );
-    final trailers = WASIComponentFuture<WasmComponentValueData>(
+    final trailers = ComponentFuture<ComponentValueData>(
       'scoped-response-trailers',
     )..writable.complete(_okSomeHandle(fields));
     final created =
@@ -564,36 +564,36 @@ final class _TrailerResponseHost extends WASIPreview3HttpHost {
               trailers,
             ])!
             as List<Object?>;
-    transmission = created[1]! as WASIComponentFuture<WasmComponentValueData>;
+    transmission = created[1]! as ComponentFuture<ComponentValueData>;
     return created.first! as int;
   }
 }
 
 final class _PendingTrailerResponseHost extends WASIPreview3HttpHost {
-  _PendingTrailerResponseHost(WASIComponentResourceTable table)
+  _PendingTrailerResponseHost(ComponentResourceTable table)
     : super(table: table);
 
-  late final WASIComponentResourceType<_ScopeSentinel> _scopeSentinelType =
-      table.defineType<_ScopeSentinel>(
+  late final ComponentResourceType<_ScopeSentinel> _scopeSentinelType = table
+      .defineType<_ScopeSentinel>(
         'pending-response-scope',
         onDrop: (_) => scopeDropCount++,
       );
-  late final WASIComponentFuture<WasmComponentValueData> transmission;
-  late final WASIComponentFuture<WasmComponentValueData> _trailers;
+  late final ComponentFuture<ComponentValueData> transmission;
+  late final ComponentFuture<ComponentValueData> _trailers;
   late final void Function() completeTrailers;
   late final void Function() cancelPendingTrailers;
   late final void Function() probeScope;
   var scopeDropCount = 0;
 
   @override
-  Map<String, WASIComponentWitAdapterCallback> get imports => {
+  Map<String, WitAdapterCallback> get imports => {
     ...super.imports,
     'fixture-response': (_) => createResponse(),
   };
 
   int createResponse() {
     table.insert<_ScopeSentinel>(_scopeSentinelType, const _ScopeSentinel());
-    _trailers = WASIComponentFuture<WasmComponentValueData>(
+    _trailers = ComponentFuture<ComponentValueData>(
       'pending-response-trailers',
     );
     completeTrailers = Zone.current.bindCallback(() {
@@ -622,7 +622,7 @@ final class _PendingTrailerResponseHost extends WASIPreview3HttpHost {
               _trailers,
             ])!
             as List<Object?>;
-    transmission = created[1]! as WASIComponentFuture<WasmComponentValueData>;
+    transmission = created[1]! as ComponentFuture<ComponentValueData>;
     return created.first! as int;
   }
 }
@@ -646,21 +646,21 @@ Future<List<int>> _readBody(WASIPreview3HttpResponse response) async {
   }
 }
 
-WasmComponentValueData _okSomeHandle(int handle) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _okSomeHandle(int handle) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
     isOk: true,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.option,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.option,
       rawBytes: Uint8List(0),
       index: 1,
       label: 'some',
       isSome: true,
-      associatedValue: WasmComponentValueData(
-        kind: WasmComponentValueDataKind.integer,
+      associatedValue: ComponentValueData(
+        kind: ComponentValueDataKind.integer,
         rawBytes: Uint8List(0),
         integer: handle,
       ),
@@ -668,9 +668,9 @@ WasmComponentValueData _okSomeHandle(int handle) {
   );
 }
 
-WasmComponentValueData _noneValue() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _noneValue() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
@@ -678,7 +678,7 @@ WasmComponentValueData _noneValue() {
   );
 }
 
-Future<WasmComponent> _compileComponentWat(String name, String source) async {
+Future<Component> _compileComponentWat(String name, String source) async {
   final directory = await Directory.systemTemp.createTemp(
     'wasd_wasip3_service_',
   );
@@ -703,7 +703,7 @@ Future<WasmComponent> _compileComponentWat(String name, String source) async {
     wasm.path,
   ]);
   expect(parse.exitCode, 0, reason: '${parse.stdout}\n${parse.stderr}');
-  return WasmComponent.decode(await wasm.readAsBytes());
+  return Component.decode(await wasm.readAsBytes());
 }
 
 String _serviceWat({required bool returnsError, int? exitCode}) {

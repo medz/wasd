@@ -54,13 +54,13 @@ void main() {
 
   test('resource traps require a typed cause, category and matching index', () {
     final cases = [
-      (WASIComponentResourceTrap.unknownHandle(5), 'unknown handle index 5'),
+      (ComponentResourceTrap.unknownHandle(5), 'unknown handle index 5'),
       (
-        WASIComponentResourceTrap.wrongType(1),
+        ComponentResourceTrap.wrongType(1),
         'handle index 1 used with the wrong type, expected guest-defined resource but found a different guest-defined resource',
       ),
       (
-        WASIComponentResourceTrap.borrowed(7),
+        ComponentResourceTrap.borrowed(7),
         'cannot remove owned resource while borrowed',
       ),
     ];
@@ -992,8 +992,8 @@ void main() {
     () {
       final bounds = _listReallocError(-4);
       final alignment = _listReallocError(-1);
-      expect(bounds, isA<WASIComponentMemoryBoundsException>());
-      expect(alignment, isA<WASIComponentMemoryAlignmentException>());
+      expect(bounds, isA<ComponentMemoryBoundsException>());
+      expect(alignment, isA<ComponentMemoryAlignmentException>());
       for (final expected in [
         'wasm trap: list content out-of-bounds',
         'realloc return: beyond end of memory',
@@ -1505,9 +1505,9 @@ void main() {
 
   test('char traps recognize only the typed failure through typed causes', () {
     const message =
-        'WASI component canonical adapter value canonical[0].flags '
+        'Component canonical adapter value canonical[0].flags '
         'expected a Unicode scalar.';
-    final invalidChar = WASIComponentInvalidCharException(message);
+    final invalidChar = ComponentInvalidCharException(message);
     expect(runner.matchesComponentCharTrap(invalidChar), true);
     expect(
       runner.matchesComponentCharTrap(
@@ -2207,15 +2207,15 @@ Future<Directory> _copyFixtures({
 }
 
 Object _listReallocError(int pointer, {Object? callbackError}) {
-  final codec = WASIComponentCanonicalValueMemoryCodec.fromValueType(
-    const WasmComponentValueType.typeIndex(0),
+  final codec = ComponentCanonicalValueMemoryCodec.fromValueType(
+    const ComponentValueType.typeIndex(0),
     const [
-      WasmComponentTypeDefinition(
-        kind: WasmComponentTypeKind.definedValue,
-        definedValue: WasmComponentDefinedValueType(
-          kind: WasmComponentDefinedValueTypeKind.list,
-          elementType: WasmComponentValueType.primitive(
-            WasmComponentPrimitiveValueType.u32,
+      ComponentTypeDefinition(
+        kind: ComponentTypeKind.definedValue,
+        definedValue: ComponentDefinedValueType(
+          kind: ComponentDefinedValueTypeKind.list,
+          elementType: ComponentValueType.primitive(
+            ComponentPrimitiveValueType.u32,
           ),
         ),
       ),
@@ -2225,8 +2225,8 @@ Object _listReallocError(int pointer, {Object? callbackError}) {
   try {
     codec.storeFlatList(
       memory,
-      WasmComponentValueData(
-        kind: WasmComponentValueDataKind.list,
+      ComponentValueData(
+        kind: ComponentValueDataKind.list,
         rawBytes: Uint8List(0),
       ),
       realloc: (_, _, _, _) {

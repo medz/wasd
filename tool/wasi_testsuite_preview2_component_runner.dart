@@ -1,7 +1,7 @@
 import 'dart:io' as io;
 
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 Future<void> main(List<String> args) async {
   late final _RunnerOptions options;
@@ -37,7 +37,7 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    final component = WasmComponent.decode(
+    final component = Component.decode(
       await io.File(componentPath).readAsBytes(),
     );
     final validationErrors = component.validate();
@@ -95,7 +95,7 @@ Future<void> main(List<String> args) async {
 
 Future<WASIPreview2CommandResult> runPreview2CommandWithBufferedOutput(
   WASIPreview2ComponentHost host,
-  WasmComponent component, {
+  Component component, {
   io.IOSink? stdout,
   io.IOSink? stderr,
 }) async {

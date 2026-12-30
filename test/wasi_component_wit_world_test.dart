@@ -10,15 +10,12 @@ interface dep { resource token; ping: func(); }
 interface service { use dep.{token}; run: func(value: borrow<token>); }
 ''';
 
-List<WASIComponentWitFunctionBinding> _functions(String worlds) {
-  final document = WASIComponentWitDocument.parse('$_interfaces$worlds');
-  return wasiComponentWitWorldFunctions(
-    document,
-    document.worldNamed('command')!,
-  );
+List<WitFunctionBinding> _functions(String worlds) {
+  final document = WitDocument.parse('$_interfaces$worlds');
+  return witWorldFunctions(document, document.worldNamed('command')!);
 }
 
-List<String> _surface(List<WASIComponentWitFunctionBinding> functions) => [
+List<String> _surface(List<WitFunctionBinding> functions) => [
   for (final function in functions)
     '${function.direction.name}:${function.qualifiedName}',
 ];
@@ -29,7 +26,7 @@ void main() {
       final functions = _functions('world command { import service; }');
       expect(_surface(functions), ['import:dep.ping', 'import:service.run']);
       var calls = 0;
-      final program = WASIComponentWitAdapterProgram.bind(
+      final program = WitAdapterProgram.bind(
         functions,
         imports: {
           'dep.ping': (_) {
@@ -60,11 +57,11 @@ void main() {
         'test:world/dep@1.0.0.ping': canonical,
         'service.run': (List<Object?> _) => null,
       };
-      WASIComponentWitAdapterProgram.bind(
+      WitAdapterProgram.bind(
         functions,
         imports: callbacks,
       ).invokeImport('dep.ping', []);
-      WASIComponentWitAdapterProgram.bind(
+      WitAdapterProgram.bind(
         functions,
         imports: {...callbacks, 'dep.ping': local},
       ).invokeImport('dep.ping', []);
@@ -75,7 +72,7 @@ void main() {
     test('explicit named copies still require their own callbacks', () {
       final functions = _functions('world command { import named: dep; }');
       expect(
-        () => WASIComponentWitAdapterProgram.bind(
+        () => WitAdapterProgram.bind(
           functions,
           imports: {'test:world/dep@1.0.0.ping': (_) => null},
         ),
@@ -176,7 +173,7 @@ world command { include first; include second; include first; }
 world base { $direction named: dep; }
 world command { include base; include base; }
 '''),
-          throwsA(isA<WASIComponentWitTargetResolutionException>()),
+          throwsA(isA<WitTargetResolutionException>()),
         );
       }
       expect(
@@ -207,7 +204,7 @@ world command {
     test('duplicate direct canonical declarations are rejected', () {
       expect(
         () => _functions('world command { import service; import service; }'),
-        throwsA(isA<WASIComponentWitTargetResolutionException>()),
+        throwsA(isA<WitTargetResolutionException>()),
       );
       expect(
         _surface(
@@ -221,17 +218,15 @@ world command { import service; include base; }
     });
 
     test('qualified dependencies inherit resolved callback prefixes', () {
-      final dependency = WASIComponentWitDocument.parse(_interfaces);
-      final document = WASIComponentWitDocument.parse('''
+      final dependency = WitDocument.parse(_interfaces);
+      final document = WitDocument.parse('''
 world command { import test:world/service@1.0.0; }
 ''');
-      final functions = wasiComponentWitWorldFunctions(
+      final functions = witWorldFunctions(
         document,
         document.worldNamed('command')!,
-        resolveTarget: (_) => WASIComponentWitResolvedTarget(
-          document: dependency,
-          memberName: 'service',
-        ),
+        resolveTarget: (_) =>
+            WitResolvedTarget(document: dependency, memberName: 'service'),
       );
       expect(_surface(functions), [
         'import:test:world/dep@1.0.0.ping',
@@ -240,7 +235,7 @@ world command { import test:world/service@1.0.0; }
     });
 
     test('world plans preserve resource-only and empty interface boundaries', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 package test:world@1.0.0;
 interface dep { resource token; }
 interface service { use dep.{token}; }
@@ -295,7 +290,7 @@ interface api { use wasi:clocks/types@0.3.0.{duration}; }
 
       for (final target in ['dep', 'api']) {
         test('Preview2 rejects async dependency imported via $target', () {
-          final document = WASIComponentWitDocument.parse('''
+          final document = WitDocument.parse('''
 $asyncDependency
 world command { import $target; }
 ''');
@@ -315,7 +310,7 @@ world command { import $target; }
 
       for (final target in ['wasi:clocks/types@0.3.0', 'api']) {
         test('type-only dependency via $target retains its WASI profile', () {
-          final document = WASIComponentWitDocument.parse('''
+          final document = WitDocument.parse('''
 $preview3TypeDependency
 world command { import $target; }
 ''');
@@ -341,7 +336,7 @@ world command { import $target; }
       }
 
       test('exported interfaces cannot hide imported async dependencies', () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 $asyncDependency
 world command { export api; }
 ''');
@@ -353,7 +348,7 @@ world command { export api; }
       });
 
       test('includes cannot hide type-only Preview3 dependencies', () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 $preview3TypeDependency
 world base { export api; }
 world command { include base; }
@@ -390,12 +385,12 @@ world command { include other; }
           '${entry.key} include metadata terminates without exhausting the stack',
           () {
             // These malformed graphs check termination, not WIT validity.
-            final document = WASIComponentWitDocument.parse(entry.value);
+            final document = WitDocument.parse(entry.value);
             try {
               WASIComponentVersionedHost(
                 version: WASIVersion.preview2,
               ).prepareWitWorld(document, worldName: 'command');
-            } on WASIComponentWitTargetResolutionException catch (error) {
+            } on WitTargetResolutionException catch (error) {
               expect(error.reason, isNotEmpty);
             }
           },
@@ -404,14 +399,14 @@ world command { include other; }
     });
 
     test('transitive unused scalar uses still elaborate dependencies', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface dep { type number = u32; ping: func(); }
 interface middle { use dep.{number}; }
 interface first { use middle.{number}; one: func(); }
 interface second { use dep.{number}; two: func(); }
 world command { import first; import second; }
 ''');
-      final expansion = wasiComponentWitWorldBindings(
+      final expansion = witWorldBindings(
         document,
         document.worldNamed('command')!,
       );
@@ -429,7 +424,7 @@ world command { import first; import second; }
     });
 
     test('unused unresolved dependencies make the world plan incomplete', () {
-      final document = WASIComponentWitDocument.parse('''
+      final document = WitDocument.parse('''
 interface service { use missing.{token}; run: func(); }
 world command { import service; }
 ''');
@@ -450,7 +445,7 @@ world command { import service; }
     test(
       'unused missing use members are reported without hiding functions',
       () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface dep { resource token; }
 interface service { use dep.{absent}; run: func(); }
 world command { import service; }
@@ -467,28 +462,25 @@ world command { import service; }
     test(
       'empty canonical includes merge while plain rename collisions fail',
       () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 interface empty {}
 world base { import empty; }
 world command { include base; include base; }
 ''');
-        final expansion = wasiComponentWitWorldBindings(
+        final expansion = witWorldBindings(
           document,
           document.worldNamed('command')!,
         );
         expect(expansion.interfaces.single.interfaceName, 'empty');
         expect(expansion.functions, isEmpty);
-        final duplicate = WASIComponentWitDocument.parse('''
+        final duplicate = WitDocument.parse('''
 interface empty {}
 world base { import first: empty; import second: empty; }
 world command { include base with { first as same, second as same } }
 ''');
         expect(
-          () => wasiComponentWitWorldBindings(
-            duplicate,
-            duplicate.worldNamed('command')!,
-          ),
-          throwsA(isA<WASIComponentWitTargetResolutionException>()),
+          () => witWorldBindings(duplicate, duplicate.worldNamed('command')!),
+          throwsA(isA<WitTargetResolutionException>()),
         );
       },
     );
@@ -496,7 +488,7 @@ world command { include base with { first as same, second as same } }
     test(
       'named and dependency resource instances retain separate identities',
       () {
-        final document = WASIComponentWitDocument.parse('''
+        final document = WitDocument.parse('''
 package test:world@1.0.0;
 interface dep {
   resource token;
@@ -513,7 +505,7 @@ world command {
   import service;
 }
 ''');
-        final functions = wasiComponentWitWorldFunctions(
+        final functions = witWorldFunctions(
           document,
           document.worldNamed('command')!,
         );

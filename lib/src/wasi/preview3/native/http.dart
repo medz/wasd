@@ -114,13 +114,13 @@ final class _NativeHttpBackend extends NativeHttpTransport
       }
       request.completeTransmission(const WASIPreview3HttpResult<void>.ok(null));
 
-      final body = WASIComponentStream<int>(
+      final body = ComponentStream<int>(
         'http-response-body',
         maxBufferedElements: _responseBodyBufferSize,
         onDrop: exchange.cancel,
         onReadableDrop: exchange.cancel,
       );
-      final trailers = WASIComponentFuture<WasmComponentValueData>(
+      final trailers = ComponentFuture<ComponentValueData>(
         'http-response-trailers',
         onDrop: exchange.cancel,
       );
@@ -216,8 +216,8 @@ Future<WASIPreview3HttpResult<void>> _writeRequestBody(
 
 Future<void> _pipeResponseBody(
   io.HttpClientResponse response,
-  WASIComponentStream<int> body,
-  WASIComponentFuture<WasmComponentValueData> trailers,
+  ComponentStream<int> body,
+  ComponentFuture<ComponentValueData> trailers,
   _NativeHttpExchange exchange, {
   required Duration? firstByteTimeout,
   required Duration? betweenBytesTimeout,
@@ -274,7 +274,7 @@ Future<void> _pipeResponseBody(
 }
 
 Future<void> _writeWithBackpressure(
-  WASIComponentStream<int> stream,
+  ComponentStream<int> stream,
   List<int> bytes,
 ) async {
   var offset = 0;
@@ -290,7 +290,7 @@ Future<void> _writeWithBackpressure(
 }
 
 void _completeTrailers(
-  WASIComponentFuture<WasmComponentValueData> trailers,
+  ComponentFuture<ComponentValueData> trailers,
   String? error,
 ) {
   if (!trailers.writable.canComplete) {
@@ -301,15 +301,15 @@ void _completeTrailers(
   );
 }
 
-WasmComponentValueData _noTrailersResult() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _noTrailersResult() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
     isOk: true,
-    associatedValue: WasmComponentValueData(
-      kind: WasmComponentValueDataKind.option,
+    associatedValue: ComponentValueData(
+      kind: ComponentValueDataKind.option,
       rawBytes: Uint8List(0),
       index: 0,
       label: 'none',
@@ -318,9 +318,9 @@ WasmComponentValueData _noTrailersResult() {
   );
 }
 
-WasmComponentValueData _httpErrorResult(String code) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _httpErrorResult(String code) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'error',
@@ -329,20 +329,20 @@ WasmComponentValueData _httpErrorResult(String code) {
   );
 }
 
-WasmComponentValueData _httpErrorCode(String code) {
+ComponentValueData _httpErrorCode(String code) {
   var index = wasiPreview3HttpErrorCodeCases.indexOf(code);
   if (index < 0) {
     index = wasiPreview3HttpErrorCodeCases.indexOf('internal-error');
   }
   final label = wasiPreview3HttpErrorCodeCases[index];
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.variant,
+  return ComponentValueData(
+    kind: ComponentValueDataKind.variant,
     rawBytes: Uint8List(0),
     index: index,
     label: label,
     associatedValue: label == 'internal-error'
-        ? WasmComponentValueData(
-            kind: WasmComponentValueDataKind.option,
+        ? ComponentValueData(
+            kind: ComponentValueDataKind.option,
             rawBytes: Uint8List(0),
             index: 0,
             label: 'none',

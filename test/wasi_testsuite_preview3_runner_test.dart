@@ -4,8 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 import '../tool/wasi_testsuite_preview3_component_runner.dart'
     as component_runner;
@@ -247,7 +247,7 @@ print(json.dumps(payload))
 
   test('Preview3 component runner pumps live stdin until EOF', () async {
     final source = StreamController<List<int>>();
-    final input = WASIComponentStream<int>('runner-stdin-test');
+    final input = ComponentStream<int>('runner-stdin-test');
     final subscription = component_runner.pumpPreview3Stdin(
       source.stream,
       input.writable,
@@ -300,7 +300,7 @@ print(json.dumps(payload))
       final stderrFile = File('${temp.path}/stderr');
       final stdoutSink = stdoutFile.openWrite();
       final stderrSink = stderrFile.openWrite();
-      final emptyComponent = WasmComponent.decode(
+      final emptyComponent = Component.decode(
         Uint8List.fromList(const <int>[
           0x00,
           0x61,
@@ -345,7 +345,7 @@ print(json.dumps(payload))
         }
         requestBody.addAll(bytes);
       }
-      final responseBody = WASIComponentStream<int>('runner-response');
+      final responseBody = ComponentStream<int>('runner-response');
       responseBody.writable.writeAll(requestBody);
       responseBody.writable.close();
       return WASIPreview3HttpResult<WASIPreview3HttpResponse>.ok(
@@ -391,7 +391,7 @@ print(json.dumps(payload))
   });
 
   test('Preview3 service does not wait for transmission observation', () async {
-    final transmission = WASIComponentFuture<WasmComponentValueData>(
+    final transmission = ComponentFuture<ComponentValueData>(
       'runner-unobserved-transmission',
     );
     final response = WASIPreview3HttpResponse(
@@ -415,19 +415,17 @@ print(json.dumps(payload))
   test(
     'Preview3 service reports response write failures to the guest',
     () async {
-      final body = WASIComponentStream<int>('runner-failing-response');
+      final body = ComponentStream<int>('runner-failing-response');
       body.writable
         ..write(1)
         ..close();
-      final transmission = WASIComponentFuture<WasmComponentValueData>(
+      final transmission = ComponentFuture<ComponentValueData>(
         'runner-failing-transmission',
       );
       final response = WASIPreview3HttpResponse(
         headers: WASIPreview3HttpFields(),
         contents: body,
-        trailers: WASIComponentFuture<WasmComponentValueData>(
-          'unused-trailers',
-        ),
+        trailers: ComponentFuture<ComponentValueData>('unused-trailers'),
         transmissionResult: transmission,
       );
       final transmissionError = _transmissionErrorLabel(transmission);
@@ -447,17 +445,17 @@ print(json.dumps(payload))
   test(
     'Preview3 service publishes failure before cancelling the response',
     () async {
-      final body = WASIComponentStream<int>('runner-ordered-failure-body');
+      final body = ComponentStream<int>('runner-ordered-failure-body');
       body.writable
         ..write(1)
         ..close();
-      final transmission = WASIComponentFuture<WasmComponentValueData>(
+      final transmission = ComponentFuture<ComponentValueData>(
         'runner-ordered-failure-transmission',
       );
       final response = WASIPreview3HttpResponse(
         headers: WASIPreview3HttpFields(),
         contents: body,
-        trailers: WASIComponentFuture<WasmComponentValueData>(
+        trailers: ComponentFuture<ComponentValueData>(
           'runner-ordered-failure-trailers',
         ),
         transmissionResult: transmission,
@@ -484,13 +482,13 @@ print(json.dumps(payload))
   );
 
   test('Preview3 service times out a stalled response body', () async {
-    final transmission = WASIComponentFuture<WasmComponentValueData>(
+    final transmission = ComponentFuture<ComponentValueData>(
       'runner-timeout-transmission',
     );
     final response = WASIPreview3HttpResponse(
       headers: WASIPreview3HttpFields(),
-      contents: WASIComponentStream<int>('runner-stalled-response'),
-      trailers: WASIComponentFuture<WasmComponentValueData>('unused-trailers'),
+      contents: ComponentStream<int>('runner-stalled-response'),
+      trailers: ComponentFuture<ComponentValueData>('unused-trailers'),
       transmissionResult: transmission,
     );
     final transmissionError = _transmissionErrorLabel(transmission);
@@ -509,7 +507,7 @@ print(json.dumps(payload))
 
   test('Preview3 service does not start an expired response read', () async {
     final discarded = <int>[];
-    final body = WASIComponentStream<int>(
+    final body = ComponentStream<int>(
       'runner-expired-response',
       onDiscard: discarded.add,
     );
@@ -533,7 +531,7 @@ print(json.dumps(payload))
   });
 
   test('Preview3 service bounds a continuously streaming response', () async {
-    final body = WASIComponentStream<int>('runner-endless-response');
+    final body = ComponentStream<int>('runner-endless-response');
     final timer = Timer.periodic(const Duration(milliseconds: 2), (_) {
       if (body.writable.isClosed) {
         return;
@@ -544,7 +542,7 @@ print(json.dumps(payload))
     final response = WASIPreview3HttpResponse(
       headers: WASIPreview3HttpFields(),
       contents: body,
-      trailers: WASIComponentFuture<WasmComponentValueData>('unused-trailers'),
+      trailers: ComponentFuture<ComponentValueData>('unused-trailers'),
     );
 
     await expectLater(
@@ -565,7 +563,7 @@ print(json.dumps(payload))
   });
 
   test('Preview3 service bounds response output close', () async {
-    final transmission = WASIComponentFuture<WasmComponentValueData>(
+    final transmission = ComponentFuture<ComponentValueData>(
       'runner-close-timeout-transmission',
     );
     final response = WASIPreview3HttpResponse(
@@ -594,14 +592,12 @@ print(json.dumps(payload))
   });
 
   test('Preview3 service waits for response trailers', () async {
-    final transmission = WASIComponentFuture<WasmComponentValueData>(
+    final transmission = ComponentFuture<ComponentValueData>(
       'runner-trailers-timeout-transmission',
     );
     final response = WASIPreview3HttpResponse(
       headers: WASIPreview3HttpFields(),
-      trailers: WASIComponentFuture<WasmComponentValueData>(
-        'runner-pending-trailers',
-      ),
+      trailers: ComponentFuture<ComponentValueData>('runner-pending-trailers'),
       transmissionResult: transmission,
     );
     final transmissionError = _transmissionErrorLabel(transmission);
@@ -618,10 +614,10 @@ print(json.dumps(payload))
   });
 
   test('Preview3 service rejects unsupported response trailers', () async {
-    final transmission = WASIComponentFuture<WasmComponentValueData>(
+    final transmission = ComponentFuture<ComponentValueData>(
       'runner-trailers-rejected-transmission',
     );
-    final trailers = WASIComponentFuture<WasmComponentValueData>(
+    final trailers = ComponentFuture<ComponentValueData>(
       'runner-present-trailers',
     );
     trailers.writable.complete(_ok(_some(_integerValue(1))));
@@ -1129,21 +1125,21 @@ $body''');
 }
 
 Future<String?> _transmissionErrorLabel(
-  WASIComponentFuture<WasmComponentValueData> transmission,
+  ComponentFuture<ComponentValueData> transmission,
 ) async {
   final result = await transmission.readable.readWhenReady();
   return result.associatedValue?.label;
 }
 
-WASIComponentFuture<WasmComponentValueData> _completedNoTrailers() {
-  final trailers = WASIComponentFuture<WasmComponentValueData>('no-trailers');
+ComponentFuture<ComponentValueData> _completedNoTrailers() {
+  final trailers = ComponentFuture<ComponentValueData>('no-trailers');
   trailers.writable.complete(_ok(_none()));
   return trailers;
 }
 
-WasmComponentValueData _ok(WasmComponentValueData value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.result,
+ComponentValueData _ok(ComponentValueData value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.result,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'ok',
@@ -1152,9 +1148,9 @@ WasmComponentValueData _ok(WasmComponentValueData value) {
   );
 }
 
-WasmComponentValueData _none() {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _none() {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 0,
     label: 'none',
@@ -1162,9 +1158,9 @@ WasmComponentValueData _none() {
   );
 }
 
-WasmComponentValueData _some(WasmComponentValueData value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.option,
+ComponentValueData _some(ComponentValueData value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.option,
     rawBytes: Uint8List(0),
     index: 1,
     label: 'some',
@@ -1173,9 +1169,9 @@ WasmComponentValueData _some(WasmComponentValueData value) {
   );
 }
 
-WasmComponentValueData _integerValue(int value) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.integer,
+ComponentValueData _integerValue(int value) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.integer,
     rawBytes: Uint8List(0),
     integer: value,
   );
@@ -1284,14 +1280,14 @@ String _basename(String path) => path
     .where((segment) => segment.isNotEmpty)
     .last;
 
-WasmComponentValueData _u8ListValue(List<int> bytes) {
-  return WasmComponentValueData(
-    kind: WasmComponentValueDataKind.list,
+ComponentValueData _u8ListValue(List<int> bytes) {
+  return ComponentValueData(
+    kind: ComponentValueDataKind.list,
     rawBytes: Uint8List(0),
-    items: <WasmComponentValueData>[
+    items: <ComponentValueData>[
       for (final byte in bytes)
-        WasmComponentValueData(
-          kind: WasmComponentValueDataKind.integer,
+        ComponentValueData(
+          kind: ComponentValueDataKind.integer,
           rawBytes: Uint8List(0),
           integer: byte,
         ),

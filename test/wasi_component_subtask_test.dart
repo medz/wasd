@@ -21,15 +21,15 @@ void main() {
             final cleanup = StateError('cleanup failure');
             final cleanupStack = StackTrace.fromString('cleanup failure stack');
             var releases = 0;
-            final subtask = WASIComponentSubtask();
+            final subtask = ComponentSubtask();
             subtask.retainCanonicalBorrows(() {
               releases++;
               if (cleanupFails) {
                 Error.throwWithStackTrace(cleanup, cleanupStack);
               }
             });
-            final host = WASIComponentSubtaskHost();
-            final waits = WASIComponentWaitableHost(
+            final host = ComponentSubtaskHost();
+            final waits = ComponentWaitableHost(
               table: host.table,
               waitableResolvers: [host.waitableForHandle],
             );
@@ -75,8 +75,8 @@ void main() {
               expect(
                 result,
                 viaEvent
-                    ? WASIComponentWaitableEventCode.subtask.value
-                    : WASIComponentSubtaskState.returned.code,
+                    ? ComponentWaitableEventCode.subtask.value
+                    : ComponentSubtaskState.returned.code,
               );
             }
           },
@@ -85,30 +85,27 @@ void main() {
     }
   }
 
-  group('WASIComponentSubtaskHost', () {
+  group('ComponentSubtaskHost', () {
     test('returns already resolved subtask states from cancel', () {
-      final host = WASIComponentSubtaskHost();
-      final subtask = WASIComponentSubtask(
+      final host = ComponentSubtaskHost();
+      final subtask = ComponentSubtask(
         name: 'returned',
-        state: WASIComponentSubtaskState.returned,
+        state: ComponentSubtaskState.returned,
       );
       final handle = host.insertSubtask(subtask);
       final cancel = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.subtaskCancel,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.subtaskCancel,
           isAsync: true,
         ),
       );
       final drop = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.subtaskDrop,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.subtaskDrop,
         ),
       );
 
-      expect(
-        cancel.subtaskCancel(handle),
-        WASIComponentSubtaskState.returned.code,
-      );
+      expect(cancel.subtaskCancel(handle), ComponentSubtaskState.returned.code);
       expect(() => cancel.subtaskCancel(handle), throwsStateError);
       expect(() => drop.subtaskDrop(handle), returnsNormally);
       expect(host.table.activeCount, 0);
@@ -117,42 +114,42 @@ void main() {
     test(
       'publishes async cancelled subtask events through waitable sets',
       () async {
-        final host = WASIComponentSubtaskHost();
-        final waitableHost = WASIComponentWaitableHost(
+        final host = ComponentSubtaskHost();
+        final waitableHost = ComponentWaitableHost(
           table: host.table,
           waitableResolvers: [host.waitableForHandle],
         );
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
-        final subtask = WASIComponentSubtask(name: 'blocked-cancel');
+        final subtask = ComponentSubtask(name: 'blocked-cancel');
         final handle = host.insertSubtask(subtask);
         final set = waitableHost.waitableSetNew();
         waitableHost.waitableJoin(handle, set);
         final cancel = host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.subtaskCancel,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.subtaskCancel,
             isAsync: true,
           ),
         );
         final drop = host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.subtaskDrop,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.subtaskDrop,
           ),
         );
 
-        expect(cancel.subtaskCancel(handle), wasiComponentSubtaskBlocked);
+        expect(cancel.subtaskCancel(handle), componentSubtaskBlocked);
         expect(() => cancel.subtaskCancel(handle), throwsStateError);
 
         subtask.cancelBeforeStarted();
 
         await expectLater(
           waitableHost.waitableSetWaitToMemory(set, memory, 64),
-          completion(WASIComponentWaitableEventCode.subtask.value),
+          completion(ComponentWaitableEventCode.subtask.value),
         );
         expect(data.getUint32(64, Endian.little), handle);
         expect(
           data.getUint32(68, Endian.little),
-          WASIComponentSubtaskState.cancelledBeforeStarted.code,
+          ComponentSubtaskState.cancelledBeforeStarted.code,
         );
         expect(subtask.resolveDelivered, isTrue);
 
@@ -166,52 +163,52 @@ void main() {
     test(
       'keeps started progress separate from async cancellation resolution',
       () async {
-        final host = WASIComponentSubtaskHost();
-        final waitableHost = WASIComponentWaitableHost(
+        final host = ComponentSubtaskHost();
+        final waitableHost = ComponentWaitableHost(
           table: host.table,
           waitableResolvers: [host.waitableForHandle],
         );
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
-        final subtask = WASIComponentSubtask(name: 'started-cancel');
+        final subtask = ComponentSubtask(name: 'started-cancel');
         final handle = host.insertSubtask(subtask);
         final set = waitableHost.waitableSetNew();
         waitableHost.waitableJoin(handle, set);
         final cancel = host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.subtaskCancel,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.subtaskCancel,
             isAsync: true,
           ),
         );
         final drop = host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.subtaskDrop,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.subtaskDrop,
           ),
         );
 
         subtask.markStarted();
 
-        expect(cancel.subtaskCancel(handle), wasiComponentSubtaskBlocked);
+        expect(cancel.subtaskCancel(handle), componentSubtaskBlocked);
         expect(
           waitableHost.waitableSetPollToMemory(set, memory, 128),
-          WASIComponentWaitableEventCode.subtask.value,
+          ComponentWaitableEventCode.subtask.value,
         );
         expect(data.getUint32(128, Endian.little), handle);
         expect(
           data.getUint32(132, Endian.little),
-          WASIComponentSubtaskState.started.code,
+          ComponentSubtaskState.started.code,
         );
 
         subtask.cancelBeforeReturned();
 
         await expectLater(
           waitableHost.waitableSetWaitToMemory(set, memory, 128),
-          completion(WASIComponentWaitableEventCode.subtask.value),
+          completion(ComponentWaitableEventCode.subtask.value),
         );
         expect(data.getUint32(128, Endian.little), handle);
         expect(
           data.getUint32(132, Endian.little),
-          WASIComponentSubtaskState.cancelledBeforeReturned.code,
+          ComponentSubtaskState.cancelledBeforeReturned.code,
         );
 
         waitableHost.waitableJoin(handle, 0);
@@ -224,20 +221,20 @@ void main() {
     test(
       'waits for non-async subtask cancellation through invokeAsync',
       () async {
-        final host = WASIComponentSubtaskHost();
-        final subtask = WASIComponentSubtask(name: 'sync-cancel');
+        final host = ComponentSubtaskHost();
+        final subtask = ComponentSubtask(name: 'sync-cancel');
         final handle = host.insertSubtask(subtask);
-        final program = WASIComponentCanonicalSubtaskProgram(
+        final program = ComponentCanonicalSubtaskProgram(
           operations: [
             host.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.subtaskCancel,
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.subtaskCancel,
                 isAsync: false,
               ),
             ),
             host.bindCanonicalDefinition(
-              const WasmComponentCanonicalDefinition(
-                kind: WasmComponentCanonicalKind.subtaskDrop,
+              const ComponentCanonicalDefinition(
+                kind: ComponentCanonicalKind.subtaskDrop,
               ),
             ),
           ],
@@ -257,7 +254,7 @@ void main() {
 
         await expectLater(
           pending,
-          completion(WASIComponentSubtaskState.cancelledBeforeStarted.code),
+          completion(ComponentSubtaskState.cancelledBeforeStarted.code),
         );
         expect(completed, isTrue);
         expect(program.invoke(1, <Object?>[handle]), isNull);
@@ -266,20 +263,20 @@ void main() {
     );
 
     test('non-async cancellation waits past started progress', () async {
-      final host = WASIComponentSubtaskHost();
-      final subtask = WASIComponentSubtask(name: 'sync-started-cancel');
+      final host = ComponentSubtaskHost();
+      final subtask = ComponentSubtask(name: 'sync-started-cancel');
       final handle = host.insertSubtask(subtask);
-      final program = WASIComponentCanonicalSubtaskProgram(
+      final program = ComponentCanonicalSubtaskProgram(
         operations: [
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.subtaskCancel,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.subtaskCancel,
               isAsync: false,
             ),
           ),
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.subtaskDrop,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.subtaskDrop,
             ),
           ),
         ],
@@ -300,7 +297,7 @@ void main() {
 
       await expectLater(
         pending,
-        completion(WASIComponentSubtaskState.cancelledBeforeReturned.code),
+        completion(ComponentSubtaskState.cancelledBeforeReturned.code),
       );
       expect(completed, isTrue);
       expect(program.invoke(1, <Object?>[handle]), isNull);
@@ -308,30 +305,30 @@ void main() {
     });
 
     test('rejects starting after cancellation was requested', () {
-      final host = WASIComponentSubtaskHost();
-      final waitableHost = WASIComponentWaitableHost(
+      final host = ComponentSubtaskHost();
+      final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final subtask = WASIComponentSubtask(name: 'cancel-before-start');
+      final subtask = ComponentSubtask(name: 'cancel-before-start');
       final handle = host.insertSubtask(subtask);
       final set = waitableHost.waitableSetNew();
       waitableHost.waitableJoin(handle, set);
       final cancel = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.subtaskCancel,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.subtaskCancel,
           isAsync: true,
         ),
       );
 
-      expect(cancel.subtaskCancel(handle), wasiComponentSubtaskBlocked);
+      expect(cancel.subtaskCancel(handle), componentSubtaskBlocked);
       expect(() => subtask.markStarted(), throwsStateError);
 
       subtask.cancelBeforeStarted();
       expect(
         waitableHost.waitableSetPollToMemory(set, memory, 160),
-        WASIComponentWaitableEventCode.subtask.value,
+        ComponentWaitableEventCode.subtask.value,
       );
       waitableHost.waitableJoin(handle, 0);
       waitableHost.waitableSetDrop(set);
@@ -340,21 +337,21 @@ void main() {
     });
 
     test('rejects non-async cancellation while joined to a waitable set', () {
-      final host = WASIComponentSubtaskHost();
-      final waitableHost = WASIComponentWaitableHost(
+      final host = ComponentSubtaskHost();
+      final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      final subtask = WASIComponentSubtask(
+      final subtask = ComponentSubtask(
         name: 'joined',
-        state: WASIComponentSubtaskState.returned,
+        state: ComponentSubtaskState.returned,
       );
       final handle = host.insertSubtask(subtask);
       final set = waitableHost.waitableSetNew();
       waitableHost.waitableJoin(handle, set);
       final cancel = host.bindCanonicalDefinition(
-        const WasmComponentCanonicalDefinition(
-          kind: WasmComponentCanonicalKind.subtaskCancel,
+        const ComponentCanonicalDefinition(
+          kind: ComponentCanonicalKind.subtaskCancel,
           isAsync: false,
         ),
       );
@@ -367,7 +364,7 @@ void main() {
           Memory(const MemoryDescriptor(initial: 1)),
           96,
         ),
-        WASIComponentWaitableEventCode.subtask.value,
+        ComponentWaitableEventCode.subtask.value,
       );
       waitableHost.waitableJoin(handle, 0);
       waitableHost.waitableSetDrop(set);
@@ -376,38 +373,38 @@ void main() {
     });
 
     test('binds canonical subtask programs and rejects other definitions', () {
-      final host = WASIComponentSubtaskHost();
-      final program = WASIComponentCanonicalSubtaskProgram(
+      final host = ComponentSubtaskHost();
+      final program = ComponentCanonicalSubtaskProgram(
         operations: [
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.subtaskCancel,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.subtaskCancel,
               isAsync: true,
             ),
           ),
           host.bindCanonicalDefinition(
-            const WasmComponentCanonicalDefinition(
-              kind: WasmComponentCanonicalKind.subtaskDrop,
+            const ComponentCanonicalDefinition(
+              kind: ComponentCanonicalKind.subtaskDrop,
             ),
           ),
         ],
       );
-      final subtask = WASIComponentSubtask(
+      final subtask = ComponentSubtask(
         name: 'program-returned',
-        state: WASIComponentSubtaskState.returned,
+        state: ComponentSubtaskState.returned,
       );
       final handle = host.insertSubtask(subtask);
 
       expect(
         program.invoke(0, <Object?>[handle]),
-        WASIComponentSubtaskState.returned.code,
+        ComponentSubtaskState.returned.code,
       );
       expect(program.invoke(1, <Object?>[handle]), isNull);
       expect(host.table.activeCount, 0);
       expect(
         () => host.bindCanonicalDefinition(
-          const WasmComponentCanonicalDefinition(
-            kind: WasmComponentCanonicalKind.waitableSetNew,
+          const ComponentCanonicalDefinition(
+            kind: ComponentCanonicalKind.waitableSetNew,
           ),
         ),
         throwsUnsupportedError,
