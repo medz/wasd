@@ -504,8 +504,7 @@ world clocks {
       expect(host.standardImports[newKey], isNotNull);
       expect(host.standardImports[newKey], same(host.standardImports[oldKey]));
       for (final entry in host.standardImports.entries) {
-        if (!entry.key.contains('@0.3.0.') ||
-            entry.key.startsWith('wasi:clocks/timezone@')) {
+        if (!entry.key.contains('@0.3.0.')) {
           continue;
         }
         expect(
@@ -514,8 +513,10 @@ world clocks {
         );
       }
       expect(
-        host.standardImports,
-        isNot(contains('wasi:clocks/timezone@0.3.1.iana-id')),
+        host.standardImports.keys.where(
+          (key) => key.startsWith('wasi:clocks/timezone@'),
+        ),
+        isEmpty,
       );
       final oldOverride = host.bindWitWorld(
         document,
@@ -1053,8 +1054,8 @@ world clocks-test {
       expect(resolution, greaterThan(BigInt.zero));
       expect(instantHandle, greaterThan(0));
       expect(durationHandle, greaterThan(instantHandle));
-      expect(_datetimeNanoseconds(wallNow), lessThan(1000000000));
-      expect(_datetimeNanoseconds(wallResolution), lessThan(1000000000));
+      expect(_instantNanoseconds(wallNow), lessThan(1000000000));
+      expect(_instantNanoseconds(wallResolution), lessThan(1000000000));
       expect(
         program.invokeImport('wasi:io/poll@0.2.0.pollable.ready', [
           instantHandle,
@@ -1085,6 +1086,58 @@ world clocks-test {
         contains('wasi:io/poll@0.2.0.pollable.ready'),
       );
     });
+
+    test(
+      'Preview2 releases an outstanding clock timer when I/O wins a poll',
+      () async {
+        final host = WASIPreview2ComponentHost();
+        final signal = Completer<void>();
+        var waits = 0;
+        final io = host.pollHost.insert(
+          WASIPreview2Pollable(
+            isReady: () => signal.isCompleted,
+            waitReady: () {
+              waits++;
+              return signal.future;
+            },
+          ),
+        );
+        final deadline =
+            host.standardImports['wasi:clocks/monotonic-clock@0.2.12.subscribe-duration']!(
+                  [BigInt.from(60000000000)],
+                )
+                as int;
+        final timers = <Timer>[];
+        addTearDown(() {
+          for (final timer in timers) {
+            timer.cancel();
+          }
+          host.close();
+        });
+        final pending = runZoned(
+          () => host.standardImports['wasi:io/poll@0.2.12.poll']!([
+            _resourceHandleList([deadline, io, io]),
+          ]),
+          zoneSpecification: ZoneSpecification(
+            createTimer: (self, parent, zone, delay, callback) {
+              final timer = parent.createTimer(zone, delay, callback);
+              timers.add(timer);
+              return timer;
+            },
+          ),
+        );
+        signal.complete();
+        expect(_u32List(await pending as ComponentValueData), [1, 2]);
+        expect(waits, 1);
+        expect(timers.where((timer) => timer.isActive), isEmpty);
+        expect(
+          host.standardImports['wasi:io/poll@0.2.12.pollable.ready']!([
+            deadline,
+          ]),
+          isFalse,
+        );
+      },
+    );
 
     test('Preview2 poll host waits on pending pollables', () async {
       final host = WASIPreview2PollHost();
@@ -7541,15 +7594,6 @@ List<List<int>> _httpFieldEntryValues(
     for (final entry in entries)
       if (entry.$1.toLowerCase() == lower) entry.$2,
   ];
-}
-
-int _datetimeNanoseconds(ComponentValueData value) {
-  if (value.kind != ComponentValueDataKind.record ||
-      value.items.length != 2 ||
-      value.items[1].kind != ComponentValueDataKind.integer) {
-    throw StateError('expected datetime, got ${value.kind.name}');
-  }
-  return value.items[1].integer as int;
 }
 
 List<String> _stringList(ComponentValueData value) {

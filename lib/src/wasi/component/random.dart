@@ -1,8 +1,7 @@
-import 'dart:typed_data';
-
 import '../../component/model.dart';
 import '../../component/wit_adapter.dart';
 import '../../host/random.dart';
+import 'values.dart' as wit;
 
 final _limit = BigInt.from(64 * 1024);
 
@@ -31,18 +30,7 @@ extension RandomImports on WASIRandomHost {
     required bool exact,
     required bool secure,
   }) {
-    final size = switch (value) {
-      ComponentValueData(kind: ComponentValueDataKind.integer) => value.integer,
-      _ => value,
-    };
-    final length = switch (size) {
-      int() => BigInt.from(size),
-      BigInt() => size,
-      _ => throw StateError('Expected a WASI random byte count.'),
-    };
-    if (length.isNegative || length.bitLength > 64) {
-      throw StateError('Invalid WASI u64 length: $length.');
-    }
+    final length = wit.u64(value);
     if (exact && length > _limit) {
       throw StateError(
         'WASI random byte length must be between 0 and $_limit bytes: $length.',
@@ -55,19 +43,12 @@ extension RandomImports on WASIRandomHost {
     return ComponentValueData(
       kind: ComponentValueDataKind.list,
       rawBytes: buffer,
-      items: [for (final byte in buffer) _integer(byte)],
+      items: [for (final byte in buffer) wit.integerData(byte)],
     );
   }
 
-  ComponentValueData _seed() => ComponentValueData(
-    kind: ComponentValueDataKind.tuple,
-    rawBytes: Uint8List(0),
-    items: [_integer(insecureSeed.$1), _integer(insecureSeed.$2)],
-  );
+  ComponentValueData _seed() => wit.tuple([
+    wit.integerData(insecureSeed.$1),
+    wit.integerData(insecureSeed.$2),
+  ]);
 }
-
-ComponentValueData _integer(Object value) => ComponentValueData(
-  kind: ComponentValueDataKind.integer,
-  rawBytes: Uint8List(0),
-  integer: value,
-);

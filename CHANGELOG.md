@@ -5,6 +5,9 @@
 - Both component profiles reject user information in HTTP and HTTPS
   authorities regardless of scheme casing. Native TLS handshake failures
   return `TLS-protocol-error`.
+- Preview2 polls release the pending timer when I/O completes and subscribe
+  only once per resource, preserving all ready indexes. Preview3 clock
+  imports now exclude the unstable timezone interface on every version.
 
 ### Migration
 

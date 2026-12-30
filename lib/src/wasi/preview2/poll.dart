@@ -1,9 +1,10 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import '../../component/model.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
+import '../../host/clocks.dart';
+import '../component/values.dart' as wit;
 
 /// Readiness source for WASI 0.2 `wasi:io/poll.pollable`.
 final class WASIPreview2Pollable {
@@ -12,7 +13,39 @@ final class WASIPreview2Pollable {
     required bool Function() isReady,
     required Future<void> Function() waitReady,
   }) : _isReady = isReady,
-       _waitReady = waitReady;
+       _waitReady = waitReady,
+       _deadline = null;
+
+  WASIPreview2Pollable._clock(HostDeadline deadline)
+    : _isReady = (() => deadline.isReady),
+      _waitReady = deadline.wait,
+      _deadline = deadline;
+
+  final HostDeadline? _deadline;
+  late final _polls = <Completer<void>>{};
+  bool _watching = false;
+
+  // Subscribe once to a pending I/O source. Losing polls detach their
+  // completers immediately, even if the source never becomes ready.
+  void _watch(Completer<void> poll) {
+    _polls.add(poll);
+    if (_watching) return;
+    _watching = true;
+    Future.sync(_waitReady).then((_) => _wake(), onError: _wake);
+  }
+
+  void _wake([Object? error, StackTrace? stack]) {
+    _watching = false;
+    for (final poll in _polls) {
+      if (poll.isCompleted) continue;
+      if (error == null) {
+        poll.complete();
+      } else {
+        poll.completeError(error, stack);
+      }
+    }
+    _polls.clear();
+  }
 
   final bool Function() _isReady;
   final Future<void> Function() _waitReady;
@@ -44,9 +77,9 @@ final class WASIPreview2PollHost {
   late final Map<String, WitAdapterCallback> imports =
       Map<String, WitAdapterCallback>.unmodifiable({
         'wasi:io/poll@0.2.0.pollable.ready': (args) =>
-            _ready(_handle(args.single)),
+            _ready(wit.handle(args.single)),
         'wasi:io/poll@0.2.0.pollable.block': (args) =>
-            _block(_handle(args.single)),
+            _block(wit.handle(args.single)),
         'wasi:io/poll@0.2.0.poll': (args) => _poll(args.single),
       });
 
@@ -72,85 +105,66 @@ final class WASIPreview2PollHost {
   }
 
   FutureOr<ComponentValueData> _poll(Object? value) {
-    final handles = _handles(value);
-    if (handles.isEmpty) {
+    final sources = [
+      for (final item in wit.listData(value).items)
+        table.get(_pollableType, wit.handle(item)),
+    ];
+    if (sources.isEmpty) {
       throw StateError('WASI poll requires at least one pollable.');
     }
-    final ready = _readyIndexes(handles);
-    if (ready.isNotEmpty) {
-      return _u32List(ready);
-    }
-    return _pollAsync(handles);
+    final ready = _readyIndexes(sources);
+    return ready ?? _pollAsync(sources);
   }
 
-  Future<ComponentValueData> _pollAsync(List<int> handles) async {
+  Future<ComponentValueData> _pollAsync(
+    List<WASIPreview2Pollable> sources,
+  ) async {
+    final unique = sources.toSet();
     while (true) {
-      await Future.any([
-        for (final handle in handles)
-          table.get<WASIPreview2Pollable>(_pollableType, handle).block(),
-      ]);
-      final ready = _readyIndexes(handles);
-      if (ready.isNotEmpty) {
-        return _u32List(ready);
+      final wake = Completer<void>();
+      Duration? next;
+      for (final source in unique) {
+        final deadline = source._deadline;
+        if (deadline == null) {
+          source._watch(wake);
+        } else {
+          final delay = deadline.nextDelay;
+          if (next == null || delay < next) next = delay;
+        }
       }
+      final timer = next == null
+          ? null
+          : Timer(next, () {
+              if (!wake.isCompleted) wake.complete();
+            });
+      try {
+        await wake.future;
+      } finally {
+        timer?.cancel();
+        for (final source in unique) {
+          if (source._deadline == null) source._polls.remove(wake);
+        }
+      }
+      final ready = _readyIndexes(sources);
+      if (ready != null) return ready;
     }
   }
 
-  List<int> _readyIndexes(List<int> handles) {
-    final ready = <int>[];
-    for (var i = 0; i < handles.length; i++) {
-      if (_ready(handles[i])) {
-        ready.add(i);
-      }
-    }
-    return ready;
+  ComponentValueData? _readyIndexes(List<WASIPreview2Pollable> sources) {
+    final ready = [
+      for (var i = 0; i < sources.length; i++)
+        if (sources[i].isReady) wit.integerData(i),
+    ];
+    return ready.isEmpty ? null : wit.list(ready);
   }
 }
-
-int _handle(Object? value) {
-  return switch (value) {
-    int() when value >= 0 && value <= _maxU32 => value,
-    BigInt() when value >= BigInt.zero && value <= BigInt.from(_maxU32) =>
-      value.toInt(),
-    _ => throw StateError(
-      'Expected WASI pollable resource handle, got $value.',
-    ),
-  };
-}
-
-List<int> _handles(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.list) {
-    throw StateError('Expected list<borrow<pollable>>.');
-  }
-  return [
-    for (final item in value.items)
-      if (item.kind == ComponentValueDataKind.integer)
-        _handle(item.integer)
-      else
-        throw StateError('Expected pollable resource handle list item.'),
-  ];
-}
-
-ComponentValueData _u32List(List<int> values) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.list,
-    rawBytes: Uint8List(0),
-    items: [
-      for (final value in values)
-        ComponentValueData(
-          kind: ComponentValueDataKind.integer,
-          rawBytes: Uint8List(0),
-          integer: value,
-        ),
-    ],
-  );
-}
-
-const int _maxU32 = 0xffffffff;
 
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview2PollResourceTypes on WASIPreview2PollHost {
+  /// Registers the deadline without starting a timer until a guest waits.
+  int insertDeadline(HostDeadline deadline) =>
+      insert(WASIPreview2Pollable._clock(deadline));
+
   /// Returns the actual nominal type owned by this host.
   ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
       switch (resourceName) {

@@ -231,7 +231,7 @@ int u16(Object? value) {
 BigInt u64(Object? value) {
   return switch (value) {
     int() when value >= 0 => BigInt.from(value),
-    BigInt() when value >= BigInt.zero => value,
+    BigInt() when !value.isNegative && value.bitLength <= 64 => value,
     ComponentValueData(kind: ComponentValueDataKind.integer) => u64(
       value.integer,
     ),

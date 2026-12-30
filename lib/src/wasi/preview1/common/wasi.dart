@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../../../host/clocks.dart';
 import '../../../host/random.dart';
 import '../../../host/stdio.dart';
 import '../../../wasm/instance.dart' as wasm;
@@ -93,7 +94,7 @@ final class WASIPreview1Host {
   final List<Uint8List> _envData;
   final wasi_vfs.Preview1VirtualFileSystem _vfs;
   final wasi_vfs.Preview1OpenFile _stdinInput;
-  final Stopwatch _monotonicClock = Stopwatch()..start();
+  final _clock = HostClocks();
   ByteBuffer? _cachedMemoryBuffer;
   _MemoryView? _cachedMemoryView;
   wasm.Memory? _boundMemory;
@@ -2177,15 +2178,17 @@ final class WASIPreview1Host {
 
   int _clockNowNanos(int clockId) {
     return switch (clockId) {
-      wasi_common.clockMonotonic => _monotonicClock.elapsedMicroseconds * 1000,
-      wasi_common.clockRealtime => DateTime.now().microsecondsSinceEpoch * 1000,
+      wasi_common.clockMonotonic => _clock.elapsedNanos,
+      wasi_common.clockRealtime =>
+        HostClocks.epochMicros * HostClocks.nanosPerMicrosecond,
       _ => throw ArgumentError.value(clockId, 'clockId'),
     };
   }
 
   int? _clockResolutionNanos(int clockId) {
     return switch (clockId) {
-      wasi_common.clockRealtime || wasi_common.clockMonotonic => 1000,
+      wasi_common.clockRealtime ||
+      wasi_common.clockMonotonic => HostClocks.nanosPerMicrosecond,
       wasi_common.clockProcessCpuTimeId ||
       wasi_common.clockThreadCpuTimeId => platform.cpuClockResolution(clockId),
       _ => null,

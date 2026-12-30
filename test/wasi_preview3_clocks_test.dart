@@ -10,6 +10,11 @@ void main() {
         host.imports['wasi:clocks/monotonic-clock@0.3.0.wait-until']!;
 
     expect(waitUntil(<Object?>[BigInt.zero]), isNot(isA<Future<void>>()));
+    for (final mark in [BigInt.from(-1), BigInt.one << 64]) {
+      expect(() {
+        waitUntil([mark]);
+      }, throwsStateError);
+    }
   });
 
   test('zero waits complete without scheduling a timer', () async {
