@@ -3,8 +3,6 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
-import 'package:wasd/src/component/host.dart' show ComponentHostExecution;
-import 'package:wasd/src/component/native_runtime.dart';
 
 void main() {
   group('Component equality type imports', () {
@@ -13,7 +11,7 @@ void main() {
         'forwards numeric ${fixture == _eqNumber ? 'type' : 'alias chain'}',
         () async {
           final host = ComponentHost();
-          final runtime = LinkedComponent(
+          final runtime = ComponentRuntime(
             component: _component(fixture),
             host: host,
           );
@@ -32,7 +30,7 @@ void main() {
         'retains the source record type context with ${fixture == _eqRecordContext ? 'numeric' : 'string'} shadow',
         () async {
           final host = ComponentHost();
-          final runtime = LinkedComponent(
+          final runtime = ComponentRuntime(
             component: _component(fixture),
             host: host,
           );
@@ -78,7 +76,7 @@ void main() {
           ),
           isTrue,
         );
-        final runtime = LinkedComponent(
+        final runtime = ComponentRuntime(
           component: component,
           host: ComponentHost(),
         );
@@ -98,12 +96,13 @@ void main() {
         'keeps registered abstract source ${equality ? 'through equality' : 'directly'}',
         () async {
           final host = ComponentHost();
-          host.canonicalHost.resourceHost.defineResourceType<int>(0, 'source');
-          final runtime = LinkedComponent(
+          final source = host.table.defineType<int>('source');
+          final runtime = ComponentRuntime(
             component: _component(
               equality ? _eqHostResource : _abstractRegistered,
             ),
             host: host,
+            resources: {'r': source},
           );
           try {
             expect(await runtime.invokeExport('run', []), equality ? 41 : 42);
@@ -122,32 +121,25 @@ void main() {
           final host = ComponentHost();
           final sourceDrops = <int>[];
           final otherDrops = <int>[];
-          final resourceHost = host.canonicalHost.resourceHost;
-          final source = resourceHost.defineResourceType<int>(
-            0,
+          final source = host.table.defineType<int>(
             'same name',
             onDrop: sourceDrops.add,
           );
-          final other = registerAliases
-              ? resourceHost.defineResourceType<int>(
-                  1,
-                  'same name',
-                  onDrop: otherDrops.add,
-                )
-              : host.table.defineType<int>('same name', onDrop: otherDrops.add);
-          if (registerAliases) {
-            resourceHost.defineResourceType<int>(
-              2,
-              'same name',
-              onDrop: otherDrops.add,
-            );
-          }
+          final other = host.table.defineType<int>(
+            'same name',
+            onDrop: otherDrops.add,
+          );
           await host.table.runScoped(() async {
             final owner = host.table.insert(source, 7);
             final wrongOwner = host.table.insert(other, 11);
-            final runtime = LinkedComponent(
+            final runtime = ComponentRuntime(
               component: _component(_eqResourceChainDrop),
               host: host,
+              resources: {
+                'r': source,
+                if (registerAliases) 'same-r': other,
+                if (registerAliases) 'same-again': other,
+              },
             );
             try {
               await runtime.initialize();
@@ -182,16 +174,16 @@ void main() {
       () async {
         final host = ComponentHost();
         final dropped = <int>[];
-        final source = host.canonicalHost.resourceHost.defineResourceType<int>(
-          0,
+        final source = host.table.defineType<int>(
           'source',
           onDrop: dropped.add,
         );
         await host.table.runScoped(() async {
           final owner = host.table.insert(source, 7);
-          final runtime = LinkedComponent(
+          final runtime = ComponentRuntime(
             component: _component(_eqResourceChainDrop),
             host: host,
+            resources: {'r': source},
           );
           try {
             await runtime.initialize();
@@ -220,20 +212,35 @@ void main() {
       },
     );
 
+    test('rejects a resource binding owned by a different table', () async {
+      final runtime = ComponentRuntime(
+        component: _component(_abstractRegistered),
+        resources: {'r': ComponentResourceTable().defineType<int>('source')},
+      );
+      addTearDown(runtime.dispose);
+      await expectLater(
+        runtime.initialize(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('another table'),
+          ),
+        ),
+      );
+    });
+
     for (final registerOnlyAlias in [false, true]) {
       test(
         'rejects unregistered source with alias registration=$registerOnlyAlias',
         () async {
           final host = ComponentHost();
-          if (registerOnlyAlias) {
-            host.canonicalHost.resourceHost.defineResourceType<int>(
-              1,
-              'unrelated',
-            );
-          }
-          final runtime = LinkedComponent(
+          final runtime = ComponentRuntime(
             component: _component(_eqHostResource),
             host: host,
+            resources: {
+              if (registerOnlyAlias) 'same-r': host.table.defineType<int>('r'),
+            },
           );
           try {
             await expectLater(
@@ -260,7 +267,7 @@ void main() {
         final component = Component.decode(base64Decode(_invalidEqIndex));
         expect(component.validate(), isNotEmpty);
         final host = ComponentHost();
-        final runtime = LinkedComponent(component: component, host: host);
+        final runtime = ComponentRuntime(component: component, host: host);
         try {
           await expectLater(
             runtime.initialize(),

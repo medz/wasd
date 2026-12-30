@@ -262,6 +262,13 @@ Use `'api.source'` to supply an import in interface `api` and
 Initialization runs once, on the first call. Consume guest streams before
 calling `settle()`. A Core module start cannot call an asynchronous import.
 
+For an abstract resource import, create the type on the same host that
+will run the component. Pass the type in `resources` using the import name
+(`token` at the top level or `demo.token` in interface `demo`). The type's
+debug label has no effect on matching. Aliases keep the original type and
+destructor. The [public API example](test/component_public_api_test.dart)
+shows a resource constructor and a separate static method in one interface.
+
 ## Component host permissions
 
 `WASI.preview2()` and `WASI.preview3()` start with no system network access.

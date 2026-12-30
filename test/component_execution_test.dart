@@ -156,47 +156,6 @@ void main() {
     );
   });
 
-  test('binary constructor and static method bind independently', () async {
-    final component = await _encodeComponent(r'''
-(component
-  (import "demo" (instance $demo
-    (export "token" (type $token (sub resource)))
-    (export "[constructor]token" (func (result (own $token))))
-    (export "[static]token.constructor" (func (result u32)))))
-  (alias export $demo "token" (type $t))
-  (export "api" (instance $demo)))
-''', validate: true);
-    final host = ComponentHost();
-    final token = host.canonicalHost.resourceHost.defineResourceType<int>(
-      component.componentTypeIndexDefinitions.indexWhere(
-        (type) => type.resource != null,
-      ),
-      'token',
-    );
-    final runtime = ComponentRuntime(
-      component: component,
-      host: host,
-      imports: {
-        'demo.[constructor]token': (_) => host.table.insert(token, 41),
-        'demo.token.constructor': (_) => 42,
-      },
-    );
-    addTearDown(runtime.dispose);
-    final handle =
-        await runtime.invokeExport('[constructor]token', [], interface: 'api')
-            as int;
-    expect(host.table.get(token, handle), 41);
-    host.table.drop(token, handle);
-    expect(
-      await runtime.invokeExport(
-        '[static]token.constructor',
-        [],
-        interface: 'api',
-      ),
-      42,
-    );
-  });
-
   for (final kind in ['stream', 'future']) {
     test('canonical $kind.forward keeps the host producer connected', () async {
       final component = await _encodeComponent('''
@@ -429,11 +388,17 @@ void main() {
         );
         final host = ComponentHost();
         var drops = 0;
-        final resource = host.canonicalHost.resourceHost
-            .defineResourceType<int>(0, 'r', onDrop: (_) => drops++);
+        final resource = host.table.defineType<int>(
+          'r',
+          onDrop: (_) => drops++,
+        );
         await host.table.runScoped(() async {
           final owner = host.table.insert(resource, 7);
-          final runtime = LinkedComponent(component: component, host: host);
+          final runtime = LinkedComponent(
+            component: component,
+            host: host,
+            resources: {'r': resource},
+          );
           expect(await runtime.invokeExport('begin', [owner]), 33);
           _expectHostOwnerLent(host, 7);
           if (dropBorrow) {
@@ -594,8 +559,7 @@ void main() {
  (func (export "run") (param "loan" (borrow $r)) (result u32) (canon lift (core func $m "run"))))
 ''', validate: true);
         final host = ComponentHost();
-        final resource = host.canonicalHost.resourceHost
-            .defineResourceType<int>(0, 'r');
+        final resource = host.table.defineType<int>('r');
         final entered = Completer<void>();
         final release = Completer<void>();
         var loan = 0;
@@ -605,6 +569,7 @@ void main() {
           final runtime = LinkedComponent(
             component: component,
             host: host,
+            resources: {'r': resource},
             imports: {
               'hold': (args) async {
                 loan = args.single as int;
@@ -750,13 +715,19 @@ void main() {
 ''', validate: true);
           final host = ComponentHost();
           var drops = 0;
-          final resource = host.canonicalHost.resourceHost
-              .defineResourceType<int>(0, 'r', onDrop: (_) => drops++);
+          final resource = host.table.defineType<int>(
+            'r',
+            onDrop: (_) => drops++,
+          );
           await host.table.runScoped(() async {
             final owner = host.table.insert(resource, 7);
             final lender = host.table.createBorrowCallScope();
             final source = borrowedSource ? lender.lowerHandle(owner) : owner;
-            final runtime = LinkedComponent(component: component, host: host);
+            final runtime = LinkedComponent(
+              component: component,
+              host: host,
+              resources: {'r': resource},
+            );
             if (dropBeforeReturn) {
               expect(await runtime.invokeExport('run', [source]), 42);
               await runtime.dispose();
@@ -1404,22 +1375,16 @@ void main() {
     final host = ComponentHost();
     var calls = 0;
     var drops = 0;
-    final resourceIndexes = [
-      for (var i = 0; i < component.componentTypeIndexDefinitions.length; i++)
-        if (component.componentTypeIndexDefinitions[i].resource != null) i,
-    ];
-    final resources = [
-      for (final index in resourceIndexes)
-        host.canonicalHost.resourceHost.defineResourceType<int>(
-          index,
-          'same debug name',
-          onDrop: (_) => drops++,
-        ),
-    ];
+    final resources = List.generate(
+      2,
+      (_) =>
+          host.table.defineType<int>('same debug name', onDrop: (_) => drops++),
+    );
     await host.table.runScoped(() async {
       final runtime = LinkedComponent(
         component: component,
         host: host,
+        resources: {'provider.r': resources[0], 'provider.s': resources[1]},
         imports: {
           'api.take': (args) {
             calls++;
@@ -1522,26 +1487,18 @@ void main() {
         final host = ComponentHost();
         var calls = 0;
         var drops = 0;
-        final resourceIndexes = [
-          for (
-            var i = 0;
-            i < component.componentTypeIndexDefinitions.length;
-            i++
-          )
-            if (component.componentTypeIndexDefinitions[i].resource != null) i,
-        ];
-        final resources = [
-          for (final index in resourceIndexes)
-            host.canonicalHost.resourceHost.defineResourceType<int>(
-              index,
-              'same debug name',
-              onDrop: (_) => drops++,
-            ),
-        ];
+        final resources = List.generate(
+          2,
+          (_) => host.table.defineType<int>(
+            'same debug name',
+            onDrop: (_) => drops++,
+          ),
+        );
         await host.table.runScoped(() async {
           final runtime = LinkedComponent(
             component: component,
             host: host,
+            resources: {'provider.r': resources[0], 'provider.s': resources[1]},
             imports: {
               'api.take': (args) {
                 calls++;
@@ -1876,16 +1833,13 @@ void main() {
       expect(component.validate(), isEmpty);
       final host = ComponentHost();
       final drops = <int>[];
-      final resource = host.canonicalHost.resourceHost.defineResourceType<int>(
-        0,
-        'r',
-        onDrop: drops.add,
-      );
+      final resource = host.table.defineType<int>('r', onDrop: drops.add);
       await host.table.runScoped(() async {
         final owner = host.table.insert(resource, 100);
         final runtime = LinkedComponent(
           component: component,
           host: host,
+          resources: {'r': resource},
           imports: {'hold': (args) => 0},
         );
         await expectLater(
@@ -1914,16 +1868,13 @@ void main() {
       var loan = 0;
       var liveAtHostReturn = false;
       final drops = <int>[];
-      final resource = host.canonicalHost.resourceHost.defineResourceType<int>(
-        0,
-        'r',
-        onDrop: drops.add,
-      );
+      final resource = host.table.defineType<int>('r', onDrop: drops.add);
       await host.table.runScoped(() async {
         final owner = host.table.insert(resource, 100);
         final runtime = LinkedComponent(
           component: component,
           host: host,
+          resources: {'r': resource},
           imports: {
             'hold': (args) async {
               loan = args.single as int;
@@ -2041,15 +1992,14 @@ void main() {
           var calls = 0;
           var sum = 0;
           await host.table.runScoped(() async {
-            final resource = host.canonicalHost.resourceHost
-                .defineResourceType<int>(
-                  1,
-                  'provider.r',
-                  onDrop: (rep) => sum += rep,
-                );
-            final runtime = LinkedComponent(
+            final resource = host.table.defineType<int>(
+              'provider.r',
+              onDrop: (rep) => sum += rep,
+            );
+            ComponentRuntime bind() => ComponentRuntime(
               component: component,
               host: host,
+              resources: {'provider.r': resource},
               imports: {
                 'take': (args) {
                   calls++;
@@ -2062,6 +2012,7 @@ void main() {
                     host.table.get(resource, args.single as int),
               },
             );
+            final runtime = bind();
             final owner = host.table.insert(resource, 11);
             await expectLater(
               runtime.invokeExport('attempt', [owner, duplicate ? 1 : 0]),
@@ -2073,26 +2024,13 @@ void main() {
             await expectLater(runtime.dispose(), throwsA(anything));
             host.table.drop(resource, owner);
             expect(sum, 11);
-            final valid = LinkedComponent(
-              component: component,
-              host: host,
-              imports: {
-                'take': (args) {
-                  calls++;
-                  for (final handle in args.take(2)) {
-                    host.table.drop(resource, handle as int);
-                  }
-                  return null;
-                },
-                'inspect': (args) =>
-                    host.table.get(resource, args.single as int),
-              },
-            );
+            final valid = bind();
             await valid.invokeExport('valid', [
               host.table.insert(resource, 45),
               host.table.insert(resource, 55),
             ]);
             expect(calls, 1);
+            await valid.dispose();
             expect(sum, 111);
             expect(host.table.activeCount, 0);
           });
@@ -3029,9 +2967,15 @@ void main() {
 ''', validate: true);
         final host = ComponentHost();
         final dropped = <int>[];
-        final resource = host.canonicalHost.resourceHost
-            .defineResourceType<int>(0, 'host-resource', onDrop: dropped.add);
-        final runtime = LinkedComponent(component: component, host: host);
+        final resource = host.table.defineType<int>(
+          'host-resource',
+          onDrop: dropped.add,
+        );
+        final runtime = LinkedComponent(
+          component: component,
+          host: host,
+          resources: {'host-resource': resource},
+        );
         await host.table.runScoped(() async {
           final owner = host.table.insert(resource, 7);
           host.table.insert(resource, 11);
@@ -4403,30 +4347,21 @@ void main() {
         final host = ComponentHost();
         var firstDrops = 0;
         var secondDrops = 0;
-        final resourceIndexes = [
-          for (
-            var index = 0;
-            index < component.componentTypeIndexDefinitions.length;
-            index++
-          )
-            if (component.componentTypeIndexDefinitions[index].resource != null)
-              index,
-        ];
-        final first = host.canonicalHost.resourceHost
-            .defineResourceType<Object>(
-              resourceIndexes[0],
-              'same host debug name',
-              onDrop: (_) => firstDrops++,
-            );
-        final second = host.canonicalHost.resourceHost
-            .defineResourceType<Object>(
-              resourceIndexes[1],
-              'same host debug name',
-              onDrop: (_) => secondDrops++,
-            );
+        final first = host.table.defineType<Object>(
+          'same host debug name',
+          onDrop: (_) => firstDrops++,
+        );
+        final second = host.table.defineType<Object>(
+          'same host debug name',
+          onDrop: (_) => secondDrops++,
+        );
         final firstHandle = host.table.insert(first, Object());
         final secondHandle = host.table.insert(second, Object());
-        final runtime = LinkedComponent(component: component, host: host);
+        final runtime = LinkedComponent(
+          component: component,
+          host: host,
+          resources: {'one.item': first, 'two.item': second},
+        );
         await expectLater(
           runtime.invokeExport('one', [secondHandle]),
           throwsStateError,

@@ -36,6 +36,9 @@
 
 ### Migration
 
+- Bind imported resources by name with `ComponentRuntime(resources: ...)`.
+  Create resource types with `host.table.defineType<T>()`. The guest no
+  longer needs a type alias to give the host a numeric binding index.
 - Use the same callback keys for WIT and binary components. Drop WIT source
   escapes such as `%stream` from callback names. Rename constructor keys from
   `resource.constructor` to `[constructor]resource` and use `resource.constructor`

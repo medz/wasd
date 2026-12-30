@@ -4,8 +4,6 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
-import 'package:wasd/src/component/host.dart' show ComponentHostExecution;
-import 'package:wasd/src/component/native_runtime.dart' as native_runtime;
 import 'package:wasd/wasi.dart';
 
 void main() {
@@ -113,10 +111,7 @@ void main() {
         final host = ComponentHost();
         final type = host.table.defineType<Object>('one.request');
         final handle = host.table.insert(type, Object());
-        final runtime = native_runtime.LinkedComponent(
-          component: component,
-          host: host,
-        );
+        final runtime = ComponentRuntime(component: component, host: host);
         await expectLater(
           runtime.invokeExport('drop', [handle]),
           throwsA(
@@ -140,8 +135,7 @@ void main() {
       final host = ComponentHost();
       var firstDrops = 0;
       var secondDrops = 0;
-      final first = host.canonicalHost.resourceHost.defineResourceType<Object>(
-        1,
+      final first = host.table.defineType<Object>(
         'one.request',
         onDrop: (_) => firstDrops++,
       );
@@ -151,9 +145,10 @@ void main() {
       );
       final firstHandle = host.table.insert(first, Object());
       final secondHandle = host.table.insert(second, Object());
-      final runtime = native_runtime.LinkedComponent(
+      final runtime = ComponentRuntime(
         component: component,
         host: host,
+        resources: {'one.request': first},
       );
       await expectLater(
         runtime.invokeExport('drop', [secondHandle]),
@@ -190,13 +185,15 @@ void main() {
             _resourceDropWat(interface, resource),
           );
           final host = ComponentHost();
-          final expectedType = host.canonicalHost.resourceHost
-              .defineResourceType<Object>(1, '$interface.$resource');
+          final expectedType = host.table.defineType<Object>(
+            '$interface.$resource',
+          );
           final type = host.table.defineType<Object>(legacy);
           final handle = host.table.insert(type, Object());
-          final runtime = native_runtime.LinkedComponent(
+          final runtime = ComponentRuntime(
             component: component,
             host: host,
+            resources: {'$interface.$resource': expectedType},
           );
           await expectLater(
             runtime.invokeExport('drop', [handle]),

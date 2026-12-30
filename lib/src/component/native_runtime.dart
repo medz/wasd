@@ -17,7 +17,6 @@ import '../wasm/backend/native/memory.dart' as native_memory;
 import 'adapter_host.dart';
 import 'adapter_plan.dart';
 import 'host.dart';
-import 'resource_host.dart';
 import 'async_host.dart';
 import 'canonical_handles.dart';
 import 'string_memory.dart';
@@ -56,12 +55,16 @@ abstract interface class ComponentRuntime {
   /// [imports] binds a function name or an `interface.function` key to a
   /// synchronous or asynchronous callback. A Core start must be synchronous
   /// and cannot invoke these callbacks. All nested Core modules use [store].
+  /// [resources] binds an abstract resource by its import name or its
+  /// `interface.resource` key. Create each type with [ComponentResourceTable.defineType]
+  /// on the supplied [host]'s table. Aliases retain the source identity.
   /// Supply [host] to configure resource limits or control backpressure.
   factory ComponentRuntime({
     required Component component,
     ComponentHost? host,
     WasmStore? store,
     Map<String, FutureOr<Object?> Function(List<Object?>)> imports,
+    Map<String, ComponentResourceType<Object>> resources,
   }) = LinkedComponent;
 
   /// Instantiates the component once, including its start and nested starts.
@@ -101,7 +104,7 @@ final class ComponentLinker {
     required this.resolve,
     required this.prepare,
     this.store,
-    this.resourceType,
+    required this.resourceType,
     this.mode = ComponentImportMode.asynchronous,
   });
 
@@ -118,7 +121,7 @@ final class ComponentLinker {
   final ComponentHostBindingPlan Function(Component) prepare;
 
   /// Resolves imported resource types in this host.
-  final ComponentResourceType<Object>? Function(String, String)? resourceType;
+  final ComponentResourceType<Object>? Function(String, String) resourceType;
 
   /// Synchronous import support.
   final ComponentImportMode mode;
@@ -132,15 +135,21 @@ final class LinkedComponent implements ComponentRuntime {
     ComponentHost? host,
     WasmStore? store,
     Map<String, WitAdapterCallback> imports = const {},
+    Map<String, ComponentResourceType<Object>> resources = const {},
   }) {
     final environment = host ?? ComponentHost();
     final callbacks = Map<String, WitAdapterCallback>.unmodifiable(imports);
+    final types = Map<String, ComponentResourceType<Object>>.unmodifiable(
+      resources,
+    );
     return LinkedComponent.linked(
       component: component,
       linker: ComponentLinker(
         host: environment,
         store: store,
         resolve: (key) => callbacks[key],
+        resourceType: (interface, name) =>
+            types[interface.isEmpty ? name : '$interface.$name'],
         prepare: (component) =>
             environment.prepareComponent(component, validate: false),
       ),
@@ -192,14 +201,11 @@ final class LinkedComponent implements ComponentRuntime {
   final List<_ComponentDefinition> _components = [];
   final List<ComponentTypeDefinition> _visibleTypes =
       <ComponentTypeDefinition>[];
-  final List<String?> _visibleResourceTypeNames = <String?>[];
   final List<ComponentCanonicalResourceIdentity?> _visibleResources = [];
   final Map<ComponentTypeDefinitionContext, ComponentCanonicalResourceIdentity>
   _resourceIdentities = {};
-  final Map<ComponentCanonicalResourceIdentity, String> _resourceTypeNames = {};
   final Map<String, ComponentCanonicalResourceIdentity> _exportedResources = {};
   final Map<int, ComponentCanonicalAdapterPlan> _runtimeAdapterPlans = {};
-  final List<ComponentCanonicalResourceIdentity> _hostResourceIdentities = [];
   late final ComponentCanonicalHandles _handles = ComponentCanonicalHandles(
     table: host.table,
     errorContexts: host.canonicalHost.errorContextHost,
@@ -215,7 +221,6 @@ final class LinkedComponent implements ComponentRuntime {
   final Map<String, _ComponentDefinition> _exportedComponents = {};
   final Map<String, ValidatedModule> _exportedCoreModules = {};
   final Map<String, ComponentTypeDefinition> _exportedTypes = {};
-  final Map<String, String> _exportedResourceTypeNames = {};
   final Map<ir_memory.WasmMemory, native_memory.Memory> _memoryWrappers =
       <ir_memory.WasmMemory, native_memory.Memory>{};
   final Map<int, ComponentCanonicalAdapterCallback> _adapterCoreCallbacks =
@@ -325,26 +330,7 @@ final class LinkedComponent implements ComponentRuntime {
     _prepareExecution();
     await _processDefinitions();
     _store.check();
-    _checkHostResourceIdentities();
     _initialized = true;
-  }
-
-  void _checkHostResourceIdentities() {
-    if (_hostResourceIdentities.any((identity) => identity.type == null)) {
-      throw const ComponentExecutionException(
-        'Unregistered abstract host resource: alias its provider type and bind that component type index with resourceHost.defineResourceType before execution.',
-      );
-    }
-  }
-
-  void _bindRegisteredHostResource(
-    ComponentCanonicalResourceIdentity? identity,
-    int index,
-  ) {
-    if (identity == null || identity.type != null) return;
-    final registered = host.canonicalHost.resourceHost
-        .canonicalRegisteredTypeAt(index);
-    if (registered != null) identity.type = registered;
   }
 
   void _addVisibleResourceIdentity(
@@ -357,8 +343,6 @@ final class LinkedComponent implements ComponentRuntime {
       index,
     );
     if (context != null) _resourceIdentities[context] = identity;
-    final name = _visibleResourceTypeNames[index];
-    if (name != null) _resourceTypeNames[identity] = name;
   }
 
   void _prepareExecution() {
@@ -573,7 +557,6 @@ final class LinkedComponent implements ComponentRuntime {
     )) {
       final index = _visibleTypes.length;
       _visibleTypes.add(type);
-      _visibleResourceTypeNames.add(null);
       _addVisibleResourceIdentity(
         type.kind == ComponentTypeKind.resource
             ? ComponentCanonicalResourceIdentity(
@@ -613,7 +596,6 @@ final class LinkedComponent implements ComponentRuntime {
             );
           }
           _visibleTypes.add(type.definition);
-          _visibleResourceTypeNames.add(type.resourceTypeName);
           _addVisibleResourceIdentity(type.resourceIdentity);
         case ComponentExternKind.coreModule:
           _coreModules.add(
@@ -663,27 +645,18 @@ final class LinkedComponent implements ComponentRuntime {
           'Imported core modules are not supported yet: $name.',
         );
       case ComponentExternKind.componentType:
-        final type = _typeExportDefinition(import.descriptor, _visibleTypes);
-        if (type != null &&
-            import.descriptor.boundKind == ComponentExternBoundKind.equality) {
-          final sourceIndex = import.descriptor.typeIndex!;
-          _visibleTypes.add(type);
-          _visibleResourceTypeNames.add(_visibleResourceTypeNames[sourceIndex]);
-          _addVisibleResourceIdentity(_visibleResources[sourceIndex]);
-          return;
-        }
-        final registered = host.canonicalHost.resourceHost
-            .canonicalRegisteredTypeAt(_visibleTypes.length);
-        if (type?.resource == null || registered == null) {
-          throw ComponentExecutionException(
-            'Unregistered abstract host resource `$name`; bind its component type index with resourceHost.defineResourceType.',
+        if (import.descriptor.boundKind == ComponentExternBoundKind.equality) {
+          final source = import.descriptor.typeIndex!;
+          _visibleTypes.add(_visibleTypes[source]);
+          _addVisibleResourceIdentity(_visibleResources[source]);
+        } else {
+          _visibleTypes.add(
+            component.componentTypeIndexScope.definitionAt(
+              _visibleTypes.length,
+            )!,
           );
+          _addVisibleResourceIdentity(_hostResource('', name));
         }
-        _visibleTypes.add(type!);
-        _visibleResourceTypeNames.add(null);
-        _addVisibleResourceIdentity(
-          ComponentCanonicalResourceIdentity(registered, null),
-        );
       case ComponentExternKind.component:
       case ComponentExternKind.value:
         throw ComponentExecutionException(
@@ -713,17 +686,14 @@ final class LinkedComponent implements ComponentRuntime {
     }
     final functions = <String, _ComponentFunction>{};
     final types = <String, ComponentTypeDefinition>{};
-    final resourceTypeNames = <String, String>{};
     final resources = <String, ComponentCanonicalResourceIdentity>{};
     final localResources = <ComponentCanonicalResourceIdentity?>[];
-    final localResourceTypeNames = <String?>[];
     for (final declaration in instanceType.declarations) {
       final export = declaration.export;
       switch (declaration.kind) {
         case ComponentTypeDeclarationKind.type:
           final type = declaration.type;
           if (type != null) {
-            localResourceTypeNames.add(null);
             localResources.add(null);
           }
         case ComponentTypeDeclarationKind.export:
@@ -750,40 +720,20 @@ final class LinkedComponent implements ComponentRuntime {
           final type = typeScope.definitionAt(localResources.length);
           if (type != null) {
             types[name] = type;
-            final hostType =
-                export.descriptor.boundKind ==
-                    ComponentExternBoundKind.subtypeResource
-                ? _linker.resourceType?.call(interfaceName, name)
-                : null;
-            final resourceTypeName = switch (export.descriptor.boundKind) {
-              ComponentExternBoundKind.subtypeResource =>
-                hostType?.name ?? '$interfaceName.$name',
-              ComponentExternBoundKind.equality =>
-                localResourceTypeNames[export.descriptor.typeIndex!],
-              _ => null,
-            };
-            if (resourceTypeName != null) {
-              resourceTypeNames[name] = resourceTypeName;
-            }
             final identity = type.resource == null
                 ? null
                 : export.descriptor.boundKind ==
                       ComponentExternBoundKind.equality
                 ? localResources[export.descriptor.typeIndex!]
-                : ComponentCanonicalResourceIdentity(hostType, null);
-            if (identity != null) _hostResourceIdentities.add(identity);
-            if (identity != null) resources[name] = identity;
+                : _hostResource(interfaceName, name);
             if (identity != null) {
+              resources[name] = identity;
               _resourceIdentities[typeScope.definitionContextAt(
                     localResources.length,
                   )!] =
                   identity;
-              if (resourceTypeName != null) {
-                _resourceTypeNames[identity] = resourceTypeName;
-              }
             }
             localResources.add(identity);
-            localResourceTypeNames.add(resourceTypeName);
           }
         case ComponentTypeDeclarationKind.import:
         case ComponentTypeDeclarationKind.coreType:
@@ -802,39 +752,29 @@ final class LinkedComponent implements ComponentRuntime {
             );
           }
           final identity = _resourceIdentities[aliasContext];
-          localResourceTypeNames.add(_resourceTypeNames[identity]);
           localResources.add(identity);
       }
     }
     return _ComponentInstance(
       functions: Map.unmodifiable(functions),
       types: Map.unmodifiable(types),
-      resourceTypeNames: Map.unmodifiable(resourceTypeNames),
       resources: Map.unmodifiable(resources),
     );
   }
 
-  ComponentTypeDefinition? _typeExportDefinition(
-    ComponentExternDescriptor descriptor,
-    List<ComponentTypeDefinition> localTypes,
+  ComponentCanonicalResourceIdentity _hostResource(
+    String interface,
+    String name,
   ) {
-    if (descriptor.kind != ComponentExternKind.componentType) {
-      return null;
-    }
-    if (descriptor.boundKind == ComponentExternBoundKind.subtypeResource) {
-      return const ComponentTypeDefinition(
-        kind: ComponentTypeKind.resource,
-        resource: ComponentResourceDefinition.abstract(),
+    final type = _linker.resourceType(interface, name);
+    if (type == null) {
+      final key = interface.isEmpty ? name : '$interface.$name';
+      throw ComponentExecutionException(
+        'Unregistered abstract host resource `$key`.',
       );
     }
-    final index = descriptor.typeIndex;
-    if (descriptor.boundKind != ComponentExternBoundKind.equality ||
-        index == null ||
-        index < 0 ||
-        index >= localTypes.length) {
-      return null;
-    }
-    return localTypes[index];
+    host.table.requireLocalType(type);
+    return ComponentCanonicalResourceIdentity(type, null);
   }
 
   _ComponentFunction _hostComponentFunction(
@@ -916,11 +856,6 @@ final class LinkedComponent implements ComponentRuntime {
           );
           if (type != null) {
             _visibleTypes.add(type);
-            _visibleResourceTypeNames.add(
-              alias.target.componentDepth == 0
-                  ? _visibleResourceTypeNames[alias.target.index!]
-                  : null,
-            );
             _addVisibleResourceIdentity(
               alias.target.componentDepth == 0
                   ? _visibleResources[alias.target.index!]
@@ -988,9 +923,7 @@ final class LinkedComponent implements ComponentRuntime {
           );
         }
         final identity = instance.resources[name];
-        _bindRegisteredHostResource(identity, _visibleTypes.length);
         _visibleTypes.add(type);
-        _visibleResourceTypeNames.add(instance.resourceTypeNames[name]);
         _addVisibleResourceIdentity(identity);
       case ComponentSortKind.instance:
         _componentInstances.add(
@@ -2326,12 +2259,6 @@ final class LinkedComponent implements ComponentRuntime {
                   _visibleResources[export.sort.index] != null)
                 export.name: _visibleResources[export.sort.index]!,
           }),
-          resourceTypeNames: Map.unmodifiable({
-            for (final export in instance.exports)
-              if (export.sort.kind == ComponentSortKind.componentType &&
-                  _visibleResourceTypeNames[export.sort.index] != null)
-                export.name: _visibleResourceTypeNames[export.sort.index]!,
-          }),
         );
       case ComponentInstanceKind.instantiate:
         final child = _createNestedRuntime(instance);
@@ -2367,7 +2294,6 @@ final class LinkedComponent implements ComponentRuntime {
         case ComponentSortKind.componentType:
           suppliedTypes[argument.name] = _NestedComponentType(
             definition: _visibleTypes[argument.sort.index],
-            resourceTypeName: _visibleResourceTypeNames[argument.sort.index],
             resourceIdentity: _visibleResources[argument.sort.index],
           );
         case ComponentSortKind.core:
@@ -2409,7 +2335,6 @@ final class LinkedComponent implements ComponentRuntime {
       instances: Map.unmodifiable(_exportedInstances),
       functions: Map.unmodifiable(_exportedFunctions),
       types: Map.unmodifiable(_exportedTypes),
-      resourceTypeNames: Map.unmodifiable(_exportedResourceTypeNames),
       resources: Map.unmodifiable(_exportedResources),
     );
   }
@@ -2432,16 +2357,9 @@ final class LinkedComponent implements ComponentRuntime {
         _componentInstances.add(instance);
       case ComponentSortKind.componentType:
         _exportedTypes[name] = _visibleTypes[export.sort.index];
-        final resourceTypeName = _visibleResourceTypeNames[export.sort.index];
-        if (resourceTypeName != null) {
-          _exportedResourceTypeNames[name] = resourceTypeName;
-        }
         final runtimeResource = _visibleResources[export.sort.index];
         if (runtimeResource != null) _exportedResources[name] = runtimeResource;
         _visibleTypes.add(_visibleTypes[export.sort.index]);
-        _visibleResourceTypeNames.add(
-          _visibleResourceTypeNames[export.sort.index],
-        );
         _addVisibleResourceIdentity(runtimeResource);
       case ComponentSortKind.component:
         _exportedComponents[name] = _components[export.sort.index];
@@ -2724,7 +2642,6 @@ final class _ComponentInstance {
   const _ComponentInstance({
     required this.functions,
     required this.types,
-    required this.resourceTypeNames,
     this.resources = const {},
     this.coreModules = const {},
     this.components = const {},
@@ -2736,7 +2653,6 @@ final class _ComponentInstance {
   final Map<String, _ComponentInstance> instances;
   final Map<String, _ComponentFunction> functions;
   final Map<String, ComponentTypeDefinition> types;
-  final Map<String, String> resourceTypeNames;
   final Map<String, ComponentCanonicalResourceIdentity> resources;
 
   // Projection changes the public namespace, never the objects it points to.
@@ -2755,7 +2671,6 @@ final class _ComponentInstance {
       components: select(components),
       types: select(types),
       resources: select(resources),
-      resourceTypeNames: select(resourceTypeNames),
     );
   }
 }
@@ -2777,14 +2692,9 @@ final class _NestedComponentArguments {
 }
 
 final class _NestedComponentType {
-  const _NestedComponentType({
-    required this.definition,
-    required this.resourceTypeName,
-    this.resourceIdentity,
-  });
+  const _NestedComponentType({required this.definition, this.resourceIdentity});
 
   final ComponentTypeDefinition definition;
-  final String? resourceTypeName;
   final ComponentCanonicalResourceIdentity? resourceIdentity;
 }
 

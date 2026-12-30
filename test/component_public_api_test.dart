@@ -36,4 +36,41 @@ void main() {
     }
     expect(table.activeCount, 0);
   });
+
+  test('binary constructor and static method bind independently', () async {
+    // The demo instance exports an abstract token and two functions.
+    // There is no outer type alias through which to register the resource.
+    final component = Component.decode(
+      base64Decode(
+        'AGFzbQ0AAQAHTwFCBgQABXRva2VuAwEBaQABQAAAAQQAEltjb25zdHJ1Y3Rvcl10b2'
+        'tlbgECAUAAAHkEABlbc3RhdGljXXRva2VuLmNvbnN0cnVjdG9yAQMKCQEABGRlbW8F'
+        'AAsJAQADYXBpBQAA',
+      ),
+    );
+    final host = ComponentHost();
+    final token = host.table.defineType<int>('debug label');
+    final runtime = ComponentRuntime(
+      component: component,
+      host: host,
+      resources: {'demo.token': token},
+      imports: {
+        'demo.[constructor]token': (_) => host.table.insert(token, 41),
+        'demo.token.constructor': (_) => 42,
+      },
+    );
+    addTearDown(runtime.dispose);
+    final handle =
+        await runtime.invokeExport('[constructor]token', [], interface: 'api')
+            as int;
+    expect(host.table.get(token, handle), 41);
+    host.table.drop(token, handle);
+    expect(
+      await runtime.invokeExport(
+        '[static]token.constructor',
+        [],
+        interface: 'api',
+      ),
+      42,
+    );
+  });
 }

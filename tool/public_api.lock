@@ -722,7 +722,7 @@ abstract interface class ComponentRuntime
   abstract Future<void> dispose()
   abstract Future<void> initialize()
   abstract Future<void> settle()
-  factory ComponentRuntime({required Component component, ComponentHost? host, WasmStore? store, Map<String, FutureOr<Object?> Function(List<Object?>)> imports})
+  factory ComponentRuntime({required Component component, ComponentHost? host, WasmStore? store, Map<String, FutureOr<Object?> Function(List<Object?>)> imports, Map<String, ComponentResourceType<Object>> resources})
 
 ComponentSection [wasd, component]
 final class ComponentSection

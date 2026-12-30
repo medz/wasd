@@ -22,7 +22,7 @@ final _errorCarrierKey = Object();
 /// Runtime resource provenance. Aliases forward this object; instances create it.
 final class ComponentCanonicalResourceIdentity {
   ComponentCanonicalResourceIdentity(this.type, this.implementor);
-  ComponentResourceType<Object>? type;
+  final ComponentResourceType<Object> type;
   final ComponentCanonicalHandles? implementor;
 }
 
@@ -517,9 +517,6 @@ final class ComponentCanonicalHandles
   ]) {
     final identity = _identity(index, canonicalIndex);
     final expected = identity.type;
-    if (expected == null) {
-      throw StateError('Unbound runtime resource type: $index.');
-    }
     if (!identical(table.canonicalTypeOf(host), expected)) {
       final guest = _hostToGuest[host];
       if (guest != null) throw ComponentResourceTrap.wrongType(guest);
@@ -533,9 +530,6 @@ final class ComponentCanonicalHandles
   int newResource(int index, Object representation) {
     requireCapacity(1);
     final type = resourceIdentity(index).type;
-    if (type == null) {
-      throw StateError('Unbound runtime resource type: $index.');
-    }
     final backing = table.resourceNew(type, representation);
     try {
       return add(backing, ComponentCanonicalHandleKind.resource);
@@ -828,11 +822,10 @@ final class _PayloadHandleBindings implements ComponentCanonicalHandleBindings {
 
   ComponentResourceType<Object> _type(int index, int backing) {
     final expected = identity(index).type;
-    if (expected == null ||
-        !identical(owner.table.canonicalTypeOf(backing), expected)) {
+    if (!identical(owner.table.canonicalTypeOf(backing), expected)) {
       throw StateError(
         'Canonical async owner has a different runtime resource type, '
-        'expected ${expected?.name ?? 'resource $index'}.',
+        'expected ${expected.name}.',
       );
     }
     return expected;
@@ -1062,19 +1055,12 @@ Object? _payloadTypeKey(
   if (value.kind == ComponentDefinedValueTypeKind.primitive) {
     return cache[key] = value.primitive!;
   }
-  Object resource() {
-    final token = identity(value.typeIndex!).type;
-    if (token == null) {
-      throw StateError('Unbound canonical async payload resource.');
-    }
-    return token;
-  }
 
   return cache[key] = _PayloadTypeKey([
     value.kind,
     ...switch (value.kind) {
       ComponentDefinedValueTypeKind.own ||
-      ComponentDefinedValueTypeKind.borrow => [resource()],
+      ComponentDefinedValueTypeKind.borrow => [identity(value.typeIndex!).type],
       ComponentDefinedValueTypeKind.record => [
         for (final field in value.fields)
           _PayloadTypeKey([field.label, child(field.type)]),

@@ -932,13 +932,6 @@ int _expectHandle(int canonicalIndex, Object? value) {
   );
 }
 
-/// Explicit host registrations supplied through the existing resource API.
-extension ComponentCanonicalRegisteredResourceTypes on ComponentResourceHost {
-  /// Reads only explicit registrations; diagnostic names never define identity.
-  ComponentResourceType<Object>? canonicalRegisteredTypeAt(int index) =>
-      _resourceTypes[index]?.type;
-}
-
 /// Internal nominal lookup for the concrete definitions of one instance.
 extension ComponentCanonicalResourceBindingTypes<T extends Object>
     on ComponentResourceBindingSet<T> {

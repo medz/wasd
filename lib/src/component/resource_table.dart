@@ -827,6 +827,10 @@ final class _ComponentResourceScope {
 
 /// Internal access for the guest handle view; host handles remain monotonic.
 extension ComponentCanonicalResourceAccess on ComponentResourceTable {
+  /// Validates a host binding before a guest can use it.
+  void requireLocalType(ComponentResourceType<Object> type) =>
+      _validateResourceType(type);
+
   /// Checks an entire synchronous result before consuming any of its resources.
   void requireHandleCapacity(int count) {
     _checkCapacity(count);
