@@ -227,57 +227,88 @@ void main() {
       expect(exhausted.errorCode, 'connection-aborted');
     });
 
-    test('native TCP bind and socket options do not report fake success', () {
+    test('TCP bind keeps its port through listen and accept', () async {
       final sockets = _nativeSockets();
-      final imports = sockets.imports;
-      final network =
-          imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
-                const <Object?>[],
-              )!
-              as int;
-      final tcp = p2.resultHandle(
-        imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[p2.enumValue('ipv4', 0)],
-            )!
-            as ComponentValueData,
-      );
-      final udp = p2.resultHandle(
-        imports['wasi:sockets/udp-create-socket@0.2.0.create-udp-socket']!(
-              <Object?>[p2.enumValue('ipv4', 0)],
-            )!
-            as ComponentValueData,
-      );
-
-      expect(
-        p2.resultError(
-          imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
-                tcp,
-                network,
-                p2.ipv4SocketAddress(port: 0),
-              ])!
+      await sockets.table.runScoped(() async {
+        final imports = sockets.imports;
+        final network =
+            imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
+                  const [],
+                )
+                as int;
+        final tcp = p2.resultHandle(
+          imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!([
+                p2.enumValue('ipv4', 0),
+              ])
               as ComponentValueData,
-        ),
-        'not-supported',
-      );
-      expect(
-        p2.resultError(
-          imports['wasi:sockets/tcp@0.2.0.tcp-socket.set-hop-limit']!(<Object?>[
-                tcp,
-                64,
-              ])!
-              as ComponentValueData,
-        ),
-        'not-supported',
-      );
-      expect(
-        p2.resultError(
-          imports['wasi:sockets/udp@0.2.0.udp-socket.set-unicast-hop-limit']!(
-                <Object?>[udp, 64],
-              )!
-              as ComponentValueData,
-        ),
-        'not-supported',
-      );
+        );
+        ComponentValueData call(String operation, List<Object?> args) =>
+            imports['wasi:sockets/tcp@0.2.0.tcp-socket.$operation']!(args)
+                as ComponentValueData;
+        final start = call('start-bind', [
+          tcp,
+          network,
+          p2.ipv4SocketAddress(port: 0),
+        ]);
+        if (!io.Platform.isLinux && !io.Platform.isMacOS) {
+          expect(p2.resultError(start), 'not-supported');
+          return;
+        }
+        expect(p2.resultError(start), isNull);
+        expect(p2.resultError(call('finish-bind', [tcp])), isNull);
+        final address = call('local-address', [
+          tcp,
+        ]).associatedValue!.associatedValue!;
+        final port = address.items.first.integer! as int;
+        expect(port, isPositive);
+        expect(p2.resultError(call('set-hop-limit', [tcp, 42])), isNull);
+        expect(p2.resultError(call('start-listen', [tcp])), isNull);
+        expect(p2.resultError(call('finish-listen', [tcp])), isNull);
+        expect(
+          p2.resultError(call('set-listen-backlog-size', [tcp, BigInt.one])),
+          'not-supported',
+        );
+        final pollable =
+            imports['wasi:sockets/tcp@0.2.0.tcp-socket.subscribe']!([tcp])
+                as int;
+        bool ready() =>
+            sockets.pollHost.imports['wasi:io/poll@0.2.0.pollable.ready']!([
+                  pollable,
+                ])
+                as bool;
+        expect(ready(), isFalse);
+        expect(p2.resultError(call('accept', [tcp])), 'would-block');
+        final peer = await io.Socket.connect(
+          io.InternetAddress.loopbackIPv4,
+          port,
+        );
+        addTearDown(peer.destroy);
+        await p2.waitUntil(ready);
+        final (client, input, _) = p2.resultTriple(call('accept', [tcp]));
+        expect(ready(), isFalse);
+        sockets.table.dropNamed('wasi:io/poll@0.2.0.pollable', pollable);
+        expect(p2.resultHandle(call('hop-limit', [client])), 42);
+        expect(
+          p2.resultError(call('set-listen-backlog-size', [client, BigInt.one])),
+          'invalid-state',
+        );
+        sockets.table.dropNamed('wasi:sockets/tcp@0.2.0.tcp-socket', tcp);
+        peer.add([37]);
+        await peer.flush();
+        await p2.waitUntil(
+          () => sockets.streamsHost.inputStream(input).isReadable,
+        );
+        final read =
+            sockets
+                    .streamsHost
+                    .imports['wasi:io/streams@0.2.0.input-stream.read']!([
+                  input,
+                  BigInt.one,
+                ])
+                as ComponentValueData;
+        expect(read.associatedValue!.items.single.integer, 37);
+      });
+      expect(sockets.table.activeCount, isZero);
     });
 
     test(

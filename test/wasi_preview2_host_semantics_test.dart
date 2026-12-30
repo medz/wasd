@@ -780,28 +780,17 @@ world test {
             as ComponentValueData,
       );
 
-      expect(
-        p2.resultError(
-          imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
-                socket,
-                0,
-                p2.ipv4SocketAddress(port: 3000),
-              ])!
-              as ComponentValueData,
-        ),
-        'invalid-argument',
+      String? bind(int network, {int firstOctet = 127}) => p2.resultError(
+        imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!([
+              socket,
+              network,
+              p2.ipv4SocketAddress(port: 3000, a: firstOctet),
+            ])
+            as ComponentValueData,
       );
-      expect(
-        p2.resultError(
-          imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-bind']!(<Object?>[
-                socket,
-                firstNetwork,
-                p2.ipv4SocketAddress(port: 3000),
-              ])!
-              as ComponentValueData,
-        ),
-        isNull,
-      );
+      expect(bind(0), 'invalid-argument');
+      expect(bind(firstNetwork, firstOctet: 224), 'invalid-argument');
+      expect(bind(firstNetwork), isNull);
       expect(
         p2.resultError(
           imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-bind']!(<Object?>[

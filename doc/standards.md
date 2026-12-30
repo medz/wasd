@@ -236,9 +236,13 @@ the POSIX TCP bind/listen backend.
   the final owner drops it. Directory lookup checks identity between calls.
   Use trusted preopens. Concurrent changes within a path operation can still
   race the host's checks. Windows has different live-file deletion rules.
-- On Linux and macOS, Preview3 explicit TCP bind, listen and connect use the
-  same native socket. Preview2 TCP bind/listen and Preview3 explicit TCP
-  bind on other platforms report `not-supported`. Native adapters reject
+- On Linux and macOS both component profiles use a single native socket for
+  explicit TCP bind followed by listen or connect. Other platforms report
+  `not-supported` for explicit bind. Preview2 requires a bind before listen.
+  [Preview2](../test/wasi_preview2_native_sockets_test.dart) checks readiness,
+  option inheritance and accepted stream ownership.
+  [Preview3](../test/wasi_preview3_sockets_test.dart) also checks reservation
+  conflicts and bounded queues. Native adapters reject
   nonzero IPv6 scope and flow metadata they cannot preserve.
 - The built-in HTTP clients reject outgoing trailers and declared incoming
   trailers with `HTTP-protocol-error`. Component proxy and service responses

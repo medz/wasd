@@ -63,7 +63,7 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
     });
     final sockets =
         socketsHost == null && network.contains(WASINetworkAccess.sockets)
-        ? systemSockets(allowListen: true)
+        ? systemSockets()
         : null;
     return WASIPreview3ComponentHost._(
       componentHost: host,

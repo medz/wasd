@@ -576,12 +576,12 @@ file streams retain that object after the descriptor is dropped. Reads can
 return short chunks of up to 64 KiB. Drop unused streams to release the file.
 On Windows, close handles before deleting or renaming an open file.
 
-When `dart:io` cannot faithfully implement a Preview2 socket operation, the
-native adapter returns `not-supported` instead of reporting simulated success.
-Preview2 native TCP bind and listen are unavailable. Preview2 native TCP
-connect and UDP bind and connect remain available.
+With the sockets grant, Preview2 and Preview3 share a `WASISocketsBackend`.
+On Linux and macOS an explicit TCP bind reserves a native socket. Listen
+or connect consumes that reservation without reopening the port. On other
+native platforms explicit TCP bind returns `not-supported`. Preview2 requires
+a bind before listen. Outbound TCP connections do not require a prior bind.
 
-The two profiles share a `WASISocketsBackend` transport contract.
 Preview2 only reads another TCP chunk after the guest has consumed the
 previous one. A pending send holds new write permits until it completes.
 Use writes of up to 4096 bytes for `blocking-write-and-flush` or
@@ -593,12 +593,11 @@ pauses reads until a datagram is consumed. Dropping a pending TCP connection
 cancels the underlying connection task.
 
 Preview3 synchronous socket imports may return pending Dart callbacks. The
-component runner waits for them before returning to the guest. The
-Linux/macOS backend uses native sockets for explicitly bound TCP endpoints.
-Unbound TCP listen and connect continue to use `dart:io`. These operations wait
-for real OS endpoints before reporting success. Native UDP bind and implicit UDP
-connect likewise wait for a real `RawDatagramSocket`. TCP and UDP option values
-are applied through native raw socket options when an active endpoint exists.
+component runner waits for them before returning to the guest. Preview3 can
+also listen without a prior bind using `dart:io`. Both profiles use `dart:io`
+for unbound TCP connects and UDP. On supported systems the host applies
+options to active sockets. Accepted connections inherit the listener's
+settings. Set the backlog before starting the listener.
 
 `RawDatagramSocket` has no IPv6-only bind option, so an IPv6 wildcard UDP socket
 may also reserve the matching IPv4 port. IPv4 and IPv4-mapped datagrams are

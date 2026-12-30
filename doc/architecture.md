@@ -89,8 +89,10 @@ limits buffering without consuming the timeout for the next network read.
 [Socket operations](../lib/src/host/sockets.dart) expose one result to both
 profiles. Preview2 polls it and Preview3 awaits it. The [native backend](../lib/src/host/native/sockets.dart)
 owns connection cancellation, address conversion and UDP backpressure.
-The [WIT binding](../lib/src/wasi/component/sockets.dart) translates guest
-addresses to host values at the boundary.
+The [WIT binding](../lib/src/wasi/component/sockets.dart) checks addresses,
+keeps the pending operation on the socket and publishes option changes only
+after the backend accepts them. An accepted connection inherits an immutable
+snapshot of the listener settings.
 
 The [TCP backend](../lib/src/host/native/network.dart) supplies
 bytes on demand. The receiver waits for the guest stream to accept each

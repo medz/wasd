@@ -233,9 +233,9 @@ final class HttpInput {
 /// Maps a TCP byte transport to the pollable streams owned by a single socket.
 final class TcpStreams {
   /// Receives one chunk at a time and never stores a copy of output bytes.
-  TcpStreams(this._connection) {
+  TcpStreams(this.connection) {
     output = WASIPreview2OutputStream._forward((bytes) {
-      final result = _connection.write(bytes);
+      final result = connection.write(bytes);
       return result is Future<WASISocketResult<void>>
           ? result.then((value) => value.errorCode)
           : result.errorCode;
@@ -245,7 +245,8 @@ final class TcpStreams {
   /// Starts byte delivery after both child handles are installed.
   void start() => unawaited(_receive());
 
-  final WASITcpConnection _connection;
+  /// Transport shared by these streams and their socket options.
+  final WASITcpConnection connection;
 
   /// A new chunk is requested only after the reader drains the previous one.
   final input = WASIPreview2InputStream();
@@ -257,7 +258,7 @@ final class TcpStreams {
 
   Future<void> _receive() async {
     try {
-      final result = await _connection.receive(input._accept);
+      final result = await connection.receive(input._accept);
       if (result.isOk) {
         input.close();
       } else {
@@ -274,7 +275,7 @@ final class TcpStreams {
       _receiveClosed = true;
       input._discard();
       input.close();
-      _connection.closeReceive();
+      connection.closeReceive();
     }
     if (direction != 'receive' && !_sendClosed) {
       _sendClosed = true;
@@ -287,7 +288,7 @@ final class TcpStreams {
     final pending = output._pending;
     if (pending != null) await pending;
     // Shutdown is synchronous. The stream is closed before flushing the sink.
-    await _connection.finishSend();
+    await connection.finishSend();
   }
 
   /// Unblocks a pending receiver and releases its transport.
@@ -295,7 +296,7 @@ final class TcpStreams {
     input._discard();
     input.close();
     output.close();
-    _connection.close();
+    connection.close();
   }
 }
 

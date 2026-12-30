@@ -36,6 +36,14 @@ final class WASIPreview2SocketsHost {
   /// Transport selected by the host's socket grant or supplied by the embedder.
   final WASISocketsBackend backend;
 
+  late final _options = SocketOptionBindings(
+    backend,
+    _tcpSocket,
+    _udpSocket,
+    _errorResult,
+    invalidHandle: 'invalid-argument',
+  );
+
   late final ComponentResourceType<_Network> _networkType = table
       .defineType<_Network>('wasi:sockets/network@0.2.0.network');
 
@@ -104,75 +112,35 @@ final class WASIPreview2SocketsHost {
     'wasi:sockets/tcp@0.2.0.tcp-socket.address-family': (args) =>
         _tcpAddressFamily(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-listen-backlog-size': (args) =>
-        _tcpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u64(args[1]),
-          (socket, next) => socket.listenBacklog = next,
-        ),
+        _options.setBacklog(args),
     'wasi:sockets/tcp@0.2.0.tcp-socket.keep-alive-enabled': (args) =>
-        _tcpOption(
-          wit.handle(args[0]),
-          (socket) => wit.ok(wit.booleanData(socket.keepAlive)),
-        ),
+        _options.getTcp(args, TcpOption.keepAliveEnabled),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-keep-alive-enabled': (args) =>
-        _tcpOption(wit.handle(args[0]), (socket) {
-          socket.keepAlive = args[1] as bool;
-          return wit.ok();
-        }),
+        _options.setTcp(args, TcpOption.keepAliveEnabled),
     'wasi:sockets/tcp@0.2.0.tcp-socket.keep-alive-idle-time': (args) =>
-        _tcpNumberOption(wit.handle(args[0]), (socket) => socket.keepAliveIdle),
+        _options.getTcp(args, TcpOption.keepAliveIdle),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-keep-alive-idle-time': (args) =>
-        _tcpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u64(args[1]),
-          (socket, value) => socket.keepAliveIdle = value,
-        ),
+        _options.setTcp(args, TcpOption.keepAliveIdle),
     'wasi:sockets/tcp@0.2.0.tcp-socket.keep-alive-interval': (args) =>
-        _tcpNumberOption(
-          wit.handle(args[0]),
-          (socket) => socket.keepAliveInterval,
-        ),
+        _options.getTcp(args, TcpOption.keepAliveInterval),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-keep-alive-interval': (args) =>
-        _tcpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u64(args[1]),
-          (socket, value) => socket.keepAliveInterval = value,
-        ),
+        _options.setTcp(args, TcpOption.keepAliveInterval),
     'wasi:sockets/tcp@0.2.0.tcp-socket.keep-alive-count': (args) =>
-        _tcpNumberOption(
-          wit.handle(args[0]),
-          (socket) => socket.keepAliveCount,
-        ),
+        _options.getTcp(args, TcpOption.keepAliveCount),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-keep-alive-count': (args) =>
-        _tcpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u32(args[1]),
-          (socket, value) => socket.keepAliveCount = value,
-        ),
+        _options.setTcp(args, TcpOption.keepAliveCount),
     'wasi:sockets/tcp@0.2.0.tcp-socket.hop-limit': (args) =>
-        _tcpNumberOption(wit.handle(args[0]), (socket) => socket.hopLimit),
+        _options.getTcp(args, TcpOption.hopLimit),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-hop-limit': (args) =>
-        _tcpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u8(args[1]),
-          (socket, value) => socket.hopLimit = value,
-        ),
+        _options.setTcp(args, TcpOption.hopLimit),
     'wasi:sockets/tcp@0.2.0.tcp-socket.receive-buffer-size': (args) =>
-        _tcpNumberOption(wit.handle(args[0]), (socket) => socket.receiveBuffer),
+        _options.getTcp(args, TcpOption.receiveBufferSize),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-receive-buffer-size': (args) =>
-        _tcpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u64(args[1]),
-          (socket, value) => socket.receiveBuffer = value,
-        ),
+        _options.setTcp(args, TcpOption.receiveBufferSize),
     'wasi:sockets/tcp@0.2.0.tcp-socket.send-buffer-size': (args) =>
-        _tcpNumberOption(wit.handle(args[0]), (socket) => socket.sendBuffer),
+        _options.getTcp(args, TcpOption.sendBufferSize),
     'wasi:sockets/tcp@0.2.0.tcp-socket.set-send-buffer-size': (args) =>
-        _tcpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u64(args[1]),
-          (socket, value) => socket.sendBuffer = value,
-        ),
+        _options.setTcp(args, TcpOption.sendBufferSize),
     'wasi:sockets/tcp@0.2.0.tcp-socket.subscribe': (args) =>
         _tcpSubscribe(wit.handle(args[0])),
     'wasi:sockets/tcp@0.2.0.tcp-socket.shutdown': (args) =>
@@ -192,29 +160,17 @@ final class WASIPreview2SocketsHost {
     'wasi:sockets/udp@0.2.0.udp-socket.address-family': (args) =>
         _udpAddressFamily(wit.handle(args[0])),
     'wasi:sockets/udp@0.2.0.udp-socket.unicast-hop-limit': (args) =>
-        _udpNumberOption(wit.handle(args[0]), (socket) => socket.hopLimit),
+        _options.getUdp(args, UdpOption.hopLimit),
     'wasi:sockets/udp@0.2.0.udp-socket.set-unicast-hop-limit': (args) =>
-        _udpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u8(args[1]),
-          (socket, value) => socket.hopLimit = value,
-        ),
+        _options.setUdp(args, UdpOption.hopLimit),
     'wasi:sockets/udp@0.2.0.udp-socket.receive-buffer-size': (args) =>
-        _udpNumberOption(wit.handle(args[0]), (socket) => socket.receiveBuffer),
+        _options.getUdp(args, UdpOption.receiveBufferSize),
     'wasi:sockets/udp@0.2.0.udp-socket.set-receive-buffer-size': (args) =>
-        _udpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u64(args[1]),
-          (socket, value) => socket.receiveBuffer = value,
-        ),
+        _options.setUdp(args, UdpOption.receiveBufferSize),
     'wasi:sockets/udp@0.2.0.udp-socket.send-buffer-size': (args) =>
-        _udpNumberOption(wit.handle(args[0]), (socket) => socket.sendBuffer),
+        _options.getUdp(args, UdpOption.sendBufferSize),
     'wasi:sockets/udp@0.2.0.udp-socket.set-send-buffer-size': (args) =>
-        _udpSetNumberOption(
-          wit.handle(args[0]),
-          wit.u64(args[1]),
-          (socket, value) => socket.sendBuffer = value,
-        ),
+        _options.setUdp(args, UdpOption.sendBufferSize),
     'wasi:sockets/udp@0.2.0.udp-socket.subscribe': (args) =>
         _udpSubscribe(wit.handle(args[0])),
     'wasi:sockets/udp@0.2.0.incoming-datagram-stream.receive': (args) =>
@@ -313,10 +269,10 @@ final class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     final address = socketAddress(addressValue);
-    if (address == null || address.family != socket.family) {
+    if (address == null || !address.canBindUnicast(socket.family)) {
       return _errorResult('invalid-argument');
     }
-    if (socket.state != _TcpSocketState.unbound) {
+    if (socket.state != TcpState.unbound) {
       return _errorResult('invalid-state');
     }
     final operation = backend.startTcpBind(address);
@@ -327,7 +283,7 @@ final class WASIPreview2SocketsHost {
     }
     socket.pendingBind = operation;
     socket.pendingNetworkId = network.id;
-    socket.state = _TcpSocketState.binding;
+    socket.state = TcpState.binding;
     return wit.ok();
   }
 
@@ -347,14 +303,14 @@ final class WASIPreview2SocketsHost {
     socket.pendingBind = null;
     if (!result.isOk) {
       socket.pendingNetworkId = null;
-      socket.state = _TcpSocketState.unbound;
+      socket.state = TcpState.unbound;
       return _errorResult(result.errorCode!);
     }
     socket.binding = result.value!;
     socket.localAddress = socket.binding!.localAddress;
     socket.networkId = socket.pendingNetworkId;
     socket.pendingNetworkId = null;
-    socket.state = _TcpSocketState.bound;
+    socket.state = TcpState.bound;
     return wit.ok();
   }
 
@@ -369,13 +325,10 @@ final class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     final address = socketAddress(addressValue);
-    if (address == null ||
-        address.family != socket.family ||
-        !_isValidTcpRemoteAddress(address)) {
+    if (address == null || !address.canConnectTcp(socket.family)) {
       return _errorResult('invalid-argument');
     }
-    if (socket.state != _TcpSocketState.unbound &&
-        socket.state != _TcpSocketState.bound) {
+    if (socket.state != TcpState.unbound && socket.state != TcpState.bound) {
       return _errorResult('invalid-state');
     }
     if (socket.networkId case final networkId? when networkId != network.id) {
@@ -388,7 +341,7 @@ final class WASIPreview2SocketsHost {
     );
     socket.binding = null;
     socket.pendingNetworkId = network.id;
-    socket.state = _TcpSocketState.connecting;
+    socket.state = TcpState.connecting;
     return wit.ok();
   }
 
@@ -407,10 +360,15 @@ final class WASIPreview2SocketsHost {
     }
     if (result.isOk) table.requireHandleCapacity(2);
     socket.pendingConnect = null;
-    if (!result.isOk) {
+    final error =
+        result.errorCode ??
+        socket.applyOptions(backend, connection: result.value!);
+    if (error != null) {
+      result.value?.close();
+      socket.localAddress = null;
       socket.pendingNetworkId = null;
-      socket.state = _TcpSocketState.closed;
-      return _errorResult(result.errorCode!);
+      socket.state = TcpState.closed;
+      return _errorResult(error);
     }
     final connection = result.value!;
     final (input, output) = _attachStreams(handle, socket, connection);
@@ -418,7 +376,7 @@ final class WASIPreview2SocketsHost {
     socket.remoteAddress = connection.remoteAddress;
     socket.networkId = socket.pendingNetworkId;
     socket.pendingNetworkId = null;
-    socket.state = _TcpSocketState.connected;
+    socket.state = TcpState.connected;
     return wit.ok(wit.tuple([wit.integerData(input), wit.integerData(output)]));
   }
 
@@ -427,7 +385,7 @@ final class WASIPreview2SocketsHost {
     if (socket == null) {
       return _errorResult('invalid-argument');
     }
-    if (socket.state != _TcpSocketState.bound) {
+    if (socket.state != TcpState.bound) {
       return _errorResult('invalid-state');
     }
     final localAddress = socket.localAddress;
@@ -440,7 +398,7 @@ final class WASIPreview2SocketsHost {
       binding: socket.binding,
     );
     socket.binding = null;
-    socket.state = _TcpSocketState.listeningStarting;
+    socket.state = TcpState.listeningStarting;
     return wit.ok();
   }
 
@@ -458,13 +416,18 @@ final class WASIPreview2SocketsHost {
       return _errorResult('would-block');
     }
     socket.pendingListen = null;
-    if (!result.isOk) {
-      socket.state = _TcpSocketState.closed;
-      return _errorResult(result.errorCode!);
+    final error =
+        result.errorCode ??
+        socket.applyOptions(backend, listener: result.value!);
+    if (error != null) {
+      result.value?.close();
+      socket.localAddress = null;
+      socket.state = TcpState.closed;
+      return _errorResult(error);
     }
     socket.listener = result.value!;
     socket.localAddress = result.value!.localAddress;
-    socket.state = _TcpSocketState.listening;
+    socket.state = TcpState.listening;
     return wit.ok();
   }
 
@@ -473,7 +436,7 @@ final class WASIPreview2SocketsHost {
     if (socket == null) {
       return _errorResult('invalid-argument');
     }
-    if (socket.state != _TcpSocketState.listening || socket.listener == null) {
+    if (socket.state != TcpState.listening || socket.listener == null) {
       return _errorResult('invalid-state');
     }
     if (!socket.listener!.canAccept) return _errorResult('would-block');
@@ -483,7 +446,7 @@ final class WASIPreview2SocketsHost {
       return _errorResult(result.errorCode!);
     }
     final connection = result.value!;
-    final accepted = _TcpSocket.connected(socket.family, connection);
+    final accepted = _TcpSocket.accepted(socket, connection);
     final acceptedSocket = table.insert(_tcpSocketType, accepted);
     final (input, output) = _attachStreams(
       acceptedSocket,
@@ -540,7 +503,7 @@ final class WASIPreview2SocketsHost {
     if (socket == null) {
       return _errorResult('invalid-argument');
     }
-    if (socket.state != _TcpSocketState.connected) {
+    if (socket.state != TcpState.connected) {
       return _errorResult('invalid-state');
     }
     final type = _caseLabelFromData(shutdownType);
@@ -565,7 +528,7 @@ final class WASIPreview2SocketsHost {
     if (address == null || address.family != socket.family) {
       return _errorResult('invalid-argument');
     }
-    if (socket.bound || socket.pendingBind != null) {
+    if (socket.binding != null || socket.pendingBind != null) {
       return _errorResult('invalid-state');
     }
     socket.pendingBind = backend.startUdpBind(address);
@@ -587,12 +550,15 @@ final class WASIPreview2SocketsHost {
       return _errorResult('would-block');
     }
     socket.pendingBind = null;
-    if (!result.isOk) {
+    final error =
+        result.errorCode ??
+        socket.applyOptions(backend, binding: result.value!);
+    if (error != null) {
+      result.value?.close();
       socket.pendingNetworkId = null;
-      return _errorResult(result.errorCode!);
+      return _errorResult(error);
     }
     socket.binding = result.value!;
-    socket.bound = true;
     socket.networkId = socket.pendingNetworkId;
     socket.pendingNetworkId = null;
     socket.localAddress = result.value!.localAddress;
@@ -605,15 +571,13 @@ final class WASIPreview2SocketsHost {
       return _errorResult('invalid-argument');
     }
     final binding = socket.binding;
-    if (!socket.bound || binding == null) {
+    if (binding == null) {
       return _errorResult('invalid-state');
     }
     final remoteAddressResult = optionalSocketAddress(remoteAddressValue);
     final remoteAddress = remoteAddressResult.address;
     if (!remoteAddressResult.valid ||
-        (remoteAddress != null &&
-            (remoteAddress.family != socket.family ||
-                !_isValidUdpRemoteAddress(remoteAddress)))) {
+        (remoteAddress != null && !remoteAddress.canSendUdp(socket.family))) {
       return _errorResult('invalid-argument');
     }
     table.requireHandleCapacity(2);
@@ -744,7 +708,7 @@ final class WASIPreview2SocketsHost {
   }
 
   bool _tcpIsListening(int handle) {
-    return _requireTcpSocket(handle).state == _TcpSocketState.listening;
+    return _requireTcpSocket(handle).state == TcpState.listening;
   }
 
   ComponentValueData _tcpAddressFamily(int handle) {
@@ -815,24 +779,23 @@ final class WASIPreview2SocketsHost {
 
   bool _tcpSocketReady(_TcpSocket socket) {
     return switch (socket.state) {
-      _TcpSocketState.binding => socket.pendingBind?.isReady ?? true,
-      _TcpSocketState.connecting => socket.pendingConnect?.isReady ?? true,
-      _TcpSocketState.listeningStarting =>
-        socket.pendingListen?.isReady ?? true,
-      _TcpSocketState.listening => socket.listener?.canAccept ?? true,
+      TcpState.binding => socket.pendingBind?.isReady ?? true,
+      TcpState.connecting => socket.pendingConnect?.isReady ?? true,
+      TcpState.listeningStarting => socket.pendingListen?.isReady ?? true,
+      TcpState.listening => socket.listener?.canAccept ?? true,
       _ => true,
     };
   }
 
   Future<void> _waitTcpSocketReady(_TcpSocket socket) {
     return switch (socket.state) {
-      _TcpSocketState.binding =>
+      TcpState.binding =>
         socket.pendingBind?.waitReady() ?? Future<void>.value(),
-      _TcpSocketState.connecting =>
+      TcpState.connecting =>
         socket.pendingConnect?.waitReady() ?? Future<void>.value(),
-      _TcpSocketState.listeningStarting =>
+      TcpState.listeningStarting =>
         socket.pendingListen?.waitReady() ?? Future<void>.value(),
-      _TcpSocketState.listening =>
+      TcpState.listening =>
         socket.listener?.waitAccept() ?? Future<void>.value(),
       _ => Future<void>.value(),
     };
@@ -862,68 +825,6 @@ final class WASIPreview2SocketsHost {
     ]);
   }
 
-  ComponentValueData _tcpOption(
-    int handle,
-    ComponentValueData Function(_TcpSocket) use,
-  ) {
-    final socket = _tcpSocket(handle);
-    if (socket == null) return _errorResult('invalid-argument');
-    if (backend case WASISocketOptionsBackend(
-      supportsTcpSocketOptions: false,
-    )) {
-      return _errorResult('not-supported');
-    }
-    return use(socket);
-  }
-
-  ComponentValueData _udpOption(
-    int handle,
-    ComponentValueData Function(_UdpSocket) use,
-  ) {
-    final socket = _udpSocket(handle);
-    if (socket == null) return _errorResult('invalid-argument');
-    if (backend case WASISocketOptionsBackend(
-      supportsUdpSocketOptions: false,
-    )) {
-      return _errorResult('not-supported');
-    }
-    return use(socket);
-  }
-
-  ComponentValueData _tcpNumberOption(
-    int handle,
-    Object Function(_TcpSocket) read,
-  ) => _tcpOption(handle, (socket) => wit.ok(wit.integerData(read(socket))));
-
-  ComponentValueData _udpNumberOption(
-    int handle,
-    Object Function(_UdpSocket) read,
-  ) => _udpOption(handle, (socket) => wit.ok(wit.integerData(read(socket))));
-
-  ComponentValueData _tcpSetNumberOption<T extends Object>(
-    int handle,
-    T value,
-    void Function(_TcpSocket, T) write,
-  ) => _tcpOption(handle, (socket) {
-    if (value == 0 || value == BigInt.zero) {
-      return _errorResult('invalid-argument');
-    }
-    write(socket, value);
-    return wit.ok();
-  });
-
-  ComponentValueData _udpSetNumberOption<T extends Object>(
-    int handle,
-    T value,
-    void Function(_UdpSocket, T) write,
-  ) => _udpOption(handle, (socket) {
-    if (value == 0 || value == BigInt.zero) {
-      return _errorResult('invalid-argument');
-    }
-    write(socket, value);
-    return wit.ok();
-  });
-
   void _dropTcpSocket(_TcpSocket socket) {
     socket.pendingBind?.dispose(disposeValue: (binding) => binding.close());
     socket.binding?.close();
@@ -933,7 +834,7 @@ final class WASIPreview2SocketsHost {
     socket.pendingListen?.dispose(disposeValue: (listener) => listener.close());
     socket.listener?.close();
     socket.streams?.close();
-    socket.state = _TcpSocketState.closed;
+    socket.state = TcpState.closed;
   }
 
   void _dropUdpSocket(_UdpSocket socket) {
@@ -1096,62 +997,27 @@ final class _ResolveAddressStream {
   }
 }
 
-enum _TcpSocketState {
-  unbound,
-  binding,
-  bound,
-  connecting,
-  listeningStarting,
-  listening,
-  connected,
-  closed,
-}
+final class _TcpSocket extends TcpEndpoint {
+  _TcpSocket(super.family);
 
-final class _TcpSocket {
-  _TcpSocket(this.family);
+  _TcpSocket.accepted(_TcpSocket super.listener, super.connection)
+    : networkId = listener.networkId,
+      super.accepted();
 
-  _TcpSocket.connected(this.family, WASITcpConnection connection)
-    : state = _TcpSocketState.connected,
-      localAddress = connection.localAddress,
-      remoteAddress = connection.remoteAddress;
+  @override
+  WASITcpConnection? get connection => streams?.connection;
 
-  final WASIIpAddressFamily family;
-  _TcpSocketState state = _TcpSocketState.unbound;
-  WASIIpSocketAddress? localAddress;
-  WASIIpSocketAddress? remoteAddress;
-  WASISocketOperation<WASITcpBinding>? pendingBind;
-  WASISocketOperation<WASITcpConnection>? pendingConnect;
-  WASISocketOperation<WASITcpListener<WASITcpConnection>>? pendingListen;
-  WASITcpListener<WASITcpConnection>? listener;
-  WASITcpBinding? binding;
   TcpStreams? streams;
   int? networkId;
   int? pendingNetworkId;
-  BigInt listenBacklog = BigInt.from(128);
-  bool keepAlive = false;
-  BigInt keepAliveIdle = BigInt.from(7200000000000);
-  BigInt keepAliveInterval = BigInt.from(75000000000);
-  int keepAliveCount = 9;
-  int hopLimit = 64;
-  BigInt receiveBuffer = BigInt.from(65536);
-  BigInt sendBuffer = BigInt.from(65536);
 }
 
-final class _UdpSocket {
-  _UdpSocket(this.family);
+final class _UdpSocket extends UdpEndpoint {
+  _UdpSocket(super.family);
 
-  final WASIIpAddressFamily family;
-  bool bound = false;
-  WASIIpSocketAddress? localAddress;
-  WASIIpSocketAddress? remoteAddress;
-  WASISocketOperation<WASIUdpBinding>? pendingBind;
-  WASIUdpBinding? binding;
   int? networkId;
   int? pendingNetworkId;
   _UdpStreamGeneration? streamGeneration;
-  int hopLimit = 64;
-  BigInt receiveBuffer = BigInt.from(65536);
-  BigInt sendBuffer = BigInt.from(65536);
 }
 
 final class _IncomingDatagramStream {
@@ -1251,35 +1117,12 @@ List<WASIDatagram>? _outgoingDatagramsFromData(
       }
       remoteAddress = streamRemoteAddress;
     }
-    if (remoteAddress.family != family ||
-        !_isValidUdpRemoteAddress(remoteAddress)) {
+    if (!remoteAddress.canSendUdp(family)) {
       return null;
     }
     datagrams.add(WASIDatagram(data: data, remoteAddress: remoteAddress));
   }
   return datagrams;
-}
-
-bool _isValidUdpRemoteAddress(WASIIpSocketAddress address) {
-  return address.port != 0 && !_isAnyAddress(address.address);
-}
-
-bool _isValidTcpRemoteAddress(WASIIpSocketAddress address) {
-  if (!_isValidUdpRemoteAddress(address)) {
-    return false;
-  }
-  final parts = address.address.parts;
-  if (address.family == WASIIpAddressFamily.ipv4) {
-    final multicast = parts[0] >= 224 && parts[0] <= 239;
-    final limitedBroadcast = parts.every((part) => part == 0xff);
-    return !multicast && !limitedBroadcast;
-  }
-  final multicast = parts[0] & 0xff00 == 0xff00;
-  return !multicast && !isIpv4Mapped(address.address);
-}
-
-bool _isAnyAddress(WASIIpAddress address) {
-  return address.parts.every((part) => part == 0);
 }
 
 String _caseLabelFromData(Object? value) {

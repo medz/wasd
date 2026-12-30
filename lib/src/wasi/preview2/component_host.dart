@@ -76,7 +76,7 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
     final streams = resolveStreamsHost(shared, host.table, poll, errorHost);
     final sockets =
         socketsHost == null && network.contains(WASINetworkAccess.sockets)
-        ? systemSockets(allowListen: false)
+        ? systemSockets()
         : null;
     return WASIPreview2ComponentHost._(
       host,

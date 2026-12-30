@@ -259,7 +259,6 @@ final class _PosixTcpListener implements WASITcpListener<WASITcpConnection> {
   final _PosixTcpEndpoint _endpoint;
   WASITcpSocketOptions? _options;
   NativeSocketOptionAbi? _optionAbi;
-  bool _ready = true;
 
   @override
   final WASIIpSocketAddress localAddress;
@@ -271,14 +270,14 @@ final class _PosixTcpListener implements WASITcpListener<WASITcpConnection> {
   }
 
   @override
-  bool get canAccept => _ready || _endpoint.closed;
+  bool get canAccept =>
+      _endpoint.closed || _endpoint._poller.canRead(_endpoint.fd);
 
   @override
   Future<void> waitAccept() async {
     if (!canAccept) {
       final ready = await _endpoint._poller.wait(_endpoint.fd, 1);
       if (!ready) _endpoint.close();
-      _ready = true;
     }
   }
 
@@ -292,7 +291,6 @@ final class _PosixTcpListener implements WASITcpListener<WASITcpConnection> {
       if (fd < 0) {
         final error = _posix.errno;
         if (error == 4) continue;
-        _ready = false;
         return WASISocketResult.error(
           _posix.wouldBlock(error)
               ? 'would-block'
@@ -340,6 +338,15 @@ T _withSockaddr<T>(
   }
 }
 
+final class _PollFd extends ffi.Struct {
+  @ffi.Int32()
+  external int fd;
+  @ffi.Int16()
+  external int events;
+  @ffi.Int16()
+  external int revents;
+}
+
 // One sleeping poll isolate serves all explicitly bound endpoints. Watch IDs
 // are never reused while pending, so a closed/reused FD cannot wake a new wait.
 final class _SocketPoller {
@@ -359,6 +366,8 @@ final class _SocketPoller {
   bool _failed = false;
   ReceivePort? _port;
   Future<void>? _starting;
+  // Synchronous readiness checks never overlap within the owning isolate.
+  final _probe = calloc<_PollFd>();
   final Map<int, ({int fd, int events, Completer<bool> done})> _waiters = {};
 
   Future<void> _start() async {
@@ -394,6 +403,14 @@ final class _SocketPoller {
     } finally {
       calloc.free(pipe);
     }
+  }
+
+  bool canRead(int fd) {
+    _probe.ref
+      ..fd = fd
+      ..events = 1;
+    // Hangup and error events must also wake the caller to collect the error.
+    return _posix.wait(_probe, 1, 0) != 0;
   }
 
   Future<bool> wait(int fd, int events) async {
@@ -450,6 +467,7 @@ final class _SocketPoller {
 
   void release() {
     if (--_references != 0) return;
+    calloc.free(_probe);
     _closed = true;
     if (identical(_shared, this)) _shared = null;
     for (final waiter in _waiters.values) {
@@ -486,25 +504,19 @@ void _pollSockets(List<Object> args) {
     while (true) {
       final entries = watches.entries.toList();
       final count = entries.length + 1;
-      final pollFds = calloc<ffi.Uint8>(count * 8);
+      final pollFds = calloc<_PollFd>(count);
       try {
-        final data = ByteData.sublistView(pollFds.asTypedList(count * 8));
-        data.setInt32(0, readFd, Endian.host);
-        data.setInt16(4, 1, Endian.host);
+        pollFds[0]
+          ..fd = readFd
+          ..events = 1;
         for (var index = 0; index < entries.length; index++) {
-          data.setInt32((index + 1) * 8, entries[index].value.fd, Endian.host);
-          data.setInt16(
-            (index + 1) * 8 + 4,
-            entries[index].value.events,
-            Endian.host,
-          );
+          final event = entries[index].value;
+          pollFds[index + 1]
+            ..fd = event.fd
+            ..events = event.events;
         }
-        final result = _posix.poll(pollFds.cast(), count, -1);
-        if (result < 0) {
-          if (_posix.errno == 4) continue;
-          throw io.OSError('poll', _posix.errno);
-        }
-        if (data.getInt16(6, Endian.host) != 0) {
+        _posix.wait(pollFds, count, -1);
+        if (pollFds[0].revents != 0) {
           final bytes = _posix.read(readFd, commands.cast(), 3072);
           if (bytes == 0) return;
           if (bytes < 0) {
@@ -523,7 +535,7 @@ void _pollSockets(List<Object> args) {
         }
         final ready = <int>[];
         for (var index = 0; index < entries.length; index++) {
-          if (data.getInt16((index + 1) * 8 + 6, Endian.host) != 0 &&
+          if (pollFds[index + 1].revents != 0 &&
               watches.remove(entries[index].key) != null) {
             ready.add(entries[index].key);
           }
@@ -678,7 +690,16 @@ final class _PosixSockets {
         ffi.Int32 Function(ffi.Pointer<ffi.Int32>),
         int Function(ffi.Pointer<ffi.Int32>)
       >('pipe');
-  late final poll = darwin
+  int wait(ffi.Pointer<_PollFd> descriptors, int count, int timeout) {
+    while (true) {
+      final result = _poll(descriptors.cast(), count, timeout);
+      if (result >= 0) return result;
+      final error = errno;
+      if (error != 4) throw io.OSError('poll', error);
+    }
+  }
+
+  late final _poll = darwin
       ? _library.lookupFunction<
           ffi.Int32 Function(ffi.Pointer<ffi.Void>, ffi.Uint32, ffi.Int32),
           int Function(ffi.Pointer<ffi.Void>, int, int)

@@ -15,18 +15,9 @@ part 'tcp_posix.dart';
 /// Native byte transports for asynchronous WASI networking.
 final class NativeSocketsBackend
     implements WASISocketsBackend, WASISocketOptionsBackend {
-  /// Uses the platform socket option ABI.
-  NativeSocketsBackend()
-    : _canListen = true,
-      _optionAbi = NativeSocketOptionAbi.forOperatingSystem(
-        io.Platform.operatingSystem,
-      );
-
-  /// Provides outgoing TCP and UDP, without TCP reservations or raw options.
-  NativeSocketsBackend.client() : _canListen = false, _optionAbi = null;
-
-  final bool _canListen;
-  final NativeSocketOptionAbi? _optionAbi;
+  final _optionAbi = NativeSocketOptionAbi.forOperatingSystem(
+    io.Platform.operatingSystem,
+  );
 
   @override
   bool get supportsTcpSocketOptions => _optionAbi != null;
@@ -39,7 +30,7 @@ final class NativeSocketsBackend
     WASIIpSocketAddress localAddress,
   ) {
     try {
-      if (!_canListen || (!io.Platform.isLinux && !io.Platform.isMacOS)) {
+      if (!io.Platform.isLinux && !io.Platform.isMacOS) {
         throw UnsupportedError('Explicit TCP bind requires Linux or macOS.');
       }
       final binding = _PosixTcpEndpoint.bind(localAddress);
@@ -85,12 +76,6 @@ final class NativeSocketsBackend
     required BigInt backlog,
     WASITcpBinding? binding,
   }) {
-    if (!_canListen) {
-      binding?.close();
-      return WASISocketOperation.completed(
-        const WASISocketResult.error('not-supported'),
-      );
-    }
     final limit = boundedTcpBacklog(backlog);
     if (binding == null) {
       return startSocketOperation(() async {

@@ -578,14 +578,24 @@ world sockets-test {
                 [stream],
               )
               as ComponentValueData;
+      final tcp = _resultHandle(_resultOk(tcpSocket));
+      final denied =
+          program.invokeImport('wasi:sockets/tcp@0.2.0.tcp-socket.start-bind', [
+                tcp,
+                network,
+                _ipv4SocketAddressValue(port: 0),
+              ])
+              as ComponentValueData;
       final localAddress =
           program.invokeImport(
                 'wasi:sockets/tcp@0.2.0.tcp-socket.local-address',
-                [_resultHandle(_resultOk(tcpSocket))],
+                [tcp],
               )
               as ComponentValueData;
 
-      expect(_resultHandle(_resultOk(tcpSocket)), isNonZero);
+      expect(tcp, isNonZero);
+      expect(_resultErrorLabel(denied), 'not-supported');
+      expect(host.socketsHost.streamsHost, same(host.streamsHost));
       expect(_optionIpAddressLabel(_resultOk(firstAddress)), 'ipv4');
       expect(_resultErrorLabel(localAddress), 'invalid-state');
       expect(
@@ -788,51 +798,6 @@ world native-host-test {
         host.standardImports,
         contains('wasi:http/outgoing-handler@0.2.0.handle'),
       );
-    });
-
-    test('reports unsupported Dart VM TCP bind without fake state', () {
-      if (!hasDartIoRuntime) {
-        markTestSkipped('requires dart:io sockets');
-        return;
-      }
-      const source = '''
-package wasi-testsuite:test;
-
-world sockets-test {
-  include wasi:sockets/imports@0.2.0;
-  include wasi:io/imports@0.2.0;
-}
-''';
-      final document = WitDocument.parse(source);
-      final host = WASI.preview2(network: const {WASINetworkAccess.sockets});
-      final sockets = host.socketsHost;
-      final program = host.bindWitWorld(document, worldName: 'sockets-test');
-      final network =
-          program.invokeImport(
-                'wasi:sockets/instance-network@0.2.0.instance-network',
-                const [],
-              )
-              as int;
-      final socket = _resultHandle(
-        _resultOk(
-          program.invokeImport(
-                'wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket',
-                [_enumValue('ipv4')],
-              )
-              as ComponentValueData,
-        ),
-      );
-
-      final bind =
-          program.invokeImport('wasi:sockets/tcp@0.2.0.tcp-socket.start-bind', [
-                socket,
-                network,
-                _ipv4SocketAddressValue(port: 0),
-              ])
-              as ComponentValueData;
-
-      expect(_resultErrorLabel(bind), 'not-supported');
-      expect(sockets.streamsHost, same(host.streamsHost));
     });
 
     test('binds Preview2 filesystem imports to real host files on Dart VM', () {

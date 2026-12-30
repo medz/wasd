@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Preview2 now uses the same native sockets as Preview3. On Linux and macOS,
+  `WASINetworkAccess.sockets` enables TCP bind and listen for Preview2.
+  Accepted connections inherit listener settings. The default host grants
+  no system network access.
+
 - **Breaking** Imports and exports share `ModuleBindings`. Supply memories,
   globals, tables and tags directly. Wrap callbacks with `FuncRef(callback)`
   and call an exported `FuncRef` with its argument list. Module descriptors

@@ -15,6 +15,5 @@ Map<String, WASIFilesystemDirectory> systemPreopens(
 }
 
 /// No built-in DNS resolver or socket transport on JavaScript targets.
-({WASIAddressResolver? resolve, WASISocketsBackend? backend}) systemSockets({
-  required bool allowListen,
-}) => (resolve: null, backend: null);
+({WASIAddressResolver? resolve, WASISocketsBackend? backend}) systemSockets() =>
+    (resolve: null, backend: null);
