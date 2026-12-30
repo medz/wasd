@@ -1,203 +1,34 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import '../../component/model.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
+import '../../host/http.dart';
+import '../component/http.dart' as http;
+import '../component/values.dart' as wit;
 import 'io.dart';
 import 'poll.dart';
-
-/// Result returned by Preview2 HTTP backends.
-final class WASIPreview2HttpResult<T> {
-  const WASIPreview2HttpResult._(this.value, this.errorCode);
-
-  /// Creates a successful HTTP backend result.
-  const WASIPreview2HttpResult.ok(T value) : this._(value, null);
-
-  /// Creates an HTTP backend error result.
-  const WASIPreview2HttpResult.error(String errorCode)
-    : this._(null, errorCode);
-
-  /// Successful value, when [isOk] is true.
-  final T? value;
-
-  /// `wasi:http/types.error-code` label, when [isOk] is false.
-  final String? errorCode;
-
-  /// Whether this result is successful.
-  bool get isOk => errorCode == null;
-}
-
-/// Preview2 HTTP fields resource.
-final class WASIPreview2HttpFields {
-  /// Creates HTTP fields from [entries].
-  WASIPreview2HttpFields({
-    List<WASIPreview2HttpFieldEntry> entries =
-        const <WASIPreview2HttpFieldEntry>[],
-    this.mutable = true,
-  }) : _entries = <WASIPreview2HttpFieldEntry>[
-         for (final entry in entries)
-           WASIPreview2HttpFieldEntry(
-             entry.name,
-             List<int>.unmodifiable(entry.value),
-           ),
-       ];
-
-  final List<WASIPreview2HttpFieldEntry> _entries;
-
-  /// Whether mutation APIs are allowed.
-  final bool mutable;
-
-  /// Returns all entries in serialization order.
-  List<WASIPreview2HttpFieldEntry> get entries =>
-      List<WASIPreview2HttpFieldEntry>.unmodifiable(_entries);
-
-  /// Returns an immutable clone.
-  WASIPreview2HttpFields immutableClone() =>
-      WASIPreview2HttpFields(entries: _entries, mutable: false);
-
-  /// Returns a mutable clone.
-  WASIPreview2HttpFields mutableClone() =>
-      WASIPreview2HttpFields(entries: _entries);
-
-  /// Returns all values for [name], matching names case-insensitively.
-  List<List<int>> values(String name) {
-    if (!_validFieldName(name)) {
-      return const <List<int>>[];
-    }
-    final key = name.toLowerCase();
-    return [
-      for (final entry in _entries)
-        if (entry.name.toLowerCase() == key)
-          List<int>.unmodifiable(entry.value),
-    ];
-  }
-
-  /// Returns whether [name] has at least one value.
-  bool has(String name) => values(name).isNotEmpty;
-
-  /// Replaces all values for [name].
-  String? set(String name, List<List<int>> values) {
-    final validation = _validateMutation(name, values);
-    if (validation != null) {
-      return validation;
-    }
-    final key = name.toLowerCase();
-    _entries.removeWhere((entry) => entry.name.toLowerCase() == key);
-    _entries.addAll([
-      for (final value in values)
-        WASIPreview2HttpFieldEntry(name, List<int>.unmodifiable(value)),
-    ]);
-    return null;
-  }
-
-  /// Deletes all values for [name].
-  String? delete(String name) {
-    final validation = _validateMutation(name, const <List<int>>[]);
-    if (validation != null) {
-      return validation;
-    }
-    final key = name.toLowerCase();
-    _entries.removeWhere((entry) => entry.name.toLowerCase() == key);
-    return null;
-  }
-
-  /// Appends one value for [name].
-  String? append(String name, List<int> value) {
-    final validation = _validateMutation(name, <List<int>>[value]);
-    if (validation != null) {
-      return validation;
-    }
-    _entries.add(
-      WASIPreview2HttpFieldEntry(name, List<int>.unmodifiable(value)),
-    );
-    return null;
-  }
-
-  String? _validateMutation(String name, List<List<int>> values) {
-    if (!mutable) {
-      return 'immutable';
-    }
-    if (!_validFieldName(name) ||
-        values.any((value) => !_validFieldValue(value))) {
-      return 'invalid-syntax';
-    }
-    return null;
-  }
-}
-
-/// One HTTP field name/value pair.
-final class WASIPreview2HttpFieldEntry {
-  /// Creates a field entry.
-  const WASIPreview2HttpFieldEntry(this.name, this.value);
-
-  /// Field name.
-  final String name;
-
-  /// Raw field value bytes.
-  final List<int> value;
-}
-
-/// Preview2 HTTP request method.
-final class WASIPreview2HttpMethod {
-  const WASIPreview2HttpMethod._(this.label, this.other);
-
-  /// Creates a standard method.
-  const WASIPreview2HttpMethod.standard(String label) : this._(label, null);
-
-  /// Creates a custom method token.
-  const WASIPreview2HttpMethod.other(String value) : this._('other', value);
-
-  /// WIT variant label.
-  final String label;
-
-  /// Custom token for `other`.
-  final String? other;
-
-  /// HTTP wire method.
-  String get wireName => other ?? label.toUpperCase();
-}
-
-/// Preview2 HTTP URI scheme.
-final class WASIPreview2HttpScheme {
-  const WASIPreview2HttpScheme._(this.label, this.other);
-
-  /// Creates a standard scheme.
-  const WASIPreview2HttpScheme.standard(String label) : this._(label, null);
-
-  /// Creates a custom scheme.
-  const WASIPreview2HttpScheme.other(String value) : this._('other', value);
-
-  /// WIT variant label.
-  final String label;
-
-  /// Custom scheme for `other`.
-  final String? other;
-
-  /// URI scheme text.
-  String get wireName => other ?? label.toLowerCase();
-}
 
 /// Preview2 outgoing HTTP request.
 final class WASIPreview2HttpOutgoingRequest {
   /// Creates an outgoing request.
-  WASIPreview2HttpOutgoingRequest(WASIPreview2HttpFields headers)
+  WASIPreview2HttpOutgoingRequest(WASIHttpFields headers)
     : headers = headers.immutableClone();
 
   /// Request method.
-  WASIPreview2HttpMethod method = const WASIPreview2HttpMethod.standard('get');
+  WASIHttpMethod method = const WASIHttpMethod.standard('get');
 
   /// Request path and query.
   String? pathWithQuery;
 
   /// Request scheme.
-  WASIPreview2HttpScheme? scheme;
+  WASIHttpScheme? scheme;
 
   /// Request authority.
   String? authority;
 
   /// Request headers.
-  final WASIPreview2HttpFields headers;
+  final WASIHttpFields headers;
 
   WASIPreview2HttpOutgoingBody? _body;
 
@@ -209,7 +40,7 @@ final class WASIPreview2HttpOutgoingRequest {
     if (_body != null) {
       return null;
     }
-    final contentLength = _contentLength(headers);
+    final contentLength = httpContentLength(headers);
     if (contentLength.invalid) {
       return null;
     }
@@ -224,7 +55,7 @@ final class WASIPreview2HttpIncomingRequest {
   /// Creates an incoming request.
   WASIPreview2HttpIncomingRequest({
     required this.method,
-    required WASIPreview2HttpFields headers,
+    required WASIHttpFields headers,
     this.pathWithQuery,
     this.scheme,
     this.authority,
@@ -235,19 +66,19 @@ final class WASIPreview2HttpIncomingRequest {
            WASIPreview2HttpIncomingBody(WASIPreview2InputStream(closed: true));
 
   /// Request method.
-  final WASIPreview2HttpMethod method;
+  final WASIHttpMethod method;
 
   /// Request path and query.
   final String? pathWithQuery;
 
   /// Request scheme.
-  final WASIPreview2HttpScheme? scheme;
+  final WASIHttpScheme? scheme;
 
   /// Request authority.
   final String? authority;
 
   /// Request headers.
-  final WASIPreview2HttpFields headers;
+  final WASIHttpFields headers;
 
   WASIPreview2HttpIncomingBody? _body;
 
@@ -264,27 +95,14 @@ final class WASIPreview2HttpIncomingRequest {
   }
 }
 
-/// Preview2 HTTP request options.
-final class WASIPreview2HttpRequestOptions {
-  /// Connect timeout in nanoseconds.
-  BigInt? connectTimeout;
-
-  /// First byte timeout in nanoseconds.
-  BigInt? firstByteTimeout;
-
-  /// Between bytes timeout in nanoseconds.
-  BigInt? betweenBytesTimeout;
-}
-
 /// Preview2 response outparam resource.
 final class WASIPreview2HttpResponseOutparam {
-  WASIPreview2HttpResult<WASIPreview2HttpOutgoingResponse>? _response;
+  WASIHttpResult<WASIPreview2HttpOutgoingResponse>? _response;
   final List<WASIPreview2HttpInformationalResponse> _informationalResponses =
       <WASIPreview2HttpInformationalResponse>[];
 
   /// Stored response, when set.
-  WASIPreview2HttpResult<WASIPreview2HttpOutgoingResponse>? get response =>
-      _response;
+  WASIHttpResult<WASIPreview2HttpOutgoingResponse>? get response => _response;
 
   /// Informational responses sent before the final response.
   List<WASIPreview2HttpInformationalResponse> get informationalResponses =>
@@ -293,12 +111,9 @@ final class WASIPreview2HttpResponseOutparam {
       );
 
   /// Sends an informational response before the final response.
-  WASIPreview2HttpResult<void> sendInformational(
-    int status,
-    WASIPreview2HttpFields headers,
-  ) {
+  WASIHttpResult<void> sendInformational(int status, WASIHttpFields headers) {
     if (_response != null || status < 100 || status > 199) {
-      return const WASIPreview2HttpResult<void>.error('HTTP-protocol-error');
+      return const WASIHttpResult<void>.error('HTTP-protocol-error');
     }
     _informationalResponses.add(
       WASIPreview2HttpInformationalResponse(
@@ -306,11 +121,11 @@ final class WASIPreview2HttpResponseOutparam {
         headers: headers.immutableClone(),
       ),
     );
-    return const WASIPreview2HttpResult<void>.ok(null);
+    return const WASIHttpResult<void>.ok(null);
   }
 
   /// Sets the response once.
-  bool set(WASIPreview2HttpResult<WASIPreview2HttpOutgoingResponse> response) {
+  bool set(WASIHttpResult<WASIPreview2HttpOutgoingResponse> response) {
     if (_response != null) {
       return false;
     }
@@ -331,7 +146,7 @@ final class WASIPreview2HttpInformationalResponse {
   final int status;
 
   /// Informational headers.
-  final WASIPreview2HttpFields headers;
+  final WASIHttpFields headers;
 }
 
 /// Preview2 incoming HTTP response.
@@ -339,7 +154,7 @@ final class WASIPreview2HttpIncomingResponse {
   /// Creates an incoming response.
   WASIPreview2HttpIncomingResponse({
     required this.status,
-    required WASIPreview2HttpFields headers,
+    required WASIHttpFields headers,
     required WASIPreview2HttpIncomingBody body,
   }) : headers = headers.immutableClone(),
        _body = body;
@@ -348,7 +163,7 @@ final class WASIPreview2HttpIncomingResponse {
   final int status;
 
   /// Response headers.
-  final WASIPreview2HttpFields headers;
+  final WASIHttpFields headers;
 
   WASIPreview2HttpIncomingBody? _body;
 
@@ -415,7 +230,7 @@ WASIPreview2HttpFutureTrailers _futureTrailersForStream(
     }
     return trailers ??
         WASIPreview2HttpFutureTrailers.completed(
-          const WASIPreview2HttpResult<WASIPreview2HttpFields?>.ok(null),
+          const WASIHttpResult<WASIHttpFields?>.ok(null),
         );
   }
   return WASIPreview2HttpFutureTrailers(
@@ -424,24 +239,20 @@ WASIPreview2HttpFutureTrailers _futureTrailersForStream(
         return _incomingBodyFailure(error);
       }
       if (trailers == null) {
-        return const WASIPreview2HttpResult<WASIPreview2HttpFields?>.ok(null);
+        return const WASIHttpResult<WASIHttpFields?>.ok(null);
       }
       await trailers.waitReady();
       final completion = trailers._completion;
       if (completion == null) {
-        return const WASIPreview2HttpResult<WASIPreview2HttpFields?>.error(
-          'internal-error',
-        );
+        return const WASIHttpResult<WASIHttpFields?>.error('internal-error');
       }
       return completion;
     }),
   );
 }
 
-WASIPreview2HttpResult<WASIPreview2HttpFields?> _incomingBodyFailure(
-  String error,
-) {
-  return WASIPreview2HttpResult<WASIPreview2HttpFields?>.error(
+WASIHttpResult<WASIHttpFields?> _incomingBodyFailure(String error) {
+  return WASIHttpResult<WASIHttpFields?>.error(
     _httpErrorCodeFromDebugString(error) ?? 'internal-error',
   );
 }
@@ -449,14 +260,14 @@ WASIPreview2HttpResult<WASIPreview2HttpFields?> _incomingBodyFailure(
 /// Preview2 outgoing response resource.
 final class WASIPreview2HttpOutgoingResponse {
   /// Creates an outgoing response.
-  WASIPreview2HttpOutgoingResponse(WASIPreview2HttpFields headers)
+  WASIPreview2HttpOutgoingResponse(WASIHttpFields headers)
     : headers = headers.immutableClone();
 
   /// Response status code.
   int statusCode = 200;
 
   /// Response headers.
-  final WASIPreview2HttpFields headers;
+  final WASIHttpFields headers;
 
   WASIPreview2HttpOutgoingBody? _body;
 
@@ -468,7 +279,7 @@ final class WASIPreview2HttpOutgoingResponse {
     if (_body != null) {
       return null;
     }
-    final contentLength = _contentLength(headers);
+    final contentLength = httpContentLength(headers);
     if (contentLength.invalid) {
       return null;
     }
@@ -485,10 +296,10 @@ final class WASIPreview2HttpOutgoingBody {
     : _expectedContentLength = contentLength;
 
   final StreamController<List<int>> _chunks = StreamController<List<int>>();
-  final Completer<WASIPreview2HttpResult<void>> _done =
-      Completer<WASIPreview2HttpResult<void>>();
+  final Completer<WASIHttpResult<void>> _done =
+      Completer<WASIHttpResult<void>>();
   WASIPreview2OutputStream? _stream;
-  WASIPreview2HttpFields? _trailers;
+  WASIHttpFields? _trailers;
   final BigInt? _expectedContentLength;
   String? _unsupportedTrailersErrorCode;
   BigInt _writtenLength = BigInt.zero;
@@ -502,7 +313,7 @@ final class WASIPreview2HttpOutgoingBody {
   Stream<List<int>> get chunks => _chunks.stream;
 
   /// Completes when the body is finished.
-  Future<WASIPreview2HttpResult<void>> get done => _done.future;
+  Future<WASIHttpResult<void>> get done => _done.future;
 
   /// Whether [finish] has been called.
   bool get isFinished => _finished;
@@ -530,9 +341,9 @@ final class WASIPreview2HttpOutgoingBody {
   }
 
   /// Finishes the body with optional trailers.
-  WASIPreview2HttpResult<void> finish(WASIPreview2HttpFields? trailers) {
+  WASIHttpResult<void> finish(WASIHttpFields? trailers) {
     if (_finished) {
-      return const WASIPreview2HttpResult<void>.error('HTTP-protocol-error');
+      return const WASIHttpResult<void>.error('HTTP-protocol-error');
     }
     _finished = true;
     _trailers = trailers?.immutableClone();
@@ -545,10 +356,10 @@ final class WASIPreview2HttpOutgoingBody {
         ? null
         : _unsupportedTrailersErrorCode;
     final result = !contentLengthMatches
-        ? const WASIPreview2HttpResult<void>.error('HTTP-protocol-error')
+        ? const WASIHttpResult<void>.error('HTTP-protocol-error')
         : trailersError != null
-        ? WASIPreview2HttpResult<void>.error(trailersError)
-        : const WASIPreview2HttpResult<void>.ok(null);
+        ? WASIHttpResult<void>.error(trailersError)
+        : const WASIHttpResult<void>.ok(null);
     if (!_done.isCompleted) {
       _done.complete(result);
     }
@@ -563,28 +374,26 @@ final class WASIPreview2HttpOutgoingBody {
     _stream?.close();
     unawaited(_chunks.close());
     if (!_done.isCompleted) {
-      _done.complete(
-        const WASIPreview2HttpResult<void>.error('HTTP-protocol-error'),
-      );
+      _done.complete(const WASIHttpResult<void>.error('HTTP-protocol-error'));
     }
   }
 
   /// Optional trailers supplied at finish time.
-  WASIPreview2HttpFields? get trailers => _trailers;
+  WASIHttpFields? get trailers => _trailers;
 }
 
 /// Future incoming-response resource.
 final class WASIPreview2HttpFutureIncomingResponse {
   /// Creates a pending future response.
   WASIPreview2HttpFutureIncomingResponse(
-    Future<WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse>> future, {
+    Future<WASIHttpResult<WASIPreview2HttpIncomingResponse>> future, {
     void Function()? onDrop,
   }) : _onDrop = onDrop {
     future.then(
       _complete,
       onError: (Object error, StackTrace stackTrace) {
         _complete(
-          WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse>.error(
+          WASIHttpResult<WASIPreview2HttpIncomingResponse>.error(
             'internal-error',
           ),
         );
@@ -594,10 +403,10 @@ final class WASIPreview2HttpFutureIncomingResponse {
 
   /// Creates an already-completed future response.
   WASIPreview2HttpFutureIncomingResponse.completed(
-    WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse> result,
+    WASIHttpResult<WASIPreview2HttpIncomingResponse> result,
   ) : _result = result;
 
-  WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse>? _result;
+  WASIHttpResult<WASIPreview2HttpIncomingResponse>? _result;
   final List<Completer<void>> _waiters = <Completer<void>>[];
   void Function()? _onDrop;
   bool _taken = false;
@@ -633,9 +442,7 @@ final class WASIPreview2HttpFutureIncomingResponse {
     );
   }
 
-  void _complete(
-    WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse> result,
-  ) {
+  void _complete(WASIHttpResult<WASIPreview2HttpIncomingResponse> result) {
     if (_result != null) {
       return;
     }
@@ -671,15 +478,13 @@ final class WASIPreview2HttpFutureIncomingResponse {
 final class WASIPreview2HttpFutureTrailers {
   /// Creates pending future trailers.
   WASIPreview2HttpFutureTrailers(
-    Future<WASIPreview2HttpResult<WASIPreview2HttpFields?>> future,
+    Future<WASIHttpResult<WASIHttpFields?>> future,
   ) {
     future.then(
       _complete,
       onError: (Object error, StackTrace stackTrace) {
         _complete(
-          const WASIPreview2HttpResult<WASIPreview2HttpFields?>.error(
-            'internal-error',
-          ),
+          const WASIHttpResult<WASIHttpFields?>.error('internal-error'),
         );
       },
     );
@@ -687,10 +492,10 @@ final class WASIPreview2HttpFutureTrailers {
 
   /// Creates completed future trailers.
   WASIPreview2HttpFutureTrailers.completed(
-    WASIPreview2HttpResult<WASIPreview2HttpFields?> result,
+    WASIHttpResult<WASIHttpFields?> result,
   ) : _result = result;
 
-  WASIPreview2HttpResult<WASIPreview2HttpFields?>? _result;
+  WASIHttpResult<WASIHttpFields?>? _result;
   final List<Completer<void>> _waiters = <Completer<void>>[];
   void Function()? _onDrop;
   bool _taken = false;
@@ -698,7 +503,7 @@ final class WASIPreview2HttpFutureTrailers {
   /// Whether the trailers are ready.
   bool get isReady => _result != null;
 
-  WASIPreview2HttpResult<WASIPreview2HttpFields?>? get _completion => _result;
+  WASIHttpResult<WASIHttpFields?>? get _completion => _result;
 
   /// Waits for readiness.
   Future<void> waitReady() {
@@ -710,20 +515,20 @@ final class WASIPreview2HttpFutureTrailers {
     return completer.future;
   }
 
-  _WASIPreview2HttpFutureRead<WASIPreview2HttpFields?>? _take() {
+  _WASIPreview2HttpFutureRead<WASIHttpFields?>? _take() {
     final result = _result;
     if (result == null) {
       return null;
     }
     if (_taken) {
-      return const _WASIPreview2HttpFutureRead<WASIPreview2HttpFields?>.taken();
+      return const _WASIPreview2HttpFutureRead<WASIHttpFields?>.taken();
     }
     _taken = true;
     _onDrop = null;
-    return _WASIPreview2HttpFutureRead<WASIPreview2HttpFields?>.value(result);
+    return _WASIPreview2HttpFutureRead<WASIHttpFields?>.value(result);
   }
 
-  void _complete(WASIPreview2HttpResult<WASIPreview2HttpFields?> result) {
+  void _complete(WASIHttpResult<WASIHttpFields?> result) {
     if (_result != null) {
       return;
     }
@@ -760,9 +565,9 @@ final class WASIPreview2HttpFutureTrailers {
 /// Backend used by `wasi:http/outgoing-handler`.
 abstract interface class WASIPreview2HttpBackend {
   /// Starts an outgoing HTTP request.
-  WASIPreview2HttpResult<WASIPreview2HttpFutureIncomingResponse> handle(
+  WASIHttpResult<WASIPreview2HttpFutureIncomingResponse> handle(
     WASIPreview2HttpOutgoingRequest request,
-    WASIPreview2HttpRequestOptions? options,
+    WASIHttpRequestOptions? options,
   );
 }
 
@@ -773,13 +578,13 @@ final class WASIPreview2UnsupportedHttpBackend
   const WASIPreview2UnsupportedHttpBackend();
 
   @override
-  WASIPreview2HttpResult<WASIPreview2HttpFutureIncomingResponse> handle(
+  WASIHttpResult<WASIPreview2HttpFutureIncomingResponse> handle(
     WASIPreview2HttpOutgoingRequest request,
-    WASIPreview2HttpRequestOptions? options,
+    WASIHttpRequestOptions? options,
   ) {
-    return const WASIPreview2HttpResult<
-      WASIPreview2HttpFutureIncomingResponse
-    >.error('configuration-error');
+    return const WASIHttpResult<WASIPreview2HttpFutureIncomingResponse>.error(
+      'configuration-error',
+    );
   }
 }
 
@@ -833,8 +638,7 @@ base class WASIPreview2HttpHost {
   /// Largest request timeout accepted by this host, or null when unbounded.
   final BigInt? maximumRequestTimeoutNanos;
 
-  late final ComponentResourceType<WASIPreview2HttpFields> _fieldsType = table
-      .defineType<WASIPreview2HttpFields>('wasi:http/types@0.2.0.fields');
+  late final _headers = http.HttpFieldsBinding(table, '0.2.0');
   late final ComponentResourceType<WASIPreview2HttpIncomingRequest>
   _incomingRequestType = table.defineType<WASIPreview2HttpIncomingRequest>(
     'wasi:http/types@0.2.0.incoming-request',
@@ -844,10 +648,10 @@ base class WASIPreview2HttpHost {
   _outgoingRequestType = table.defineType<WASIPreview2HttpOutgoingRequest>(
     'wasi:http/types@0.2.0.outgoing-request',
   );
-  late final ComponentResourceType<WASIPreview2HttpRequestOptions>
-  _requestOptionsType = table.defineType<WASIPreview2HttpRequestOptions>(
-    'wasi:http/types@0.2.0.request-options',
-  );
+  late final ComponentResourceType<WASIHttpRequestOptions> _requestOptionsType =
+      table.defineType<WASIHttpRequestOptions>(
+        'wasi:http/types@0.2.0.request-options',
+      );
   late final ComponentResourceType<WASIPreview2HttpResponseOutparam>
   _responseOutparamType = table.defineType<WASIPreview2HttpResponseOutparam>(
     'wasi:http/types@0.2.0.response-outparam',
@@ -886,166 +690,164 @@ base class WASIPreview2HttpHost {
   late final WitAdapterCallback _incomingBodyStreamImport = _incomingBodyStream;
 
   Object? _incomingBodyStream(List<Object?> args) => _inputStreamResult(
-    _handle(args.single),
-    _incomingBody(_handle(args.single)).takeStream(),
+    wit.handle(args.single),
+    _incomingBody(wit.handle(args.single)).takeStream(),
   );
 
-  /// Standard `wasi:http@0.2.0` import callbacks, including legacy WIT spellings.
+  /// Standard `wasi:http@0.2.0` import callbacks.
   late final Map<String, WitAdapterCallback>
   imports = Map<String, WitAdapterCallback>.unmodifiable({
     'wasi:http/types@0.2.0.http-error-code': (args) =>
-        _httpErrorCode(_handle(args.single)),
-    'wasi:http/types@0.2.0.fields.constructor': (_) =>
-        _insertFields(WASIPreview2HttpFields()),
-    'wasi:http/types@0.2.0.fields.from-list': (args) =>
-        _fieldsFromList(args.single),
-    'wasi:http/types@0.2.0.fields.get': (args) =>
-        _fieldsGet(_handle(args[0]), args[1] as String),
-    'wasi:http/types@0.2.0.fields.has': (args) =>
-        _fields(_handle(args[0])).has(args[1] as String),
-    'wasi:http/types@0.2.0.fields.set': (args) => _headerMutationResult(
-      _fields(
-        _handle(args[0]),
-      ).set(args[1] as String, _fieldValuesFromData(args[2])),
-    ),
-    'wasi:http/types@0.2.0.fields.delete': (args) => _headerMutationResult(
-      _fields(_handle(args[0])).delete(args[1] as String),
-    ),
-    'wasi:http/types@0.2.0.fields.append': (args) => _headerMutationResult(
-      _fields(
-        _handle(args[0]),
-      ).append(args[1] as String, _u8ListFromData(args[2])),
-    ),
-    'wasi:http/types@0.2.0.fields.entries': (args) =>
-        _fieldsEntriesData(_fields(_handle(args.single)).entries),
-    'wasi:http/types@0.2.0.fields.clone': (args) =>
-        _insertFields(_fields(_handle(args.single)).mutableClone()),
+        _httpErrorCode(wit.handle(args.single)),
+    ..._headers.imports,
     'wasi:http/types@0.2.0.incoming-request.method': (args) =>
-        _methodData(_incomingRequest(_handle(args.single)).method),
+        http.methodData(_incomingRequest(wit.handle(args.single)).method),
     'wasi:http/types@0.2.0.incoming-request.path-with-query': (args) =>
-        _optionalString(_incomingRequest(_handle(args.single)).pathWithQuery),
+        http.optionalString(
+          _incomingRequest(wit.handle(args.single)).pathWithQuery,
+        ),
     'wasi:http/types@0.2.0.incoming-request.scheme': (args) =>
-        _optionalScheme(_incomingRequest(_handle(args.single)).scheme),
-    'wasi:http/types@0.2.0.incoming-request.authority': (args) =>
-        _optionalString(_incomingRequest(_handle(args.single)).authority),
+        http.optionalScheme(_incomingRequest(wit.handle(args.single)).scheme),
+    'wasi:http/types@0.2.0.incoming-request.authority': (args) => http
+        .optionalString(_incomingRequest(wit.handle(args.single)).authority),
     'wasi:http/types@0.2.0.incoming-request.headers': (args) =>
         _insertChildFields(
-          _handle(args.single),
-          _incomingRequest(_handle(args.single)).headers,
+          wit.handle(args.single),
+          _incomingRequest(wit.handle(args.single)).headers,
         ),
     'wasi:http/types@0.2.0.incoming-request.consume': (args) =>
-        _incomingBodyResult(_incomingRequest(_handle(args.single)).consume()),
+        _incomingBodyResult(
+          _incomingRequest(wit.handle(args.single)).consume(),
+        ),
     'wasi:http/types@0.2.0.outgoing-request.constructor': (args) =>
         _insertOutgoingRequest(
-          WASIPreview2HttpOutgoingRequest(_takeFields(_handle(args.single))),
+          WASIPreview2HttpOutgoingRequest(
+            _headers.take(wit.handle(args.single)),
+          ),
         ),
     'wasi:http/types@0.2.0.outgoing-request.body': (args) =>
-        _outgoingBodyResult(_outgoingRequest(_handle(args.single)).takeBody()),
+        _outgoingBodyResult(
+          _outgoingRequest(wit.handle(args.single)).takeBody(),
+        ),
     'wasi:http/types@0.2.0.outgoing-request.method': (args) =>
-        _methodData(_outgoingRequest(_handle(args.single)).method),
+        http.methodData(_outgoingRequest(wit.handle(args.single)).method),
     'wasi:http/types@0.2.0.outgoing-request.set-method': (args) =>
-        _setRequestMethod(_handle(args[0]), args[1]),
+        _setRequestMethod(wit.handle(args[0]), args[1]),
     'wasi:http/types@0.2.0.outgoing-request.path-with-query': (args) =>
-        _optionalString(_outgoingRequest(_handle(args.single)).pathWithQuery),
+        http.optionalString(
+          _outgoingRequest(wit.handle(args.single)).pathWithQuery,
+        ),
     'wasi:http/types@0.2.0.outgoing-request.set-path-with-query': (args) =>
-        _setRequestPath(_handle(args[0]), args[1]),
+        _setRequestPath(wit.handle(args[0]), args[1]),
     'wasi:http/types@0.2.0.outgoing-request.scheme': (args) =>
-        _optionalScheme(_outgoingRequest(_handle(args.single)).scheme),
+        http.optionalScheme(_outgoingRequest(wit.handle(args.single)).scheme),
     'wasi:http/types@0.2.0.outgoing-request.set-scheme': (args) =>
-        _setRequestScheme(_handle(args[0]), args[1]),
-    'wasi:http/types@0.2.0.outgoing-request.authority': (args) =>
-        _optionalString(_outgoingRequest(_handle(args.single)).authority),
+        _setRequestScheme(wit.handle(args[0]), args[1]),
+    'wasi:http/types@0.2.0.outgoing-request.authority': (args) => http
+        .optionalString(_outgoingRequest(wit.handle(args.single)).authority),
     'wasi:http/types@0.2.0.outgoing-request.set-authority': (args) =>
-        _setRequestAuthority(_handle(args[0]), args[1]),
+        _setRequestAuthority(wit.handle(args[0]), args[1]),
     'wasi:http/types@0.2.0.outgoing-request.headers': (args) =>
         _insertChildFields(
-          _handle(args.single),
-          _outgoingRequest(_handle(args.single)).headers,
+          wit.handle(args.single),
+          _outgoingRequest(wit.handle(args.single)).headers,
         ),
     'wasi:http/types@0.2.0.request-options.constructor': (_) =>
-        _insertRequestOptions(WASIPreview2HttpRequestOptions()),
+        _insertRequestOptions(WASIHttpRequestOptions()),
     'wasi:http/types@0.2.0.request-options.connect-timeout': (args) =>
-        _optionalDuration(_requestOptions(_handle(args.single)).connectTimeout),
+        http.optionalDuration(
+          _requestOptions(wit.handle(args.single)).connectTimeout,
+        ),
     'wasi:http/types@0.2.0.request-options.set-connect-timeout': (args) =>
         _setRequestTimeout(
-          _handle(args[0]),
+          wit.handle(args[0]),
           args[1],
           (options, duration) => options.connectTimeout = duration,
         ),
     'wasi:http/types@0.2.0.request-options.first-byte-timeout': (args) =>
-        _optionalDuration(
-          _requestOptions(_handle(args.single)).firstByteTimeout,
+        http.optionalDuration(
+          _requestOptions(wit.handle(args.single)).firstByteTimeout,
         ),
     'wasi:http/types@0.2.0.request-options.set-first-byte-timeout': (args) =>
         _setRequestTimeout(
-          _handle(args[0]),
+          wit.handle(args[0]),
           args[1],
           (options, duration) => options.firstByteTimeout = duration,
         ),
     'wasi:http/types@0.2.0.request-options.between-bytes-timeout': (args) =>
-        _optionalDuration(
-          _requestOptions(_handle(args.single)).betweenBytesTimeout,
+        http.optionalDuration(
+          _requestOptions(wit.handle(args.single)).betweenBytesTimeout,
         ),
     'wasi:http/types@0.2.0.request-options.set-between-bytes-timeout': (args) =>
         _setRequestTimeout(
-          _handle(args[0]),
+          wit.handle(args[0]),
           args[1],
           (options, duration) => options.betweenBytesTimeout = duration,
         ),
     'wasi:http/types@0.2.0.response-outparam.send-informational': (args) =>
-        _sendInformational(_handle(args[0]), _u16(args[1]), _handle(args[2])),
+        _sendInformational(
+          wit.handle(args[0]),
+          wit.u16(args[1]),
+          wit.handle(args[2]),
+        ),
     'wasi:http/types@0.2.0.response-outparam.set': (args) {
-      _setResponseOutparam(_handle(args[0]), args[1]);
+      _setResponseOutparam(wit.handle(args[0]), args[1]);
       return null;
     },
     'wasi:http/types@0.2.0.incoming-response.status': (args) =>
-        _incomingResponse(_handle(args.single)).status,
+        _incomingResponse(wit.handle(args.single)).status,
     'wasi:http/types@0.2.0.incoming-response.headers': (args) =>
         _insertChildFields(
-          _handle(args.single),
-          _incomingResponse(_handle(args.single)).headers,
+          wit.handle(args.single),
+          _incomingResponse(wit.handle(args.single)).headers,
         ),
     'wasi:http/types@0.2.0.incoming-response.consume': (args) =>
-        _incomingBodyResult(_incomingResponse(_handle(args.single)).consume()),
+        _incomingBodyResult(
+          _incomingResponse(wit.handle(args.single)).consume(),
+        ),
     'wasi:http/types@0.2.0.incoming-body.stream': _incomingBodyStreamImport,
     'wasi:http/types@0.2.0.incoming-body.%stream': _incomingBodyStreamImport,
     'wasi:http/types@0.2.0.incoming-body.finish': (args) =>
-        _finishIncomingBody(_handle(args.single)),
+        _finishIncomingBody(wit.handle(args.single)),
     'wasi:http/types@0.2.0.future-trailers.subscribe': (args) =>
-        _subscribeTrailers(_handle(args.single)),
+        _subscribeTrailers(wit.handle(args.single)),
     'wasi:http/types@0.2.0.future-trailers.get': (args) =>
-        _futureTrailersGet(_handle(args.single)),
+        _futureTrailersGet(wit.handle(args.single)),
     'wasi:http/types@0.2.0.outgoing-response.constructor': (args) =>
         _insertOutgoingResponse(
-          WASIPreview2HttpOutgoingResponse(_takeFields(_handle(args.single))),
+          WASIPreview2HttpOutgoingResponse(
+            _headers.take(wit.handle(args.single)),
+          ),
         ),
     'wasi:http/types@0.2.0.outgoing-response.status-code': (args) =>
-        _outgoingResponse(_handle(args.single)).statusCode,
+        _outgoingResponse(wit.handle(args.single)).statusCode,
     'wasi:http/types@0.2.0.outgoing-response.set-status-code': (args) =>
-        _setResponseStatus(_handle(args[0]), _u16(args[1])),
+        _setResponseStatus(wit.handle(args[0]), wit.u16(args[1])),
     'wasi:http/types@0.2.0.outgoing-response.headers': (args) =>
         _insertChildFields(
-          _handle(args.single),
-          _outgoingResponse(_handle(args.single)).headers,
+          wit.handle(args.single),
+          _outgoingResponse(wit.handle(args.single)).headers,
         ),
     'wasi:http/types@0.2.0.outgoing-response.body': (args) =>
-        _outgoingBodyResult(_outgoingResponse(_handle(args.single)).takeBody()),
+        _outgoingBodyResult(
+          _outgoingResponse(wit.handle(args.single)).takeBody(),
+        ),
     'wasi:http/types@0.2.0.outgoing-body.write': (args) => _outputStreamResult(
-      _handle(args.single),
-      _outgoingBody(_handle(args.single)).takeStream(),
+      wit.handle(args.single),
+      _outgoingBody(wit.handle(args.single)).takeStream(),
     ),
     'wasi:http/types@0.2.0.outgoing-body.finish': (args) =>
-        _outgoingBodyFinish(_handle(args[0]), args[1]),
+        _outgoingBodyFinish(wit.handle(args[0]), args[1]),
     'wasi:http/types@0.2.0.future-incoming-response.subscribe': (args) =>
-        _subscribeIncomingResponse(_handle(args.single)),
+        _subscribeIncomingResponse(wit.handle(args.single)),
     'wasi:http/types@0.2.0.future-incoming-response.get': (args) =>
-        _futureIncomingResponseGet(_handle(args.single)),
+        _futureIncomingResponseGet(wit.handle(args.single)),
     'wasi:http/outgoing-handler@0.2.0.handle': (args) =>
-        _handleOutgoing(_handle(args[0]), args[1]),
+        _handleOutgoing(wit.handle(args[0]), args[1]),
   });
 
   /// Inserts [fields] and returns a resource handle.
-  int insertFields(WASIPreview2HttpFields fields) => _insertFields(fields);
+  int insertFields(WASIHttpFields fields) => _headers.insert(fields);
 
   /// Inserts [request] and returns a resource handle.
   int insertIncomingRequest(WASIPreview2HttpIncomingRequest request) => table
@@ -1058,11 +860,8 @@ base class WASIPreview2HttpHost {
         outparam,
       );
 
-  int _insertFields(WASIPreview2HttpFields fields) =>
-      table.insert<WASIPreview2HttpFields>(_fieldsType, fields);
-
-  int _insertChildFields(int parentHandle, WASIPreview2HttpFields fields) {
-    final handle = _insertFields(fields);
+  int _insertChildFields(int parentHandle, WASIHttpFields fields) {
+    final handle = _headers.insert(fields);
     table.attachChild(parentHandle, handle);
     return handle;
   }
@@ -1070,8 +869,8 @@ base class WASIPreview2HttpHost {
   int _insertOutgoingRequest(WASIPreview2HttpOutgoingRequest request) => table
       .insert<WASIPreview2HttpOutgoingRequest>(_outgoingRequestType, request);
 
-  int _insertRequestOptions(WASIPreview2HttpRequestOptions options) => table
-      .insert<WASIPreview2HttpRequestOptions>(_requestOptionsType, options);
+  int _insertRequestOptions(WASIHttpRequestOptions options) =>
+      table.insert<WASIHttpRequestOptions>(_requestOptionsType, options);
 
   int _insertIncomingResponse(WASIPreview2HttpIncomingResponse response) =>
       table.insert<WASIPreview2HttpIncomingResponse>(
@@ -1101,12 +900,6 @@ base class WASIPreview2HttpHost {
     response,
   );
 
-  WASIPreview2HttpFields _fields(int handle) =>
-      table.get<WASIPreview2HttpFields>(_fieldsType, handle);
-
-  WASIPreview2HttpFields _takeFields(int handle) =>
-      table.take<WASIPreview2HttpFields>(_fieldsType, handle);
-
   WASIPreview2HttpIncomingRequest _incomingRequest(int handle) =>
       table.get<WASIPreview2HttpIncomingRequest>(_incomingRequestType, handle);
 
@@ -1116,11 +909,11 @@ base class WASIPreview2HttpHost {
   WASIPreview2HttpOutgoingRequest _takeOutgoingRequest(int handle) =>
       table.take<WASIPreview2HttpOutgoingRequest>(_outgoingRequestType, handle);
 
-  WASIPreview2HttpRequestOptions _requestOptions(int handle) =>
-      table.get<WASIPreview2HttpRequestOptions>(_requestOptionsType, handle);
+  WASIHttpRequestOptions _requestOptions(int handle) =>
+      table.get<WASIHttpRequestOptions>(_requestOptionsType, handle);
 
-  WASIPreview2HttpRequestOptions _takeRequestOptions(int handle) =>
-      table.take<WASIPreview2HttpRequestOptions>(_requestOptionsType, handle);
+  WASIHttpRequestOptions _takeRequestOptions(int handle) =>
+      table.take<WASIHttpRequestOptions>(_requestOptionsType, handle);
 
   WASIPreview2HttpResponseOutparam _responseOutparam(int handle) => table
       .get<WASIPreview2HttpResponseOutparam>(_responseOutparamType, handle);
@@ -1161,98 +954,79 @@ base class WASIPreview2HttpHost {
   ComponentValueData _httpErrorCode(int handle) {
     final debugString = streamsHost.errorHost.debugString(handle);
     final code = _httpErrorCodeFromDebugString(debugString);
-    return code == null ? _none() : _some(_errorCodeData(code));
-  }
-
-  ComponentValueData _fieldsFromList(Object? value) {
-    final entries = _fieldEntriesFromData(value);
-    final invalid = entries.any(
-      (entry) => !_validFieldName(entry.name) || !_validFieldValue(entry.value),
-    );
-    if (invalid) {
-      return _result(false, _headerErrorData('invalid-syntax'));
-    }
-    return _ok(
-      _integerData(_insertFields(WASIPreview2HttpFields(entries: entries))),
-    );
-  }
-
-  ComponentValueData _fieldsGet(int handle, String name) {
-    return _list([
-      for (final value in _fields(handle).values(name)) _u8ListData(value),
-    ]);
+    return code == null ? wit.none() : wit.some(http.errorCodeData(code));
   }
 
   ComponentValueData _setRequestMethod(int handle, Object? value) {
-    final method = _methodFromData(value);
-    if (method == null || !_validMethod(method.wireName)) {
-      return _unitError();
+    final method = http.methodFromData(value);
+    if (method == null || !validHttpToken(method.wireName)) {
+      return wit.unitError();
     }
     _outgoingRequest(handle).method = method;
-    return _unitOk();
+    return wit.unitOk();
   }
 
   ComponentValueData _setRequestPath(int handle, Object? value) {
-    final path = _optionalStringFromData(value);
-    if (path != null && !_validPathWithQuery(path)) {
-      return _unitError();
+    final path = http.optionalStringFromData(value);
+    if (path != null && !validHttpPath(path, encoded: true)) {
+      return wit.unitError();
     }
     _outgoingRequest(handle).pathWithQuery = path;
-    return _unitOk();
+    return wit.unitOk();
   }
 
   ComponentValueData _setRequestScheme(int handle, Object? value) {
-    final scheme = _optionalSchemeFromData(value);
-    if (scheme != null && !_validScheme(scheme.wireName)) {
-      return _unitError();
+    final scheme = http.optionalSchemeFromData(value);
+    if (scheme != null && !validHttpScheme(scheme.wireName)) {
+      return wit.unitError();
     }
     _outgoingRequest(handle).scheme = scheme;
-    return _unitOk();
+    return wit.unitOk();
   }
 
   ComponentValueData _setRequestAuthority(int handle, Object? value) {
-    final authority = _optionalStringFromData(value);
-    if (authority != null && !_validAuthority(authority)) {
-      return _unitError();
+    final authority = http.optionalStringFromData(value);
+    if (authority != null && !validHttpAuthority(authority)) {
+      return wit.unitError();
     }
     _outgoingRequest(handle).authority = authority;
-    return _unitOk();
+    return wit.unitOk();
   }
 
   ComponentValueData _setRequestTimeout(
     int handle,
     Object? value,
-    void Function(WASIPreview2HttpRequestOptions, BigInt?) setTimeout,
+    void Function(WASIHttpRequestOptions, BigInt?) setTimeout,
   ) {
-    final duration = _optionalDurationFromData(value);
+    final duration = http.optionalDurationFromData(value);
     final maximum = maximumRequestTimeoutNanos;
     if (duration != null && maximum != null && duration > maximum) {
-      return _unitError();
+      return wit.unitError();
     }
     setTimeout(_requestOptions(handle), duration);
-    return _unitOk();
+    return wit.unitOk();
   }
 
   ComponentValueData _setResponseStatus(int handle, int status) {
     if (status < 100 || status > 999) {
-      return _unitError();
+      return wit.unitError();
     }
     _outgoingResponse(handle).statusCode = status;
-    return _unitOk();
+    return wit.unitOk();
   }
 
   ComponentValueData _incomingBodyResult(WASIPreview2HttpIncomingBody? body) {
     if (body == null) {
-      return _unitError();
+      return wit.unitError();
     }
-    return _ok(_integerData(_insertIncomingBody(body)));
+    return wit.ok(wit.integerData(_insertIncomingBody(body)));
   }
 
   ComponentValueData _outgoingBodyResult(WASIPreview2HttpOutgoingBody? body) {
     if (body == null) {
-      return _unitError();
+      return wit.unitError();
     }
-    return _ok(_integerData(_insertOutgoingBody(body)));
+    return wit.ok(wit.integerData(_insertOutgoingBody(body)));
   }
 
   ComponentValueData _inputStreamResult(
@@ -1260,11 +1034,11 @@ base class WASIPreview2HttpHost {
     WASIPreview2InputStream? stream,
   ) {
     if (stream == null) {
-      return _unitError();
+      return wit.unitError();
     }
     final handle = streamsHost.insertInputStream(stream);
     table.attachChild(bodyHandle, handle);
-    return _ok(_integerData(handle));
+    return wit.ok(wit.integerData(handle));
   }
 
   ComponentValueData _outputStreamResult(
@@ -1272,11 +1046,11 @@ base class WASIPreview2HttpHost {
     WASIPreview2OutputStream? stream,
   ) {
     if (stream == null) {
-      return _unitError();
+      return wit.unitError();
     }
     final handle = streamsHost.insertOutputStream(stream);
     table.attachChild(bodyHandle, handle);
-    return _ok(_integerData(handle));
+    return wit.ok(wit.integerData(handle));
   }
 
   int _finishIncomingBody(int handle) {
@@ -1290,9 +1064,11 @@ base class WASIPreview2HttpHost {
     final body = _takeOutgoingBody(handle);
     final ownedTrailers = trailers == null
         ? null
-        : _takeFields(_handle(_optionData(trailersValue).associatedValue));
+        : _headers.take(
+            wit.handle(wit.optionData(trailersValue).associatedValue),
+          );
     final result = body.finish(ownedTrailers);
-    return result.isOk ? _unitOk() : _errorCodeResult(result.errorCode!);
+    return result.isOk ? wit.unitOk() : http.errorCodeResult(result.errorCode!);
   }
 
   ComponentValueData _sendInformational(
@@ -1301,10 +1077,10 @@ base class WASIPreview2HttpHost {
     int headersHandle,
   ) {
     final outparam = _responseOutparam(outparamHandle);
-    final headers = _fields(headersHandle);
-    _takeFields(headersHandle);
+    final headers = _headers.get(headersHandle);
+    _headers.take(headersHandle);
     final result = outparam.sendInformational(status, headers);
-    return result.isOk ? _unitOk() : _errorCodeResult(result.errorCode!);
+    return result.isOk ? wit.unitOk() : http.errorCodeResult(result.errorCode!);
   }
 
   int _subscribeTrailers(int handle) {
@@ -1320,16 +1096,18 @@ base class WASIPreview2HttpHost {
   ComponentValueData _futureTrailersGet(int handle) {
     final read = _futureTrailers(handle)._take();
     if (read == null) {
-      return _none();
+      return wit.none();
     }
     if (read.alreadyTaken) {
-      return _some(_unitError());
+      return wit.some(wit.unitError());
     }
     final result = read.value!;
     final inner = result.isOk
-        ? _ok(_optionalFieldsResourceData(result.value, parentHandle: handle))
-        : _errorCodeResult(result.errorCode!);
-    return _some(_ok(inner));
+        ? wit.ok(
+            _optionalFieldsResourceData(result.value, parentHandle: handle),
+          )
+        : http.errorCodeResult(result.errorCode!);
+    return wit.some(wit.ok(inner));
   }
 
   int _subscribeIncomingResponse(int handle) {
@@ -1345,52 +1123,58 @@ base class WASIPreview2HttpHost {
   ComponentValueData _futureIncomingResponseGet(int handle) {
     final read = _futureIncomingResponse(handle)._take();
     if (read == null) {
-      return _none();
+      return wit.none();
     }
     if (read.alreadyTaken) {
-      return _some(_unitError());
+      return wit.some(wit.unitError());
     }
     final result = read.value!;
     final inner = result.isOk
-        ? _ok(_integerData(_insertIncomingResponse(result.value!)))
-        : _errorCodeResult(result.errorCode!);
-    return _some(_ok(inner));
+        ? wit.ok(wit.integerData(_insertIncomingResponse(result.value!)))
+        : http.errorCodeResult(result.errorCode!);
+    return wit.some(wit.ok(inner));
   }
 
   ComponentValueData _handleOutgoing(int requestHandle, Object? value) {
     final request = _outgoingRequest(requestHandle);
     final options = _optionalRequestOptions(value);
-    final validationError = _outgoingRequestValidationError(request);
+    final validationError = validateHttpRequest(
+      request.scheme,
+      request.authority,
+      request.headers,
+    );
     final ownedRequest = _takeOutgoingRequest(requestHandle);
-    final optionData = _optionData(value);
+    final optionData = wit.optionData(value);
     final ownedOptions = options == null
         ? null
-        : _takeRequestOptions(_handle(optionData.associatedValue));
+        : _takeRequestOptions(wit.handle(optionData.associatedValue));
     if (validationError != null) {
-      return _errorCodeResult(validationError);
+      return http.errorCodeResult(validationError);
     }
     final result = backend.handle(ownedRequest, ownedOptions);
     if (!result.isOk) {
-      return _errorCodeResult(result.errorCode!);
+      return http.errorCodeResult(result.errorCode!);
     }
-    return _ok(_integerData(_insertFutureIncomingResponse(result.value!)));
+    return wit.ok(
+      wit.integerData(_insertFutureIncomingResponse(result.value!)),
+    );
   }
 
   void _setResponseOutparam(int handle, Object? value) {
     final outparam = _responseOutparam(handle);
-    final data = _resultData(value);
-    final responseHandle = _resultIsOk(data)
-        ? _handle(data.associatedValue)
+    final data = wit.resultData(value);
+    final responseHandle = wit.resultIsOk(data)
+        ? wit.handle(data.associatedValue)
         : null;
     final response = responseHandle == null
         ? null
         : _outgoingResponse(responseHandle);
     _takeResponseOutparam(handle);
     final result = response == null
-        ? WASIPreview2HttpResult<WASIPreview2HttpOutgoingResponse>.error(
-            _errorCodeFromData(data.associatedValue),
+        ? WASIHttpResult<WASIPreview2HttpOutgoingResponse>.error(
+            http.errorCodeFromData(data.associatedValue),
           )
-        : WASIPreview2HttpResult<WASIPreview2HttpOutgoingResponse>.ok(
+        : WASIHttpResult<WASIPreview2HttpOutgoingResponse>.ok(
             _takeOutgoingResponse(responseHandle!),
           );
     if (!outparam.set(result)) {
@@ -1399,35 +1183,34 @@ base class WASIPreview2HttpHost {
   }
 
   ComponentValueData _optionalFieldsResourceData(
-    WASIPreview2HttpFields? fields, {
+    WASIHttpFields? fields, {
     required int parentHandle,
   }) {
     if (fields == null) {
-      return _none();
+      return wit.none();
     }
-    return _some(
-      _integerData(_insertChildFields(parentHandle, fields.immutableClone())),
+    return wit.some(
+      wit.integerData(
+        _insertChildFields(parentHandle, fields.immutableClone()),
+      ),
     );
   }
 
-  WASIPreview2HttpRequestOptions? _optionalRequestOptions(Object? value) {
-    final data = _optionData(value);
-    if (!_optionIsSome(data)) {
+  WASIHttpRequestOptions? _optionalRequestOptions(Object? value) {
+    final data = wit.optionData(value);
+    if (!wit.optionIsSome(data)) {
       return null;
     }
-    return _requestOptions(_handle(data.associatedValue));
+    return _requestOptions(wit.handle(data.associatedValue));
   }
 
-  WASIPreview2HttpFields? _optionalFields(Object? value) {
-    final data = _optionData(value);
-    if (!_optionIsSome(data)) {
+  WASIHttpFields? _optionalFields(Object? value) {
+    final data = wit.optionData(value);
+    if (!wit.optionIsSome(data)) {
       return null;
     }
-    return _fields(_handle(data.associatedValue));
+    return _headers.get(wit.handle(data.associatedValue));
   }
-
-  ComponentValueData _headerMutationResult(String? error) =>
-      error == null ? _unitOk() : _result(false, _headerErrorData(error));
 }
 
 final class _WASIPreview2HttpFutureRead<T> {
@@ -1435,7 +1218,7 @@ final class _WASIPreview2HttpFutureRead<T> {
 
   const _WASIPreview2HttpFutureRead.taken() : value = null, alreadyTaken = true;
 
-  final WASIPreview2HttpResult<T>? value;
+  final WASIHttpResult<T>? value;
   final bool alreadyTaken;
 }
 
@@ -1490,109 +1273,8 @@ _resolveHttpHostParts({
   );
 }
 
-WASIPreview2HttpMethod? _methodFromData(Object? value) {
-  final data = _variantData(value);
-  final label = data.label ?? _caseLabel(_httpMethodCases, data.index);
-  if (label == 'other') {
-    final token = _stringFromData(data.associatedValue);
-    return token == null ? null : WASIPreview2HttpMethod.other(token);
-  }
-  if (_httpMethodCases.contains(label)) {
-    return WASIPreview2HttpMethod.standard(label);
-  }
-  return null;
-}
-
-ComponentValueData _methodData(WASIPreview2HttpMethod method) {
-  final index = _httpMethodCases.indexOf(method.label);
-  return _variant(
-    method.label,
-    index,
-    method.other == null ? null : _stringData(method.other!),
-  );
-}
-
-WASIPreview2HttpScheme? _schemeFromData(Object? value) {
-  final data = _variantData(value);
-  final label = data.label ?? _caseLabel(_httpSchemeCases, data.index);
-  if (label == 'other') {
-    final scheme = _stringFromData(data.associatedValue);
-    return scheme == null ? null : WASIPreview2HttpScheme.other(scheme);
-  }
-  if (label == 'HTTP' || label == 'HTTPS') {
-    return WASIPreview2HttpScheme.standard(label);
-  }
-  return null;
-}
-
-ComponentValueData _schemeData(WASIPreview2HttpScheme scheme) {
-  final index = _httpSchemeCases.indexOf(scheme.label);
-  return _variant(
-    scheme.label,
-    index,
-    scheme.other == null ? null : _stringData(scheme.other!),
-  );
-}
-
-WASIPreview2HttpScheme? _optionalSchemeFromData(Object? value) {
-  final data = _optionData(value);
-  return _optionIsSome(data) ? _schemeFromData(data.associatedValue) : null;
-}
-
-ComponentValueData _optionalScheme(WASIPreview2HttpScheme? scheme) =>
-    scheme == null ? _none() : _some(_schemeData(scheme));
-
-String? _optionalStringFromData(Object? value) {
-  final data = _optionData(value);
-  return _optionIsSome(data) ? _stringFromData(data.associatedValue) : null;
-}
-
-ComponentValueData _optionalString(String? value) =>
-    value == null ? _none() : _some(_stringData(value));
-
-BigInt? _optionalDurationFromData(Object? value) {
-  final data = _optionData(value);
-  return _optionIsSome(data) ? _u64(data.associatedValue) : null;
-}
-
-ComponentValueData _optionalDuration(BigInt? value) =>
-    value == null ? _none() : _some(_integerData(value));
-
-List<WASIPreview2HttpFieldEntry> _fieldEntriesFromData(Object? value) {
-  final list = _listData(value);
-  return [
-    for (final item in list.items)
-      WASIPreview2HttpFieldEntry(
-        _stringFromData(_tupleData(item).items[0])!,
-        _u8ListFromData(_tupleData(item).items[1]),
-      ),
-  ];
-}
-
-List<List<int>> _fieldValuesFromData(Object? value) {
-  final list = _listData(value);
-  return [for (final item in list.items) _u8ListFromData(item)];
-}
-
-ComponentValueData _fieldsEntriesData(
-  List<WASIPreview2HttpFieldEntry> entries,
-) {
-  return _list([
-    for (final entry in entries)
-      _tuple(<ComponentValueData>[
-        _stringData(entry.name),
-        _u8ListData(entry.value),
-      ]),
-  ]);
-}
-
-String _errorCodeFromData(Object? value) {
-  final data = _variantData(value);
-  return data.label ?? _caseLabel(_httpErrorCodeCases, data.index);
-}
-
 String? _httpErrorCodeFromDebugString(String debugString) {
-  if (_httpErrorCodeCases.contains(debugString)) {
+  if (http.httpErrorCodeCases.contains(debugString)) {
     return debugString;
   }
   final normalized = debugString.toLowerCase();
@@ -1611,526 +1293,12 @@ String? _httpErrorCodeFromDebugString(String debugString) {
   return null;
 }
 
-ComponentValueData _errorCodeResult(String code) =>
-    _result(false, _errorCodeData(code));
-
-ComponentValueData _errorCodeData(String code) {
-  final knownIndex = _httpErrorCodeCases.indexOf(code);
-  final index = knownIndex < 0 ? _httpErrorCodeCases.length - 1 : knownIndex;
-  final label = _httpErrorCodeCases[index];
-  return _variant(label, index, _httpErrorCodePayload(label));
-}
-
-ComponentValueData? _httpErrorCodePayload(String code) {
-  return switch (code) {
-    'DNS-error' || 'TLS-alert-received' => _record([_none(), _none()]),
-    'HTTP-request-trailer-size' ||
-    'HTTP-response-header-size' ||
-    'HTTP-response-trailer-size' => _record([_none(), _none()]),
-    'HTTP-request-body-size' ||
-    'HTTP-request-header-section-size' ||
-    'HTTP-request-header-size' ||
-    'HTTP-request-trailer-section-size' ||
-    'HTTP-response-header-section-size' ||
-    'HTTP-response-body-size' ||
-    'HTTP-response-trailer-section-size' ||
-    'HTTP-response-transfer-coding' ||
-    'HTTP-response-content-coding' ||
-    'internal-error' => _none(),
-    _ => null,
-  };
-}
-
-ComponentValueData _headerErrorData(String code) {
-  final index = _headerErrorCases.indexOf(code);
-  return _variant(code, index < 0 ? 0 : index);
-}
-
-ComponentValueData _ok([ComponentValueData? value]) => _result(true, value);
-
-ComponentValueData _unitOk() => _ok();
-
-ComponentValueData _unitError() => _result(false, null);
-
-ComponentValueData _result(bool isOk, ComponentValueData? value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.result,
-    rawBytes: Uint8List(0),
-    index: isOk ? 0 : 1,
-    label: isOk ? 'ok' : 'error',
-    isOk: isOk,
-    associatedValue: value,
-  );
-}
-
-ComponentValueData _some(ComponentValueData value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.option,
-    rawBytes: Uint8List(0),
-    index: 1,
-    label: 'some',
-    associatedValue: value,
-  );
-}
-
-ComponentValueData _none() {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.option,
-    rawBytes: Uint8List(0),
-    index: 0,
-    label: 'none',
-  );
-}
-
-ComponentValueData _variant(
-  String label,
-  int index, [
-  ComponentValueData? associatedValue,
-]) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.variant,
-    rawBytes: Uint8List(0),
-    index: index,
-    label: label,
-    associatedValue: associatedValue,
-  );
-}
-
-ComponentValueData _list(List<ComponentValueData> items) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.list,
-    rawBytes: Uint8List(0),
-    items: List<ComponentValueData>.unmodifiable(items),
-  );
-}
-
-ComponentValueData _tuple(List<ComponentValueData> items) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.tuple,
-    rawBytes: Uint8List(0),
-    items: List<ComponentValueData>.unmodifiable(items),
-  );
-}
-
-ComponentValueData _record(List<ComponentValueData> items) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.record,
-    rawBytes: Uint8List(0),
-    items: List<ComponentValueData>.unmodifiable(items),
-  );
-}
-
-ComponentValueData _stringData(String value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.string,
-    rawBytes: Uint8List(0),
-    string: value,
-  );
-}
-
-ComponentValueData _integerData(Object value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.integer,
-    rawBytes: Uint8List(0),
-    integer: value,
-  );
-}
-
-ComponentValueData _u8ListData(List<int> bytes) {
-  return _list([for (final byte in bytes) _integerData(byte)]);
-}
-
-ComponentValueData _listData(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.list) {
-    throw StateError('Expected list value.');
-  }
-  return value;
-}
-
-ComponentValueData _tupleData(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.tuple) {
-    throw StateError('Expected tuple value.');
-  }
-  return value;
-}
-
-ComponentValueData _variantData(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.variant) {
-    throw StateError('Expected variant value.');
-  }
-  return value;
-}
-
-ComponentValueData _optionData(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.option) {
-    throw StateError('Expected option value.');
-  }
-  return value;
-}
-
-ComponentValueData _resultData(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.result) {
-    throw StateError('Expected result value.');
-  }
-  return value;
-}
-
-bool _optionIsSome(ComponentValueData value) {
-  if (value.label != null) {
-    return value.label == 'some';
-  }
-  return value.index == 1;
-}
-
-bool _resultIsOk(ComponentValueData value) {
-  if (value.label != null) {
-    return value.label == 'ok';
-  }
-  return value.index == 0 || value.isOk == true;
-}
-
-String _caseLabel(List<String> cases, int? index) {
-  if (index == null || index < 0 || index >= cases.length) {
-    throw StateError('Unknown WIT variant case index: $index.');
-  }
-  return cases[index];
-}
-
-String? _stringFromData(Object? value) {
-  return switch (value) {
-    String() => value,
-    ComponentValueData(kind: ComponentValueDataKind.string) => value.string,
-    _ => null,
-  };
-}
-
-List<int> _u8ListFromData(Object? value) {
-  final list = _listData(value);
-  return [
-    for (final item in list.items)
-      if (item.kind == ComponentValueDataKind.integer)
-        _u8(item.integer)
-      else
-        throw StateError('Expected u8 field value item.'),
-  ];
-}
-
-int _u8(Object? value) {
-  return switch (value) {
-    int() when value >= 0 && value <= 0xff => value,
-    BigInt() when value >= BigInt.zero && value <= BigInt.from(0xff) =>
-      value.toInt(),
-    ComponentValueData(kind: ComponentValueDataKind.integer) => _u8(
-      value.integer,
-    ),
-    _ => throw StateError('Expected u8 value, got $value.'),
-  };
-}
-
-int _u16(Object? value) {
-  return switch (value) {
-    int() when value >= 0 && value <= 0xffff => value,
-    BigInt() when value >= BigInt.zero && value <= BigInt.from(0xffff) =>
-      value.toInt(),
-    ComponentValueData(kind: ComponentValueDataKind.integer) => _u16(
-      value.integer,
-    ),
-    _ => throw StateError('Expected u16 value, got $value.'),
-  };
-}
-
-BigInt _u64(Object? value) {
-  return switch (value) {
-    int() when value >= 0 => BigInt.from(value),
-    BigInt() when value >= BigInt.zero => value,
-    ComponentValueData(kind: ComponentValueDataKind.integer) => _u64(
-      value.integer,
-    ),
-    _ => throw StateError('Expected u64 value, got $value.'),
-  };
-}
-
-int _handle(Object? value) {
-  return switch (value) {
-    int() when value >= 0 && value <= _maxU32 => value,
-    BigInt() when value >= BigInt.zero && value <= BigInt.from(_maxU32) =>
-      value.toInt(),
-    ComponentValueData(kind: ComponentValueDataKind.integer) => _handle(
-      value.integer,
-    ),
-    _ => throw StateError('Expected WASI resource handle, got $value.'),
-  };
-}
-
-({BigInt? value, bool invalid}) _contentLength(WASIPreview2HttpFields fields) {
-  final values = <BigInt>[];
-  for (final rawValue in fields.values('content-length')) {
-    final parts = String.fromCharCodes(rawValue).split(',');
-    for (final part in parts) {
-      final text = part.trim();
-      if (text.isEmpty || text.codeUnits.any((code) => !_isDigit(code))) {
-        return (value: null, invalid: true);
-      }
-      values.add(BigInt.parse(text));
-    }
-  }
-  if (values.isEmpty) {
-    return (value: null, invalid: false);
-  }
-  final expected = values.first;
-  return values.every((value) => value == expected)
-      ? (value: expected, invalid: false)
-      : (value: null, invalid: true);
-}
-
-String? _outgoingRequestValidationError(
-  WASIPreview2HttpOutgoingRequest request,
-) {
-  final scheme = request.scheme?.wireName ?? 'http';
-  final authority = request.authority;
-  final isHttp = scheme == 'http' || scheme == 'https';
-  if (isHttp && authority == null) {
-    return 'HTTP-request-URI-invalid';
-  }
-  if (authority != null &&
-      (!_validAuthority(authority) ||
-          (isHttp && _authorityHasUserInfo(authority)))) {
-    return 'HTTP-request-URI-invalid';
-  }
-  if (request.headers.has('host')) {
-    return 'HTTP-request-denied';
-  }
-  if (_contentLength(request.headers).invalid) {
-    return 'HTTP-request-body-size';
-  }
-  return null;
-}
-
-bool _validMethod(String method) => _validFieldName(method);
-
-bool _validPathWithQuery(String value) {
-  for (var index = 0; index < value.length; index++) {
-    final code = value.codeUnitAt(index);
-    if (code == 37) {
-      if (index + 2 >= value.length ||
-          !_isHexDigit(value.codeUnitAt(index + 1)) ||
-          !_isHexDigit(value.codeUnitAt(index + 2))) {
-        return false;
-      }
-      index += 2;
-      continue;
-    }
-    if (!_isUriPchar(code) && code != 47 && code != 63) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool _validAuthority(String value) {
-  if (value.isEmpty) {
-    return false;
-  }
-  for (var index = 0; index < value.length; index++) {
-    final code = value.codeUnitAt(index);
-    if (code == 37) {
-      if (index + 2 >= value.length ||
-          !_isHexDigit(value.codeUnitAt(index + 1)) ||
-          !_isHexDigit(value.codeUnitAt(index + 2))) {
-        return false;
-      }
-      index += 2;
-      continue;
-    }
-    if (!_isUriPchar(code) && code != 91 && code != 93) {
-      return false;
-    }
-  }
-  final uri = Uri.tryParse('http://$value/');
-  return uri != null &&
-      uri.hasAuthority &&
-      uri.host.isNotEmpty &&
-      uri.path == '/' &&
-      !uri.hasQuery &&
-      !uri.hasFragment;
-}
-
-bool _authorityHasUserInfo(String value) => value.contains('@');
-
-bool _isUriPchar(int code) =>
-    _isAlpha(code) ||
-    _isDigit(code) ||
-    const <int>{
-      33,
-      36,
-      38,
-      39,
-      40,
-      41,
-      42,
-      43,
-      44,
-      45,
-      46,
-      58,
-      59,
-      61,
-      64,
-      95,
-      126,
-    }.contains(code);
-
-bool _isHexDigit(int code) =>
-    _isDigit(code) || (code >= 65 && code <= 70) || (code >= 97 && code <= 102);
-
-bool _validScheme(String scheme) {
-  if (scheme.isEmpty) {
-    return false;
-  }
-  final first = scheme.codeUnitAt(0);
-  if (!_isAlpha(first)) {
-    return false;
-  }
-  for (var i = 1; i < scheme.length; i++) {
-    final code = scheme.codeUnitAt(i);
-    if (!_isAlpha(code) &&
-        !_isDigit(code) &&
-        code != 43 &&
-        code != 45 &&
-        code != 46) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool _validFieldName(String name) {
-  if (name.isEmpty) {
-    return false;
-  }
-  for (var i = 0; i < name.length; i++) {
-    final code = name.codeUnitAt(i);
-    if (!_isTokenChar(code)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool _validFieldValue(List<int> value) {
-  for (final byte in value) {
-    if (byte == 9 ||
-        (byte >= 32 && byte <= 126) ||
-        byte >= 128 && byte <= 255) {
-      continue;
-    }
-    return false;
-  }
-  return true;
-}
-
-bool _isTokenChar(int code) =>
-    _isAlpha(code) ||
-    _isDigit(code) ||
-    const <int>{
-      33,
-      35,
-      36,
-      37,
-      38,
-      39,
-      42,
-      43,
-      45,
-      46,
-      94,
-      95,
-      96,
-      124,
-      126,
-    }.contains(code);
-
-bool _isAlpha(int code) =>
-    (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-
-bool _isDigit(int code) => code >= 48 && code <= 57;
-
-const List<String> _httpMethodCases = <String>[
-  'get',
-  'head',
-  'post',
-  'put',
-  'delete',
-  'connect',
-  'options',
-  'trace',
-  'patch',
-  'other',
-];
-
-const List<String> _httpSchemeCases = <String>['HTTP', 'HTTPS', 'other'];
-
-const List<String> _headerErrorCases = <String>[
-  'invalid-syntax',
-  'forbidden',
-  'immutable',
-];
-
-const List<String> _httpErrorCodeCases = <String>[
-  'DNS-timeout',
-  'DNS-error',
-  'destination-not-found',
-  'destination-unavailable',
-  'destination-IP-prohibited',
-  'destination-IP-unroutable',
-  'connection-refused',
-  'connection-terminated',
-  'connection-timeout',
-  'connection-read-timeout',
-  'connection-write-timeout',
-  'connection-limit-reached',
-  'TLS-protocol-error',
-  'TLS-certificate-error',
-  'TLS-alert-received',
-  'HTTP-request-denied',
-  'HTTP-request-length-required',
-  'HTTP-request-body-size',
-  'HTTP-request-method-invalid',
-  'HTTP-request-URI-invalid',
-  'HTTP-request-URI-too-long',
-  'HTTP-request-header-section-size',
-  'HTTP-request-header-size',
-  'HTTP-request-trailer-section-size',
-  'HTTP-request-trailer-size',
-  'HTTP-response-incomplete',
-  'HTTP-response-header-section-size',
-  'HTTP-response-header-size',
-  'HTTP-response-body-size',
-  'HTTP-response-trailer-section-size',
-  'HTTP-response-trailer-size',
-  'HTTP-response-transfer-coding',
-  'HTTP-response-content-coding',
-  'HTTP-response-timeout',
-  'HTTP-upgrade-failed',
-  'HTTP-protocol-error',
-  'loop-detected',
-  'configuration-error',
-  'internal-error',
-];
-
-const int _maxU32 = 0xffffffff;
-
 /// Internal canonical ABI access to this host's resource identities.
 extension WASIPreview2HttpResourceTypes on WASIPreview2HttpHost {
   /// Returns the actual nominal type owned by this host.
   ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>
       switch (resourceName) {
-        'fields' => _fieldsType,
+        'fields' => _headers.type,
         'incoming-request' => _incomingRequestType,
         'outgoing-request' => _outgoingRequestType,
         'request-options' => _requestOptionsType,

@@ -134,7 +134,7 @@ Future<void> main(List<String> args) async {
 
 /// Handles one Preview3 service request.
 typedef Preview3HttpServiceHandler =
-    Future<WASIPreview3HttpResult<WASIPreview3HttpResponse>> Function(
+    Future<WASIHttpResult<WASIPreview3HttpResponse>> Function(
       WASIPreview3HttpRequest request,
     );
 
@@ -250,12 +250,12 @@ Future<void> _handlePreview3HttpRequest(
   try {
     final wasiRequest =
         WASIPreview3HttpRequest.noTrailers(
-            headers: WASIPreview3HttpFields(entries: _requestHeaders(request)),
+            headers: WASIHttpFields(entries: _requestHeaders(request)),
             contents: body,
           )
           ..method = _requestMethod(request.method)
           ..pathWithQuery = request.uri.toString()
-          ..scheme = const WASIPreview3HttpScheme.standard('HTTP')
+          ..scheme = const WASIHttpScheme.standard('HTTP')
           ..authority = request.requestedUri.authority;
     final result = await handler(wasiRequest);
     if (!result.isOk) {
@@ -339,8 +339,8 @@ Future<void> writePreview3HttpResponse(
         try {
           await response.completeTransmission(
             failureCode == null
-                ? const WASIPreview3HttpResult<void>.ok(null)
-                : WASIPreview3HttpResult<void>.error(failureCode),
+                ? const WASIHttpResult<void>.ok(null)
+                : WASIHttpResult<void>.error(failureCode),
           );
           if (failureCode != null) {
             await response.cancel();
@@ -419,26 +419,24 @@ final class _Preview3HttpServerFailure {
   final StackTrace stackTrace;
 }
 
-String? _responseTrailerError(
-  WASIPreview3HttpResult<WASIPreview3HttpFields?> result,
-) {
+String? _responseTrailerError(WASIHttpResult<WASIHttpFields?> result) {
   if (!result.isOk) {
     return result.errorCode ?? 'internal-error';
   }
   return result.value == null ? null : 'HTTP-protocol-error';
 }
 
-List<WASIPreview3HttpFieldEntry> _requestHeaders(io.HttpRequest request) {
-  final entries = <WASIPreview3HttpFieldEntry>[];
+List<WASIHttpFieldEntry> _requestHeaders(io.HttpRequest request) {
+  final entries = <WASIHttpFieldEntry>[];
   request.headers.forEach((name, values) {
     for (final value in values) {
-      entries.add(WASIPreview3HttpFieldEntry(name, latin1.encode(value)));
+      entries.add(WASIHttpFieldEntry(name, latin1.encode(value)));
     }
   });
   return entries;
 }
 
-WASIPreview3HttpMethod _requestMethod(String method) {
+WASIHttpMethod _requestMethod(String method) {
   final normalized = method.toLowerCase();
   return switch (normalized) {
     'get' ||
@@ -449,8 +447,8 @@ WASIPreview3HttpMethod _requestMethod(String method) {
     'connect' ||
     'options' ||
     'trace' ||
-    'patch' => WASIPreview3HttpMethod.standard(normalized),
-    _ => WASIPreview3HttpMethod.other(method),
+    'patch' => WASIHttpMethod.standard(normalized),
+    _ => WASIHttpMethod.other(method),
   };
 }
 

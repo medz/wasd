@@ -132,10 +132,10 @@ Future<WASIPreview2HttpResponseOutparam> _handle(
   return WASIPreview2ProxyRunner(host ?? WASIPreview2ComponentHost()).handle(
     component,
     WASIPreview2HttpIncomingRequest(
-      method: const WASIPreview2HttpMethod.standard('get'),
-      headers: WASIPreview2HttpFields(),
+      method: const WASIHttpMethod.standard('get'),
+      headers: WASIHttpFields(),
       pathWithQuery: '/',
-      scheme: const WASIPreview2HttpScheme.standard('HTTP'),
+      scheme: const WASIHttpScheme.standard('HTTP'),
       authority: 'example.test',
     ),
   );

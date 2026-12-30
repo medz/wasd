@@ -8,7 +8,7 @@ final class LinkedComponent {
 }
 
 /// Compile-time sentinel for the internal Preview3 HTTP error-code table.
-const List<String> wasiPreview3HttpErrorCodeCases = <String>[];
+const List<String> httpErrorCodeCases = <String>[];
 
 /// Compile-time sentinel for the internal Preview2 TCP listener.
 final class NativeTcpListener {

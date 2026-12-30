@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:io' as io;
-import 'dart:typed_data';
 
-import '../../../component/model.dart';
 import '../../../component/async_values.dart';
-import '../../component/native_http.dart';
+import '../../../component/model.dart';
+import '../../../host/http.dart';
+import '../../../host/native/http.dart';
+import '../../component/http.dart' as http;
+import '../../component/values.dart' as wit;
 import '../http.dart';
-import '../http_error_codes.dart';
 
 /// Dart VM-backed WASI 0.3 HTTP host.
 final class WASIPreview3NativeHttpHost extends WASIPreview3HttpHost {
@@ -30,163 +31,79 @@ final class _NativeHttpBackend extends NativeHttpTransport
   _NativeHttpBackend(super.provided);
 
   @override
-  Future<WASIPreview3HttpResult<WASIPreview3HttpResponse>> handle(
+  Future<WASIHttpResult<WASIPreview3HttpResponse>> handle(
     WASIPreview3HttpRequest request,
   ) async {
-    if (!_timeoutsSupported(request.options)) {
+    if (!httpTimeoutsSupported(request.options)) {
       return _fail(request, 'configuration-error');
     }
-    final uri = _uriForRequest(request);
+    final uri = httpRequestUri(
+      request.scheme,
+      request.authority,
+      request.pathWithQuery,
+    );
     if (uri == null) {
       return _fail(request, 'HTTP-request-URI-invalid');
     }
-    return _send(request, uri);
-  }
-
-  Future<WASIPreview3HttpResult<WASIPreview3HttpResponse>> _send(
-    WASIPreview3HttpRequest request,
-    Uri uri,
-  ) async {
     final exchange = _NativeHttpExchange();
-    io.HttpClientRequest? ioRequest;
-    try {
-      final pendingOpen = client.openUrl(request.method.wireName, uri);
-      exchange.watchPendingRequest(pendingOpen);
-      var open = pendingOpen;
-      final connectTimeout = NativeHttpTransport.duration(
-        request.options?.connectTimeout,
-      );
-      if (connectTimeout != null) {
-        var timedOut = false;
-        open = pendingOpen.timeout(
-          connectTimeout,
-          onTimeout: () {
-            timedOut = true;
-            throw TimeoutException('connect-timeout');
-          },
+    final result = await exchange.send(
+      client: client,
+      uri: uri,
+      method: request.method,
+      headers: request.headers,
+      options: request.options,
+      writeBody: (target) => _writeRequestBody(target, request),
+      receive: (ioResponse, remainingFirstByteTimeout) {
+        request.completeTransmission(const WASIHttpResult<void>.ok(null));
+
+        final body = ComponentStream<int>(
+          'http-response-body',
+          maxBufferedElements: _responseBodyBufferSize,
+          onDrop: exchange.cancel,
+          onReadableDrop: exchange.cancel,
+        );
+        final trailers = ComponentFuture<ComponentValueData>(
+          'http-response-trailers',
+          onDrop: exchange.cancel,
         );
         unawaited(
-          pendingOpen.then<void>((lateRequest) {
-            if (timedOut) {
-              exchange.abortRequest(
-                lateRequest,
-                TimeoutException('connect-timeout'),
-              );
-            }
-          }, onError: (Object _, StackTrace _) {}),
-        );
-      }
-      ioRequest = await open;
-      if (!exchange.attachRequest(ioRequest)) {
-        return _fail(request, 'internal-error');
-      }
-      ioRequest.followRedirects = false;
-      for (final entry in request.headers.entries) {
-        ioRequest.headers.add(entry.name, String.fromCharCodes(entry.value));
-      }
-      final bodyResult = await _writeRequestBody(ioRequest, request);
-      if (!bodyResult.isOk) {
-        exchange.abortRequest(
-          ioRequest,
-          io.HttpException(bodyResult.errorCode!),
-        );
-        exchange.cancel();
-        return _fail(request, bodyResult.errorCode!);
-      }
-      final firstByteTimeout = NativeHttpTransport.duration(
-        request.options?.firstByteTimeout,
-      );
-      final firstByteStopwatch = firstByteTimeout == null
-          ? null
-          : (Stopwatch()..start());
-      var pendingResponse = ioRequest.close();
-      if (firstByteTimeout != null) {
-        pendingResponse = pendingResponse.timeout(
-          firstByteTimeout,
-          onTimeout: () => throw const _FirstByteTimeout(),
-        );
-      }
-      final ioResponse = await pendingResponse;
-      exchange.detachRequest(ioRequest);
-      ioRequest = null;
-      if (exchange.isCancelled) {
-        return _fail(request, 'internal-error');
-      }
-      request.completeTransmission(const WASIPreview3HttpResult<void>.ok(null));
-
-      final body = ComponentStream<int>(
-        'http-response-body',
-        maxBufferedElements: _responseBodyBufferSize,
-        onDrop: exchange.cancel,
-        onReadableDrop: exchange.cancel,
-      );
-      final trailers = ComponentFuture<ComponentValueData>(
-        'http-response-trailers',
-        onDrop: exchange.cancel,
-      );
-      final remainingFirstByteTimeout = firstByteTimeout == null
-          ? null
-          : _remaining(firstByteTimeout, firstByteStopwatch!.elapsed);
-      unawaited(
-        _pipeResponseBody(
-          ioResponse,
-          body,
-          trailers,
-          exchange,
-          firstByteTimeout: remainingFirstByteTimeout,
-          betweenBytesTimeout: NativeHttpTransport.duration(
-            request.options?.betweenBytesTimeout,
+          _pipeResponseBody(
+            ioResponse,
+            body,
+            trailers,
+            exchange,
+            firstByteTimeout: remainingFirstByteTimeout,
+            betweenBytesTimeout: NativeHttpTransport.duration(
+              request.options?.betweenBytesTimeout,
+            ),
           ),
-        ),
-      );
-      final response = WASIPreview3HttpResponse(
-        headers: WASIPreview3HttpFields(
-          entries: _responseHeaders(ioResponse.headers),
-          mutable: false,
-        ),
-        contents: body,
-        trailers: trailers,
-        onDrop: exchange.cancel,
-      )..statusCode = ioResponse.statusCode;
-      return WASIPreview3HttpResult<WASIPreview3HttpResponse>.ok(response);
-    } on _FirstByteTimeout catch (error, stackTrace) {
-      exchange.abortRequest(ioRequest, error, stackTrace);
-      exchange.cancel();
-      return _fail(request, 'HTTP-response-timeout');
-    } on TimeoutException catch (error, stackTrace) {
-      exchange.abortRequest(ioRequest, error, stackTrace);
-      exchange.cancel();
-      return _fail(request, 'connection-timeout');
-    } on io.HandshakeException catch (error, stackTrace) {
-      exchange.abortRequest(ioRequest, error, stackTrace);
-      exchange.cancel();
-      return _fail(request, 'TLS-protocol-error');
-    } on io.SocketException catch (error, stackTrace) {
-      exchange.abortRequest(ioRequest, error, stackTrace);
-      exchange.cancel();
-      return _fail(request, _socketHttpErrorCode(error));
-    } on io.HttpException catch (error, stackTrace) {
-      exchange.abortRequest(ioRequest, error, stackTrace);
-      exchange.cancel();
-      return _fail(request, 'HTTP-protocol-error');
-    } on Object catch (error, stackTrace) {
-      exchange.abortRequest(ioRequest, error, stackTrace);
-      exchange.cancel();
-      return _fail(request, 'internal-error');
-    }
+        );
+        final response = WASIPreview3HttpResponse(
+          headers: WASIHttpFields(
+            entries: httpResponseHeaders(ioResponse.headers),
+            mutable: false,
+          ),
+          contents: body,
+          trailers: trailers,
+          onDrop: exchange.cancel,
+        )..statusCode = ioResponse.statusCode;
+        return response;
+      },
+    );
+    return result.isOk ? result : _fail(request, result.errorCode!);
   }
 }
 
-WASIPreview3HttpResult<WASIPreview3HttpResponse> _fail(
+WASIHttpResult<WASIPreview3HttpResponse> _fail(
   WASIPreview3HttpRequest request,
   String error,
 ) {
-  request.completeTransmission(WASIPreview3HttpResult<void>.error(error));
+  request.completeTransmission(WASIHttpResult<void>.error(error));
   request.cancel();
-  return WASIPreview3HttpResult<WASIPreview3HttpResponse>.error(error);
+  return WASIHttpResult<WASIPreview3HttpResponse>.error(error);
 }
 
-Future<WASIPreview3HttpResult<void>> _writeRequestBody(
+Future<WASIHttpResult<void>> _writeRequestBody(
   io.HttpClientRequest request,
   WASIPreview3HttpRequest wasiRequest,
 ) async {
@@ -203,14 +120,14 @@ Future<WASIPreview3HttpResult<void>> _writeRequestBody(
     }
     final trailers = await wasiRequest.readTrailers();
     if (!trailers.isOk) {
-      return WASIPreview3HttpResult<void>.error(trailers.errorCode!);
+      return WASIHttpResult<void>.error(trailers.errorCode!);
     }
     if (trailers.value != null) {
-      return const WASIPreview3HttpResult<void>.error('HTTP-protocol-error');
+      return const WASIHttpResult<void>.error('HTTP-protocol-error');
     }
-    return const WASIPreview3HttpResult<void>.ok(null);
+    return const WASIHttpResult<void>.ok(null);
   } on Object {
-    return const WASIPreview3HttpResult<void>.error('internal-error');
+    return const WASIHttpResult<void>.error('internal-error');
   }
 }
 
@@ -236,7 +153,7 @@ Future<void> _pipeResponseBody(
           ? await iterator.moveNext()
           : await iterator.moveNext().timeout(
               timeout,
-              onTimeout: () => throw const _ResponseBodyTimeout(),
+              onTimeout: () => throw const HttpResponseTimeout(),
             );
       if (!hasNext) {
         break;
@@ -248,28 +165,13 @@ Future<void> _pipeResponseBody(
     body.writable.close();
     _completeTrailers(
       trailers,
-      _responseDeclaresTrailers(response) ? 'HTTP-protocol-error' : null,
+      responseDeclaresTrailers(response) ? 'HTTP-protocol-error' : null,
     );
-  } on _ResponseBodyTimeout {
+  } on Object catch (error) {
     exchange.detachResponse(iterator);
     await iterator.cancel();
     body.writable.close();
-    _completeTrailers(trailers, 'HTTP-response-timeout');
-  } on io.SocketException catch (error) {
-    exchange.detachResponse(iterator);
-    await iterator.cancel();
-    body.writable.close();
-    _completeTrailers(trailers, _socketHttpErrorCode(error));
-  } on io.HttpException {
-    exchange.detachResponse(iterator);
-    await iterator.cancel();
-    body.writable.close();
-    _completeTrailers(trailers, 'HTTP-protocol-error');
-  } on Object {
-    exchange.detachResponse(iterator);
-    await iterator.cancel();
-    body.writable.close();
-    _completeTrailers(trailers, 'internal-error');
+    _completeTrailers(trailers, httpTransportError(error));
   }
 }
 
@@ -297,99 +199,15 @@ void _completeTrailers(
     return;
   }
   trailers.writable.complete(
-    error == null ? _noTrailersResult() : _httpErrorResult(error),
+    error == null ? wit.ok(wit.none()) : http.errorCodeResult(error),
   );
 }
 
-ComponentValueData _noTrailersResult() {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.result,
-    rawBytes: Uint8List(0),
-    index: 0,
-    label: 'ok',
-    isOk: true,
-    associatedValue: ComponentValueData(
-      kind: ComponentValueDataKind.option,
-      rawBytes: Uint8List(0),
-      index: 0,
-      label: 'none',
-      isSome: false,
-    ),
-  );
-}
-
-ComponentValueData _httpErrorResult(String code) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.result,
-    rawBytes: Uint8List(0),
-    index: 1,
-    label: 'error',
-    isOk: false,
-    associatedValue: _httpErrorCode(code),
-  );
-}
-
-ComponentValueData _httpErrorCode(String code) {
-  var index = wasiPreview3HttpErrorCodeCases.indexOf(code);
-  if (index < 0) {
-    index = wasiPreview3HttpErrorCodeCases.indexOf('internal-error');
-  }
-  final label = wasiPreview3HttpErrorCodeCases[index];
-  return ComponentValueData(
-    kind: ComponentValueDataKind.variant,
-    rawBytes: Uint8List(0),
-    index: index,
-    label: label,
-    associatedValue: label == 'internal-error'
-        ? ComponentValueData(
-            kind: ComponentValueDataKind.option,
-            rawBytes: Uint8List(0),
-            index: 0,
-            label: 'none',
-            isSome: false,
-          )
-        : null,
-  );
-}
-
-final class _NativeHttpExchange {
-  io.HttpClientRequest? _request;
-  io.HttpClientRequest? _abortedRequest;
+final class _NativeHttpExchange extends NativeHttpExchange {
   StreamIterator<List<int>>? _response;
-  bool _cancelled = false;
-
-  bool get isCancelled => _cancelled;
-
-  void watchPendingRequest(Future<io.HttpClientRequest> pending) {
-    unawaited(
-      pending.then<void>((request) {
-        if (_cancelled) {
-          abortRequest(
-            request,
-            StateError('WASI HTTP exchange was abandoned.'),
-          );
-        }
-      }, onError: (Object _, StackTrace _) {}),
-    );
-  }
-
-  bool attachRequest(io.HttpClientRequest request) {
-    if (_cancelled) {
-      abortRequest(request, StateError('WASI HTTP exchange was abandoned.'));
-      return false;
-    }
-    _request = request;
-    return true;
-  }
-
-  void detachRequest(io.HttpClientRequest request) {
-    if (identical(_request, request)) {
-      _request = null;
-    }
-  }
 
   bool attachResponse(StreamIterator<List<int>> response) {
-    if (_cancelled) {
+    if (isCancelled) {
       unawaited(response.cancel());
       return false;
     }
@@ -403,31 +221,8 @@ final class _NativeHttpExchange {
     }
   }
 
-  void abortRequest(
-    io.HttpClientRequest? request,
-    Object error, [
-    StackTrace? stackTrace,
-  ]) {
-    if (request == null || identical(_abortedRequest, request)) {
-      return;
-    }
-    if (identical(_request, request)) {
-      _request = null;
-    }
-    _abortedRequest = request;
-    try {
-      request.abort(error, stackTrace);
-    } on Object {
-      // Preserve the original transport failure.
-    }
-  }
-
-  void cancel() {
-    if (_cancelled) {
-      return;
-    }
-    _cancelled = true;
-    abortRequest(_request, StateError('WASI HTTP exchange was abandoned.'));
+  @override
+  void cancelResponse() {
     final response = _response;
     _response = null;
     if (response != null) {
@@ -436,129 +231,4 @@ final class _NativeHttpExchange {
   }
 }
 
-final class _FirstByteTimeout implements Exception {
-  const _FirstByteTimeout();
-}
-
-final class _ResponseBodyTimeout implements Exception {
-  const _ResponseBodyTimeout();
-}
-
-Uri? _uriForRequest(WASIPreview3HttpRequest request) {
-  final scheme = request.scheme?.wireName.toLowerCase() ?? 'http';
-  if (scheme != 'http' && scheme != 'https') {
-    return null;
-  }
-  final authority = request.authority;
-  if (authority == null || authority.isEmpty) {
-    return null;
-  }
-  final path = request.pathWithQuery;
-  final normalizedPath = path == null || path.isEmpty
-      ? '/'
-      : path.startsWith('/')
-      ? path
-      : '/$path';
-  return Uri.tryParse('$scheme://$authority$normalizedPath');
-}
-
-List<WASIPreview3HttpFieldEntry> _responseHeaders(io.HttpHeaders headers) {
-  final entries = <WASIPreview3HttpFieldEntry>[];
-  headers.forEach((name, values) {
-    for (final value in values) {
-      entries.add(WASIPreview3HttpFieldEntry(name, value.codeUnits));
-    }
-  });
-  return entries;
-}
-
-bool _responseDeclaresTrailers(io.HttpClientResponse response) {
-  final declaration = response.headers[io.HttpHeaders.trailerHeader];
-  return declaration != null && declaration.isNotEmpty;
-}
-
-Duration _remaining(Duration timeout, Duration elapsed) {
-  final remaining = timeout - elapsed;
-  return remaining.isNegative ? Duration.zero : remaining;
-}
-
-bool _timeoutsSupported(WASIPreview3HttpRequestOptions? options) {
-  if (options == null) {
-    return true;
-  }
-  return <BigInt?>[
-    options.connectTimeout,
-    options.firstByteTimeout,
-    options.betweenBytesTimeout,
-  ].every(
-    (timeout) => timeout == null || timeout <= NativeHttpTransport.maxTimeout,
-  );
-}
-
-String _socketHttpErrorCode(io.SocketException error) {
-  final errorCode = error.osError?.errorCode;
-  if (errorCode != null) {
-    if (errorCode == _platformConnectionRefusedErrorCode) {
-      return 'connection-refused';
-    }
-    if (errorCode == _platformConnectionTimeoutErrorCode) {
-      return 'connection-timeout';
-    }
-    if (error.address == null && _isDnsErrorCode(errorCode)) {
-      return 'DNS-error';
-    }
-  }
-
-  final message = error.message.toLowerCase();
-  if (message.contains('refused')) {
-    return 'connection-refused';
-  }
-  if (message.contains('lookup') ||
-      message.contains('nodename') ||
-      message.contains('name resolution') ||
-      message.contains('host not found') ||
-      message.contains('no address associated')) {
-    return 'DNS-error';
-  }
-  if (message.contains('timed out')) {
-    return 'connection-timeout';
-  }
-  return 'destination-unavailable';
-}
-
 const int _responseBodyBufferSize = 64 * 1024;
-const Set<int> _linuxDnsErrorCodes = <int>{
-  -11,
-  -10,
-  -8,
-  -7,
-  -6,
-  -5,
-  -4,
-  -3,
-  -2,
-};
-const Set<int> _darwinDnsErrorCodes = <int>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
-const Set<int> _windowsDnsErrorCodes = <int>{11001, 11002, 11003, 11004};
-
-int get _platformConnectionRefusedErrorCode => io.Platform.isWindows
-    ? 10061
-    : io.Platform.isMacOS || io.Platform.isIOS
-    ? 61
-    : 111;
-
-int get _platformConnectionTimeoutErrorCode => io.Platform.isWindows
-    ? 10060
-    : io.Platform.isMacOS || io.Platform.isIOS
-    ? 60
-    : 110;
-
-bool _isDnsErrorCode(int errorCode) {
-  if (io.Platform.isWindows) {
-    return _windowsDnsErrorCodes.contains(errorCode);
-  }
-  if (io.Platform.isMacOS || io.Platform.isIOS) {
-    return _darwinDnsErrorCodes.contains(errorCode);
-  }
-  return _linuxDnsErrorCodes.contains(errorCode);
-}

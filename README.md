@@ -16,6 +16,7 @@ feature selection, instruction budgets or the same backend on every target.
 - [Provide Dart imports](#host-function-imports) and [inspect a module](#module-metadata)
 - [Run a component](#component-model) with your own imports
 - Embed a WASI [Preview1 command](#wasi-preview1), [0.2.12 command or proxy](#wasi-preview2), or [0.3.0–0.3.2 command or service](#wasi-preview3)
+- [See how Core, components and WASI fit together](doc/architecture.md)
 
 ## Installation
 
@@ -323,10 +324,10 @@ final proxyComponent = Component.decode(
 );
 final proxyHost = WASI.preview2();
 final request = WASIPreview2HttpIncomingRequest(
-  method: const WASIPreview2HttpMethod.standard('get'),
-  headers: WASIPreview2HttpFields(),
+  method: const WASIHttpMethod.standard('get'),
+  headers: WASIHttpFields(),
   pathWithQuery: '/',
-  scheme: const WASIPreview2HttpScheme.standard('HTTP'),
+  scheme: const WASIHttpScheme.standard('HTTP'),
   authority: 'example.test',
 );
 final response = await WASIPreview2ProxyRunner(proxyHost).handle(
@@ -381,9 +382,9 @@ final serviceHost = WASI.preview3();
 final serviceRunner = WASIPreview3ServiceRunner(serviceHost);
 try {
   final request = WASIPreview3HttpRequest.noTrailers(
-    headers: WASIPreview3HttpFields(),
+    headers: WASIHttpFields(),
   )
-    ..method = const WASIPreview3HttpMethod.standard('get')
+    ..method = const WASIHttpMethod.standard('get')
     ..pathWithQuery = '/';
   final result = await serviceRunner.handle(
     serviceComponent,
@@ -401,7 +402,7 @@ try {
     rethrow;
   }
   await response.completeTransmission(
-    const WASIPreview3HttpResult<void>.ok(null),
+    const WASIHttpResult<void>.ok(null),
   );
   await serviceRunner.settle();
 } finally {

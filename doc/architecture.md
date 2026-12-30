@@ -1,0 +1,68 @@
+# WASD architecture
+
+Choose the smallest entrypoint your application needs. Arrows show which
+runtime a layer uses and where it obtains host services.
+
+```mermaid
+flowchart TD
+  API("Public API") --> Core("WebAssembly Core")
+  API --> CM("Component Model")
+  API --> WASI("WASI")
+  WASI --> P1("Preview1")
+  WASI --> P2("Preview2")
+  WASI --> P3("Preview3")
+  P1 --> Core
+  P1 --> Host("Host Capabilities")
+  P2 --> CM
+  P2 --> Host
+  P3 --> CM
+  P3 --> Host
+  CM --> Core
+  Host --> Native("Native")
+  Host --> Node("Node.js")
+  Host --> Browser("Browser")
+```
+
+| Entrypoint | Responsibility |
+| --- | --- |
+| [wasm.dart](../lib/wasm.dart) | Compile and instantiate Core modules. Select the interpreter or the platform engine. A store owns link state and execution budgets. |
+| [component.dart](../lib/component.dart) | Decode and run components, bind WIT interfaces and manage canonical resources, streams and futures. Components can run without WASI. |
+| [wasi.dart](../lib/wasi.dart) | Select a host with `WASI.preview1()`, `WASI.preview2()` or `WASI.preview3()` and grant access to host services. |
+| [wasd.dart](../lib/wasd.dart) | Import all three entrypoints together. |
+
+## One execution path per binary format
+
+[Preview1](../lib/src/wasi/preview1/common/wasi.dart) binds Core functions.
+Its syscalls check guest memory, translate descriptors and return errno values.
+They do not need a component runtime.
+
+[Preview2](../lib/src/wasi/preview2/component_host.dart) and
+[Preview3](../lib/src/wasi/preview3/component_host.dart) bind WIT imports
+through the [Component Model](../lib/src/component). Each host defines its own
+resource identities. Sharing an HTTP field value between hosts does not make
+its integer handle valid in another table.
+
+The [command linker](../lib/src/wasi/component_runner.dart) resolves the
+interfaces a guest declares. A Preview3 component can import synchronous
+0.2.x CLI and I/O functions. Those bindings reuse its process settings,
+streams and handle budget. They grant no additional filesystem or network
+access.
+
+## Host services and versioned bindings
+
+[Host capabilities](../lib/src/host) provide data and operations independent
+of WIT and guest memory. [Component bindings](../lib/src/wasi/component)
+translate them into resource handles, variants and callbacks. Version-specific
+adapters implement the parts that differ. For example, a 0.2 random read
+requests an exact length while a 0.3 read specifies a maximum. An HTTP proxy
+uses pollable streams, while a service returns asynchronous streams and futures.
+
+Native Dart supplies system files and opt-in networking. Node.js can expose
+preopened directories through its filesystem module. Browsers use virtual
+files and Web Crypto. A network grant cannot add a missing platform service.
+See [host permissions](../README.md#component-host-permissions) and the
+[verification matrix](standards.md) for the supported subset.
+
+The [dependency test](../test/architecture_test.dart) checks imports, exports,
+conditional targets and parts. Core has no dependency on the other layers,
+the Component Model depends only on Core, and each Preview binds its own ABI.

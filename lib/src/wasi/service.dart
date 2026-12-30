@@ -1,5 +1,6 @@
-import '../component/native_runtime.dart';
 import '../component/model.dart';
+import '../component/native_runtime.dart';
+import '../host/http.dart';
 import '../wasm/store.dart';
 import 'component/versions.dart';
 import 'component_runner.dart';
@@ -26,7 +27,7 @@ final class WASIPreview3ServiceRunner {
 
   /// Instantiates [component] and invokes its exported async HTTP handler for
   /// [request].
-  Future<WASIPreview3HttpResult<WASIPreview3HttpResponse>> handle(
+  Future<WASIHttpResult<WASIPreview3HttpResponse>> handle(
     Component component,
     WASIPreview3HttpRequest request,
   ) async {
@@ -59,11 +60,11 @@ final class WASIPreview3ServiceRunner {
           );
         }
         if (!componentResultIsOk(result)) {
-          return WASIPreview3HttpResult<WASIPreview3HttpResponse>.error(
+          return WASIHttpResult<WASIPreview3HttpResponse>.error(
             _preview3HttpErrorCode(result.payload),
           );
         }
-        return WASIPreview3HttpResult<WASIPreview3HttpResponse>.ok(
+        return WASIHttpResult<WASIPreview3HttpResponse>.ok(
           host.httpHost.takeResponse(
             _componentResourceHandle(result.payload),
             retainResourceScope: true,
@@ -71,7 +72,7 @@ final class WASIPreview3ServiceRunner {
         );
       });
     } on WASIExit {
-      return const WASIPreview3HttpResult<WASIPreview3HttpResponse>.error(
+      return const WASIHttpResult<WASIPreview3HttpResponse>.error(
         'internal-error',
       );
     }

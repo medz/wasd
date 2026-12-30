@@ -4,9 +4,10 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/component/async_values.dart';
+import 'package:wasd/src/component/model.dart';
+import 'package:wasd/src/host/http.dart';
 import 'package:wasd/src/wasi/preview3/http.dart';
 import 'package:wasd/src/wasi/preview3/native/http.dart';
-import 'package:wasd/src/component/model.dart';
 
 void main() {
   test(
@@ -40,7 +41,7 @@ void main() {
       body.writable.close();
       final requestAndTransmission =
           host.imports['wasi:http/types@0.3.0.request.new']!(<Object?>[
-                host.insertFields(WASIPreview3HttpFields()),
+                host.insertFields(WASIHttpFields()),
                 _somePayload(body),
                 _trailersFuture(),
                 _none(),
@@ -119,9 +120,9 @@ void main() {
       final host = WASIPreview3NativeHttpHost();
       addTearDown(host.close);
       final trailerFields = host.insertFields(
-        WASIPreview3HttpFields(
-          entries: <WASIPreview3HttpFieldEntry>[
-            const WASIPreview3HttpFieldEntry('x-trailer', <int>[49]),
+        WASIHttpFields(
+          entries: <WASIHttpFieldEntry>[
+            const WASIHttpFieldEntry('x-trailer', <int>[49]),
           ],
         ),
       );
@@ -129,7 +130,7 @@ void main() {
       trailers.writable.complete(_ok(_some(_integer(trailerFields))));
       final created =
           host.imports['wasi:http/types@0.3.0.request.new']!(<Object?>[
-                host.insertFields(WASIPreview3HttpFields()),
+                host.insertFields(WASIHttpFields()),
                 _none(),
                 trailers,
                 _none(),
@@ -173,9 +174,9 @@ void main() {
       final created =
           host.imports['wasi:http/types@0.3.0.request.new']!(<Object?>[
                 host.insertFields(
-                  WASIPreview3HttpFields(
-                    entries: const <WASIPreview3HttpFieldEntry>[
-                      WASIPreview3HttpFieldEntry('content-length', <int>[50]),
+                  WASIHttpFields(
+                    entries: const <WASIHttpFieldEntry>[
+                      WASIHttpFieldEntry('content-length', <int>[50]),
                     ],
                   ),
                 ),
@@ -225,7 +226,7 @@ void main() {
     );
     final created =
         host.imports['wasi:http/types@0.3.0.request.new']!(<Object?>[
-              host.insertFields(WASIPreview3HttpFields()),
+              host.insertFields(WASIHttpFields()),
               _somePayload(body),
               _trailersFuture(),
               _none(),
@@ -263,7 +264,7 @@ void main() {
         ..close();
       final created =
           host.imports['wasi:http/types@0.3.0.request.new']!(<Object?>[
-                host.insertFields(WASIPreview3HttpFields()),
+                host.insertFields(WASIHttpFields()),
                 _somePayload(body.readable),
                 _trailersFuture(),
                 _none(),
@@ -299,8 +300,8 @@ void main() {
       );
       addTearDown(host.close);
       final request =
-          WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields())
-            ..scheme = const WASIPreview3HttpScheme.standard('HTTP')
+          WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields())
+            ..scheme = const WASIHttpScheme.standard('HTTP')
             ..authority = 'example.com';
       final sent = _result(
         await host.imports['wasi:http/client@0.3.0.send']!(<Object?>[
@@ -337,12 +338,12 @@ void main() {
       addTearDown(host.close);
       final request =
           WASIPreview3HttpRequest.noTrailers(
-              headers: WASIPreview3HttpFields(),
-              options: WASIPreview3HttpRequestOptions(
+              headers: WASIHttpFields(),
+              options: WASIHttpRequestOptions(
                 firstByteTimeout: BigInt.from(10 * 1000 * 1000),
               ),
             )
-            ..scheme = const WASIPreview3HttpScheme.standard('HTTP')
+            ..scheme = const WASIHttpScheme.standard('HTTP')
             ..authority = '127.0.0.1:${server.port}';
       final sent = _result(
         await host.imports['wasi:http/client@0.3.0.send']!(<Object?>[
@@ -374,8 +375,8 @@ void main() {
       final host = WASIPreview3NativeHttpHost();
       addTearDown(host.close);
       final request =
-          WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields())
-            ..scheme = const WASIPreview3HttpScheme.standard('HTTP')
+          WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields())
+            ..scheme = const WASIHttpScheme.standard('HTTP')
             ..authority = '127.0.0.1:${server.port}';
       final sent = _result(
         await host.imports['wasi:http/client@0.3.0.send']!(<Object?>[
@@ -418,13 +419,13 @@ void main() {
       addTearDown(host.close);
       final request =
           WASIPreview3HttpRequest.noTrailers(
-              headers: WASIPreview3HttpFields(),
-              options: WASIPreview3HttpRequestOptions(
+              headers: WASIHttpFields(),
+              options: WASIHttpRequestOptions(
                 firstByteTimeout: BigInt.from(1000 * 1000 * 1000),
                 betweenBytesTimeout: BigInt.from(10 * 1000 * 1000),
               ),
             )
-            ..scheme = const WASIPreview3HttpScheme.standard('HTTP')
+            ..scheme = const WASIHttpScheme.standard('HTTP')
             ..authority = '127.0.0.1:${server.port}';
       final sent = _result(
         await host.imports['wasi:http/client@0.3.0.send']!(<Object?>[
@@ -562,10 +563,9 @@ void main() {
 
 Future<String?> _sendFailureCode(io.SocketException error) async {
   final host = WASIPreview3NativeHttpHost(client: _ErrorHttpClient(error));
-  final request =
-      WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields())
-        ..scheme = const WASIPreview3HttpScheme.standard('HTTP')
-        ..authority = 'example.test';
+  final request = WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields())
+    ..scheme = const WASIHttpScheme.standard('HTTP')
+    ..authority = 'example.test';
   final sent = _result(
     await host.imports['wasi:http/client@0.3.0.send']!(<Object?>[
       host.insertRequest(request),

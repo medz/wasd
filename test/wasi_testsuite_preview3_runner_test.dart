@@ -279,11 +279,11 @@ print(json.dumps(payload))
       final responseBody = ComponentStream<int>('runner-response');
       responseBody.writable.writeAll(requestBody);
       responseBody.writable.close();
-      return WASIPreview3HttpResult<WASIPreview3HttpResponse>.ok(
+      return WASIHttpResult<WASIPreview3HttpResponse>.ok(
         WASIPreview3HttpResponse.noTrailers(
-          headers: WASIPreview3HttpFields(
-            entries: const <WASIPreview3HttpFieldEntry>[
-              WASIPreview3HttpFieldEntry('x-service', <int>[111, 107]),
+          headers: WASIHttpFields(
+            entries: const <WASIHttpFieldEntry>[
+              WASIHttpFieldEntry('x-service', <int>[111, 107]),
             ],
           ),
           contents: responseBody,
@@ -326,7 +326,7 @@ print(json.dumps(payload))
       'runner-unobserved-transmission',
     );
     final response = WASIPreview3HttpResponse(
-      headers: WASIPreview3HttpFields(),
+      headers: WASIHttpFields(),
       trailers: _completedNoTrailers(),
       transmissionResult: transmission,
     );
@@ -354,7 +354,7 @@ print(json.dumps(payload))
         'runner-failing-transmission',
       );
       final response = WASIPreview3HttpResponse(
-        headers: WASIPreview3HttpFields(),
+        headers: WASIHttpFields(),
         contents: body,
         trailers: ComponentFuture<ComponentValueData>('unused-trailers'),
         transmissionResult: transmission,
@@ -384,7 +384,7 @@ print(json.dumps(payload))
         'runner-ordered-failure-transmission',
       );
       final response = WASIPreview3HttpResponse(
-        headers: WASIPreview3HttpFields(),
+        headers: WASIHttpFields(),
         contents: body,
         trailers: ComponentFuture<ComponentValueData>(
           'runner-ordered-failure-trailers',
@@ -417,7 +417,7 @@ print(json.dumps(payload))
       'runner-timeout-transmission',
     );
     final response = WASIPreview3HttpResponse(
-      headers: WASIPreview3HttpFields(),
+      headers: WASIHttpFields(),
       contents: ComponentStream<int>('runner-stalled-response'),
       trailers: ComponentFuture<ComponentValueData>('unused-trailers'),
       transmissionResult: transmission,
@@ -444,7 +444,7 @@ print(json.dumps(payload))
     );
     body.writable.write(7);
     final response = WASIPreview3HttpResponse.noTrailers(
-      headers: WASIPreview3HttpFields(),
+      headers: WASIHttpFields(),
       contents: body,
     );
 
@@ -471,7 +471,7 @@ print(json.dumps(payload))
     });
     addTearDown(timer.cancel);
     final response = WASIPreview3HttpResponse(
-      headers: WASIPreview3HttpFields(),
+      headers: WASIHttpFields(),
       contents: body,
       trailers: ComponentFuture<ComponentValueData>('unused-trailers'),
     );
@@ -498,7 +498,7 @@ print(json.dumps(payload))
       'runner-close-timeout-transmission',
     );
     final response = WASIPreview3HttpResponse(
-      headers: WASIPreview3HttpFields(),
+      headers: WASIHttpFields(),
       trailers: _completedNoTrailers(),
       transmissionResult: transmission,
     );
@@ -527,7 +527,7 @@ print(json.dumps(payload))
       'runner-trailers-timeout-transmission',
     );
     final response = WASIPreview3HttpResponse(
-      headers: WASIPreview3HttpFields(),
+      headers: WASIHttpFields(),
       trailers: ComponentFuture<ComponentValueData>('runner-pending-trailers'),
       transmissionResult: transmission,
     );
@@ -554,13 +554,13 @@ print(json.dumps(payload))
     trailers.writable.complete(_ok(_some(_integerValue(1))));
     var trailersTaken = 0;
     final response = WASIPreview3HttpResponse(
-      headers: WASIPreview3HttpFields(),
+      headers: WASIHttpFields(),
       trailers: trailers,
       transmissionResult: transmission,
       takeTrailers: (handle) {
         expect(handle, 1);
         trailersTaken++;
-        return WASIPreview3HttpFields();
+        return WASIHttpFields();
       },
     );
     final transmissionError = _transmissionErrorLabel(transmission);

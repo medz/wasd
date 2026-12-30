@@ -3,11 +3,12 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/component/async_values.dart';
-import 'package:wasd/src/wasi/component/standard_wit.dart';
+import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/component/wit_document.dart';
+import 'package:wasd/src/host/http.dart';
+import 'package:wasd/src/wasi/component/standard_wit.dart';
 import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/wasi/preview3/http.dart';
-import 'package:wasd/src/component/model.dart';
 
 void main() {
   test(
@@ -16,10 +17,8 @@ void main() {
       final host = WASIPreview3HttpHost();
       final owner = host.insertRequest(
         WASIPreview3HttpRequest.noTrailers(
-          headers: WASIPreview3HttpFields(),
-          options: WASIPreview3HttpRequestOptions(
-            connectTimeout: BigInt.from(42),
-          ),
+          headers: WASIHttpFields(),
+          options: WASIHttpRequestOptions(connectTimeout: BigInt.from(42)),
         ),
       );
       final call = host.table.createBorrowCallScope();
@@ -34,7 +33,7 @@ void main() {
       expect(() => host.table.drop(type, owner), throwsStateError);
       final optionsType = host.canonicalResourceType('request-options')!;
       final options =
-          host.table.get(optionsType, child) as WASIPreview3HttpRequestOptions;
+          host.table.get(optionsType, child) as WASIHttpRequestOptions;
       expect(options.connectTimeout, BigInt.from(42));
       host.table.drop(optionsType, child);
       host.table.drop(type, owner);
@@ -49,9 +48,9 @@ void main() {
         'borrowed HTTP ${response ? 'response' : 'request'} headers outlive the call ($chained)',
         () async {
           final host = WASIPreview3HttpHost();
-          final headers = WASIPreview3HttpFields(
+          final headers = WASIHttpFields(
             entries: [
-              WASIPreview3HttpFieldEntry('x-borrow', [42]),
+              WASIHttpFieldEntry('x-borrow', [42]),
             ],
           );
           final owner = response
@@ -77,8 +76,7 @@ void main() {
           )!;
           expect(() => host.table.drop(type, owner), throwsStateError);
           final fieldsType = host.canonicalResourceType('fields')!;
-          final fields =
-              host.table.get(fieldsType, child) as WASIPreview3HttpFields;
+          final fields = host.table.get(fieldsType, child) as WASIHttpFields;
           expect(fields.values('x-borrow'), [
             [42],
           ]);
@@ -147,7 +145,7 @@ void main() {
         <String?>['X-Test', 'x-test'],
       );
 
-      final appended = host.insertFields(WASIPreview3HttpFields());
+      final appended = host.insertFields(WASIHttpFields());
       for (final (name, value) in <(String, List<int>)>[
         ('foo', <int>[49]),
         ('FOO', <int>[50]),
@@ -181,9 +179,9 @@ void main() {
       () {
         final host = WASIPreview3HttpHost();
         final fields = host.insertFields(
-          WASIPreview3HttpFields(
-            entries: <WASIPreview3HttpFieldEntry>[
-              const WASIPreview3HttpFieldEntry('X-Test', <int>[49]),
+          WASIHttpFields(
+            entries: <WASIHttpFieldEntry>[
+              const WASIHttpFieldEntry('X-Test', <int>[49]),
             ],
           ),
         );
@@ -199,9 +197,9 @@ void main() {
 
         final request = host.insertRequest(
           WASIPreview3HttpRequest.noTrailers(
-            headers: WASIPreview3HttpFields(
-              entries: <WASIPreview3HttpFieldEntry>[
-                const WASIPreview3HttpFieldEntry('X-Locked', <int>[49]),
+            headers: WASIHttpFields(
+              entries: <WASIHttpFieldEntry>[
+                const WASIHttpFieldEntry('X-Locked', <int>[49]),
               ],
             ),
           ),
@@ -233,7 +231,7 @@ void main() {
       final host = WASIPreview3HttpHost(
         maximumRequestTimeoutNanos: BigInt.from(1000),
       );
-      final fields = host.insertFields(WASIPreview3HttpFields());
+      final fields = host.insertFields(WASIHttpFields());
       final options =
           host.imports['wasi:http/types@0.3.0.request-options.constructor']!(
                 const <Object?>[],
@@ -285,13 +283,13 @@ void main() {
     test('drops unread owned request and response trailers', () async {
       final host = WASIPreview3HttpHost();
 
-      final requestTrailers = host.insertFields(WASIPreview3HttpFields());
+      final requestTrailers = host.insertFields(WASIHttpFields());
       final requestTrailerFuture = ComponentFuture<ComponentValueData>(
         'request-trailers',
       )..writable.complete(_ok(_some(_integer(requestTrailers))));
       final requestCreated =
           host.imports['wasi:http/types@0.3.0.request.new']!(<Object?>[
-                host.insertFields(WASIPreview3HttpFields()),
+                host.insertFields(WASIHttpFields()),
                 _none(),
                 requestTrailerFuture,
                 _none(),
@@ -305,13 +303,13 @@ void main() {
       );
       expect(host.table.contains(requestTrailers), isFalse);
 
-      final responseTrailers = host.insertFields(WASIPreview3HttpFields());
+      final responseTrailers = host.insertFields(WASIHttpFields());
       final responseTrailerFuture = ComponentFuture<ComponentValueData>(
         'response-trailers',
       )..writable.complete(_ok(_some(_integer(responseTrailers))));
       final responseCreated =
           host.imports['wasi:http/types@0.3.0.response.new']!(<Object?>[
-                host.insertFields(WASIPreview3HttpFields()),
+                host.insertFields(WASIHttpFields()),
                 _none(),
                 responseTrailerFuture,
               ])!
@@ -331,9 +329,9 @@ void main() {
       () async {
         final host = WASIPreview3HttpHost();
         final trailersHandle = host.insertFields(
-          WASIPreview3HttpFields(
-            entries: const <WASIPreview3HttpFieldEntry>[
-              WASIPreview3HttpFieldEntry('x-trailer', <int>[111, 107]),
+          WASIHttpFields(
+            entries: const <WASIHttpFieldEntry>[
+              WASIHttpFieldEntry('x-trailer', <int>[111, 107]),
             ],
           ),
         );
@@ -342,7 +340,7 @@ void main() {
         )..writable.complete(_ok(_some(_integer(trailersHandle))));
         final created =
             host.imports['wasi:http/types@0.3.0.response.new']!(<Object?>[
-                  host.insertFields(WASIPreview3HttpFields()),
+                  host.insertFields(WASIHttpFields()),
                   _none(),
                   trailers,
                 ])!
@@ -384,7 +382,7 @@ void main() {
           host.table.runScoped(() {
             final handle = host.insertResponse(
               WASIPreview3HttpResponse(
-                headers: WASIPreview3HttpFields(),
+                headers: WASIHttpFields(),
                 contents: body,
                 trailers: trailers,
                 onDrop: () => responseDrops++,
@@ -409,7 +407,7 @@ void main() {
       final body = ComponentStream<int>('request-body');
       body.writable.writeAll(<int>[1, 2, 3]);
       body.writable.close();
-      final fields = host.insertFields(WASIPreview3HttpFields());
+      final fields = host.insertFields(WASIHttpFields());
       final created =
           host.imports['wasi:http/types@0.3.0.request.new']!(<Object?>[
                 fields,
@@ -551,7 +549,7 @@ void main() {
       test('observes and drops a $outcome request handling result', () async {
         final host = WASIPreview3HttpHost();
         final request = host.insertRequest(
-          WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields()),
+          WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
         );
         var drops = 0;
         final handled = ComponentFuture<ComponentValueData>(
@@ -579,9 +577,7 @@ void main() {
       test('observes and drops a $outcome response handling result', () async {
         final host = WASIPreview3HttpHost();
         final response = host.insertResponse(
-          WASIPreview3HttpResponse.noTrailers(
-            headers: WASIPreview3HttpFields(),
-          ),
+          WASIPreview3HttpResponse.noTrailers(headers: WASIHttpFields()),
         );
         var drops = 0;
         final handled = ComponentFuture<ComponentValueData>(
@@ -617,7 +613,7 @@ void main() {
           );
           final response = host.insertResponse(
             WASIPreview3HttpResponse(
-              headers: WASIPreview3HttpFields(),
+              headers: WASIHttpFields(),
               trailers: _trailersFuture(),
               transmissionResult: transmission,
               onDrop: () => throw StateError('response drop callback failed'),
@@ -658,7 +654,7 @@ void main() {
       await runZonedGuarded<Future<void>>(() async {
         final host = WASIPreview3HttpHost();
         final request = host.insertRequest(
-          WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields()),
+          WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
         );
         final requestHandled = ComponentFuture<ComponentValueData>(
           'throwing-request-handling-result',
@@ -671,9 +667,7 @@ void main() {
         await requestHandled.writable.completeWhenRead(_unitOk());
 
         final response = host.insertResponse(
-          WASIPreview3HttpResponse.noTrailers(
-            headers: WASIPreview3HttpFields(),
-          ),
+          WASIPreview3HttpResponse.noTrailers(headers: WASIHttpFields()),
         );
         final responseHandled = ComponentFuture<ComponentValueData>(
           'throwing-response-handling-result',
@@ -704,9 +698,9 @@ void main() {
       final created =
           host.imports['wasi:http/types@0.3.0.request.new']!(<Object?>[
                 host.insertFields(
-                  WASIPreview3HttpFields(
-                    entries: <WASIPreview3HttpFieldEntry>[
-                      const WASIPreview3HttpFieldEntry('x-child', <int>[49]),
+                  WASIHttpFields(
+                    entries: <WASIHttpFieldEntry>[
+                      const WASIHttpFieldEntry('x-child', <int>[49]),
                     ],
                   ),
                 ),
@@ -770,7 +764,7 @@ void main() {
       body.writable.close();
       final created =
           host.imports['wasi:http/types@0.3.0.response.new']!(<Object?>[
-                host.insertFields(WASIPreview3HttpFields()),
+                host.insertFields(WASIHttpFields()),
                 _somePayload(body),
                 _trailersFuture(),
               ])!
@@ -826,7 +820,7 @@ void main() {
       final trailers = _trailersFuture();
       final created =
           host.imports['wasi:http/types@0.3.0.response.new']!(<Object?>[
-                host.insertFields(WASIPreview3HttpFields()),
+                host.insertFields(WASIHttpFields()),
                 _somePayload(source),
                 trailers,
               ])!
@@ -911,7 +905,7 @@ void main() {
       final host = WASIPreview3HttpHost();
       final request = host.insertRequest(
         WASIPreview3HttpRequest.noTrailers(
-          headers: WASIPreview3HttpFields(),
+          headers: WASIHttpFields(),
           onDrop: () => drops++,
         ),
       );
@@ -942,7 +936,7 @@ world test {
       stream.writable.close();
       final created =
           program.invokeImport('wasi:http/types@0.3.0.request.new', <Object?>[
-                http.insertFields(WASIPreview3HttpFields()),
+                http.insertFields(WASIHttpFields()),
                 _somePayload(stream),
                 _trailersFuture(),
                 _none(),
@@ -1000,20 +994,20 @@ final class _RecordingBackend implements WASIPreview3HttpBackend {
   WASIPreview3HttpRequest? request;
 
   @override
-  FutureOr<WASIPreview3HttpResult<WASIPreview3HttpResponse>> handle(
+  FutureOr<WASIHttpResult<WASIPreview3HttpResponse>> handle(
     WASIPreview3HttpRequest request,
   ) {
     this.request = request;
-    request.completeTransmission(const WASIPreview3HttpResult<void>.ok(null));
+    request.completeTransmission(const WASIHttpResult<void>.ok(null));
     final response = WASIPreview3HttpResponse.noTrailers(
-      headers: WASIPreview3HttpFields(),
+      headers: WASIHttpFields(),
     )..statusCode = status;
-    return WASIPreview3HttpResult<WASIPreview3HttpResponse>.ok(response);
+    return WASIHttpResult<WASIPreview3HttpResponse>.ok(response);
   }
 }
 
 WASIPreview3HttpRequest _outgoingRequest(String authority) {
-  return WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields())
+  return WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields())
     ..authority = authority;
 }
 

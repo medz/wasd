@@ -32,9 +32,9 @@ void main() {
           final result = await runner.handle(
             guest,
             WASIPreview3HttpRequest.noTrailers(
-              headers: WASIPreview3HttpFields(
+              headers: WASIHttpFields(
                 entries: [
-                  WASIPreview3HttpFieldEntry('x-test', [call]),
+                  WASIHttpFieldEntry('x-test', [call]),
                 ],
               ),
               onDrop: () => dropped++,
@@ -58,7 +58,7 @@ void main() {
             [id],
           ]);
           await response.completeTransmission(
-            const WASIPreview3HttpResult<void>.ok(null),
+            const WASIHttpResult<void>.ok(null),
           );
         }
         await runner.settle();

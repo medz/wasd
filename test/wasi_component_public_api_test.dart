@@ -14,8 +14,8 @@ void main() {
       expect(const LinkedComponent(), isNotNull);
     });
 
-    test('keeps the Preview3 HTTP error-code table internal', () {
-      expect(wasiPreview3HttpErrorCodeCases, isEmpty);
+    test('keeps the HTTP error-code table internal', () {
+      expect(httpErrorCodeCases, isEmpty);
     });
 
     test('keeps native Preview2 socket helpers internal', () {

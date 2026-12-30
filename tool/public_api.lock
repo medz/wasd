@@ -1289,6 +1289,59 @@ final class WASIFilesystemTimestampUpdate
   final BigInt? accessTimeNanos
   final BigInt? modificationTimeNanos
 
+WASIHttpFieldEntry [wasd, wasi]
+final class WASIHttpFieldEntry
+  const WASIHttpFieldEntry(String name, List<int> value)
+  final List<int> value
+  final String name
+
+WASIHttpFields [wasd, wasi]
+final class WASIHttpFields
+  List<List<int>> values(String name)
+  List<WASIHttpFieldEntry> get entries
+  String? append(String name, List<int> value, {bool preserveCase = false})
+  String? delete(String name)
+  String? set(String name, List<List<int>> values)
+  WASIHttpFields immutableClone()
+  WASIHttpFields mutableClone()
+  WASIHttpFields({List<WASIHttpFieldEntry> entries = const <WASIHttpFieldEntry>[], bool mutable = true})
+  bool has(String name)
+  final bool mutable
+
+WASIHttpMethod [wasd, wasi]
+final class WASIHttpMethod
+  String get wireName
+  const WASIHttpMethod.other(String value)
+  const WASIHttpMethod.standard(String label)
+  final String label
+  final String? other
+
+WASIHttpRequestOptions [wasd, wasi]
+final class WASIHttpRequestOptions
+  BigInt? betweenBytesTimeout
+  BigInt? connectTimeout
+  BigInt? firstByteTimeout
+  WASIHttpRequestOptions immutableClone()
+  WASIHttpRequestOptions mutableClone()
+  WASIHttpRequestOptions({BigInt? connectTimeout, BigInt? firstByteTimeout, BigInt? betweenBytesTimeout, bool mutable = true})
+  final bool mutable
+
+WASIHttpResult [wasd, wasi]
+final class WASIHttpResult<T>
+  bool get isOk
+  const WASIHttpResult<T>.error(String errorCode)
+  const WASIHttpResult<T>.ok(T value)
+  final String? errorCode
+  final T? value
+
+WASIHttpScheme [wasd, wasi]
+final class WASIHttpScheme
+  String get wireName
+  const WASIHttpScheme.other(String value)
+  const WASIHttpScheme.standard(String label)
+  final String label
+  final String? other
+
 WASINetworkAccess [wasd, wasi]
 enum WASINetworkAccess
   values: sockets, http
@@ -1411,39 +1464,20 @@ base class WASIPreview2FilesystemHost
 WASIPreview2HttpBackend [wasd, wasi]
 abstract interface class WASIPreview2HttpBackend
   WASIPreview2HttpBackend()
-  abstract WASIPreview2HttpResult<WASIPreview2HttpFutureIncomingResponse> handle(WASIPreview2HttpOutgoingRequest request, WASIPreview2HttpRequestOptions? options)
-
-WASIPreview2HttpFieldEntry [wasd, wasi]
-final class WASIPreview2HttpFieldEntry
-  const WASIPreview2HttpFieldEntry(String name, List<int> value)
-  final List<int> value
-  final String name
-
-WASIPreview2HttpFields [wasd, wasi]
-final class WASIPreview2HttpFields
-  List<List<int>> values(String name)
-  List<WASIPreview2HttpFieldEntry> get entries
-  String? append(String name, List<int> value)
-  String? delete(String name)
-  String? set(String name, List<List<int>> values)
-  WASIPreview2HttpFields immutableClone()
-  WASIPreview2HttpFields mutableClone()
-  WASIPreview2HttpFields({List<WASIPreview2HttpFieldEntry> entries = const <WASIPreview2HttpFieldEntry>[], bool mutable = true})
-  bool has(String name)
-  final bool mutable
+  abstract WASIHttpResult<WASIPreview2HttpFutureIncomingResponse> handle(WASIPreview2HttpOutgoingRequest request, WASIHttpRequestOptions? options)
 
 WASIPreview2HttpFutureIncomingResponse [wasd, wasi]
 final class WASIPreview2HttpFutureIncomingResponse
   Future<void> waitReady()
-  WASIPreview2HttpFutureIncomingResponse(Future<WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse>> future, {void Function()? onDrop})
-  WASIPreview2HttpFutureIncomingResponse.completed(WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse> result)
+  WASIPreview2HttpFutureIncomingResponse(Future<WASIHttpResult<WASIPreview2HttpIncomingResponse>> future, {void Function()? onDrop})
+  WASIPreview2HttpFutureIncomingResponse.completed(WASIHttpResult<WASIPreview2HttpIncomingResponse> result)
   bool get isReady
 
 WASIPreview2HttpFutureTrailers [wasd, wasi]
 final class WASIPreview2HttpFutureTrailers
   Future<void> waitReady()
-  WASIPreview2HttpFutureTrailers(Future<WASIPreview2HttpResult<WASIPreview2HttpFields?>> future)
-  WASIPreview2HttpFutureTrailers.completed(WASIPreview2HttpResult<WASIPreview2HttpFields?> result)
+  WASIPreview2HttpFutureTrailers(Future<WASIHttpResult<WASIHttpFields?>> future)
+  WASIPreview2HttpFutureTrailers.completed(WASIHttpResult<WASIHttpFields?> result)
   bool get isReady
 
 WASIPreview2HttpHost [wasd, wasi]
@@ -1454,7 +1488,7 @@ base class WASIPreview2HttpHost
   final WASIPreview2HttpBackend backend
   final WASIPreview2PollHost pollHost
   final WASIPreview2StreamsHost streamsHost
-  int insertFields(WASIPreview2HttpFields fields)
+  int insertFields(WASIHttpFields fields)
   int insertIncomingRequest(WASIPreview2HttpIncomingRequest request)
   int insertResponseOutparam(WASIPreview2HttpResponseOutparam outparam)
   late final Map<String, WitAdapterCallback> imports
@@ -1469,42 +1503,34 @@ final class WASIPreview2HttpIncomingBody
 WASIPreview2HttpIncomingRequest [wasd, wasi]
 final class WASIPreview2HttpIncomingRequest
   WASIPreview2HttpIncomingBody? consume()
-  WASIPreview2HttpIncomingRequest({required WASIPreview2HttpMethod method, required WASIPreview2HttpFields headers, String? pathWithQuery, WASIPreview2HttpScheme? scheme, String? authority, WASIPreview2HttpIncomingBody? body})
+  WASIPreview2HttpIncomingRequest({required WASIHttpMethod method, required WASIHttpFields headers, String? pathWithQuery, WASIHttpScheme? scheme, String? authority, WASIPreview2HttpIncomingBody? body})
   final String? authority
   final String? pathWithQuery
-  final WASIPreview2HttpFields headers
-  final WASIPreview2HttpMethod method
-  final WASIPreview2HttpScheme? scheme
+  final WASIHttpFields headers
+  final WASIHttpMethod method
+  final WASIHttpScheme? scheme
 
 WASIPreview2HttpIncomingResponse [wasd, wasi]
 final class WASIPreview2HttpIncomingResponse
   WASIPreview2HttpIncomingBody? consume()
-  WASIPreview2HttpIncomingResponse({required int status, required WASIPreview2HttpFields headers, required WASIPreview2HttpIncomingBody body})
-  final WASIPreview2HttpFields headers
+  WASIPreview2HttpIncomingResponse({required int status, required WASIHttpFields headers, required WASIPreview2HttpIncomingBody body})
+  final WASIHttpFields headers
   final int status
 
 WASIPreview2HttpInformationalResponse [wasd, wasi]
 final class WASIPreview2HttpInformationalResponse
-  const WASIPreview2HttpInformationalResponse({required int status, required WASIPreview2HttpFields headers})
-  final WASIPreview2HttpFields headers
+  const WASIPreview2HttpInformationalResponse({required int status, required WASIHttpFields headers})
+  final WASIHttpFields headers
   final int status
-
-WASIPreview2HttpMethod [wasd, wasi]
-final class WASIPreview2HttpMethod
-  String get wireName
-  const WASIPreview2HttpMethod.other(String value)
-  const WASIPreview2HttpMethod.standard(String label)
-  final String label
-  final String? other
 
 WASIPreview2HttpOutgoingBody [wasd, wasi]
 final class WASIPreview2HttpOutgoingBody
-  Future<WASIPreview2HttpResult<void>> get done
+  Future<WASIHttpResult<void>> get done
   List<int> get bytes
   Stream<List<int>> get chunks
-  WASIPreview2HttpFields? get trailers
+  WASIHttpFields? get trailers
+  WASIHttpResult<void> finish(WASIHttpFields? trailers)
   WASIPreview2HttpOutgoingBody({BigInt? contentLength})
-  WASIPreview2HttpResult<void> finish(WASIPreview2HttpFields? trailers)
   WASIPreview2OutputStream? takeStream()
   bool get isFinished
   void rejectTrailersWith(String errorCode)
@@ -1513,51 +1539,28 @@ WASIPreview2HttpOutgoingRequest [wasd, wasi]
 final class WASIPreview2HttpOutgoingRequest
   String? authority
   String? pathWithQuery
-  WASIPreview2HttpMethod method
+  WASIHttpMethod method
+  WASIHttpScheme? scheme
   WASIPreview2HttpOutgoingBody? get bodyResource
   WASIPreview2HttpOutgoingBody? takeBody()
-  WASIPreview2HttpOutgoingRequest(WASIPreview2HttpFields headers)
-  WASIPreview2HttpScheme? scheme
-  final WASIPreview2HttpFields headers
+  WASIPreview2HttpOutgoingRequest(WASIHttpFields headers)
+  final WASIHttpFields headers
 
 WASIPreview2HttpOutgoingResponse [wasd, wasi]
 final class WASIPreview2HttpOutgoingResponse
   WASIPreview2HttpOutgoingBody? get bodyResource
   WASIPreview2HttpOutgoingBody? takeBody()
-  WASIPreview2HttpOutgoingResponse(WASIPreview2HttpFields headers)
-  final WASIPreview2HttpFields headers
+  WASIPreview2HttpOutgoingResponse(WASIHttpFields headers)
+  final WASIHttpFields headers
   int statusCode
-
-WASIPreview2HttpRequestOptions [wasd, wasi]
-final class WASIPreview2HttpRequestOptions
-  BigInt? betweenBytesTimeout
-  BigInt? connectTimeout
-  BigInt? firstByteTimeout
-  WASIPreview2HttpRequestOptions()
 
 WASIPreview2HttpResponseOutparam [wasd, wasi]
 final class WASIPreview2HttpResponseOutparam
   List<WASIPreview2HttpInformationalResponse> get informationalResponses
+  WASIHttpResult<WASIPreview2HttpOutgoingResponse>? get response
+  WASIHttpResult<void> sendInformational(int status, WASIHttpFields headers)
   WASIPreview2HttpResponseOutparam()
-  WASIPreview2HttpResult<WASIPreview2HttpOutgoingResponse>? get response
-  WASIPreview2HttpResult<void> sendInformational(int status, WASIPreview2HttpFields headers)
-  bool set(WASIPreview2HttpResult<WASIPreview2HttpOutgoingResponse> response)
-
-WASIPreview2HttpResult [wasd, wasi]
-final class WASIPreview2HttpResult<T>
-  bool get isOk
-  const WASIPreview2HttpResult<T>.error(String errorCode)
-  const WASIPreview2HttpResult<T>.ok(T value)
-  final String? errorCode
-  final T? value
-
-WASIPreview2HttpScheme [wasd, wasi]
-final class WASIPreview2HttpScheme
-  String get wireName
-  const WASIPreview2HttpScheme.other(String value)
-  const WASIPreview2HttpScheme.standard(String label)
-  final String label
-  final String? other
+  bool set(WASIHttpResult<WASIPreview2HttpOutgoingResponse> response)
 
 WASIPreview2IncomingDatagram [wasd, wasi]
 final class WASIPreview2IncomingDatagram
@@ -1759,7 +1762,7 @@ abstract interface class WASIPreview2UdpBinding
 
 WASIPreview2UnsupportedHttpBackend [wasd, wasi]
 final class WASIPreview2UnsupportedHttpBackend implements WASIPreview2HttpBackend
-  WASIPreview2HttpResult<WASIPreview2HttpFutureIncomingResponse> handle(WASIPreview2HttpOutgoingRequest request, WASIPreview2HttpRequestOptions? options)
+  WASIHttpResult<WASIPreview2HttpFutureIncomingResponse> handle(WASIPreview2HttpOutgoingRequest request, WASIHttpRequestOptions? options)
   const WASIPreview2UnsupportedHttpBackend()
 
 WASIPreview2UnsupportedSocketsBackend [wasd, wasi]
@@ -1816,13 +1819,7 @@ base class WASIPreview3FilesystemHost
 WASIPreview3HttpBackend [wasd, wasi]
 abstract interface class WASIPreview3HttpBackend
   WASIPreview3HttpBackend()
-  abstract FutureOr<WASIPreview3HttpResult<WASIPreview3HttpResponse>> handle(WASIPreview3HttpRequest request)
-
-WASIPreview3HttpFieldEntry [wasd, wasi]
-typedef WASIPreview3HttpFieldEntry = WASIPreview2HttpFieldEntry
-
-WASIPreview3HttpFields [wasd, wasi]
-typedef WASIPreview3HttpFields = WASIPreview2HttpFields
+  abstract FutureOr<WASIHttpResult<WASIPreview3HttpResponse>> handle(WASIPreview3HttpRequest request)
 
 WASIPreview3HttpHost [wasd, wasi]
 base class WASIPreview3HttpHost
@@ -1832,63 +1829,39 @@ base class WASIPreview3HttpHost
   final ComponentResourceTable table
   final WASIPreview3HttpBackend clientBackend
   final WASIPreview3HttpBackend handlerBackend
-  int insertFields(WASIPreview3HttpFields fields)
+  int insertFields(WASIHttpFields fields)
   int insertRequest(WASIPreview3HttpRequest request)
   int insertResponse(WASIPreview3HttpResponse response)
   late final Map<String, WitAdapterCallback> imports
   void close({bool force = false})
 
-WASIPreview3HttpMethod [wasd, wasi]
-typedef WASIPreview3HttpMethod = WASIPreview2HttpMethod
-
 WASIPreview3HttpRequest [wasd, wasi]
 final class WASIPreview3HttpRequest
-  Future<WASIPreview3HttpResult<WASIPreview3HttpFields?>> readTrailers()
+  Future<WASIHttpResult<WASIHttpFields?>> readTrailers()
   String? authority
   String? pathWithQuery
-  WASIPreview3HttpMethod method
-  WASIPreview3HttpRequest({required WASIPreview3HttpFields headers, ComponentStream<int>? contents, required ComponentFuture<ComponentValueData> trailers, WASIPreview3HttpRequestOptions? options, ComponentFuture<ComponentValueData>? transmissionResult, void Function()? onDrop, WASIPreview3HttpFields Function(int)? takeTrailers})
-  WASIPreview3HttpScheme? scheme
-  factory WASIPreview3HttpRequest.noTrailers({required WASIPreview3HttpFields headers, ComponentStream<int>? contents, WASIPreview3HttpRequestOptions? options, void Function()? onDrop})
+  WASIHttpMethod method
+  WASIHttpScheme? scheme
+  WASIPreview3HttpRequest({required WASIHttpFields headers, ComponentStream<int>? contents, required ComponentFuture<ComponentValueData> trailers, WASIHttpRequestOptions? options, ComponentFuture<ComponentValueData>? transmissionResult, void Function()? onDrop, WASIHttpFields Function(int)? takeTrailers})
+  factory WASIPreview3HttpRequest.noTrailers({required WASIHttpFields headers, ComponentStream<int>? contents, WASIHttpRequestOptions? options, void Function()? onDrop})
   final ComponentFuture<ComponentValueData> trailers
   final ComponentStream<int>? contents
-  final WASIPreview3HttpFields headers
-  final WASIPreview3HttpRequestOptions? options
+  final WASIHttpFields headers
+  final WASIHttpRequestOptions? options
   void cancel()
-  void completeTransmission(WASIPreview3HttpResult<void> result)
-
-WASIPreview3HttpRequestOptions [wasd, wasi]
-final class WASIPreview3HttpRequestOptions
-  BigInt? betweenBytesTimeout
-  BigInt? connectTimeout
-  BigInt? firstByteTimeout
-  WASIPreview3HttpRequestOptions immutableClone()
-  WASIPreview3HttpRequestOptions mutableClone()
-  WASIPreview3HttpRequestOptions({BigInt? connectTimeout, BigInt? firstByteTimeout, BigInt? betweenBytesTimeout, bool mutable = true})
-  final bool mutable
+  void completeTransmission(WASIHttpResult<void> result)
 
 WASIPreview3HttpResponse [wasd, wasi]
 final class WASIPreview3HttpResponse
-  Future<WASIPreview3HttpResult<WASIPreview3HttpFields?>> readTrailers()
+  Future<WASIHttpResult<WASIHttpFields?>> readTrailers()
   Future<void> cancel()
-  Future<void> completeTransmission(WASIPreview3HttpResult<void> result)
-  WASIPreview3HttpResponse({required WASIPreview3HttpFields headers, ComponentStream<int>? contents, required ComponentFuture<ComponentValueData> trailers, ComponentFuture<ComponentValueData>? transmissionResult, void Function()? onDrop, WASIPreview3HttpFields Function(int)? takeTrailers})
-  factory WASIPreview3HttpResponse.noTrailers({required WASIPreview3HttpFields headers, ComponentStream<int>? contents, void Function()? onDrop})
+  Future<void> completeTransmission(WASIHttpResult<void> result)
+  WASIPreview3HttpResponse({required WASIHttpFields headers, ComponentStream<int>? contents, required ComponentFuture<ComponentValueData> trailers, ComponentFuture<ComponentValueData>? transmissionResult, void Function()? onDrop, WASIHttpFields Function(int)? takeTrailers})
+  factory WASIPreview3HttpResponse.noTrailers({required WASIHttpFields headers, ComponentStream<int>? contents, void Function()? onDrop})
   final ComponentFuture<ComponentValueData> trailers
   final ComponentStream<int>? contents
-  final WASIPreview3HttpFields headers
+  final WASIHttpFields headers
   int statusCode
-
-WASIPreview3HttpResult [wasd, wasi]
-final class WASIPreview3HttpResult<T>
-  bool get isOk
-  const WASIPreview3HttpResult<T>.error(String errorCode)
-  const WASIPreview3HttpResult<T>.ok(T value)
-  final String? errorCode
-  final T? value
-
-WASIPreview3HttpScheme [wasd, wasi]
-typedef WASIPreview3HttpScheme = WASIPreview2HttpScheme
 
 WASIPreview3IncomingDatagram [wasd, wasi]
 final class WASIPreview3IncomingDatagram
@@ -1953,7 +1926,7 @@ final class WASIPreview3NativeSocketsHost extends WASIPreview3SocketsHost
 
 WASIPreview3ServiceRunner [wasd, wasi]
 final class WASIPreview3ServiceRunner
-  Future<WASIPreview3HttpResult<WASIPreview3HttpResponse>> handle(Component component, WASIPreview3HttpRequest request)
+  Future<WASIHttpResult<WASIPreview3HttpResponse>> handle(Component component, WASIPreview3HttpRequest request)
   Future<void> dispose()
   Future<void> settle()
   WASIPreview3ServiceRunner(WASIPreview3ComponentHost host, {WasmStore? store})
@@ -2064,7 +2037,7 @@ final class WASIPreview3UdpSocketOptions
 
 WASIPreview3UnsupportedHttpBackend [wasd, wasi]
 final class WASIPreview3UnsupportedHttpBackend implements WASIPreview3HttpBackend
-  WASIPreview3HttpResult<WASIPreview3HttpResponse> handle(WASIPreview3HttpRequest request)
+  WASIHttpResult<WASIPreview3HttpResponse> handle(WASIPreview3HttpRequest request)
   const WASIPreview3UnsupportedHttpBackend()
 
 WASIPreview3UnsupportedSocketsBackend [wasd, wasi]

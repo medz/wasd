@@ -40,8 +40,8 @@ void main() {
       final host = WASIPreview2ComponentHost();
       final request = host.httpHost.insertIncomingRequest(
         WASIPreview2HttpIncomingRequest(
-          method: const WASIPreview2HttpMethod.standard('post'),
-          headers: WASIPreview2HttpFields(),
+          method: const WASIHttpMethod.standard('post'),
+          headers: WASIHttpFields(),
           body: WASIPreview2HttpIncomingBody(
             WASIPreview2InputStream(),
             onDrop: () => bodyDrops++,
@@ -62,8 +62,8 @@ void main() {
       final host = WASIPreview2ComponentHost();
       final request = host.httpHost.insertIncomingRequest(
         WASIPreview2HttpIncomingRequest(
-          method: const WASIPreview2HttpMethod.standard('post'),
-          headers: WASIPreview2HttpFields(),
+          method: const WASIHttpMethod.standard('post'),
+          headers: WASIHttpFields(),
           body: WASIPreview2HttpIncomingBody(
             WASIPreview2InputStream(),
             onDrop: () => bodyDrops++,
@@ -106,10 +106,10 @@ void main() {
       final component = Component.decode(bytes);
       final host = WASIPreview2ComponentHost();
       final incomingRequest = WASIPreview2HttpIncomingRequest(
-        method: const WASIPreview2HttpMethod.standard('get'),
-        headers: WASIPreview2HttpFields(),
+        method: const WASIHttpMethod.standard('get'),
+        headers: WASIHttpFields(),
         pathWithQuery: '/',
-        scheme: const WASIPreview2HttpScheme.standard('HTTP'),
+        scheme: const WASIHttpScheme.standard('HTTP'),
         authority: 'example.test',
       );
 
@@ -185,10 +185,10 @@ void main() {
       final baseline = host.componentHost.table.activeCount;
       var bodyDrops = 0;
       final request = WASIPreview2HttpIncomingRequest(
-        method: const WASIPreview2HttpMethod.standard('get'),
-        headers: WASIPreview2HttpFields(),
+        method: const WASIHttpMethod.standard('get'),
+        headers: WASIHttpFields(),
         pathWithQuery: '/',
-        scheme: const WASIPreview2HttpScheme.standard('HTTP'),
+        scheme: const WASIHttpScheme.standard('HTTP'),
         authority: 'example.test',
         body: WASIPreview2HttpIncomingBody(
           WASIPreview2InputStream(bytes: const [1, 2, 3], closed: true),

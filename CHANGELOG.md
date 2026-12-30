@@ -2,9 +2,15 @@
 
 - Fixed secure random bytes and words returning zero for WASI components
   compiled with dart2wasm. Web Crypto now writes through to Dart buffers.
+- Both component profiles reject user information in HTTP and HTTPS
+  authorities regardless of scheme casing. Native TLS handshake failures
+  return `TLS-protocol-error`.
 
 ### Migration
 
+- HTTP fields, entries, methods, schemes, request options and results now
+  use the same `WASIHttp*` types for both component profiles. Resource
+  handles still belong to the table and profile that created them.
 - Inject `WASIRandomHost` into either component profile. Read the versioned
   callbacks from `host.standardImports`. The 0.2 exact-length and 0.3
   short-read contracts remain distinct.

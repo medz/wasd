@@ -14,9 +14,9 @@ import 'package:wasd/src/component/async_values.dart'
     show ComponentWritableFutureCopy;
 import 'package:wasd/src/component/native_runtime.dart';
 import 'package:wasd/src/wasi/component_runner.dart' show linkComponent;
-import 'package:wasd/src/component/unicode_scalar.dart';
 import 'package:wasd/src/component/resource_table.dart';
 import 'package:wasd/src/component/resource_trap.dart';
+import 'package:wasd/src/component/unicode_scalar.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/execution_error.dart';
 import 'package:wasd/wasi.dart';
 
@@ -458,14 +458,12 @@ void main() {
             for (final component in [trapped, pending]) {
               final response = await runner.handle(
                 component,
-                WASIPreview3HttpRequest.noTrailers(
-                  headers: WASIPreview3HttpFields(),
-                ),
+                WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
               );
               expect(response.isOk, isTrue);
               expect(response.value!.statusCode, 204);
               await response.value!.completeTransmission(
-                const WASIPreview3HttpResult<void>.ok(null),
+                const WASIHttpResult<void>.ok(null),
               );
             }
             await checkOwner(runner.settle, runner.dispose);
@@ -477,8 +475,8 @@ void main() {
               final out = await runner.handle(
                 pending,
                 WASIPreview2HttpIncomingRequest(
-                  method: const WASIPreview2HttpMethod.standard('get'),
-                  headers: WASIPreview2HttpFields(),
+                  method: const WASIHttpMethod.standard('get'),
+                  headers: WASIHttpFields(),
                 ),
               );
               expect(out.response!.isOk, isTrue);
@@ -490,8 +488,8 @@ void main() {
               await runner.handle(
                 trapped,
                 WASIPreview2HttpIncomingRequest(
-                  method: const WASIPreview2HttpMethod.standard('get'),
-                  headers: WASIPreview2HttpFields(),
+                  method: const WASIHttpMethod.standard('get'),
+                  headers: WASIHttpFields(),
                 ),
               );
             } catch (error) {

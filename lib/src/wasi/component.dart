@@ -1,3 +1,11 @@
+export '../host/http.dart'
+    show
+        WASIHttpFieldEntry,
+        WASIHttpFields,
+        WASIHttpMethod,
+        WASIHttpRequestOptions,
+        WASIHttpResult,
+        WASIHttpScheme;
 export 'component_runner.dart' show WASICommands;
 export 'component/cli.dart' show WASITerminalInput, WASITerminalOutput;
 export '../host/filesystem.dart'
@@ -46,8 +54,6 @@ export 'preview2/filesystem.dart' show WASIPreview2FilesystemHost;
 export 'preview2/http.dart'
     show
         WASIPreview2HttpBackend,
-        WASIPreview2HttpFieldEntry,
-        WASIPreview2HttpFields,
         WASIPreview2HttpFutureIncomingResponse,
         WASIPreview2HttpFutureTrailers,
         WASIPreview2HttpHost,
@@ -55,14 +61,10 @@ export 'preview2/http.dart'
         WASIPreview2HttpIncomingRequest,
         WASIPreview2HttpIncomingResponse,
         WASIPreview2HttpInformationalResponse,
-        WASIPreview2HttpMethod,
         WASIPreview2HttpOutgoingBody,
         WASIPreview2HttpOutgoingRequest,
         WASIPreview2HttpOutgoingResponse,
-        WASIPreview2HttpRequestOptions,
         WASIPreview2HttpResponseOutparam,
-        WASIPreview2HttpResult,
-        WASIPreview2HttpScheme,
         WASIPreview2UnsupportedHttpBackend;
 export 'preview2/io.dart'
     show
@@ -108,15 +110,9 @@ export 'preview3/filesystem.dart' show WASIPreview3FilesystemHost;
 export 'preview3/http.dart'
     show
         WASIPreview3HttpBackend,
-        WASIPreview3HttpFieldEntry,
-        WASIPreview3HttpFields,
         WASIPreview3HttpHost,
-        WASIPreview3HttpMethod,
         WASIPreview3HttpRequest,
-        WASIPreview3HttpRequestOptions,
         WASIPreview3HttpResponse,
-        WASIPreview3HttpResult,
-        WASIPreview3HttpScheme,
         WASIPreview3UnsupportedHttpBackend;
 export 'preview3/native/filesystem_stub.dart'
     if (dart.library.io) 'preview3/native/filesystem.dart'

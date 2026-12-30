@@ -199,10 +199,10 @@ void main() {
       );
       final proxyHost = WASI.preview2();
       final request = WASIPreview2HttpIncomingRequest(
-        method: const WASIPreview2HttpMethod.standard('get'),
-        headers: WASIPreview2HttpFields(),
+        method: const WASIHttpMethod.standard('get'),
+        headers: WASIHttpFields(),
         pathWithQuery: '/',
-        scheme: const WASIPreview2HttpScheme.standard('HTTP'),
+        scheme: const WASIHttpScheme.standard('HTTP'),
         authority: 'example.test',
       );
 
@@ -225,7 +225,7 @@ void main() {
         expect(serviceRunner.host, same(host));
         await serviceRunner.settle();
         final request = WASIPreview3HttpRequest.noTrailers(
-          headers: WASIPreview3HttpFields(),
+          headers: WASIHttpFields(),
         )..pathWithQuery = '/';
         expect(request.pathWithQuery, '/');
       } finally {

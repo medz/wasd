@@ -23,7 +23,7 @@ void main() {
         final result = await runner.handle(
           component,
           WASIPreview3HttpRequest.noTrailers(
-            headers: WASIPreview3HttpFields(),
+            headers: WASIHttpFields(),
             onDrop: () => dropped++,
           ),
         );
@@ -58,14 +58,12 @@ void main() {
               final runner = WASIPreview3ServiceRunner(host);
               final result = await runner.handle(
                 component,
-                WASIPreview3HttpRequest.noTrailers(
-                  headers: WASIPreview3HttpFields(),
-                ),
+                WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
               );
               expect(result.isOk, isTrue);
               expect(result.value!.statusCode, 204);
               await result.value!.completeTransmission(
-                const WASIPreview3HttpResult<void>.ok(null),
+                const WASIHttpResult<void>.ok(null),
               );
               await runner.settle();
               expect(host.componentHost.table.activeCount, 0);
@@ -89,9 +87,7 @@ void main() {
         await expectLater(
           WASIPreview3ServiceRunner(host).handle(
             component,
-            WASIPreview3HttpRequest.noTrailers(
-              headers: WASIPreview3HttpFields(),
-            ),
+            WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
           ),
           throwsA(
             isA<ComponentExecutionException>().having(
@@ -231,7 +227,7 @@ void main() {
         final result = await runner.handle(
           component,
           WASIPreview3HttpRequest.noTrailers(
-            headers: WASIPreview3HttpFields(),
+            headers: WASIHttpFields(),
             onDrop: () => droppedRequests++,
           ),
         );
@@ -254,7 +250,7 @@ void main() {
 
       final result = await WASIPreview3ServiceRunner(host).handle(
         component,
-        WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields()),
+        WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
       );
 
       expect(result.isOk, isFalse);
@@ -278,9 +274,7 @@ void main() {
         await expectLater(
           WASIPreview3ServiceRunner(host).handle(
             component,
-            WASIPreview3HttpRequest.noTrailers(
-              headers: WASIPreview3HttpFields(),
-            ),
+            WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
           ),
           throwsA(
             isA<StateError>().having(
@@ -310,7 +304,7 @@ void main() {
 
       final result = await WASIPreview3ServiceRunner(host).handle(
         component,
-        WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields()),
+        WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
       );
 
       expect(result.isOk, isTrue);
@@ -335,7 +329,7 @@ void main() {
 
       final result = await WASIPreview3ServiceRunner(host).handle(
         component,
-        WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields()),
+        WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
       );
 
       expect(result.isOk, isTrue);
@@ -346,9 +340,7 @@ void main() {
         <int>[111, 107],
       ]);
       final transmissionRead = httpHost.transmission.readable.readWhenReady();
-      result.value!.completeTransmission(
-        const WASIPreview3HttpResult<void>.ok(null),
-      );
+      result.value!.completeTransmission(const WASIHttpResult<void>.ok(null));
       expect((await transmissionRead).isOk, isTrue);
       httpHost.transmission.readable.drop();
       await Future<void>.delayed(Duration.zero);
@@ -372,7 +364,7 @@ void main() {
 
         final result = await WASIPreview3ServiceRunner(host).handle(
           component,
-          WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields()),
+          WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
         );
 
         expect(result.isOk, isTrue);
@@ -384,9 +376,7 @@ void main() {
           <int>[111, 107],
         ]);
 
-        result.value!.completeTransmission(
-          const WASIPreview3HttpResult<void>.ok(null),
-        );
+        result.value!.completeTransmission(const WASIHttpResult<void>.ok(null));
         await Future<void>.delayed(Duration.zero);
         httpHost.probeScope();
 
@@ -420,7 +410,7 @@ void main() {
 
         final result = await WASIPreview3ServiceRunner(host).handle(
           component,
-          WASIPreview3HttpRequest.noTrailers(headers: WASIPreview3HttpFields()),
+          WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields()),
         );
 
         expect(result.isOk, isTrue);
@@ -456,7 +446,7 @@ void main() {
         addTearDown(runner.dispose);
         final baselineResources = host.componentHost.table.activeCount;
         final request = WASIPreview3HttpRequest.noTrailers(
-          headers: WASIPreview3HttpFields(),
+          headers: WASIHttpFields(),
         )..pathWithQuery = '/';
 
         final result = await runner.handle(component, request);
@@ -472,7 +462,7 @@ void main() {
         expect(await _readBody(response), 'hey\n'.codeUnits);
         expect((await response.readTrailers()).isOk, isTrue);
         await response.completeTransmission(
-          const WASIPreview3HttpResult<void>.ok(null),
+          const WASIHttpResult<void>.ok(null),
         );
         await runner.settle();
         expect(host.componentHost.table.activeCount, baselineResources);
@@ -515,7 +505,7 @@ base class _ResponseHost extends WASIPreview3HttpHost {
   _ResponseHost(ComponentResourceTable table) : super(table: table);
 
   final response = WASIPreview3HttpResponse.noTrailers(
-    headers: WASIPreview3HttpFields(),
+    headers: WASIHttpFields(),
   )..statusCode = 204;
 
   @override
@@ -549,9 +539,9 @@ final class _TrailerResponseHost extends WASIPreview3HttpHost {
 
   int createResponse() {
     final fields = insertFields(
-      WASIPreview3HttpFields(
-        entries: const <WASIPreview3HttpFieldEntry>[
-          WASIPreview3HttpFieldEntry('x-scope', <int>[111, 107]),
+      WASIHttpFields(
+        entries: const <WASIHttpFieldEntry>[
+          WASIHttpFieldEntry('x-scope', <int>[111, 107]),
         ],
       ),
     );
@@ -560,7 +550,7 @@ final class _TrailerResponseHost extends WASIPreview3HttpHost {
     )..writable.complete(_okSomeHandle(fields));
     final created =
         imports['wasi:http/types@0.3.0.response.new']!(<Object?>[
-              insertFields(WASIPreview3HttpFields()),
+              insertFields(WASIHttpFields()),
               _noneValue(),
               trailers,
             ])!
@@ -599,9 +589,9 @@ final class _PendingTrailerResponseHost extends WASIPreview3HttpHost {
     );
     completeTrailers = Zone.current.bindCallback(() {
       final fields = insertFields(
-        WASIPreview3HttpFields(
-          entries: const <WASIPreview3HttpFieldEntry>[
-            WASIPreview3HttpFieldEntry('x-pending', <int>[111, 107]),
+        WASIHttpFields(
+          entries: const <WASIHttpFieldEntry>[
+            WASIHttpFieldEntry('x-pending', <int>[111, 107]),
           ],
         ),
       );
@@ -613,12 +603,12 @@ final class _PendingTrailerResponseHost extends WASIPreview3HttpHost {
       }
     });
     probeScope = Zone.current.bindCallback(() {
-      final handle = insertFields(WASIPreview3HttpFields());
+      final handle = insertFields(WASIHttpFields());
       table.dropNamed('wasi:http/types@0.3.0.fields', handle);
     });
     final created =
         imports['wasi:http/types@0.3.0.response.new']!(<Object?>[
-              insertFields(WASIPreview3HttpFields()),
+              insertFields(WASIHttpFields()),
               _noneValue(),
               _trailers,
             ])!

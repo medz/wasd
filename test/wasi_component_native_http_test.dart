@@ -90,14 +90,36 @@ void main() {
     expect(closeFailure.abortCalls, 1);
   });
 
+  test('Preview2 reports a failed TLS handshake before a response', () async {
+    final pending = Completer<io.HttpClientRequest>();
+    final (:host, :program) = _httpFixture(pending.future);
+    addTearDown(host.close);
+    final future = _startHttpRequest(program);
+    pending.completeError(const io.HandshakeException('handshake failed'));
+    await _block(
+      program,
+      'wasi:http/types@0.2.0.future-incoming-response.subscribe',
+      future,
+    );
+    final ready =
+        program.invokeImport(
+              'wasi:http/types@0.2.0.future-incoming-response.get',
+              [future],
+            )
+            as ComponentValueData;
+    expect(
+      _resultErrorLabel(_resultOk(_optionPayload(ready))),
+      'TLS-protocol-error',
+    );
+  });
+
   test('Preview2 native HTTP aborts requests opened after timeout', () async {
     final pendingRequest = Completer<io.HttpClientRequest>();
     final nativeRequest = _RecordingHttpClientRequest();
     final host = native_http.WASIPreview2NativeHttpHost(
       client: _RecordingHttpClient(pendingRequest.future),
     );
-    final options = WASIPreview2HttpRequestOptions()
-      ..connectTimeout = BigInt.zero;
+    final options = WASIHttpRequestOptions()..connectTimeout = BigInt.zero;
 
     final handled = host.backend.handle(_outgoingRequest(), options);
     expect(handled.isOk, isTrue);
@@ -493,9 +515,9 @@ world http-trailers-test {
     expect(
       prefinishedBody
           .finish(
-            WASIPreview2HttpFields(
-              entries: const <WASIPreview2HttpFieldEntry>[
-                WASIPreview2HttpFieldEntry('x-checksum', <int>[111, 107]),
+            WASIHttpFields(
+              entries: const <WASIHttpFieldEntry>[
+                WASIHttpFieldEntry('x-checksum', <int>[111, 107]),
               ],
             ),
           )
@@ -515,9 +537,9 @@ world http-trailers-test {
     expect(
       directBody
           .finish(
-            WASIPreview2HttpFields(
-              entries: const <WASIPreview2HttpFieldEntry>[
-                WASIPreview2HttpFieldEntry('x-checksum', <int>[111, 107]),
+            WASIHttpFields(
+              entries: const <WASIHttpFieldEntry>[
+                WASIHttpFieldEntry('x-checksum', <int>[111, 107]),
               ],
             ),
           )
@@ -1448,16 +1470,15 @@ WASIPreview2HttpOutgoingRequest _outgoingRequest({
   bool extraHeader = false,
 }) {
   final request = WASIPreview2HttpOutgoingRequest(
-    WASIPreview2HttpFields(
+    WASIHttpFields(
       entries: [
         if (contentLength != null)
-          WASIPreview2HttpFieldEntry('content-length', contentLength.codeUnits),
-        if (extraHeader)
-          const WASIPreview2HttpFieldEntry('x-test', <int>[111, 107]),
+          WASIHttpFieldEntry('content-length', contentLength.codeUnits),
+        if (extraHeader) const WASIHttpFieldEntry('x-test', <int>[111, 107]),
       ],
     ),
   );
-  request.scheme = const WASIPreview2HttpScheme.standard('http');
+  request.scheme = const WASIHttpScheme.standard('http');
   request.authority = 'example.test';
   request.pathWithQuery = '/';
   return request;

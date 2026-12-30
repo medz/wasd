@@ -4,20 +4,22 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wasd/src/component/async_host.dart';
 import 'package:wasd/src/component/async_values.dart';
-import 'package:wasd/src/host/filesystem.dart';
 import 'package:wasd/src/component/canonical_host.dart';
 import 'package:wasd/src/component/execution.dart';
 import 'package:wasd/src/component/host.dart';
+import 'package:wasd/src/component/model.dart';
+import 'package:wasd/src/component/native_runtime.dart';
 import 'package:wasd/src/component/resource_host.dart';
 import 'package:wasd/src/component/resource_table.dart';
-import 'package:wasd/src/wasi/component/host.dart';
-import 'package:wasd/src/wasi/component_runner.dart';
-import 'package:wasd/src/wasi/exit.dart';
 import 'package:wasd/src/component/waitable_set.dart';
 import 'package:wasd/src/component/wit_adapter.dart';
 import 'package:wasd/src/component/wit_document.dart';
+import 'package:wasd/src/host/filesystem.dart';
+import 'package:wasd/src/host/http.dart';
+import 'package:wasd/src/wasi/component/host.dart';
+import 'package:wasd/src/wasi/component_runner.dart';
+import 'package:wasd/src/wasi/exit.dart';
 import 'package:wasd/src/wasi/preview2/cli.dart';
-import 'package:wasd/src/component/native_runtime.dart';
 import 'package:wasd/src/wasi/preview2/clocks.dart';
 import 'package:wasd/src/wasi/preview2/component_host.dart';
 import 'package:wasd/src/wasi/preview2/filesystem.dart';
@@ -30,7 +32,6 @@ import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/wasi/preview3/filesystem.dart';
 import 'package:wasd/src/wasi/preview3/http.dart';
 import 'package:wasd/src/wasi/preview3/sockets.dart';
-import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
 import 'support/component_fixtures.dart';
@@ -727,7 +728,7 @@ world http {
           }
           http.table.dropNamed('wasi:http/types@0.3.0.fields', fields);
           final request = WASIPreview3HttpRequest.noTrailers(
-            headers: WASIPreview3HttpFields(),
+            headers: WASIHttpFields(),
           )..authority = 'example.test';
           final requestHandle = http.insertRequest(request);
           final authority = invoke('request.get-authority', [requestHandle]);
@@ -2947,42 +2948,42 @@ world http-test {
           (
             name: 'HTTP without authority',
             headers: <(String, List<int>)>[],
-            setScheme: true,
+            scheme: _variantValue('HTTP'),
             authority: null,
             errorCode: 'HTTP-request-URI-invalid',
           ),
           (
             name: 'default HTTP without authority',
             headers: <(String, List<int>)>[],
-            setScheme: false,
+            scheme: null,
             authority: null,
             errorCode: 'HTTP-request-URI-invalid',
           ),
           (
-            name: 'HTTP userinfo authority',
+            name: 'mixed-case HTTPS userinfo authority',
             headers: <(String, List<int>)>[],
-            setScheme: true,
+            scheme: _variantCaseValue('other', 2, _stringValue('hTtPs')),
             authority: 'user@example.test',
             errorCode: 'HTTP-request-URI-invalid',
           ),
           (
             name: 'HTTP empty userinfo authority',
             headers: <(String, List<int>)>[],
-            setScheme: true,
+            scheme: _variantValue('HTTP'),
             authority: '@example.test',
             errorCode: 'HTTP-request-URI-invalid',
           ),
           (
             name: 'Host header',
             headers: <(String, List<int>)>[('Host', 'other.example'.codeUnits)],
-            setScheme: true,
+            scheme: _variantValue('HTTP'),
             authority: 'example.test',
             errorCode: 'HTTP-request-denied',
           ),
           (
             name: 'malformed Content-Length',
             headers: <(String, List<int>)>[('Content-Length', '+5'.codeUnits)],
-            setScheme: true,
+            scheme: _variantValue('HTTP'),
             authority: 'example.test',
             errorCode: 'HTTP-request-body-size',
           ),
@@ -2992,7 +2993,7 @@ world http-test {
               ('Content-Length', '5'.codeUnits),
               ('content-length', '6'.codeUnits),
             ],
-            setScheme: true,
+            scheme: _variantValue('HTTP'),
             authority: 'example.test',
             errorCode: 'HTTP-request-body-size',
           ),
@@ -3021,11 +3022,11 @@ world http-test {
                     [headers],
                   )
                   as int;
-          if (invalidRequest.setScheme) {
+          if (invalidRequest.scheme case final scheme?) {
             _expectUnitOk(
               program.invokeImport(
                     'wasi:http/types@0.2.0.outgoing-request.set-scheme',
-                    [request, _someValue(_variantValue('HTTP'))],
+                    [request, _someValue(scheme)],
                   )
                   as ComponentValueData,
             );
@@ -3421,23 +3422,23 @@ world http-test {
 
         final incomingRequest = preview2.httpHost.insertIncomingRequest(
           WASIPreview2HttpIncomingRequest(
-            method: const WASIPreview2HttpMethod.standard('post'),
-            headers: WASIPreview2HttpFields(
-              entries: const <WASIPreview2HttpFieldEntry>[
-                WASIPreview2HttpFieldEntry('x-incoming', <int>[55]),
+            method: const WASIHttpMethod.standard('post'),
+            headers: WASIHttpFields(
+              entries: const <WASIHttpFieldEntry>[
+                WASIHttpFieldEntry('x-incoming', <int>[55]),
               ],
               mutable: false,
             ),
             pathWithQuery: '/incoming?q=1',
-            scheme: const WASIPreview2HttpScheme.standard('HTTPS'),
+            scheme: const WASIHttpScheme.standard('HTTPS'),
             authority: 'svc.example.test',
             body: WASIPreview2HttpIncomingBody(
               WASIPreview2InputStream(bytes: const <int>[56], closed: true),
               trailers: WASIPreview2HttpFutureTrailers.completed(
-                WASIPreview2HttpResult<WASIPreview2HttpFields?>.ok(
-                  WASIPreview2HttpFields(
-                    entries: const <WASIPreview2HttpFieldEntry>[
-                      WASIPreview2HttpFieldEntry('x-trailer', <int>[57]),
+                WASIHttpResult<WASIHttpFields?>.ok(
+                  WASIHttpFields(
+                    entries: const <WASIHttpFieldEntry>[
+                      WASIHttpFieldEntry('x-trailer', <int>[57]),
                     ],
                     mutable: false,
                   ),
@@ -3817,10 +3818,10 @@ world proxy-test {
       final responseOutparam = WASIPreview2HttpResponseOutparam();
       final incoming = preview2.httpHost.insertIncomingRequest(
         WASIPreview2HttpIncomingRequest(
-          method: const WASIPreview2HttpMethod.standard('get'),
-          headers: WASIPreview2HttpFields(),
+          method: const WASIHttpMethod.standard('get'),
+          headers: WASIHttpFields(),
           pathWithQuery: '/proxy',
-          scheme: const WASIPreview2HttpScheme.standard('HTTP'),
+          scheme: const WASIHttpScheme.standard('HTTP'),
           authority: 'example.test',
         ),
       );
@@ -3946,9 +3947,9 @@ world http-test {
 
     test('Preview2 HTTP fields own immutable copies of entry values', () {
       final sourceValue = <int>[49];
-      final fields = WASIPreview2HttpFields(
-        entries: <WASIPreview2HttpFieldEntry>[
-          WASIPreview2HttpFieldEntry('content-length', sourceValue),
+      final fields = WASIHttpFields(
+        entries: <WASIHttpFieldEntry>[
+          WASIHttpFieldEntry('content-length', sourceValue),
         ],
         mutable: false,
       );
@@ -3968,8 +3969,8 @@ world http-test {
 
     test('Preview2 incoming request without a body exposes closed input', () {
       final request = WASIPreview2HttpIncomingRequest(
-        method: const WASIPreview2HttpMethod.standard('get'),
-        headers: WASIPreview2HttpFields(),
+        method: const WASIHttpMethod.standard('get'),
+        headers: WASIHttpFields(),
       );
 
       final body = request.consume()!;
@@ -4000,7 +4001,7 @@ world http-test {
         final gatedTrailers = WASIPreview2HttpIncomingBody(
           gatedStream,
           trailers: WASIPreview2HttpFutureTrailers.completed(
-            const WASIPreview2HttpResult<WASIPreview2HttpFields?>.ok(null),
+            const WASIHttpResult<WASIHttpFields?>.ok(null),
           ),
         ).finish();
 
@@ -4015,8 +4016,8 @@ world http-test {
         }) {
           final request = preview2.httpHost.insertIncomingRequest(
             WASIPreview2HttpIncomingRequest(
-              method: const WASIPreview2HttpMethod.standard('get'),
-              headers: WASIPreview2HttpFields(),
+              method: const WASIHttpMethod.standard('get'),
+              headers: WASIHttpFields(),
               body: WASIPreview2HttpIncomingBody(stream, trailers: trailers),
             ),
           );
@@ -4102,10 +4103,10 @@ world http-test {
         expect(_resultErrorLabel(bodyResult), 'HTTP-response-timeout');
 
         final suppliedTrailers = WASIPreview2HttpFutureTrailers.completed(
-          WASIPreview2HttpResult<WASIPreview2HttpFields?>.ok(
-            WASIPreview2HttpFields(
-              entries: const <WASIPreview2HttpFieldEntry>[
-                WASIPreview2HttpFieldEntry('x-shared', <int>[49]),
+          WASIHttpResult<WASIHttpFields?>.ok(
+            WASIHttpFields(
+              entries: const <WASIHttpFieldEntry>[
+                WASIHttpFieldEntry('x-shared', <int>[49]),
               ],
             ),
           ),
@@ -7288,8 +7289,8 @@ void _expectIncomingRequestStream(
   final input = WASIPreview2InputStream(bytes: const [1, 2], closed: true);
   final request = host.httpHost.insertIncomingRequest(
     WASIPreview2HttpIncomingRequest(
-      method: const WASIPreview2HttpMethod.standard('post'),
-      headers: WASIPreview2HttpFields(),
+      method: const WASIHttpMethod.standard('post'),
+      headers: WASIHttpFields(),
       body: WASIPreview2HttpIncomingBody(input),
     ),
   );
@@ -8037,9 +8038,9 @@ final class _LoopbackHttpBackend implements WASIPreview2HttpBackend {
   List<int> lastBody = const <int>[];
 
   @override
-  WASIPreview2HttpResult<WASIPreview2HttpFutureIncomingResponse> handle(
+  WASIHttpResult<WASIPreview2HttpFutureIncomingResponse> handle(
     WASIPreview2HttpOutgoingRequest request,
-    WASIPreview2HttpRequestOptions? options,
+    WASIHttpRequestOptions? options,
   ) {
     requestCount++;
     lastMethod = request.method.wireName;
@@ -8049,14 +8050,14 @@ final class _LoopbackHttpBackend implements WASIPreview2HttpBackend {
       for (final entry in request.headers.entries) entry.name.toLowerCase(),
     ];
     lastBody = request.bodyResource?.bytes ?? const <int>[];
-    return WASIPreview2HttpResult<WASIPreview2HttpFutureIncomingResponse>.ok(
+    return WASIHttpResult<WASIPreview2HttpFutureIncomingResponse>.ok(
       WASIPreview2HttpFutureIncomingResponse.completed(
-        WASIPreview2HttpResult<WASIPreview2HttpIncomingResponse>.ok(
+        WASIHttpResult<WASIPreview2HttpIncomingResponse>.ok(
           WASIPreview2HttpIncomingResponse(
             status: 201,
-            headers: WASIPreview2HttpFields(
-              entries: const <WASIPreview2HttpFieldEntry>[
-                WASIPreview2HttpFieldEntry('x-reply', <int>[111, 107]),
+            headers: WASIHttpFields(
+              entries: const <WASIHttpFieldEntry>[
+                WASIHttpFieldEntry('x-reply', <int>[111, 107]),
               ],
               mutable: false,
             ),
@@ -8568,13 +8569,13 @@ final class _Preview3HttpBackend implements WASIPreview3HttpBackend {
   WASIPreview3HttpRequest? request;
 
   @override
-  WASIPreview3HttpResult<WASIPreview3HttpResponse> handle(
+  WASIHttpResult<WASIPreview3HttpResponse> handle(
     WASIPreview3HttpRequest request,
   ) {
     this.request = request;
-    request.completeTransmission(const WASIPreview3HttpResult<void>.ok(null));
-    return WASIPreview3HttpResult<WASIPreview3HttpResponse>.ok(
-      WASIPreview3HttpResponse.noTrailers(headers: WASIPreview3HttpFields())
+    request.completeTransmission(const WASIHttpResult<void>.ok(null));
+    return WASIHttpResult<WASIPreview3HttpResponse>.ok(
+      WASIPreview3HttpResponse.noTrailers(headers: WASIHttpFields())
         ..statusCode = 201,
     );
   }
