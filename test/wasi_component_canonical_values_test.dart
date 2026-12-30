@@ -125,7 +125,7 @@ void main() {
             final data = ByteData.view(memory.buffer);
             var calls = 0;
             final program = const ComponentCanonicalAdapterHost()
-                .bindCanonicalAdapterPlans(
+                .bindAdapterPlans(
                   [plan],
                   endpointBindings: instance.handles,
                   coreFunctions: {
@@ -279,7 +279,7 @@ void main() {
               'realloc original stack',
             );
             final program = const ComponentCanonicalAdapterHost()
-                .bindCanonicalAdapterPlans(
+                .bindAdapterPlans(
                   [plan],
                   endpointBindings: instance.handles,
                   coreFunctions: {
@@ -395,7 +395,7 @@ void main() {
                 asynchronous: true,
               );
               final program = const ComponentCanonicalAdapterHost()
-                  .bindCanonicalAdapterPlans(
+                  .bindAdapterPlans(
                     [plan],
                     endpointBindings: callee.handles,
                     componentFunctions: {0: (_) => result},
@@ -530,7 +530,7 @@ void main() {
           data.setUint32(68, 0, Endian.little);
           var calls = 0;
           final program = const ComponentCanonicalAdapterHost()
-              .bindCanonicalAdapterPlans(
+              .bindAdapterPlans(
                 [plan],
                 endpointBindings: instance.handles,
                 coreFunctions: {
@@ -646,7 +646,7 @@ void main() {
               var calls = 0;
               var posts = 0;
               final program = const ComponentCanonicalAdapterHost()
-                  .bindCanonicalAdapterPlans(
+                  .bindAdapterPlans(
                     [plan],
                     endpointBindings: instance.handles,
                     coreFunctions: {
@@ -824,7 +824,7 @@ void main() {
             data.setUint32(68, duplicate ? pair.readable : 0, Endian.little);
             var calls = 0;
             final program = const ComponentCanonicalAdapterHost()
-                .bindCanonicalAdapterPlans(
+                .bindAdapterPlans(
                   [plan],
                   endpointBindings: instance.handles,
                   coreFunctions: {
@@ -943,7 +943,7 @@ void main() {
             }
             var calls = 0;
             final program = const ComponentCanonicalAdapterHost()
-                .bindCanonicalAdapterPlans(
+                .bindAdapterPlans(
                   [plan],
                   endpointBindings: instance.handles,
                   coreFunctions: {

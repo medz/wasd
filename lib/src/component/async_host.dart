@@ -85,7 +85,73 @@ final class ComponentAsyncValueBindingSet
   /// Binds a canonical operation against this instance's type indexes.
   ComponentCanonicalAsyncOperation bindCanonicalDefinition(
     ComponentCanonicalDefinition definition,
-  ) => _host._bindCanonicalDefinition(definition, _valueTypes);
+  ) {
+    if (_canonicalDefinitionUsesBackpressure(definition.kind)) {
+      if (definition.typeIndex != null) {
+        throw StateError(
+          'Wasm component canonical ${definition.kind.name} does not use a type index.',
+        );
+      }
+      return ComponentCanonicalAsyncOperation._backpressure(
+        kind: definition.kind,
+        backpressure: _host.backpressure,
+      );
+    }
+
+    final expectedKind = _asyncValueKindForCanonicalKind(definition.kind);
+    if (expectedKind == null) {
+      throw UnsupportedError(
+        'Wasm component canonical ${definition.kind.name} is not a stream, future, or backpressure operation.',
+      );
+    }
+
+    final typeIndex = definition.typeIndex;
+    if (typeIndex == null) {
+      throw StateError('Missing component async type index.');
+    }
+    final valueType = _type(typeIndex);
+    if (valueType.kind != expectedKind) {
+      throw StateError(
+        'Component async type index $typeIndex is ${valueType.kind.name}, '
+        'but canonical ${definition.kind.name} requires ${expectedKind.name}.',
+      );
+    }
+
+    return ComponentCanonicalAsyncOperation._(
+      kind: definition.kind,
+      componentTypeIndex: typeIndex,
+      isAsync: definition.isAsync,
+      stringEncoding: ComponentCanonicalStringEncoding.fromCanonicalOptions(
+        definition.options,
+      ),
+      valueType: valueType,
+    );
+  }
+
+  /// Table and scheduling state are shared across instances.
+  ComponentResourceTable get table => _host.table;
+
+  /// The shared task admission controller.
+  ComponentBackpressure get backpressure => _host.backpressure;
+
+  /// Looks up the event source for an endpoint in the shared table.
+  ComponentWaitable? waitableForHandle(int handle) =>
+      _host.waitableForHandle(handle);
+
+  List<ComponentCanonicalAsyncOperation> _operations(Component component) =>
+      List.unmodifiable(
+        component.canonicalDefinitions.map(bindCanonicalDefinition),
+      );
+
+  /// Binds canonical operations to typed Dart endpoints.
+  ComponentCanonicalAsyncProgram bindCanonicalDefinitions(
+    Component component,
+  ) => ComponentCanonicalAsyncProgram(operations: _operations(component));
+
+  /// Binds canonical operations to integer handles.
+  ComponentCanonicalAsyncHandleProgram bindCanonicalDefinitionsToHandles(
+    Component component,
+  ) => ComponentCanonicalAsyncHandleProgram(operations: _operations(component));
 
   _RegisteredAsyncValueType _type(int index) =>
       _valueTypes[index] ??
@@ -104,8 +170,15 @@ final class ComponentAsyncValueBindingSet
       _type(componentTypeIndex).peekReadableEndpoint(handle);
 
   @override
-  void rollbackReadableEndpoint(int handle) =>
-      _host.rollbackReadableEndpoint(handle);
+  void rollbackReadableEndpoint(int handle) {
+    final value = table.canonicalValueOf(handle);
+    if (value is! ComponentReadableStream &&
+        value is! ComponentReadableFuture) {
+      throw StateError('Expected a readable endpoint registration.');
+    }
+    table.take(table.canonicalTypeOf(handle), handle);
+    _host._endpointWaitables.dropHandle(handle);
+  }
 }
 
 /// Internal typed value conversion over the existing instance binding registry.
@@ -134,9 +207,11 @@ extension ComponentCanonicalAsyncValueBindings
     required void Function(ComponentAsyncValueBinding binding, Object? value)
     discard,
   }) {
-    final preceding = <_RegisteredAsyncValueType>[];
+    // Resource identities become available during linking. Resolve one
+    // pair of endpoint types on first use of each runtime payload type.
+    final representatives = <Object, _RegisteredAsyncValueType>{};
     for (final valueType in _valueTypes.values) {
-      final binding = valueType.binding!;
+      final binding = valueType.binding;
       valueType.canonicalOwner = owner;
       valueType.guestIndex = guestIndex;
       valueType.runtimeTypeKey = () => typeKey(binding);
@@ -144,18 +219,14 @@ extension ComponentCanonicalAsyncValueBindings
       valueType.lowerMemoryValues = (values, store) =>
           lower(binding, values, store);
       valueType.discardMemoryValue = (value) => discard(binding, value);
-      final earlier = List<_RegisteredAsyncValueType>.of(preceding);
+
       valueType.runtimeEquivalent = () {
-        final key = valueType.payloadTypeKey;
-        for (final previous in earlier) {
-          if (previous.kind == valueType.kind &&
-              previous.payloadTypeKey == key) {
-            return previous;
-          }
-        }
-        return null;
+        final representative = representatives.putIfAbsent(
+          valueType.payloadTypeKey!,
+          () => valueType,
+        );
+        return identical(valueType, representative) ? null : representative;
       };
-      preceding.add(valueType);
     }
   }
 }
@@ -165,7 +236,7 @@ extension ComponentCanonicalAsyncValueBindings
 /// This host layer binds validated `stream.*` and `future.*` definitions to
 /// typed Dart endpoint primitives, including primitive, owned-resource-handle,
 /// composite, and dynamic string/list stream/future memory copies.
-final class ComponentAsyncHost implements ComponentAsyncEndpointBindings {
+final class ComponentAsyncHost {
   /// Creates an async host backed by [table] or a new resource table.
   ComponentAsyncHost({
     ComponentResourceTable? table,
@@ -181,157 +252,24 @@ final class ComponentAsyncHost implements ComponentAsyncEndpointBindings {
   final _ComponentEndpointWaitables _endpointWaitables =
       _ComponentEndpointWaitables();
 
-  final Map<int, _RegisteredAsyncValueType> _valueTypes =
-      <int, _RegisteredAsyncValueType>{};
-
-  /// Defines a component `stream<T>` type for [componentTypeIndex].
-  void defineStreamType<T>(
-    int componentTypeIndex,
-    String name, {
-    int? maxBufferedElements,
-    void Function()? onDrop,
-    void Function(T value)? onDiscard,
-  }) {
-    _defineType<T>(
-      componentTypeIndex,
-      name,
-      kind: _ComponentAsyncValueKind.stream,
-      valueValidator: _ComponentAsyncValueValidator.unconstrained,
-      maxBufferedElements: maxBufferedElements,
-      onDrop: onDrop,
-      onDiscard: onDiscard,
-    );
-  }
-
-  /// Defines a component `stream<T>` type from a decoded component type.
-  void defineStreamTypeFromComponent<T>(
-    Component component,
-    int componentTypeIndex,
-    String name, {
-    int? maxBufferedElements,
-    void Function()? onDrop,
-    void Function(T value)? onDiscard,
-  }) {
-    final valueValidator = _expectDecodedAsyncType(
-      component,
-      componentTypeIndex,
-      ComponentDefinedValueTypeKind.stream,
-    );
-    _defineType<T>(
-      componentTypeIndex,
-      name,
-      kind: _ComponentAsyncValueKind.stream,
-      valueValidator: valueValidator,
-      maxBufferedElements: maxBufferedElements,
-      onDrop: onDrop,
-      onDiscard: onDiscard,
-    );
-  }
-
   /// Resolves a handle-backed async endpoint to its waitable state.
   ComponentWaitable? waitableForHandle(int handle) {
     if (!table.contains(handle)) return null;
-    final registered = _endpointWaitables.find(handle);
-    if (registered != null) return registered;
-    for (final valueType in _valueTypes.values) {
-      final waitable = valueType.waitableForHandle(handle);
-      if (waitable != null) {
-        return waitable;
-      }
-    }
-    return null;
+    return _endpointWaitables.find(handle);
   }
 
-  /// Lowers a host stream or future readable endpoint to a canonical handle.
-  @override
-  int lowerReadableEndpoint(int componentTypeIndex, Object value) {
-    final valueType = _valueTypes[componentTypeIndex];
-    if (valueType == null) {
-      throw StateError(
-        'Unknown component async type index: $componentTypeIndex.',
-      );
-    }
-    return valueType.lowerReadableEndpoint(value);
-  }
-
-  /// Lifts a canonical stream or future handle by transferring its endpoint
-  /// out of the component resource table.
-  @override
-  Object liftReadableEndpoint(int componentTypeIndex, int handle) {
-    final valueType = _valueTypes[componentTypeIndex];
-    if (valueType == null) {
-      throw StateError(
-        'Unknown component async type index: $componentTypeIndex.',
-      );
-    }
-    return valueType.liftReadableEndpoint(handle);
-  }
-
-  /// Validates a readable transfer without consuming its table entry.
-  @override
-  Object peekReadableEndpoint(int componentTypeIndex, int handle) {
-    final valueType = _valueTypes[componentTypeIndex];
-    if (valueType == null) {
-      throw StateError(
-        'Unknown component async type index: $componentTypeIndex.',
-      );
-    }
-    return valueType.peekReadableEndpoint(handle);
-  }
-
-  /// Undoes an uncommitted readable registration without disposing its value.
-  @override
-  void rollbackReadableEndpoint(int handle) {
-    final value = table.canonicalValueOf(handle);
-    if (value is! ComponentReadableStream &&
-        value is! ComponentReadableFuture) {
-      throw StateError('Expected a readable endpoint registration.');
-    }
-    table.take(table.canonicalTypeOf(handle), handle);
-    _endpointWaitables.dropHandle(handle);
-  }
-
-  /// Defines a component `future<T>` type for [componentTypeIndex].
-  void defineFutureType<T>(
-    int componentTypeIndex,
-    String name, {
+  /// Binds the type declarations of one decoded component.
+  ComponentAsyncValueBindingSet bindComponent<T>(
+    Component component, {
+    int? maxBufferedElements,
     void Function()? onDrop,
     void Function(T value)? onDiscard,
-  }) {
-    _defineType<T>(
-      componentTypeIndex,
-      name,
-      kind: _ComponentAsyncValueKind.future,
-      valueValidator: _ComponentAsyncValueValidator.unconstrained,
-      maxBufferedElements: null,
-      onDrop: onDrop,
-      onDiscard: onDiscard,
-    );
-  }
-
-  /// Defines a component `future<T>` type from a decoded component type.
-  void defineFutureTypeFromComponent<T>(
-    Component component,
-    int componentTypeIndex,
-    String name, {
-    void Function()? onDrop,
-    void Function(T value)? onDiscard,
-  }) {
-    final valueValidator = _expectDecodedAsyncType(
-      component,
-      componentTypeIndex,
-      ComponentDefinedValueTypeKind.future,
-    );
-    _defineType<T>(
-      componentTypeIndex,
-      name,
-      kind: _ComponentAsyncValueKind.future,
-      valueValidator: valueValidator,
-      maxBufferedElements: null,
-      onDrop: onDrop,
-      onDiscard: onDiscard,
-    );
-  }
+  }) => createAsyncValueBindingSet<T>(
+    componentAsyncValueBindings(component),
+    maxBufferedElementsForStream: (_) => maxBufferedElements,
+    onDrop: onDrop == null ? null : (_) => onDrop(),
+    onDiscard: onDiscard == null ? null : (_, value) => onDiscard(value),
+  );
 
   /// Returns supported component stream/future bindings in type-index order.
   List<ComponentAsyncValueBinding> componentAsyncValueBindings(
@@ -463,6 +401,7 @@ final class ComponentAsyncHost implements ComponentAsyncEndpointBindings {
       }
     }
     final valueTypes = <int, _RegisteredAsyncValueType<T>>{};
+    final shareable = <_RegisteredAsyncValueType<T>>[];
     for (final entry in prepared) {
       final binding = entry.binding;
       _RegisteredAsyncValueType<T>? equivalentType;
@@ -470,28 +409,18 @@ final class ComponentAsyncHost implements ComponentAsyncEndpointBindings {
       // Keep resource-bearing payloads isolated by index until that provenance
       // is available; only ordinary value codecs prove backing can be shared.
       if (entry.shareable) {
-        for (final previous in prepared) {
-          final registered = valueTypes[previous.binding.componentTypeIndex];
-          if (previous.shareable &&
-              registered != null &&
-              binding._equivalentTo(previous.binding)) {
-            equivalentType = registered;
+        for (final previous in shareable) {
+          if (binding._equivalentTo(previous.binding)) {
+            equivalentType = previous;
             break;
           }
         }
       }
-      valueTypes[binding.componentTypeIndex] = _RegisteredAsyncValueType<T>(
+      final registered = _RegisteredAsyncValueType<T>(
         equivalentType: equivalentType,
         binding: binding,
         table: table,
         name: entry.name,
-        kind: switch (binding.kind) {
-          ComponentAsyncValueBindingKind.stream =>
-            _ComponentAsyncValueKind.stream,
-          ComponentAsyncValueBindingKind.future =>
-            _ComponentAsyncValueKind.future,
-        },
-        valueValidator: binding._valueValidator,
         maxBufferedElements: entry.max,
         onDrop: onDrop == null ? null : () => onDrop(binding),
         onDiscard: onDiscard == null
@@ -499,107 +428,10 @@ final class ComponentAsyncHost implements ComponentAsyncEndpointBindings {
             : (value) => onDiscard(binding, value),
         endpointWaitables: _endpointWaitables,
       );
+      valueTypes[binding.componentTypeIndex] = registered;
+      if (entry.shareable && equivalentType == null) shareable.add(registered);
     }
     return ComponentAsyncValueBindingSet._(this, Map.unmodifiable(valueTypes));
-  }
-
-  void _defineType<T>(
-    int componentTypeIndex,
-    String name, {
-    required _ComponentAsyncValueKind kind,
-    required _ComponentAsyncValueValidator valueValidator,
-    int? maxBufferedElements,
-    void Function()? onDrop,
-    void Function(T value)? onDiscard,
-  }) {
-    if (_valueTypes.containsKey(componentTypeIndex)) {
-      throw StateError(
-        'Component async type index $componentTypeIndex is already bound.',
-      );
-    }
-    _valueTypes[componentTypeIndex] = _RegisteredAsyncValueType<T>(
-      table: table,
-      name: name,
-      kind: kind,
-      valueValidator: valueValidator,
-      maxBufferedElements: maxBufferedElements,
-      onDrop: onDrop,
-      onDiscard: onDiscard,
-      endpointWaitables: _endpointWaitables,
-    );
-  }
-
-  /// Binds a decoded canonical stream/future definition.
-  ComponentCanonicalAsyncOperation bindCanonicalDefinition(
-    ComponentCanonicalDefinition definition,
-  ) => _bindCanonicalDefinition(definition, _valueTypes);
-
-  ComponentCanonicalAsyncOperation _bindCanonicalDefinition(
-    ComponentCanonicalDefinition definition,
-    Map<int, _RegisteredAsyncValueType> valueTypes,
-  ) {
-    if (_canonicalDefinitionUsesBackpressure(definition.kind)) {
-      if (definition.typeIndex != null) {
-        throw StateError(
-          'Wasm component canonical ${definition.kind.name} does not use a type index.',
-        );
-      }
-      return ComponentCanonicalAsyncOperation._backpressure(
-        kind: definition.kind,
-        backpressure: backpressure,
-      );
-    }
-
-    final expectedKind = _asyncValueKindForCanonicalKind(definition.kind);
-    if (expectedKind == null) {
-      throw UnsupportedError(
-        'Wasm component canonical ${definition.kind.name} is not a stream, future, or backpressure operation.',
-      );
-    }
-
-    final typeIndex = definition.typeIndex;
-    final valueType = typeIndex == null ? null : valueTypes[typeIndex];
-    if (typeIndex == null || valueType == null) {
-      throw StateError('Unknown component async type index: $typeIndex.');
-    }
-    if (valueType.kind != expectedKind) {
-      throw StateError(
-        'Component async type index $typeIndex is ${valueType.kind.name}, '
-        'but canonical ${definition.kind.name} requires ${expectedKind.name}.',
-      );
-    }
-
-    return ComponentCanonicalAsyncOperation._(
-      kind: definition.kind,
-      componentTypeIndex: typeIndex,
-      isAsync: definition.isAsync,
-      stringEncoding: ComponentCanonicalStringEncoding.fromCanonicalOptions(
-        definition.options,
-      ),
-      valueType: valueType,
-    );
-  }
-
-  /// Binds all decoded canonical stream/future definitions in [component].
-  ComponentCanonicalAsyncProgram bindCanonicalDefinitions(Component component) {
-    return ComponentCanonicalAsyncProgram(
-      operations: List<ComponentCanonicalAsyncOperation>.unmodifiable([
-        for (final definition in component.canonicalDefinitions)
-          bindCanonicalDefinition(definition),
-      ]),
-    );
-  }
-
-  /// Binds all decoded canonical stream/future definitions to integer handles.
-  ComponentCanonicalAsyncHandleProgram bindCanonicalDefinitionsToHandles(
-    Component component,
-  ) {
-    return ComponentCanonicalAsyncHandleProgram(
-      operations: List<ComponentCanonicalAsyncOperation>.unmodifiable([
-        for (final definition in component.canonicalDefinitions)
-          bindCanonicalDefinition(definition),
-      ]),
-    );
   }
 }
 
@@ -2451,18 +2283,12 @@ final class ComponentCanonicalAsyncOperation {
   }
 }
 
-enum _ComponentAsyncValueKind { stream, future }
-
 final class _ComponentAsyncValueValidator {
   const _ComponentAsyncValueValidator._({
     required this.kind,
     this.primitive,
     this.memoryCodec,
   });
-
-  static const unconstrained = _ComponentAsyncValueValidator._(
-    kind: _ComponentAsyncValueShape.unconstrained,
-  );
 
   static const unit = _ComponentAsyncValueValidator._(
     kind: _ComponentAsyncValueShape.unit,
@@ -2473,9 +2299,6 @@ final class _ComponentAsyncValueValidator {
   final ComponentCanonicalValueMemoryCodec? memoryCodec;
 
   void validateAll(String name, Iterable<Object?> values) {
-    if (kind == _ComponentAsyncValueShape.unconstrained) {
-      return;
-    }
     for (final value in values) {
       validate(name, value);
     }
@@ -2483,8 +2306,6 @@ final class _ComponentAsyncValueValidator {
 
   void validate(String name, Object? value) {
     switch (kind) {
-      case _ComponentAsyncValueShape.unconstrained:
-        return;
       case _ComponentAsyncValueShape.unit:
         if (value == null) {
           return;
@@ -2513,12 +2334,7 @@ final class _ComponentAsyncValueValidator {
   }
 }
 
-enum _ComponentAsyncValueShape {
-  unconstrained,
-  unit,
-  primitive,
-  canonicalValue,
-}
+enum _ComponentAsyncValueShape { unit, primitive, canonicalValue }
 
 final class _ComponentEndpointWaitables {
   // Weak endpoint provenance survives transfers between host registries.
@@ -2614,15 +2430,14 @@ final class _RegisteredAsyncValueType<T> {
   _RegisteredAsyncValueType({
     required this.table,
     required this.name,
-    required this.kind,
-    required this.valueValidator,
     required this.endpointWaitables,
     _RegisteredAsyncValueType<T>? equivalentType,
-    this.binding,
+    required this.binding,
     this.maxBufferedElements,
     this.onDrop,
     this.onDiscard,
-  }) : _readableStreamType = kind == _ComponentAsyncValueKind.stream
+  }) : _readableStreamType =
+           binding.kind == ComponentAsyncValueBindingKind.stream
            ? equivalentType?.readableStreamType ??
                  table.defineType<ComponentReadableStream<T>>(
                    '$name.readable',
@@ -2632,7 +2447,8 @@ final class _RegisteredAsyncValueType<T> {
                    },
                  )
            : null,
-       _writableStreamType = kind == _ComponentAsyncValueKind.stream
+       _writableStreamType =
+           binding.kind == ComponentAsyncValueBindingKind.stream
            ? equivalentType?.writableStreamType ??
                  table.defineType<ComponentWritableStream<T>>(
                    '$name.writable',
@@ -2642,7 +2458,8 @@ final class _RegisteredAsyncValueType<T> {
                    },
                  )
            : null,
-       _readableFutureType = kind == _ComponentAsyncValueKind.future
+       _readableFutureType =
+           binding.kind == ComponentAsyncValueBindingKind.future
            ? equivalentType?.readableFutureType ??
                  table.defineType<ComponentReadableFuture<T>>(
                    '$name.readable',
@@ -2652,7 +2469,8 @@ final class _RegisteredAsyncValueType<T> {
                    },
                  )
            : null,
-       _writableFutureType = kind == _ComponentAsyncValueKind.future
+       _writableFutureType =
+           binding.kind == ComponentAsyncValueBindingKind.future
            ? equivalentType?.writableFutureType ??
                  table.defineType<ComponentWritableFuture<T>>(
                    '$name.writable',
@@ -2665,8 +2483,8 @@ final class _RegisteredAsyncValueType<T> {
 
   final ComponentResourceTable table;
   final String name;
-  final _ComponentAsyncValueKind kind;
-  final _ComponentAsyncValueValidator valueValidator;
+  ComponentAsyncValueBindingKind get kind => binding.kind;
+  _ComponentAsyncValueValidator get valueValidator => binding._valueValidator;
   final _ComponentEndpointWaitables endpointWaitables;
   final int? maxBufferedElements;
   final void Function()? onDrop;
@@ -2676,7 +2494,7 @@ final class _RegisteredAsyncValueType<T> {
   final ComponentResourceType<ComponentReadableFuture<T>>? _readableFutureType;
   final ComponentResourceType<ComponentWritableFuture<T>>? _writableFutureType;
 
-  final ComponentAsyncValueBinding? binding;
+  final ComponentAsyncValueBinding binding;
   Object? canonicalOwner;
   int Function(int)? guestIndex;
   Object Function()? runtimeTypeKey;
@@ -2903,7 +2721,7 @@ final class _RegisteredAsyncValueType<T> {
   );
 
   Object streamNew() {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     return ComponentStream<T>(
       name,
       maxBufferedElements: maxBufferedElements,
@@ -2944,14 +2762,14 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   Object _readableEndpoint(Object value) => switch (kind) {
-    _ComponentAsyncValueKind.stream => switch (value) {
+    ComponentAsyncValueBindingKind.stream => switch (value) {
       ComponentStream<T>() => value.readable,
       ComponentReadableStream<T>() => value,
       _ => throw StateError(
         'Component async type $name expected a readable stream.',
       ),
     },
-    _ComponentAsyncValueKind.future => switch (value) {
+    ComponentAsyncValueBindingKind.future => switch (value) {
       ComponentFuture<T>() => value.readable,
       ComponentReadableFuture<T>() => value,
       _ => throw StateError(
@@ -2967,14 +2785,14 @@ final class _RegisteredAsyncValueType<T> {
     final endpoint = _readableEndpoint(value);
     endpointWaitables.bindPayloadType(endpoint, payloadTypeKey);
     switch (kind) {
-      case _ComponentAsyncValueKind.stream:
+      case ComponentAsyncValueBindingKind.stream:
         final handle = table.insert<ComponentReadableStream<T>>(
           readableStreamType!,
           endpoint as ComponentReadableStream<T>,
         );
         endpointWaitables.register(handle, endpoint, '$name.readable#$handle');
         return handle;
-      case _ComponentAsyncValueKind.future:
+      case ComponentAsyncValueBindingKind.future:
         final handle = table.insert<ComponentReadableFuture<T>>(
           readableFutureType!,
           endpoint as ComponentReadableFuture<T>,
@@ -2992,13 +2810,13 @@ final class _RegisteredAsyncValueType<T> {
       _requireEndpointTransferable(handle);
     }
     switch (kind) {
-      case _ComponentAsyncValueKind.stream:
+      case ComponentAsyncValueBindingKind.stream:
         table.borrow<ComponentReadableStream<T>, void>(
           readableStreamType!,
           handle,
           (endpoint) => endpoint.requireCopyIdle(),
         );
-      case _ComponentAsyncValueKind.future:
+      case ComponentAsyncValueBindingKind.future:
         table.borrow<ComponentReadableFuture<T>, void>(
           readableFutureType!,
           handle,
@@ -3011,21 +2829,17 @@ final class _RegisteredAsyncValueType<T> {
   Object liftReadableEndpoint(int handle) {
     peekReadableEndpoint(handle);
     final endpoint = switch (kind) {
-      _ComponentAsyncValueKind.stream => table.take<ComponentReadableStream<T>>(
-        readableStreamType!,
-        handle,
-      ),
-      _ComponentAsyncValueKind.future => table.take<ComponentReadableFuture<T>>(
-        readableFutureType!,
-        handle,
-      ),
+      ComponentAsyncValueBindingKind.stream =>
+        table.take<ComponentReadableStream<T>>(readableStreamType!, handle),
+      ComponentAsyncValueBindingKind.future =>
+        table.take<ComponentReadableFuture<T>>(readableFutureType!, handle),
     };
     endpointWaitables.dropHandle(handle);
     return endpoint;
   }
 
   List<Object?> streamRead(Object? readable, int maxElements) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     final stream = _expectReadableStream(readable);
     return stream.readForCopy(maxElements);
   }
@@ -3034,7 +2848,7 @@ final class _RegisteredAsyncValueType<T> {
     Object? readable,
     int maxElements,
   ) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     return _expectReadableStream(readable)
         .readWhenAvailableForCopy(maxElements)
         .then<List<Object?>>((values) => values);
@@ -3062,14 +2876,14 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   int streamWrite(Object? writable, Object? values) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     final stream = _expectWritableStream(writable);
     final typedValues = _expectIterableValues(values);
     return stream.writeAllForCopy(typedValues);
   }
 
   Future<int> streamWriteWhenAvailable(Object? writable, Object? values) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     final stream = _expectWritableStream(writable);
     final typedValues = _expectIterableValues(values);
     return stream.writeWhenAvailableForCopy(typedValues);
@@ -3083,7 +2897,7 @@ final class _RegisteredAsyncValueType<T> {
     ComponentCanonicalStringEncoding stringEncoding =
         ComponentCanonicalStringEncoding.utf8,
   ]) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     final stream = _expectWritableStream(writable);
     final values = _copySource(memory, pointer, elementCount, stringEncoding);
     try {
@@ -3338,7 +3152,7 @@ final class _RegisteredAsyncValueType<T> {
         ComponentCanonicalStringEncoding.utf8,
     ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     _requireReallocForReadToMemory(valueValidator, name, realloc, maxElements);
     final stream = _expectReadableStream(readable);
     _checkReadToMemoryRange(valueValidator, name, memory, pointer, maxElements);
@@ -3611,7 +3425,7 @@ final class _RegisteredAsyncValueType<T> {
       : ComponentAsyncCopyResult.completed(count);
 
   void streamCancelRead(Object? readable) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     _expectReadableStream(readable).cancelPendingCopy();
   }
 
@@ -3667,7 +3481,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void streamCancelWrite(Object? writable) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     _expectWritableStream(writable).cancelPendingCopy();
   }
 
@@ -3723,7 +3537,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void streamDropReadable(Object? readable) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     _expectReadableStream(readable).drop();
   }
 
@@ -3738,7 +3552,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void streamDropWritable(Object? writable) {
-    _requireKind(_ComponentAsyncValueKind.stream);
+    _requireKind(ComponentAsyncValueBindingKind.stream);
     _expectWritableStream(writable).drop();
   }
 
@@ -3753,7 +3567,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   Object futureNew() {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     return ComponentFuture<T>(name, onDrop: onDrop, onDiscard: _discard);
   }
 
@@ -3789,12 +3603,12 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   Object? futureRead(Object? readable) {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     return _expectReadableFuture(readable).readForCopy();
   }
 
   Future<Object?> futureReadWhenReady(Object? readable) {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     return _expectReadableFuture(readable).readWhenReadyForCopy();
   }
 
@@ -3822,7 +3636,7 @@ final class _RegisteredAsyncValueType<T> {
         ComponentCanonicalStringEncoding.utf8,
     ComponentCanonicalRealloc? realloc,
   ]) {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     _requireReallocForReadToMemory(valueValidator, name, realloc, 1);
     final future = _expectReadableFuture(readable);
     _checkReadToMemoryRange(valueValidator, name, memory, pointer, 1);
@@ -4051,7 +3865,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   ComponentAsyncCopyResult futureWrite(Object? writable, Object? value) {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     if (value is! T) {
       throw StateError('Component async type $name expected $T value.');
     }
@@ -4071,7 +3885,7 @@ final class _RegisteredAsyncValueType<T> {
     ComponentCanonicalStringEncoding stringEncoding =
         ComponentCanonicalStringEncoding.utf8,
   ]) {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     final value = _copySource(memory, pointer, 1, stringEncoding);
     try {
       _completeSource(_expectWritableFuture(writable), value);
@@ -4280,7 +4094,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void futureCancelRead(Object? readable) {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     _expectReadableFuture(readable).cancelPendingCopy();
   }
 
@@ -4336,7 +4150,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void futureCancelWrite(Object? writable) {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     _expectWritableFuture(writable).cancelPendingCopy();
   }
 
@@ -4392,7 +4206,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void futureDropReadable(Object? readable) {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     _expectReadableFuture(readable).drop();
   }
 
@@ -4407,7 +4221,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 
   void futureDropWritable(Object? writable) {
-    _requireKind(_ComponentAsyncValueKind.future);
+    _requireKind(ComponentAsyncValueBindingKind.future);
     _expectWritableFuture(writable).drop();
   }
 
@@ -4788,7 +4602,7 @@ final class _RegisteredAsyncValueType<T> {
     return List<T>.filled(elementCount, value, growable: false);
   }
 
-  void _requireKind(_ComponentAsyncValueKind expected) {
+  void _requireKind(ComponentAsyncValueBindingKind expected) {
     if (kind != expected) {
       throw StateError(
         'Component async type $name is ${kind.name}, expected ${expected.name}.',
@@ -4797,7 +4611,7 @@ final class _RegisteredAsyncValueType<T> {
   }
 }
 
-_ComponentAsyncValueKind? _asyncValueKindForCanonicalKind(
+ComponentAsyncValueBindingKind? _asyncValueKindForCanonicalKind(
   ComponentCanonicalKind kind,
 ) {
   return switch (kind) {
@@ -4809,7 +4623,7 @@ _ComponentAsyncValueKind? _asyncValueKindForCanonicalKind(
     ComponentCanonicalKind.streamDropReadable ||
     ComponentCanonicalKind.streamForward ||
     ComponentCanonicalKind.streamDropWritable =>
-      _ComponentAsyncValueKind.stream,
+      ComponentAsyncValueBindingKind.stream,
     ComponentCanonicalKind.futureNew ||
     ComponentCanonicalKind.futureRead ||
     ComponentCanonicalKind.futureWrite ||
@@ -4818,7 +4632,7 @@ _ComponentAsyncValueKind? _asyncValueKindForCanonicalKind(
     ComponentCanonicalKind.futureDropReadable ||
     ComponentCanonicalKind.futureForward ||
     ComponentCanonicalKind.futureDropWritable =>
-      _ComponentAsyncValueKind.future,
+      ComponentAsyncValueBindingKind.future,
     _ => null,
   };
 }
@@ -4826,36 +4640,6 @@ _ComponentAsyncValueKind? _asyncValueKindForCanonicalKind(
 bool _canonicalDefinitionUsesBackpressure(ComponentCanonicalKind kind) {
   return kind == ComponentCanonicalKind.backpressureInc ||
       kind == ComponentCanonicalKind.backpressureDec;
-}
-
-_ComponentAsyncValueValidator _expectDecodedAsyncType(
-  Component component,
-  int componentTypeIndex,
-  ComponentDefinedValueTypeKind expected,
-) {
-  if (componentTypeIndex < 0 ||
-      componentTypeIndex >= component.componentTypeIndexDefinitions.length) {
-    throw StateError(
-      'Unknown component async type index: $componentTypeIndex.',
-    );
-  }
-  final definition =
-      component.componentTypeIndexDefinitions[componentTypeIndex];
-  final definedValue = definition.definedValue;
-  if (definition.kind != ComponentTypeKind.definedValue ||
-      definedValue == null ||
-      definedValue.kind != expected) {
-    throw StateError(
-      'component type index $componentTypeIndex is not a ${expected.name} type.',
-    );
-  }
-  return _asyncValueValidatorForElementType(
-    definedValue.elementType,
-    component.componentTypeIndexDefinitions,
-    typeScope: component.componentTypeIndexScope
-        .definitionContextAt(componentTypeIndex)
-        ?.typeScope,
-  );
 }
 
 _ComponentAsyncValueValidator _asyncValueValidatorForElementType(

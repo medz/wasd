@@ -479,7 +479,7 @@ extension on ComponentCanonicalAsyncOperation {
     final forward =
         kind == ComponentCanonicalKind.streamForward ||
         kind == ComponentCanonicalKind.futureForward;
-    final future = type.kind == _ComponentAsyncValueKind.future;
+    final future = type.kind == ComponentAsyncValueBindingKind.future;
     void check(int index, bool read) {
       final expected = future
           ? read

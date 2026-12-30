@@ -19,8 +19,7 @@ void main() {
         'cancelled producer memory read: $mode program=$viaProgram',
         () async {
           final component = Component.decode(_streamU32TypeComponentBytes());
-          final host = ComponentAsyncHost()
-            ..defineStreamTypeFromComponent<int>(component, 0, 'cancelled');
+          final host = ComponentAsyncHost().bindComponent<int>(component);
           final stream = ComponentStream<int>('cancelled');
           final memory = Memory(const MemoryDescriptor(initial: 1));
           final data = ByteData.view(memory.buffer)
@@ -85,8 +84,7 @@ void main() {
       'read allocation failures stay asynchronous: queued=$queued',
       () async {
         final component = Component.decode(_streamStringTypeComponentBytes());
-        final host = ComponentAsyncHost()
-          ..defineStreamTypeFromComponent<String>(component, 0, 'strings');
+        final host = ComponentAsyncHost().bindComponent<String>(component);
         final stream = ComponentStream<String>('strings');
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final failure = StateError('allocator sentinel');
@@ -136,8 +134,7 @@ void main() {
   for (final mode in ['queued read', 'pending read', 'write source']) {
     test('canonical Object registry copies a host int stream: $mode', () async {
       final component = Component.decode(_streamU32TypeComponentBytes());
-      final host = ComponentAsyncHost()
-        ..defineStreamTypeFromComponent<Object?>(component, 0, 'u32');
+      final host = ComponentAsyncHost().bindComponent<Object?>(component);
       final stream = ComponentStream<int>(
         'host ints',
         maxBufferedElements: mode == 'pending read' ? 0 : null,
@@ -350,8 +347,8 @@ void main() {
     expect(owner.table.activeCount, 0);
   });
 
-  test('local registry never falls back to a legacy type index', () {
-    final owner = ComponentAsyncHost()..defineFutureType<Object?>(7, 'legacy');
+  test('endpoint transfers and binding reject undeclared indexes', () {
+    final owner = ComponentAsyncHost();
     final component = Component.decode(
       component_fixtures.canonicalU32StreamMemoryComponentBytes(),
     );
@@ -475,70 +472,52 @@ void main() {
     );
   });
 
-  test(
-    'local factory failure leaves legacy and other instance bindings intact',
-    () {
-      final owner = ComponentAsyncHost()..defineStreamType<int>(7, 'legacy');
-      final component = Component.decode(
-        component_fixtures.duplicateU32StreamTypeComponentBytes(),
-      );
-      final descriptors = owner.componentAsyncValueBindings(component);
-      expect(descriptors, hasLength(2));
-      var names = 0;
-      final failure = StateError('second metadata callback failed');
-      expect(
-        () => owner.createAsyncValueBindingSet<Object?>(
-          descriptors,
-          nameForBinding: (_) {
-            if (++names == 2) throw failure;
-            return 'prepared-only';
-          },
-        ),
-        throwsA(same(failure)),
-      );
-      expect(names, 2);
-      expect(owner.table.activeCount, 0);
-      // Same actual descriptors must now bind successfully in a fresh set.
-      final good = owner.createAsyncValueBindingSet<Object?>(descriptors);
-      final h = good
-          .bindCanonicalDefinition(
-            _asyncDefinition(ComponentCanonicalKind.streamNew),
-          )
-          .streamNewHandles();
-      good
-          .bindCanonicalDefinition(
-            _asyncDefinition(ComponentCanonicalKind.streamDropReadable),
-          )
-          .streamDropReadableHandle(h.readable);
-      good
-          .bindCanonicalDefinition(
-            _asyncDefinition(ComponentCanonicalKind.streamDropWritable),
-          )
-          .streamDropWritableHandle(h.writable);
-      final legacy = owner
-          .bindCanonicalDefinition(
-            _asyncDefinition(ComponentCanonicalKind.streamNew, 7),
-          )
-          .streamNewHandles();
-      owner
-          .bindCanonicalDefinition(
-            _asyncDefinition(ComponentCanonicalKind.streamDropReadable, 7),
-          )
-          .streamDropReadableHandle(legacy.readable);
-      owner
-          .bindCanonicalDefinition(
-            _asyncDefinition(ComponentCanonicalKind.streamDropWritable, 7),
-          )
-          .streamDropWritableHandle(legacy.writable);
-      expect(owner.table.activeCount, 0);
-    },
-  );
+  test('failed descriptor creation leaves the host ready to bind', () {
+    final owner = ComponentAsyncHost();
+    final component = Component.decode(
+      component_fixtures.duplicateU32StreamTypeComponentBytes(),
+    );
+    final descriptors = owner.componentAsyncValueBindings(component);
+    expect(descriptors, hasLength(2));
+    var names = 0;
+    final failure = StateError('second metadata callback failed');
+    expect(
+      () => owner.createAsyncValueBindingSet<Object?>(
+        descriptors,
+        nameForBinding: (_) {
+          if (++names == 2) throw failure;
+          return 'prepared-only';
+        },
+      ),
+      throwsA(same(failure)),
+    );
+    expect(names, 2);
+    expect(owner.table.activeCount, 0);
+    // Same actual descriptors must now bind successfully in a fresh set.
+    final good = owner.createAsyncValueBindingSet<Object?>(descriptors);
+    final h = good
+        .bindCanonicalDefinition(
+          _asyncDefinition(ComponentCanonicalKind.streamNew),
+        )
+        .streamNewHandles();
+    good
+        .bindCanonicalDefinition(
+          _asyncDefinition(ComponentCanonicalKind.streamDropReadable),
+        )
+        .streamDropReadableHandle(h.readable);
+    good
+        .bindCanonicalDefinition(
+          _asyncDefinition(ComponentCanonicalKind.streamDropWritable),
+        )
+        .streamDropWritableHandle(h.writable);
+    expect(owner.table.activeCount, 0);
+  });
 
   group('ComponentAsyncHost', () {
     test('binds decoded canonical backpressure definitions', () {
       final component = Component.decode(_canonicalBackpressureBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<Object?>(component);
       final program = host.bindCanonicalDefinitions(component);
 
       expect(program.operations.map((operation) => operation.kind), [
@@ -597,10 +576,8 @@ void main() {
       final component = Component.decode(_canonicalStreamProgramBytes());
       expect(component.validate(), isEmpty);
       final dropped = <String>[];
-      final host = ComponentAsyncHost();
-      host.defineStreamType<int>(
-        0,
-        'numbers',
+      final host = ComponentAsyncHost().bindComponent<int>(
+        component,
         onDrop: () => dropped.add('numbers'),
       );
 
@@ -644,8 +621,7 @@ void main() {
       () async {
         final component = Component.decode(_canonicalStreamProgramBytes());
         expect(component.validate(), isEmpty);
-        final host = ComponentAsyncHost();
-        host.defineStreamType<int>(0, 'numbers');
+        final host = ComponentAsyncHost().bindComponent<int>(component);
         final program = host.bindCanonicalDefinitions(component);
         final stream =
             program.invoke(0, const <Object?>[])! as ComponentStream<int>;
@@ -677,10 +653,8 @@ void main() {
       final component = Component.decode(_canonicalStreamProgramBytes());
       expect(component.validate(), isEmpty);
       final dropped = <String>[];
-      final host = ComponentAsyncHost();
-      host.defineStreamType<int>(
-        0,
-        'numbers',
+      final host = ComponentAsyncHost().bindComponent<int>(
+        component,
         onDrop: () => dropped.add('numbers'),
       );
 
@@ -723,8 +697,7 @@ void main() {
       () async {
         final component = Component.decode(_canonicalStreamProgramBytes());
         expect(component.validate(), isEmpty);
-        final host = ComponentAsyncHost();
-        host.defineStreamType<int>(0, 'numbers');
+        final host = ComponentAsyncHost().bindComponent<int>(component);
 
         final program = host.bindCanonicalDefinitionsToHandles(component);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -762,8 +735,7 @@ void main() {
     test('borrows stream endpoint handles during handle-backed writes', () {
       final component = Component.decode(_canonicalStreamProgramBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamType<int>(0, 'numbers');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
 
       final program = host.bindCanonicalDefinitionsToHandles(component);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -788,8 +760,10 @@ void main() {
       () async {
         final component = Component.decode(_canonicalStreamProgramBytes());
         expect(component.validate(), isEmpty);
-        final host = ComponentAsyncHost();
-        host.defineStreamType<int>(0, 'numbers', maxBufferedElements: 2);
+        final host = ComponentAsyncHost().bindComponent<int>(
+          component,
+          maxBufferedElements: 2,
+        );
         final program = host.bindCanonicalDefinitions(component);
         final stream =
             program.invoke(0, const <Object?>[])! as ComponentStream<int>;
@@ -826,8 +800,10 @@ void main() {
       () async {
         final component = Component.decode(_canonicalStreamProgramBytes());
         expect(component.validate(), isEmpty);
-        final host = ComponentAsyncHost();
-        host.defineStreamType<int>(0, 'numbers', maxBufferedElements: 2);
+        final host = ComponentAsyncHost().bindComponent<int>(
+          component,
+          maxBufferedElements: 2,
+        );
 
         final program = host.bindCanonicalDefinitionsToHandles(component);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -858,10 +834,11 @@ void main() {
     );
 
     test('binds decoded unit stream definitions as a program', () {
-      final component = Component.decode(_canonicalStreamProgramBytes());
+      final component = Component.decode(
+        _canonicalStreamProgramBytes(unit: true),
+      );
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<Object?>(component, 0, 'ticks');
+      final host = ComponentAsyncHost().bindComponent<Object?>(component);
       final program = host.bindCanonicalDefinitions(component);
       final stream =
           program.invoke(0, const <Object?>[])! as ComponentStream<Object?>;
@@ -887,10 +864,8 @@ void main() {
       final component = Component.decode(_canonicalFutureProgramBytes());
       expect(component.validate(), isEmpty);
       final dropped = <String>[];
-      final host = ComponentAsyncHost();
-      host.defineFutureType<String>(
-        0,
-        'message',
+      final host = ComponentAsyncHost().bindComponent<String>(
+        component,
         onDrop: () => dropped.add('message'),
       );
 
@@ -934,8 +909,7 @@ void main() {
       () async {
         final component = Component.decode(_canonicalFutureProgramBytes());
         expect(component.validate(), isEmpty);
-        final host = ComponentAsyncHost();
-        host.defineFutureType<String>(0, 'message');
+        final host = ComponentAsyncHost().bindComponent<String>(component);
         final program = host.bindCanonicalDefinitions(component);
         final future =
             program.invoke(0, const <Object?>[])! as ComponentFuture<String>;
@@ -967,10 +941,8 @@ void main() {
       final component = Component.decode(_canonicalFutureProgramBytes());
       expect(component.validate(), isEmpty);
       final dropped = <String>[];
-      final host = ComponentAsyncHost();
-      host.defineFutureType<String>(
-        0,
-        'message',
+      final host = ComponentAsyncHost().bindComponent<String>(
+        component,
         onDrop: () => dropped.add('message'),
       );
 
@@ -1011,8 +983,7 @@ void main() {
       () async {
         final component = Component.decode(_canonicalFutureProgramBytes());
         expect(component.validate(), isEmpty);
-        final host = ComponentAsyncHost();
-        host.defineFutureType<String>(0, 'message');
+        final host = ComponentAsyncHost().bindComponent<String>(component);
         final program = host.bindCanonicalDefinitionsToHandles(component);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
         var completed = false;
@@ -1053,8 +1024,7 @@ void main() {
     test('requires a handle-backed future write before dropping', () {
       final component = Component.decode(_canonicalFutureProgramBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineFutureType<String>(0, 'message');
+      final host = ComponentAsyncHost().bindComponent<String>(component);
       final program = host.bindCanonicalDefinitionsToHandles(component);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
 
@@ -1083,10 +1053,8 @@ void main() {
         final component = Component.decode(_canonicalFutureProgramBytes());
         expect(component.validate(), isEmpty);
         var dropCount = 0;
-        final host = ComponentAsyncHost();
-        host.defineFutureType<String>(
-          0,
-          'scoped-message',
+        final host = ComponentAsyncHost().bindComponent<String>(
+          component,
           onDrop: () => dropCount++,
         );
         final program = host.bindCanonicalDefinitionsToHandles(component);
@@ -1111,14 +1079,13 @@ void main() {
       'resource scopes detach leaked endpoint waitables after failures',
       () async {
         final component = Component.decode(_canonicalStreamProgramBytes());
-        final host = ComponentAsyncHost();
+        final host = ComponentAsyncHost().bindComponent<int>(component);
         final waitableHost = ComponentWaitableHost(
           table: host.table,
           waitableResolvers: <ComponentWaitableResolver>[
             host.waitableForHandle,
           ],
         );
-        host.defineStreamType<int>(0, 'scoped-stream');
         final program = host.bindCanonicalDefinitionsToHandles(component);
         late ComponentWaitable waitable;
 
@@ -1156,10 +1123,8 @@ void main() {
         );
         final streamDiscarded = <int>[];
         var streamDrops = 0;
-        final streamHost = ComponentAsyncHost();
-        streamHost.defineStreamType<int>(
-          0,
-          'throwing-stream',
+        final streamHost = ComponentAsyncHost().bindComponent<int>(
+          streamComponent,
           onDrop: () => streamDrops++,
           onDiscard: (value) {
             streamDiscarded.add(value);
@@ -1200,10 +1165,8 @@ void main() {
         );
         final futureDiscarded = <String>[];
         var futureDrops = 0;
-        final futureHost = ComponentAsyncHost();
-        futureHost.defineFutureType<String>(
-          0,
-          'throwing-future',
+        final futureHost = ComponentAsyncHost().bindComponent<String>(
+          futureComponent,
           onDrop: () => futureDrops++,
           onDiscard: (value) {
             futureDiscarded.add(value);
@@ -1239,10 +1202,11 @@ void main() {
     );
 
     test('binds decoded unit future definitions as a program', () {
-      final component = Component.decode(_canonicalFutureProgramBytes());
+      final component = Component.decode(
+        _canonicalFutureProgramBytes(unit: true),
+      );
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<Object?>(component, 0, 'ready');
+      final host = ComponentAsyncHost().bindComponent<Object?>(component);
       final program = host.bindCanonicalDefinitions(component);
       final future =
           program.invoke(0, const <Object?>[])! as ComponentFuture<Object?>;
@@ -1267,7 +1231,9 @@ void main() {
 
     test('rejects non-async definitions and mismatched type bindings', () {
       final component = Component.decode(_canonicalStreamProgramBytes());
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<String>(
+        Component.decode(_canonicalFutureProgramBytes()),
+      );
 
       expect(
         () => host.bindCanonicalDefinition(
@@ -1283,20 +1249,11 @@ void main() {
             host.bindCanonicalDefinition(component.canonicalDefinitions.first),
         throwsStateError,
       );
-
-      host.defineFutureType<String>(0, 'wrong-kind');
-
-      expect(
-        () =>
-            host.bindCanonicalDefinition(component.canonicalDefinitions.first),
-        throwsStateError,
-      );
     });
 
     test('validates host value and endpoint types', () {
       final component = Component.decode(_canonicalStreamProgramBytes());
-      final host = ComponentAsyncHost();
-      host.defineStreamType<int>(0, 'numbers');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = host.bindCanonicalDefinitions(component);
       final stream =
           program.invoke(0, const <Object?>[])! as ComponentStream<int>;
@@ -1312,17 +1269,12 @@ void main() {
         () => program.invoke(1, <Object?>[stream.writable, 1]),
         throwsStateError,
       );
-      expect(
-        () => host.defineFutureTypeFromComponent<String>(component, 0, 'wrong'),
-        throwsStateError,
-      );
     });
 
     test('validates decoded stream element primitive values', () {
       final component = Component.decode(_streamStringTypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<Object>(component, 0, 'strings');
+      final host = ComponentAsyncHost().bindComponent<Object>(component);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamNew,
@@ -1355,8 +1307,7 @@ void main() {
       data.setUint32(32, 1, Endian.little);
       data.setUint32(36, 0xffffffff, Endian.little);
       data.setUint32(40, 13, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamNew,
@@ -1419,8 +1370,7 @@ void main() {
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 21, Endian.little);
       data.setUint32(36, 34, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamNew,
@@ -1498,12 +1448,9 @@ void main() {
       final data = ByteData.view(memory.buffer);
       final errorHandle = errorHost.create('stream failed');
       data.setUint32(32, errorHandle, Endian.little);
-      final host = ComponentAsyncHost(table: errorHost.table);
-      host.defineStreamTypeFromComponent<int>(
-        component,
-        0,
-        'error-context-stream',
-      );
+      final host = ComponentAsyncHost(
+        table: errorHost.table,
+      ).bindComponent<int>(component);
       final program = _streamErrorContextMemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
 
@@ -1533,18 +1480,14 @@ void main() {
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 0x7fffffff, Endian.little);
       data.setUint32(36, 0x80000000, Endian.little);
-      final host = ComponentAsyncHost();
-      final bindings = host.componentAsyncValueBindings(component);
+      final owner = ComponentAsyncHost();
+      final bindings = owner.componentAsyncValueBindings(component);
 
       expect(bindings.single.componentTypeIndex, 2);
       expect(bindings.single.memoryLayout!.byteLength, 4);
       expect(bindings.single.memoryLayout!.alignment, 4);
 
-      host.defineStreamTypeFromComponent<int>(
-        component,
-        2,
-        'owned-resource-stream',
-      );
+      final host = owner.createAsyncValueBindingSet<int>(bindings);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamNew,
@@ -1607,8 +1550,7 @@ void main() {
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 55, Endian.little);
       data.setUint32(36, 89, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = _streamU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
 
@@ -1634,8 +1576,7 @@ void main() {
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 144, Endian.little);
       data.setUint32(36, 233, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = _streamU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       var completed = false;
@@ -1671,12 +1612,11 @@ void main() {
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 144, Endian.little);
       data.setUint32(36, 233, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
       final program = _streamU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -1726,8 +1666,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final invalidPointer = memory.buffer.lengthInBytes;
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = _streamU32MemoryHandleProgram(host);
       final newOperation = program.operations[0];
       final readOperation = program.operations[2];
@@ -1786,8 +1725,7 @@ void main() {
       expect(component.validate(), isEmpty);
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final invalidPointer = memory.buffer.lengthInBytes;
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = _futureU32MemoryHandleProgram(host);
       final newOperation = program.operations[0];
       final readOperation = program.operations[2];
@@ -1849,12 +1787,11 @@ void main() {
       final component = Component.decode(_streamStringTypeComponentBytes());
       expect(component.validate(), isEmpty);
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<Object>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineStreamTypeFromComponent<Object>(component, 0, 'strings');
       final program = _streamStringMemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitable = host.waitableForHandle(handles.readable)!;
@@ -1900,12 +1837,11 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 377, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
       final program = _streamU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -1967,12 +1903,11 @@ void main() {
         expect(component.validate(), isEmpty);
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
-        final host = ComponentAsyncHost();
+        final host = ComponentAsyncHost().bindComponent<int>(component);
         final waitableHost = ComponentWaitableHost(
           table: host.table,
           waitableResolvers: [host.waitableForHandle],
         );
-        host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
         final program = _streamU32MemoryCancelHandleProgram(host);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
         final waitableSet = waitableHost.waitableSetNew();
@@ -2018,12 +1953,11 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 377, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
       final program = _streamU32MemoryCancelHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -2081,8 +2015,7 @@ void main() {
         final component = Component.decode(_streamU32TypeComponentBytes());
         expect(component.validate(), isEmpty);
         final memory = Memory(const MemoryDescriptor(initial: 1));
-        final host = ComponentAsyncHost();
-        host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
+        final host = ComponentAsyncHost().bindComponent<int>(component);
         final program = _streamU32MemoryCancelHandleProgram(
           host,
           cancelIsAsync: false,
@@ -2117,12 +2050,11 @@ void main() {
       expect(component.validate(), isEmpty);
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
       final program = _streamU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -2157,8 +2089,7 @@ void main() {
       final component = Component.decode(_streamU32TypeComponentBytes());
       expect(component.validate(), isEmpty);
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<int>(component, 0, 'u32-stream');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = _streamU32MemoryHandleProgram(host);
 
       ComponentAsyncEndpointHandles newClosedStream() {
@@ -2205,16 +2136,13 @@ void main() {
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 3, Endian.little);
       data.setUint32(36, 5, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(
+        component,
+        maxBufferedElements: 1,
+      );
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
-      );
-      host.defineStreamTypeFromComponent<int>(
-        component,
-        0,
-        'u32-stream',
-        maxBufferedElements: 1,
       );
       final program = _streamU32MemoryCancelHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -2260,16 +2188,13 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 610, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(
+        component,
+        maxBufferedElements: 0,
+      );
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
-      );
-      host.defineStreamTypeFromComponent<int>(
-        component,
-        0,
-        'u32-stream',
-        maxBufferedElements: 0,
       );
       final program = _streamU32MemoryCancelHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -2335,11 +2260,8 @@ void main() {
         final data = ByteData.view(memory.buffer);
         data.setUint32(32, 3, Endian.little);
         data.setUint32(36, 5, Endian.little);
-        final host = ComponentAsyncHost();
-        host.defineStreamTypeFromComponent<int>(
+        final host = ComponentAsyncHost().bindComponent<int>(
           component,
-          0,
-          'u32-stream',
           maxBufferedElements: 1,
         );
         final program = _streamU32MemoryCancelHandleProgram(
@@ -2384,16 +2306,13 @@ void main() {
         final data = ByteData.view(memory.buffer);
         data.setUint32(32, 3, Endian.little);
         data.setUint32(36, 5, Endian.little);
-        final host = ComponentAsyncHost();
+        final host = ComponentAsyncHost().bindComponent<int>(
+          component,
+          maxBufferedElements: 1,
+        );
         final waitableHost = ComponentWaitableHost(
           table: host.table,
           waitableResolvers: [host.waitableForHandle],
-        );
-        host.defineStreamTypeFromComponent<int>(
-          component,
-          0,
-          'u32-stream',
-          maxBufferedElements: 1,
         );
         final program = _streamU32MemoryHandleProgram(host);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -2442,16 +2361,13 @@ void main() {
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
         data.setUint32(32, 3, Endian.little);
-        final host = ComponentAsyncHost();
+        final host = ComponentAsyncHost().bindComponent<int>(
+          component,
+          maxBufferedElements: 0,
+        );
         final waitableHost = ComponentWaitableHost(
           table: host.table,
           waitableResolvers: [host.waitableForHandle],
-        );
-        host.defineStreamTypeFromComponent<int>(
-          component,
-          0,
-          'u32-stream',
-          maxBufferedElements: 0,
         );
         final program = _streamU32MemoryHandleProgram(host);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -2493,16 +2409,13 @@ void main() {
         final data = ByteData.view(memory.buffer);
         data.setUint32(32, 3, Endian.little);
         data.setUint32(36, 5, Endian.little);
-        final host = ComponentAsyncHost();
+        final host = ComponentAsyncHost().bindComponent<int>(
+          component,
+          maxBufferedElements: 1,
+        );
         final waitableHost = ComponentWaitableHost(
           table: host.table,
           waitableResolvers: [host.waitableForHandle],
-        );
-        host.defineStreamTypeFromComponent<int>(
-          component,
-          0,
-          'u32-stream',
-          maxBufferedElements: 1,
         );
         final program = _streamU32MemoryHandleProgram(host);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -2565,11 +2478,8 @@ void main() {
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 3, Endian.little);
       data.setUint32(36, 5, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<int>(
+      final host = ComponentAsyncHost().bindComponent<int>(
         component,
-        0,
-        'u32-stream',
         maxBufferedElements: 1,
       );
       final program = _streamU32MemoryHandleProgram(host);
@@ -2617,8 +2527,7 @@ void main() {
         _streamStringTypeComponentBytes(),
       );
       expect(stringComponent.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<Object>(stringComponent, 0, 'strings');
+      final host = ComponentAsyncHost().bindComponent<Object>(stringComponent);
       final stringWrite = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamWrite,
@@ -2658,8 +2567,7 @@ void main() {
         _streamStringTypeComponentBytes(),
       );
       expect(stringComponent.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<Object>(stringComponent, 0, 'strings');
+      final host = ComponentAsyncHost().bindComponent<Object>(stringComponent);
       final stringWrite = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamWrite,
@@ -2690,8 +2598,7 @@ void main() {
     test('writes decoded string stream reads to canonical memory', () {
       final component = Component.decode(_streamStringTypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<Object>(component, 0, 'strings');
+      final host = ComponentAsyncHost().bindComponent<Object>(component);
       final program = _streamStringMemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -2734,11 +2641,8 @@ void main() {
     test('copies decoded list stream values through canonical memory', () {
       final component = Component.decode(_streamListU32TypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<ComponentValueData>(
+      final host = ComponentAsyncHost().bindComponent<ComponentValueData>(
         component,
-        1,
-        'u32-lists',
       );
       final program = _streamListU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -2792,11 +2696,8 @@ void main() {
           _streamListStringTypeComponentBytes(),
         );
         expect(component.validate(), isEmpty);
-        final host = ComponentAsyncHost();
-        host.defineStreamTypeFromComponent<ComponentValueData>(
+        final host = ComponentAsyncHost().bindComponent<ComponentValueData>(
           component,
-          1,
-          'string-lists',
         );
         final program = _streamListStringMemoryHandleProgram(host);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -2859,11 +2760,8 @@ void main() {
     test('copies decoded flags stream values through canonical memory', () {
       final component = Component.decode(_streamFlagsTypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<ComponentValueData>(
+      final host = ComponentAsyncHost().bindComponent<ComponentValueData>(
         component,
-        1,
-        'flags',
       );
       final program = _streamFlagsMemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -2901,11 +2799,8 @@ void main() {
     test('rejects conflicting option stream value selectors', () {
       final component = Component.decode(_streamOptionU32TypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<ComponentValueData>(
+      final host = ComponentAsyncHost().bindComponent<ComponentValueData>(
         component,
-        1,
-        'options',
       );
       final program = _streamOptionU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -2951,8 +2846,7 @@ void main() {
     test('does not require realloc for empty string stream reads', () {
       final component = Component.decode(_streamStringTypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<Object>(component, 0, 'strings');
+      final host = ComponentAsyncHost().bindComponent<Object>(component);
       final program = _streamStringMemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -2969,8 +2863,7 @@ void main() {
     test('awaits pending string stream reads into canonical memory', () async {
       final component = Component.decode(_streamStringTypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<Object>(component, 0, 'strings');
+      final host = ComponentAsyncHost().bindComponent<Object>(component);
       final program = _streamStringMemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -3016,12 +2909,7 @@ void main() {
     test('rejects unaligned stream memory copies', () {
       final u32Component = Component.decode(_streamU32TypeComponentBytes());
       expect(u32Component.validate(), isEmpty);
-      final numberHost = ComponentAsyncHost();
-      numberHost.defineStreamTypeFromComponent<int>(
-        u32Component,
-        0,
-        'u32-stream',
-      );
+      final numberHost = ComponentAsyncHost().bindComponent<int>(u32Component);
       final u32Write = numberHost.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamWrite,
@@ -3054,8 +2942,7 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final bytes = Uint8List.view(memory.buffer);
       bytes[32] = 2;
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<bool>(component, 0, 'bool-stream');
+      final host = ComponentAsyncHost().bindComponent<bool>(component);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamNew,
@@ -3088,8 +2975,7 @@ void main() {
     test('validates decoded future element integer bounds', () {
       final component = Component.decode(_futureU32TypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.futureNew,
@@ -3124,8 +3010,7 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 0xffffffff, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.futureNew,
@@ -3184,8 +3069,7 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 377, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.futureNew,
@@ -3268,12 +3152,9 @@ void main() {
       final data = ByteData.view(memory.buffer);
       final errorHandle = errorHost.create('future failed');
       data.setUint32(32, errorHandle, Endian.little);
-      final host = ComponentAsyncHost(table: errorHost.table);
-      host.defineFutureTypeFromComponent<int>(
-        component,
-        0,
-        'error-context-future',
-      );
+      final host = ComponentAsyncHost(
+        table: errorHost.table,
+      ).bindComponent<int>(component);
       final program = _futureErrorContextMemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
 
@@ -3300,8 +3181,7 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 987, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = _futureU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
 
@@ -3334,18 +3214,14 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 0xffffffff, Endian.little);
-      final host = ComponentAsyncHost();
-      final bindings = host.componentAsyncValueBindings(component);
+      final owner = ComponentAsyncHost();
+      final bindings = owner.componentAsyncValueBindings(component);
 
       expect(bindings.single.componentTypeIndex, 2);
       expect(bindings.single.memoryLayout!.byteLength, 4);
       expect(bindings.single.memoryLayout!.alignment, 4);
 
-      host.defineFutureTypeFromComponent<int>(
-        component,
-        2,
-        'owned-resource-future',
-      );
+      final host = owner.createAsyncValueBindingSet<int>(bindings);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.futureNew,
@@ -3403,8 +3279,7 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 1597, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = _futureU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       var completed = false;
@@ -3444,12 +3319,11 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 1597, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
       final program = _futureU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -3494,12 +3368,11 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 610, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
       final program = _futureU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -3548,12 +3421,11 @@ void main() {
       expect(component.validate(), isEmpty);
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
       final program = _futureU32MemoryCancelHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -3605,12 +3477,11 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 610, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
       final program = _futureU32MemoryCancelHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -3664,8 +3535,7 @@ void main() {
       final component = Component.decode(_futureU32TypeComponentBytes());
       expect(component.validate(), isEmpty);
       final memory = Memory(const MemoryDescriptor(initial: 1));
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = _futureU32MemoryCancelHandleProgram(
         host,
         cancelIsAsync: false,
@@ -3699,12 +3569,11 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 610, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
       final program = _futureU32MemoryCancelHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -3748,12 +3617,11 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 610, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
       final program = _futureU32MemoryCancelHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -3809,8 +3677,7 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 610, Endian.little);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final program = _futureU32MemoryCancelHandleProgram(
         host,
         cancelIsAsync: false,
@@ -3846,12 +3713,11 @@ void main() {
         final memory = Memory(const MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
         data.setUint32(32, 610, Endian.little);
-        final host = ComponentAsyncHost();
+        final host = ComponentAsyncHost().bindComponent<int>(component);
         final waitableHost = ComponentWaitableHost(
           table: host.table,
           waitableResolvers: [host.waitableForHandle],
         );
-        host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
         final program = _futureU32MemoryHandleProgram(host);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
         final waitableSet = waitableHost.waitableSetNew();
@@ -3888,12 +3754,11 @@ void main() {
       final memory = Memory(const MemoryDescriptor(initial: 1));
       final data = ByteData.view(memory.buffer);
       data.setUint32(32, 987, Endian.little);
-      final host = ComponentAsyncHost();
+      final host = ComponentAsyncHost().bindComponent<int>(component);
       final waitableHost = ComponentWaitableHost(
         table: host.table,
         waitableResolvers: [host.waitableForHandle],
       );
-      host.defineFutureTypeFromComponent<int>(component, 0, 'u32-future');
       final program = _futureU32MemoryCancelHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final waitableSet = waitableHost.waitableSetNew();
@@ -3934,8 +3799,7 @@ void main() {
         _futureStringTypeComponentBytes(),
       );
       expect(stringComponent.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<Object>(stringComponent, 0, 'strings');
+      final host = ComponentAsyncHost().bindComponent<Object>(stringComponent);
       final stringWrite = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.futureWrite,
@@ -3969,8 +3833,7 @@ void main() {
     test('writes decoded string future reads to canonical memory', () {
       final component = Component.decode(_futureStringTypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<Object>(component, 0, 'strings');
+      final host = ComponentAsyncHost().bindComponent<Object>(component);
       final program = _futureStringMemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -4004,8 +3867,7 @@ void main() {
     test('rejects non-scalar char future values before memory copies', () {
       final component = Component.decode(_futureCharTypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<String>(component, 0, 'char-future');
+      final host = ComponentAsyncHost().bindComponent<String>(component);
       final program = _futureU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
       final memory = Memory(const MemoryDescriptor(initial: 1));
@@ -4040,11 +3902,8 @@ void main() {
     test('copies decoded list future values through canonical memory', () {
       final component = Component.decode(_futureListU32TypeComponentBytes());
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineFutureTypeFromComponent<ComponentValueData>(
+      final host = ComponentAsyncHost().bindComponent<ComponentValueData>(
         component,
-        1,
-        'u32-lists',
       );
       final program = _futureListU32MemoryHandleProgram(host);
       final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -4097,11 +3956,8 @@ void main() {
           _futureListStringTypeComponentBytes(),
         );
         expect(component.validate(), isEmpty);
-        final host = ComponentAsyncHost();
-        host.defineFutureTypeFromComponent<ComponentValueData>(
+        final host = ComponentAsyncHost().bindComponent<ComponentValueData>(
           component,
-          1,
-          'string-lists',
         );
         final program = _futureListStringMemoryHandleProgram(host);
         final handles = _unpackHandles(program.invoke(0, const <Object?>[]));
@@ -4160,12 +4016,7 @@ void main() {
     test('rejects unaligned future memory copies', () {
       final u32Component = Component.decode(_futureU32TypeComponentBytes());
       expect(u32Component.validate(), isEmpty);
-      final numberHost = ComponentAsyncHost();
-      numberHost.defineFutureTypeFromComponent<int>(
-        u32Component,
-        0,
-        'u32-future',
-      );
+      final numberHost = ComponentAsyncHost().bindComponent<int>(u32Component);
       final u32Write = numberHost.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.futureWrite,
@@ -4192,12 +4043,7 @@ void main() {
         _streamIndexedPrimitiveElementTypeComponentBytes(),
       );
       expect(component.validate(), isEmpty);
-      final host = ComponentAsyncHost();
-      host.defineStreamTypeFromComponent<Object>(
-        component,
-        1,
-        'indexed-stream',
-      );
+      final host = ComponentAsyncHost().bindComponent<Object>(component);
       final newOperation = host.bindCanonicalDefinition(
         const ComponentCanonicalDefinition(
           kind: ComponentCanonicalKind.streamNew,
@@ -4267,79 +4113,15 @@ Uint8List _deprecatedCanonicalBackpressureSetBytes() =>
       0x08,
     ]);
 
-Uint8List _canonicalStreamProgramBytes() => Uint8List.fromList(const <int>[
-  0x00,
-  0x61,
-  0x73,
-  0x6d,
-  0x0d,
-  0x00,
-  0x01,
-  0x00,
-  0x07,
-  0x03,
-  0x01,
-  0x66,
-  0x00,
-  0x08,
-  0x13,
-  0x07,
-  0x0e,
-  0x00,
-  0x0f,
-  0x00,
-  0x00,
-  0x10,
-  0x00,
-  0x00,
-  0x11,
-  0x00,
-  0x00,
-  0x12,
-  0x00,
-  0x00,
-  0x13,
-  0x00,
-  0x14,
-  0x00,
-]);
+Uint8List _canonicalStreamProgramBytes({bool unit = false}) =>
+    component_fixtures.canonicalAsyncProgramBytes(
+      types: [(stream: true, element: unit ? null : 0x79)],
+    );
 
-Uint8List _canonicalFutureProgramBytes() => Uint8List.fromList(const <int>[
-  0x00,
-  0x61,
-  0x73,
-  0x6d,
-  0x0d,
-  0x00,
-  0x01,
-  0x00,
-  0x07,
-  0x03,
-  0x01,
-  0x65,
-  0x00,
-  0x08,
-  0x13,
-  0x07,
-  0x15,
-  0x00,
-  0x16,
-  0x00,
-  0x00,
-  0x17,
-  0x00,
-  0x00,
-  0x18,
-  0x00,
-  0x00,
-  0x19,
-  0x00,
-  0x00,
-  0x1a,
-  0x00,
-  0x1b,
-  0x00,
-]);
+Uint8List _canonicalFutureProgramBytes({bool unit = false}) =>
+    component_fixtures.canonicalAsyncProgramBytes(
+      types: [(stream: false, element: unit ? null : 0x73)],
+    );
 
 Uint8List _streamStringTypeComponentBytes() => Uint8List.fromList(const <int>[
   0x00,
@@ -4671,7 +4453,7 @@ final class _DropDuringIterationIterator implements Iterator<int> {
 }
 
 ComponentCanonicalAsyncHandleProgram _streamU32MemoryHandleProgram(
-  ComponentAsyncHost host, {
+  ComponentAsyncValueBindingSet host, {
   bool includeCancel = false,
   bool cancelIsAsync = true,
 }) {
@@ -4740,11 +4522,11 @@ ComponentCanonicalAsyncHandleProgram _streamU32MemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _streamErrorContextMemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) => _streamU32MemoryHandleProgram(host);
 
 ComponentCanonicalAsyncHandleProgram _streamStringMemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) {
   return ComponentCanonicalAsyncHandleProgram(
     operations: [
@@ -4796,7 +4578,7 @@ ComponentCanonicalAsyncHandleProgram _streamStringMemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _streamListU32MemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) {
   return ComponentCanonicalAsyncHandleProgram(
     operations: [
@@ -4851,7 +4633,7 @@ ComponentCanonicalAsyncHandleProgram _streamListU32MemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _streamListStringMemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) {
   return ComponentCanonicalAsyncHandleProgram(
     operations: [
@@ -4906,7 +4688,7 @@ ComponentCanonicalAsyncHandleProgram _streamListStringMemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _streamFlagsMemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) {
   return ComponentCanonicalAsyncHandleProgram(
     operations: [
@@ -4957,7 +4739,7 @@ ComponentCanonicalAsyncHandleProgram _streamFlagsMemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _streamOptionU32MemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) {
   return ComponentCanonicalAsyncHandleProgram(
     operations: [
@@ -5008,7 +4790,7 @@ ComponentCanonicalAsyncHandleProgram _streamOptionU32MemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _streamU32MemoryCancelHandleProgram(
-  ComponentAsyncHost host, {
+  ComponentAsyncValueBindingSet host, {
   bool cancelIsAsync = true,
 }) => _streamU32MemoryHandleProgram(
   host,
@@ -5017,7 +4799,7 @@ ComponentCanonicalAsyncHandleProgram _streamU32MemoryCancelHandleProgram(
 );
 
 ComponentCanonicalAsyncHandleProgram _futureU32MemoryHandleProgram(
-  ComponentAsyncHost host, {
+  ComponentAsyncValueBindingSet host, {
   bool includeCancel = false,
   bool cancelIsAsync = true,
 }) {
@@ -5086,11 +4868,11 @@ ComponentCanonicalAsyncHandleProgram _futureU32MemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _futureErrorContextMemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) => _futureU32MemoryHandleProgram(host);
 
 ComponentCanonicalAsyncHandleProgram _futureStringMemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) {
   return ComponentCanonicalAsyncHandleProgram(
     operations: [
@@ -5139,7 +4921,7 @@ ComponentCanonicalAsyncHandleProgram _futureStringMemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _futureListU32MemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) {
   return ComponentCanonicalAsyncHandleProgram(
     operations: [
@@ -5194,7 +4976,7 @@ ComponentCanonicalAsyncHandleProgram _futureListU32MemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _futureListStringMemoryHandleProgram(
-  ComponentAsyncHost host,
+  ComponentAsyncValueBindingSet host,
 ) {
   return ComponentCanonicalAsyncHandleProgram(
     operations: [
@@ -5249,7 +5031,7 @@ ComponentCanonicalAsyncHandleProgram _futureListStringMemoryHandleProgram(
 }
 
 ComponentCanonicalAsyncHandleProgram _futureU32MemoryCancelHandleProgram(
-  ComponentAsyncHost host, {
+  ComponentAsyncValueBindingSet host, {
   bool cancelIsAsync = true,
 }) => _futureU32MemoryHandleProgram(
   host,

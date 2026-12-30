@@ -59,10 +59,7 @@ typedef ComponentCanonicalBorrowLoweringFactory =
 /// borrowed handles against the active callee task.
 final class ComponentCanonicalAdapterHost {
   /// Creates a canonical adapter host.
-  const ComponentCanonicalAdapterHost({this.asyncHost, this.borrowLowering});
-
-  /// Async endpoint registry used by flat stream and future values.
-  final ComponentAsyncHost? asyncHost;
+  const ComponentCanonicalAdapterHost({this.borrowLowering});
 
   /// Active callee-scope canonical borrow lowerer, when execution provides one.
   final ComponentCanonicalBorrowLoweringFactory? borrowLowering;
@@ -79,7 +76,7 @@ final class ComponentCanonicalAdapterHost {
       callback: coreFunction,
       postReturnCallback: null,
       callState: _ComponentCanonicalCallState(),
-      asyncHost: asyncHost,
+      asyncHost: null,
       borrowLowering: borrowLowering,
       directValueSupported: true,
       memoryValueSupported: _supportsMemoryValuePlan(plan),
@@ -98,7 +95,7 @@ final class ComponentCanonicalAdapterHost {
       callback: componentFunction,
       postReturnCallback: null,
       callState: _ComponentCanonicalCallState(),
-      asyncHost: asyncHost,
+      asyncHost: null,
       borrowLowering: borrowLowering,
       directValueSupported: true,
       memoryValueSupported: _supportsMemoryValuePlan(plan),
@@ -119,23 +116,6 @@ final class ComponentCanonicalAdapterHost {
   /// Binds adapter [plans] against decoded core/component function indexes.
   ComponentCanonicalAdapterProgram bindAdapterPlans(
     Iterable<ComponentCanonicalAdapterPlan> plans, {
-    ComponentAsyncValueBindingSet? asyncValueBindingSet,
-    Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const {},
-    Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const {},
-  }) => bindCanonicalAdapterPlans(
-    plans,
-    asyncValueBindingSet: asyncValueBindingSet,
-    coreFunctions: coreFunctions,
-    componentFunctions: componentFunctions,
-  );
-}
-
-/// Runtime-only binding of canonical G/H conversions.
-extension ComponentCanonicalAdapterBindings on ComponentCanonicalAdapterHost {
-  /// Binds the runtime handle boundary without exposing it through the host API.
-  ComponentCanonicalAdapterProgram bindCanonicalAdapterPlans(
-    Iterable<ComponentCanonicalAdapterPlan> plans, {
-    ComponentAsyncValueBindingSet? asyncValueBindingSet,
     ComponentAsyncEndpointBindings? endpointBindings,
     Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
         const <int, ComponentCanonicalAdapterCallback>{},
@@ -156,7 +136,7 @@ extension ComponentCanonicalAdapterBindings on ComponentCanonicalAdapterHost {
           callback: callbacks.$1,
           postReturnCallback: callbacks.$2,
           callState: callState,
-          asyncHost: endpointBindings ?? asyncValueBindingSet ?? asyncHost,
+          asyncHost: endpointBindings,
           borrowLowering: borrowLowering,
           directValueSupported: _supportsDirectValuePlan(plan),
           memoryValueSupported: _supportsMemoryValuePlan(plan),

@@ -1142,7 +1142,9 @@ void main() {
       'transfers flat stream values through nested async payloads',
       () async {
         final canonicalHost = ComponentCanonicalHost();
-        canonicalHost.asyncHost.defineStreamType<Object?>(0, 'test-stream');
+        final endpoints = canonicalHost.asyncHost.bindComponent<Object?>(
+          Component.decode(canonicalU32StreamMemoryComponentBytes()),
+        );
         const streamType = ComponentValueType.typeIndex(0);
         const optionType = ComponentValueType.typeIndex(1);
         const streamLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
@@ -1185,6 +1187,7 @@ void main() {
         );
         final lowerProgram = canonicalHost.adapterHost.bindAdapterPlans(
           <ComponentCanonicalAdapterPlan>[lower],
+          endpointBindings: endpoints,
           componentFunctions: <int, ComponentCanonicalAdapterCallback>{
             0: (_) => ComponentValueData(
               kind: ComponentValueDataKind.option,
@@ -1230,6 +1233,7 @@ void main() {
         );
         final liftProgram = canonicalHost.adapterHost.bindAdapterPlans(
           <ComponentCanonicalAdapterPlan>[lift],
+          endpointBindings: endpoints,
           coreFunctions: <int, ComponentCanonicalAdapterCallback>{
             0: (_) => handle,
           },
@@ -1385,8 +1389,6 @@ void main() {
       'stores stream and future handles in a lowered indirect tuple result',
       () {
         final canonicalHost = ComponentCanonicalHost();
-        canonicalHost.asyncHost.defineStreamType<Object?>(0, 'test-stream');
-        canonicalHost.asyncHost.defineFutureType<Object?>(1, 'test-future');
         final component = Component.decode(
           Uint8List.fromList([
             0x00,
@@ -1409,10 +1411,9 @@ void main() {
           ]),
         );
         expect(component.validate(), isEmpty);
-        final scoped = canonicalHost.asyncHost
-            .createAsyncValueBindingSet<Object?>(
-              canonicalHost.asyncHost.componentAsyncValueBindings(component),
-            );
+        final endpoints = canonicalHost.asyncHost.bindComponent<Object?>(
+          component,
+        );
         const streamLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
           kind: ComponentCanonicalAdapterFlatValueKind.stream,
           asyncTypeIndex: 0,
@@ -1466,40 +1467,29 @@ void main() {
         );
         final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
         final data = ByteData.view(memory.buffer);
-        for (final instanceLocal in [false, true]) {
-          final program = canonicalHost.adapterHost.bindAdapterPlans(
-            [plan],
-            asyncValueBindingSet: instanceLocal ? scoped : null,
-            componentFunctions: {
-              0: (_) => [stream.readable, future.readable],
-            },
-          );
+        final program = canonicalHost.adapterHost.bindAdapterPlans(
+          [plan],
+          endpointBindings: endpoints,
+          componentFunctions: {
+            0: (_) => [stream.readable, future.readable],
+          },
+        );
 
-          expect(
-            program.invokeLoweredCore(0, const [64], memory: memory),
-            isEmpty,
-          );
-          expect(data.getUint32(64, Endian.little), greaterThan(0));
-          expect(data.getUint32(68, Endian.little), greaterThan(0));
-          final ComponentAsyncEndpointBindings endpoints = instanceLocal
-              ? scoped
-              : canonicalHost.asyncHost;
-          expect(
-            endpoints.liftReadableEndpoint(
-              0,
-              data.getUint32(64, Endian.little),
-            ),
-            same(stream.readable),
-          );
-          expect(
-            endpoints.liftReadableEndpoint(
-              1,
-              data.getUint32(68, Endian.little),
-            ),
-            same(future.readable),
-          );
-          expect(canonicalHost.table.activeCount, 0);
-        }
+        expect(
+          program.invokeLoweredCore(0, const [64], memory: memory),
+          isEmpty,
+        );
+        expect(data.getUint32(64, Endian.little), greaterThan(0));
+        expect(data.getUint32(68, Endian.little), greaterThan(0));
+        expect(
+          endpoints.liftReadableEndpoint(0, data.getUint32(64, Endian.little)),
+          same(stream.readable),
+        );
+        expect(
+          endpoints.liftReadableEndpoint(1, data.getUint32(68, Endian.little)),
+          same(future.readable),
+        );
+        expect(canonicalHost.table.activeCount, 0);
         stream.readable.dispose();
         stream.writable.dispose();
         future.readable.dispose();
@@ -1509,8 +1499,6 @@ void main() {
 
     test('loads stream and future handles from a lifted indirect result', () {
       final canonicalHost = ComponentCanonicalHost();
-      canonicalHost.asyncHost.defineStreamType<Object?>(0, 'test-stream');
-      canonicalHost.asyncHost.defineFutureType<Object?>(1, 'test-future');
       final component = Component.decode(
         Uint8List.fromList([
           0x00,
@@ -1533,10 +1521,9 @@ void main() {
         ]),
       );
       expect(component.validate(), isEmpty);
-      final scoped = canonicalHost.asyncHost
-          .createAsyncValueBindingSet<Object?>(
-            canonicalHost.asyncHost.componentAsyncValueBindings(component),
-          );
+      final endpoints = canonicalHost.asyncHost.bindComponent<Object?>(
+        component,
+      );
       const streamLayout = ComponentCanonicalAdapterFlatValuePlan.asyncValue(
         kind: ComponentCanonicalAdapterFlatValueKind.stream,
         asyncTypeIndex: 0,
@@ -1589,37 +1576,32 @@ void main() {
         callbackIndex: null,
         isAsync: false,
       );
-      for (final instanceLocal in [false, true]) {
-        final ComponentAsyncEndpointBindings endpoints = instanceLocal
-            ? scoped
-            : canonicalHost.asyncHost;
-        ByteData.view(memory.buffer)
-          ..setUint32(
-            64,
-            endpoints.lowerReadableEndpoint(0, stream.readable),
-            Endian.little,
-          )
-          ..setUint32(
-            68,
-            endpoints.lowerReadableEndpoint(1, future.readable),
-            Endian.little,
-          );
-        final program = canonicalHost.adapterHost.bindAdapterPlans(
-          [plan],
-          asyncValueBindingSet: instanceLocal ? scoped : null,
-          coreFunctions: {0: (_) => 64},
+      ByteData.view(memory.buffer)
+        ..setUint32(
+          64,
+          endpoints.lowerReadableEndpoint(0, stream.readable),
+          Endian.little,
+        )
+        ..setUint32(
+          68,
+          endpoints.lowerReadableEndpoint(1, future.readable),
+          Endian.little,
         );
+      final program = canonicalHost.adapterHost.bindAdapterPlans(
+        [plan],
+        endpointBindings: endpoints,
+        coreFunctions: {0: (_) => 64},
+      );
 
-        final result =
-            program.invokeLiftedCore(0, const <Object?>[], memory: memory)!
-                as ComponentValueData;
+      final result =
+          program.invokeLiftedCore(0, const <Object?>[], memory: memory)!
+              as ComponentValueData;
 
-        expect(result.kind, ComponentValueDataKind.tuple);
-        expect(result.items, isEmpty);
-        expect(result.itemValues[0], same(stream.readable));
-        expect(result.itemValues[1], same(future.readable));
-        expect(canonicalHost.table.activeCount, 0);
-      }
+      expect(result.kind, ComponentValueDataKind.tuple);
+      expect(result.items, isEmpty);
+      expect(result.itemValues[0], same(stream.readable));
+      expect(result.itemValues[1], same(future.readable));
+      expect(canonicalHost.table.activeCount, 0);
       stream.readable.dispose();
       stream.writable.dispose();
       future.readable.dispose();
@@ -1634,7 +1616,6 @@ void main() {
               ({
                 ComponentCanonicalAdapterFlatValuePlan layout,
                 ComponentValueData Function(Object endpoint) value,
-                void Function(ComponentCanonicalHost host) defineType,
               })
             >[
               (
@@ -1645,10 +1626,6 @@ void main() {
                   ),
                 ),
                 value: _asyncOptionValue,
-                defineType: (host) => host.asyncHost.defineStreamType<Object?>(
-                  0,
-                  'option-stream',
-                ),
               ),
               (
                 layout: const ComponentCanonicalAdapterFlatValuePlan.result(
@@ -1661,10 +1638,6 @@ void main() {
                   ),
                 ),
                 value: _asyncResultValue,
-                defineType: (host) => host.asyncHost.defineFutureType<Object?>(
-                  0,
-                  'result-future',
-                ),
               ),
               (
                 layout: const ComponentCanonicalAdapterFlatValuePlan.variant(
@@ -1685,16 +1658,19 @@ void main() {
                   ],
                 ),
                 value: _asyncVariantValue,
-                defineType: (host) => host.asyncHost.defineFutureType<Object?>(
-                  0,
-                  'variant-future',
-                ),
               ),
             ];
 
         for (final testCase in cases) {
           final host = ComponentCanonicalHost();
-          testCase.defineType(host);
+          final endpoints = host.asyncHost.bindComponent<Object?>(
+            Component.decode(
+              testCase.layout.kind ==
+                      ComponentCanonicalAdapterFlatValueKind.option
+                  ? canonicalU32StreamMemoryComponentBytes()
+                  : canonicalU32FutureMemoryComponentBytes(),
+            ),
+          );
           final endpoint =
               testCase.layout.kind ==
                   ComponentCanonicalAdapterFlatValueKind.option
@@ -1736,6 +1712,7 @@ void main() {
           );
           final program = host.adapterHost.bindAdapterPlans(
             [plan],
+            endpointBindings: endpoints,
             coreFunctions: {0: (_) => null},
           );
 
@@ -1752,7 +1729,9 @@ void main() {
       'stores and loads mixed async-handle records through indirect memory',
       () {
         final canonicalHost = ComponentCanonicalHost();
-        canonicalHost.asyncHost.defineFutureType<Object?>(0, 'test-future');
+        final endpoints = canonicalHost.asyncHost.bindComponent<Object?>(
+          Component.decode(canonicalU32FutureMemoryComponentBytes()),
+        );
         const futureType = ComponentValueType.typeIndex(0);
         const recordType = ComponentValueType.typeIndex(1);
         const definitions = <ComponentTypeDefinition>[
@@ -1868,6 +1847,7 @@ void main() {
         final memory = wasm.Memory(const wasm.MemoryDescriptor(initial: 1));
         final program = canonicalHost.adapterHost.bindAdapterPlans(
           plans,
+          endpointBindings: endpoints,
           coreFunctions: {0: (_) => 64},
           componentFunctions: {0: (_) => record},
         );
@@ -1888,7 +1868,9 @@ void main() {
 
     test('stores and loads option<stream> through indirect memory', () {
       final canonicalHost = ComponentCanonicalHost();
-      canonicalHost.asyncHost.defineStreamType<Object?>(0, 'test-stream');
+      final endpoints = canonicalHost.asyncHost.bindComponent<Object?>(
+        Component.decode(canonicalU32StreamMemoryComponentBytes()),
+      );
       const streamType = ComponentValueType.typeIndex(0);
       const optionType = ComponentValueType.typeIndex(1);
       const definitions = <ComponentTypeDefinition>[
@@ -1979,6 +1961,7 @@ void main() {
             isAsync: false,
           ),
         ],
+        endpointBindings: endpoints,
         coreFunctions: {0: (_) => 96},
         componentFunctions: {0: (_) => some},
       );
@@ -1994,7 +1977,9 @@ void main() {
 
     test('loads async endpoints from lowered indirect parameters', () {
       final canonicalHost = ComponentCanonicalHost();
-      canonicalHost.asyncHost.defineFutureType<Object?>(0, 'test-future');
+      final endpoints = canonicalHost.asyncHost.bindComponent<Object?>(
+        Component.decode(canonicalU32FutureMemoryComponentBytes()),
+      );
       const futureType = ComponentValueType.typeIndex(0);
       const valueType = ComponentValueType.primitive(
         ComponentPrimitiveValueType.u32,
@@ -2075,7 +2060,7 @@ void main() {
       final data = ByteData.view(memory.buffer)
         ..setUint32(
           64,
-          canonicalHost.asyncHost.lowerReadableEndpoint(0, future.readable),
+          endpoints.lowerReadableEndpoint(0, future.readable),
           Endian.little,
         );
       for (var index = 0; index < 4; index++) {
@@ -2084,6 +2069,7 @@ void main() {
       List<Object?>? received;
       final program = canonicalHost.adapterHost.bindAdapterPlans(
         [plan],
+        endpointBindings: endpoints,
         componentFunctions: {
           0: (args) {
             received = args;

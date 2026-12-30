@@ -41,7 +41,6 @@ final class ComponentCanonicalHost {
     );
     taskHost = ComponentTaskHost();
     adapterHost = ComponentCanonicalAdapterHost(
-      asyncHost: asyncHost,
       borrowLowering: (taskScoped) {
         if (taskScoped) {
           final task = taskHost.currentTask;
@@ -126,6 +125,9 @@ final class ComponentCanonicalHost {
         component.componentTypeIndexDefinitions,
       ),
       typeScope: component.componentTypeIndexScope,
+      asyncValueBindings: validationErrors.isEmpty
+          ? asyncHost.componentAsyncValueBindings(component)
+          : const [],
       resourceBindings: validationErrors.isEmpty
           ? resourceHost.componentResourceBindings(component)
           : const [],
@@ -150,6 +152,9 @@ final class ComponentCanonicalHost {
     }
     return _bindSupportedCanonicalDefinitions(
       definitionList,
+      asyncValueBindingSet: asyncHost.createAsyncValueBindingSet<Object?>(
+        const [],
+      ),
       resourceBindingSet: resourceBindingSet,
     );
   }
@@ -160,7 +165,7 @@ final class ComponentCanonicalHost {
     List<ComponentTypeDefinition> typeDefinitions = const [],
     ComponentTypeScope? typeScope,
     ComponentResourceBindingSet<Object>? resourceBindingSet,
-    ComponentAsyncValueBindingSet? asyncValueBindingSet,
+    required ComponentAsyncValueBindingSet asyncValueBindingSet,
     Map<int, ComponentCanonicalAdapterOperation> adapterOperations =
         const <int, ComponentCanonicalAdapterOperation>{},
   }) {
@@ -233,7 +238,9 @@ final class ComponentCanonicalHost {
       typeDefinitions: const <ComponentTypeDefinition>[],
       typeScope: null,
       resourceBindingSet: null,
-      asyncValueBindingSet: null,
+      asyncValueBindingSet: asyncHost.createAsyncValueBindingSet<Object?>(
+        const [],
+      ),
       adapterOperations: const <int, ComponentCanonicalAdapterOperation>{},
     );
   }
@@ -244,7 +251,7 @@ final class ComponentCanonicalHost {
     required List<ComponentTypeDefinition> typeDefinitions,
     required ComponentTypeScope? typeScope,
     required ComponentResourceBindingSet<Object>? resourceBindingSet,
-    required ComponentAsyncValueBindingSet? asyncValueBindingSet,
+    required ComponentAsyncValueBindingSet asyncValueBindingSet,
     required Map<int, ComponentCanonicalAdapterOperation> adapterOperations,
   }) {
     switch (definition.kind) {
@@ -372,13 +379,10 @@ final class ComponentCanonicalHost {
 
   ComponentCanonicalOperation _bindAsync(
     ComponentCanonicalDefinition definition,
-    ComponentAsyncValueBindingSet? asyncValueBindingSet,
+    ComponentAsyncValueBindingSet asyncValueBindingSet,
   ) {
     final program = ComponentCanonicalAsyncHandleProgram(
-      operations: [
-        asyncValueBindingSet?.bindCanonicalDefinition(definition) ??
-            asyncHost.bindCanonicalDefinition(definition),
-      ],
+      operations: [asyncValueBindingSet.bindCanonicalDefinition(definition)],
     );
     return ComponentCanonicalOperation._(
       kind: definition.kind,
@@ -498,6 +502,7 @@ final class ComponentCanonicalBindingPlan {
     required this.typeDefinitions,
     required this.typeScope,
     required this.resourceBindings,
+    required this.asyncValueBindings,
     required this.validationErrors,
     Map<int, ComponentCanonicalOperation> runtimeOperations = const {},
     required this.unsupportedDefinitions,
@@ -518,6 +523,9 @@ final class ComponentCanonicalBindingPlan {
 
   /// Resource descriptors in component type-index order.
   final List<ComponentResourceBinding> resourceBindings;
+
+  /// Stream and future descriptors in component type-index order.
+  final List<ComponentAsyncValueBinding> asyncValueBindings;
 
   /// Component validation errors that must be fixed before binding.
   final List<ComponentValidationError> validationErrors;
@@ -567,7 +575,11 @@ final class ComponentCanonicalBindingPlan {
       resourceBindingSet:
           resourceBindingSet ??
           _host.resourceHost.createResourceBindingSet<Object>(resourceBindings),
-      asyncValueBindingSet: asyncValueBindingSet,
+      asyncValueBindingSet:
+          asyncValueBindingSet ??
+          _host.asyncHost.createAsyncValueBindingSet<Object?>(
+            asyncValueBindings,
+          ),
       adapterOperations: Map.unmodifiable(adaptersByCanonicalIndex),
     );
   }
@@ -606,6 +618,7 @@ extension ComponentRuntimeOperations on ComponentCanonicalBindingPlan {
       typeDefinitions: typeDefinitions,
       typeScope: typeScope,
       resourceBindings: resourceBindings,
+      asyncValueBindings: asyncValueBindings,
       validationErrors: validationErrors,
       runtimeOperations: ops,
       unsupportedDefinitions: [

@@ -767,9 +767,7 @@ Future<_Metric> _benchmarkTaskCurrentScope(int iterations) async {
 
 _Metric _benchmarkProgramInvoke(_Options options) {
   final component = Component.decode(_asyncProgramBytes());
-  final host = ComponentAsyncHost()
-    ..defineStreamType<int>(0, 'benchmark-stream')
-    ..defineFutureType<int>(1, 'benchmark-future');
+  final host = ComponentAsyncHost().bindComponent<int>(component);
   final program = host.bindCanonicalDefinitions(component);
   final batch = List<int>.generate(options.batchSize, (index) => index);
   var checksum = 0;
@@ -820,18 +818,8 @@ _Metric _benchmarkProgramInvoke(_Options options) {
 }
 
 _Metric _benchmarkUnitProgramInvoke(_Options options) {
-  final component = Component.decode(_asyncProgramBytes());
-  final host = ComponentAsyncHost()
-    ..defineStreamTypeFromComponent<Object?>(
-      component,
-      0,
-      'benchmark-unit-stream',
-    )
-    ..defineFutureTypeFromComponent<Object?>(
-      component,
-      1,
-      'benchmark-unit-future',
-    );
+  final component = Component.decode(_asyncProgramBytes(unit: true));
+  final host = ComponentAsyncHost().bindComponent<Object?>(component);
   final program = host.bindCanonicalDefinitions(component);
   final batch = List<Object?>.filled(options.batchSize, null);
   var checksum = 0;
@@ -882,10 +870,8 @@ _Metric _benchmarkUnitProgramInvoke(_Options options) {
 }
 
 _Metric _benchmarkHandleProgramInvoke(_Options options) {
-  final component = Component.decode(_asyncHandleProgramBytes());
-  final host = ComponentAsyncHost()
-    ..defineStreamType<int>(0, 'benchmark-stream')
-    ..defineFutureType<int>(1, 'benchmark-future');
+  final component = Component.decode(_asyncProgramBytes(handles: true));
+  final host = ComponentAsyncHost().bindComponent<int>(component);
   final program = host.bindCanonicalDefinitionsToHandles(component);
   final batch = List<int>.generate(options.batchSize, (index) => index);
   var checksum = 0;
@@ -1488,13 +1474,10 @@ _HandleMemoryPrograms _createHandleMemoryPrograms({
   bool cancelIsAsync = true,
 }) {
   final streamComponent = Component.decode(_streamU32TypeComponentBytes());
-  final streamHost = ComponentAsyncHost()
-    ..defineStreamTypeFromComponent<int>(
-      streamComponent,
-      0,
-      'benchmark-u32-stream',
-      maxBufferedElements: maxBufferedElements,
-    );
+  final streamHost = ComponentAsyncHost().bindComponent<int>(
+    streamComponent,
+    maxBufferedElements: maxBufferedElements,
+  );
   final streamProgram = ComponentCanonicalAsyncHandleProgram(
     operations: [
       streamHost.bindCanonicalDefinition(
@@ -1559,12 +1542,7 @@ _HandleMemoryPrograms _createHandleMemoryPrograms({
   );
 
   final futureComponent = Component.decode(_futureU32TypeComponentBytes());
-  final futureHost = ComponentAsyncHost()
-    ..defineFutureTypeFromComponent<int>(
-      futureComponent,
-      0,
-      'benchmark-u32-future',
-    );
+  final futureHost = ComponentAsyncHost().bindComponent<int>(futureComponent);
   final futureProgram = ComponentCanonicalAsyncHandleProgram(
     operations: [
       futureHost.bindCanonicalDefinition(
@@ -1654,9 +1632,9 @@ final class _HandleMemoryPrograms {
     required this.futureProgram,
   });
 
-  final ComponentAsyncHost streamHost;
+  final ComponentAsyncValueBindingSet streamHost;
   final ComponentCanonicalAsyncHandleProgram streamProgram;
-  final ComponentAsyncHost futureHost;
+  final ComponentAsyncValueBindingSet futureHost;
   final ComponentCanonicalAsyncHandleProgram futureProgram;
 
   void expectNoLeaks() {
@@ -1678,7 +1656,6 @@ _Metric _benchmarkStreamMemoryCopy(_Options options) {
     options,
     componentBytes: _streamU32TypeComponentBytes(),
     componentTypeIndex: 0,
-    name: 'benchmark-u32-stream',
     inputValueForIndex: (index) => index,
   );
 }
@@ -1688,7 +1665,6 @@ _Metric _benchmarkFutureMemoryCopy(int iterations) {
     iterations,
     componentBytes: _futureU32TypeComponentBytes(),
     componentTypeIndex: 0,
-    name: 'benchmark-u32-future',
     inputValue: 0x55aa55aa,
   );
 }
@@ -1703,7 +1679,6 @@ _Metric _benchmarkStreamErrorContextMemoryCopy(_Options options) {
     options,
     componentBytes: _streamErrorContextTypeComponentBytes(),
     componentTypeIndex: 0,
-    name: 'benchmark-error-context-stream',
     host: ComponentAsyncHost(table: errorHost.table),
     inputValueForIndex: (index) => errorHandles[index],
     afterDrop: () {
@@ -1727,7 +1702,6 @@ _Metric _benchmarkFutureErrorContextMemoryCopy(int iterations) {
     iterations,
     componentBytes: _futureErrorContextTypeComponentBytes(),
     componentTypeIndex: 0,
-    name: 'benchmark-error-context-future',
     host: ComponentAsyncHost(table: errorHost.table),
     inputValue: errorHandle,
     afterDrop: () {
@@ -1747,7 +1721,6 @@ _Metric _benchmarkStreamOwnedResourceMemoryCopy(_Options options) {
     options,
     componentBytes: component_fixtures.streamOwnResourceTypeComponentBytes(),
     componentTypeIndex: 2,
-    name: 'benchmark-owned-resource-stream',
     inputValueForIndex: (index) => 0x1000 + index,
   );
 }
@@ -1757,7 +1730,6 @@ _Metric _benchmarkStreamFlagsMemoryCopy(_Options options) {
     options,
     componentBytes: _streamFlagsTypeComponentBytes(),
     componentTypeIndex: 1,
-    name: 'benchmark-flags-stream',
     elementByteLength: 1,
     writeInputElement: (data, pointer, index) {
       data.setUint8(pointer, 1 << (index % 3));
@@ -1771,7 +1743,6 @@ _Metric _benchmarkStreamOptionMemoryCopy(_Options options) {
     options,
     componentBytes: _streamOptionU32TypeComponentBytes(),
     componentTypeIndex: 1,
-    name: 'benchmark-option-stream',
     elementByteLength: 8,
     writeInputElement: (data, pointer, index) {
       data.setUint8(pointer, 1);
@@ -1788,7 +1759,6 @@ _Metric _benchmarkStreamComponentValueMemoryCopy(
   _Options options, {
   required Uint8List componentBytes,
   required int componentTypeIndex,
-  required String name,
   required int elementByteLength,
   required void Function(ByteData data, int pointer, int index)
   writeInputElement,
@@ -1796,12 +1766,9 @@ _Metric _benchmarkStreamComponentValueMemoryCopy(
   checksumOutputElement,
 }) {
   final component = Component.decode(componentBytes);
-  final host = ComponentAsyncHost()
-    ..defineStreamTypeFromComponent<ComponentValueData>(
-      component,
-      componentTypeIndex,
-      name,
-    );
+  final host = ComponentAsyncHost().bindComponent<ComponentValueData>(
+    component,
+  );
   final newOperation = host.bindCanonicalDefinition(
     ComponentCanonicalDefinition(
       kind: ComponentCanonicalKind.streamNew,
@@ -1882,7 +1849,6 @@ _Metric _benchmarkFutureOwnedResourceMemoryCopy(int iterations) {
     iterations,
     componentBytes: component_fixtures.futureOwnResourceTypeComponentBytes(),
     componentTypeIndex: 2,
-    name: 'benchmark-owned-resource-future',
     inputValue: 0x55aa55aa,
   );
 }
@@ -1891,15 +1857,14 @@ _Metric _benchmarkStreamMemoryCopyForType(
   _Options options, {
   required Uint8List componentBytes,
   required int componentTypeIndex,
-  required String name,
   required int Function(int index) inputValueForIndex,
   ComponentAsyncHost? host,
   void Function()? afterDrop,
 }) {
   final component = Component.decode(componentBytes);
-  final asyncHost = host ?? ComponentAsyncHost();
-  asyncHost
-    ..defineStreamTypeFromComponent<int>(component, componentTypeIndex, name);
+  final asyncHost = (host ?? ComponentAsyncHost()).bindComponent<int>(
+    component,
+  );
   final newOperation = asyncHost.bindCanonicalDefinition(
     ComponentCanonicalDefinition(
       kind: ComponentCanonicalKind.streamNew,
@@ -1974,15 +1939,14 @@ _Metric _benchmarkFutureMemoryCopyForType(
   int iterations, {
   required Uint8List componentBytes,
   required int componentTypeIndex,
-  required String name,
   required int inputValue,
   ComponentAsyncHost? host,
   void Function()? afterDrop,
 }) {
   final component = Component.decode(componentBytes);
-  final asyncHost = host ?? ComponentAsyncHost();
-  asyncHost
-    ..defineFutureTypeFromComponent<int>(component, componentTypeIndex, name);
+  final asyncHost = (host ?? ComponentAsyncHost()).bindComponent<int>(
+    component,
+  );
   final newOperation = asyncHost.bindCanonicalDefinition(
     ComponentCanonicalDefinition(
       kind: ComponentCanonicalKind.futureNew,
@@ -2091,87 +2055,15 @@ void _printText(Map<String, Object?> payload) {
   }
 }
 
-Uint8List _asyncProgramBytes() => Uint8List.fromList(const <int>[
-  0x00,
-  0x61,
-  0x73,
-  0x6d,
-  0x0d,
-  0x00,
-  0x01,
-  0x00,
-  0x07,
-  0x05,
-  0x02,
-  0x66,
-  0x00,
-  0x65,
-  0x00,
-  0x08,
-  0x11,
-  0x06,
-  0x0e,
-  0x00,
-  0x0f,
-  0x00,
-  0x00,
-  0x10,
-  0x00,
-  0x00,
-  0x15,
-  0x01,
-  0x16,
-  0x01,
-  0x00,
-  0x17,
-  0x01,
-  0x00,
-]);
-
-Uint8List _asyncHandleProgramBytes() => Uint8List.fromList(const <int>[
-  0x00,
-  0x61,
-  0x73,
-  0x6d,
-  0x0d,
-  0x00,
-  0x01,
-  0x00,
-  0x07,
-  0x05,
-  0x02,
-  0x66,
-  0x00,
-  0x65,
-  0x00,
-  0x08,
-  0x19,
-  0x0a,
-  0x0e,
-  0x00,
-  0x0f,
-  0x00,
-  0x00,
-  0x10,
-  0x00,
-  0x00,
-  0x13,
-  0x00,
-  0x14,
-  0x00,
-  0x15,
-  0x01,
-  0x16,
-  0x01,
-  0x00,
-  0x17,
-  0x01,
-  0x00,
-  0x1a,
-  0x01,
-  0x1b,
-  0x01,
-]);
+Uint8List _asyncProgramBytes({bool unit = false, bool handles = false}) =>
+    component_fixtures.canonicalAsyncProgramBytes(
+      types: [
+        (stream: true, element: unit ? null : 0x79),
+        (stream: false, element: unit ? null : 0x79),
+      ],
+      cancel: false,
+      drop: handles,
+    );
 
 Uint8List _streamU32TypeComponentBytes() => Uint8List.fromList(const <int>[
   0x00,

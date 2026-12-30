@@ -40,7 +40,6 @@ final class ComponentHost {
         canonicalPlan: canonicalPlan,
         resourceUses: const [],
         adapterPlans: const [],
-        asyncValueBindings: const [],
         bindingErrors: const [],
       );
     }
@@ -53,19 +52,16 @@ final class ComponentHost {
       component,
       resourceUses: resourceUses,
     );
-    final asyncValueBindings = _canonicalHost.asyncHost
-        .componentAsyncValueBindings(component);
     final bindingErrors = _componentHostBindingErrors(
       canonicalPlan.canonicalDefinitions,
       adapterPlans,
-      asyncValueBindings,
+      canonicalPlan.asyncValueBindings,
     );
     return ComponentHostBindingPlan._(
       host: this,
       canonicalPlan: canonicalPlan,
       resourceUses: resourceUses,
       adapterPlans: adapterPlans,
-      asyncValueBindings: asyncValueBindings,
       bindingErrors: bindingErrors,
     );
   }
@@ -111,7 +107,6 @@ final class ComponentHostBindingPlan {
     required ComponentCanonicalBindingPlan canonicalPlan,
     required this.resourceUses,
     required this.adapterPlans,
-    required this.asyncValueBindings,
     required this.bindingErrors,
   }) : _host = host,
        _canonicalPlan = canonicalPlan;
@@ -135,7 +130,8 @@ final class ComponentHostBindingPlan {
   final List<ComponentCanonicalAdapterPlan> adapterPlans;
 
   /// Component async stream/future bindings captured before host binding.
-  final List<ComponentAsyncValueBinding> asyncValueBindings;
+  List<ComponentAsyncValueBinding> get asyncValueBindings =>
+      _canonicalPlan.asyncValueBindings;
 
   /// Host-specific binding gaps that must be wired before binding.
   final List<ComponentHostBindingError> bindingErrors;
@@ -168,7 +164,7 @@ final class ComponentHostBindingPlan {
       throw ComponentCanonicalHostValidationException(validationErrors);
     }
     final host = _host._canonicalHost;
-    return host.adapterHost.bindCanonicalAdapterPlans(
+    return host.adapterHost.bindAdapterPlans(
       adapterPlans,
       endpointBindings:
           _endpoints ??
@@ -345,7 +341,6 @@ extension ComponentCanonicalHostPlanBindings on ComponentHostBindingPlan {
       canonicalPlan: plan,
       resourceUses: resourceUses,
       adapterPlans: adapterPlans,
-      asyncValueBindings: asyncValueBindings,
       bindingErrors: bindingErrors,
     );
   }

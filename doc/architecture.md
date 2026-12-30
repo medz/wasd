@@ -54,6 +54,12 @@ through the [Component Model](../lib/src/component). Each host defines its own
 resource identities. Sharing an HTTP field value between hosts does not make
 its integer handle valid in another table.
 
+The [canonical binding plan](../lib/src/component/canonical_host.dart) records
+the component's resource, stream and future declarations. Each binding owns
+its type indexes. Two components can use index zero on the same host while
+sharing a handle budget and scheduler. Imported resources share identity
+through explicit type bindings.
+
 Inside a component, one Core instance can import a function from another.
 The [component linker](../lib/src/component/native_runtime.dart) passes the
 original function reference to Core. This keeps the guest call stack, tail

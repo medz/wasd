@@ -470,20 +470,63 @@ Uint8List ownedResourceFutureNewDropComponentBytes() =>
       canonicalCount: 3,
     );
 
+/// A component exporting Core memory and a (i32, i32, i32, i32) -> i32
+/// realloc function, with aliases for both at component index zero.
+final _withMemoryAndRealloc = base64Decode(
+  'AGFzbQ0AAQABNwBhc20BAAAAAQkBYAR/f39/AX8DAgEABQMBAAEHEQIDbWVtAgAHcmVhbGxvYwAACgYBBABBAAsCBAEAAAAGFQIAAgEAA21lbQAAAQAHcmVhbGxvYw==',
+);
+
+/// Builds typed canonical copies. A null element denotes a unit payload.
+Uint8List canonicalAsyncProgramBytes({
+  required List<({bool stream, int? element})> types,
+  bool create = true,
+  bool cancel = true,
+  bool drop = true,
+}) {
+  final declarations = <int>[];
+  final operations = <int>[];
+  for (final (index, type) in types.indexed) {
+    final element = type.element;
+    declarations.addAll([
+      type.stream ? 0x66 : 0x65,
+      if (element == null) 0 else ...[1, element],
+    ]);
+    final op = type.stream ? 0x0e : 0x15;
+    final memory = element == null ? const <int>[] : const [3, 0];
+    final read = element == 0x73 ? [...memory, 4, 0] : memory;
+    operations.addAll([
+      if (create) ...[op, index],
+      op + 1,
+      index,
+      read.length ~/ 2,
+      ...read,
+      op + 2,
+      index,
+      memory.length ~/ 2,
+      ...memory,
+      if (cancel) ...[op + 3, index, 0, op + 4, index, 0],
+      if (drop) ...[op + 5, index, op + 6, index],
+    ]);
+  }
+  return _componentWithSectionsBytes(
+    prefix: types.any((t) => t.element != null) ? _withMemoryAndRealloc : null,
+    typeBytes: declarations,
+    typeCount: types.length,
+    canonicalBytes: operations,
+    canonicalCount:
+        types.length *
+        (2 + (create ? 1 : 0) + (cancel ? 2 : 0) + (drop ? 2 : 0)),
+  );
+}
+
 Uint8List _componentWithSectionsBytes({
+  List<int>? prefix,
   required List<int> typeBytes,
   required int typeCount,
   required List<int> canonicalBytes,
   required int canonicalCount,
 }) => Uint8List.fromList(<int>[
-  0x00,
-  0x61,
-  0x73,
-  0x6d,
-  0x0d,
-  0x00,
-  0x01,
-  0x00,
+  ...prefix ?? const [0, 0x61, 0x73, 0x6d, 0x0d, 0x00, 0x01, 0x00],
   0x07,
   typeBytes.length + 1,
   typeCount,

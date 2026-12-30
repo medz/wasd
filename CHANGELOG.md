@@ -73,7 +73,7 @@
 - Recompile modules that use pre-standard exception instructions. The
   interpreter accepts Core 3.0 `try_table`, `throw` and `throw_ref`.
 - Each `ComponentHost.bindComponent` and `ComponentHostBindingPlan.bind`
-  call creates instance-local stream and future types. Remove the
+  call creates instance-local resource, stream and future types. Remove the
   `instanceLocalAsyncValues` argument. Bindings share a handle budget
   and scheduler, and can reuse the same type indexes.
 - Bind imported resources by name with `ComponentRuntime(resources: ...)`.
