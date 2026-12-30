@@ -5,6 +5,30 @@ import 'package:wasd/component.dart';
 import 'package:wasd/wasm.dart';
 
 void main() {
+  test('Core links preserve guest call depth and tail calls', () async {
+    // The consumer calls the provider normally or with return_call. The
+    // provider makes one more non-tail call to a local function returning 42.
+    final component = Component.decode(
+      base64Decode(
+        'AGFzbQ0AAQABKwBhc20BAAAAAQUBYAABfwMDAgAABwgBBHJlYWQAAQoLAgQAQSoL'
+        'BAAQAAsCBAEAAAABPgBhc20BAAAAAQUBYAABfwIKAQFtBHJlYWQAAAMDAgAABw8C'
+        'BGNhbGwAAQR0YWlsAAIKCwIEABAACwQAEgALAggBAAEBAW0SAAcFAUAAAHkGCgEA'
+        'AAEBBGNhbGwIBgEAAAAAAAcFAUAAAHkGCgEAAAEBBHRhaWwIBgEAAAEAAQsTAgAE'
+        'Y2FsbAEAAAAEdGFpbAEBAA==',
+      ),
+    );
+    final runtime = ComponentRuntime(
+      component: component,
+      store: WasmStore(maxCallDepth: 1),
+    );
+    addTearDown(runtime.dispose);
+    expect(await runtime.invokeExport('tail', const []), 42);
+    await expectLater(
+      runtime.invokeExport('call', const []),
+      throwsA(isA<WasmLimitError>()),
+    );
+  });
+
   test('generic Component runtime calls an async host through Core', () async {
     // source: func() -> u32, lowered to Core, incremented, and lifted.
     final bytes = base64Decode(

@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Core modules linked inside a component now share the same call stack.
+  `WasmStore.maxCallDepth` applies across module boundaries, and tail
+  calls reuse their caller's frame.
+
 - Indirect calls and reference casts now use the declared Wasm subtype
   relation for imported host functions. Instances of a compiled module
   share function definitions and retain distinct function references.

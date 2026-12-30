@@ -2142,6 +2142,7 @@ final class LinkedComponent implements ComponentRuntime {
       argumentInstances[argument.name] = _coreInstances[instanceIndex];
     }
 
+    final references = <String, WasmFunctionReference>{};
     final functions = <String, ir_imports.WasmHostFunction>{};
     final asyncFunctions = <String, ir_imports.WasmAsyncHostFunction>{};
     final memories = <String, ir_memory.WasmMemory>{};
@@ -2163,11 +2164,12 @@ final class LinkedComponent implements ComponentRuntime {
         case ir_module.WasmImportKind.function:
         case ir_module.WasmImportKind.exactFunction:
           final function = export.requireFunction(import.name);
-          final synchronous = function.invokeSync;
-          if (function.supportsSyncImport && synchronous != null) {
-            functions[key] = synchronous;
+          if (function.reference case final reference?) {
+            references[key] = reference;
+          } else {
+            if (function.invokeSync case final sync?) functions[key] = sync;
+            asyncFunctions[key] = function.invoke;
           }
-          asyncFunctions[key] = function.invoke;
         case ir_module.WasmImportKind.memory:
           memories[key] = export.requireMemory(import.name).runtime;
         case ir_module.WasmImportKind.table:
@@ -2182,6 +2184,7 @@ final class LinkedComponent implements ComponentRuntime {
     }
 
     return ir_imports.WasmImports(
+      functionReferences: references,
       functions: functions,
       asyncFunctions: asyncFunctions,
       memories: memories,
@@ -2427,13 +2430,15 @@ final class _CoreFunction {
     required this.name,
     required this.invoke,
     this.invokeSync,
-    this.supportsSyncImport = true,
+    this.reference,
   });
 
   final String name;
   final FutureOr<Object?> Function(List<Object?> args) invoke;
   final Object? Function(List<Object?> args)? invokeSync;
-  final bool supportsSyncImport;
+  // A guest-to-guest link stays in the Core dispatcher so call depth,
+  // reference identity and exception payloads cross the module boundary.
+  final WasmFunctionReference? reference;
 
   Object? invokeSynchronously(List<Object?> args) {
     final synchronous = invokeSync;
@@ -2472,7 +2477,7 @@ final class _CoreInstance {
               invokeSync: runtime.exportedFunctionSupportsSync(name)
                   ? (args) => runtime.invoke(name, args)
                   : null,
-              supportsSyncImport: runtime.exportedFunctionSupportsSync(name),
+              reference: runtime.exportedFunctionReference(name),
             ),
           ),
         for (final name in runtime.exportedMemories)

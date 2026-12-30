@@ -54,6 +54,12 @@ through the [Component Model](../lib/src/component). Each host defines its own
 resource identities. Sharing an HTTP field value between hosts does not make
 its integer handle valid in another table.
 
+Inside a component, one Core instance can import a function from another.
+The [component linker](../lib/src/component/native_runtime.dart) passes the
+original function reference to Core. This keeps the guest call stack, tail
+calls and store limits intact. Canonical ABI adapters supply callbacks at
+the boundary between Core and component values.
+
 The [command linker](../lib/src/wasi/component_runner.dart) resolves the
 interfaces a guest declares. A Preview3 component can import synchronous
 0.2.x CLI and I/O functions. Those bindings reuse its process settings,
