@@ -172,7 +172,7 @@ import 'package:wasd/wasd.dart';
 
 Future<void> main() async {
   final wasmBytes = loadWasiModuleBytes();
-  final wasi = WASI(
+  final wasi = WASI.preview1(
     args: const ['demo'],
     env: const {'FOO': 'bar'},
   );
@@ -211,7 +211,7 @@ import 'package:wasd/wasd.dart';
 
 final stdout = BytesBuilder();
 final stderr = BytesBuilder();
-final wasi = WASI(stdoutSink: stdout.add, stderrSink: stderr.add);
+final wasi = WASI.preview1(stdoutSink: stdout.add, stderrSink: stderr.add);
 ```
 
 ## Component Model
@@ -254,9 +254,8 @@ calling `settle()`. A Core module start cannot call an asynchronous import.
 ## Component host permissions
 
 `WASI.preview2()` and `WASI.preview3()` start with no system network access.
-This also applies to the `.native` constructors and to Preview3's built-in
-Preview2 compatibility imports. To migrate a host that requires the previous
-network behavior, grant only the transports the guest uses.
+Grant only the transports the guest uses. An injected component resource
+table keeps its own handle limit. If you also specify `maxHandles`, it must match.
 
 | Option | Access on the Dart VM |
 | --- | --- |

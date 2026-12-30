@@ -127,9 +127,6 @@ const int rightsSocket =
     rightSockAccept;
 const int rightsSocketInheriting = rightsSocket & ~rightSockAccept;
 
-/// Preview1 imports that should exist and return `ENOSYS` when unsupported.
-const List<String> preview1NosysImports = <String>[];
-
 const int clockRealtime = 0;
 const int clockMonotonic = 1;
 const int clockProcessCpuTimeId = 2;

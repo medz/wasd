@@ -139,7 +139,7 @@ print(json.dumps(payload))
           await temp.delete(recursive: true);
         }
       });
-      final host = WASIPreview2ComponentHost.native();
+      final host = WASIPreview2ComponentHost();
       _writeCliOutput(host, 'stdout', [111, 117, 116]);
       _writeCliOutput(host, 'stderr', [101, 114, 114]);
       final stdoutFile = File('${temp.path}/stdout.txt');
@@ -221,7 +221,7 @@ print(json.dumps(payload))
       final component = Component.decode(await fixture.readAsBytes());
 
       final result = await WASIPreview2CommandRunner(
-        WASIPreview2ComponentHost.native(),
+        WASIPreview2ComponentHost(),
       ).run(component);
 
       expect(result.exitCode, 0);
@@ -436,7 +436,7 @@ print(json.dumps(payload))
       _stdoutDropCommandWat,
     );
     final component = Component.decode(await fixture.readAsBytes());
-    final host = WASIPreview2ComponentHost.native();
+    final host = WASIPreview2ComponentHost();
 
     final result = await WASIPreview2CommandRunner(host).run(component);
 

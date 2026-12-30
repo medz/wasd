@@ -4,13 +4,12 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/component/async_values.dart';
-import 'package:wasd/src/wasi/component/versioned_host.dart';
 import 'package:wasd/src/component/wit_document.dart';
 import 'package:wasd/src/wasi/preview3/native/sockets.dart';
 import 'package:wasd/src/wasi/preview3/native/socket_options.dart';
 import 'package:wasd/src/wasi/preview3/sockets.dart';
-import 'package:wasd/src/wasi/version.dart';
 import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/imports.dart'
     as native_imports;
@@ -130,9 +129,7 @@ void main() {
     test('binds the complete stable sockets WIT world', () {
       final host = WASIPreview3SocketsHost(backend: _FakeSocketsBackend());
       final document = WitDocument.parse(_socketsWorld);
-      final versioned = WASIComponentVersionedHost(
-        version: WASIVersion.preview3,
-      );
+      final versioned = WASIPreview3ComponentHost();
       final plan = versioned.prepareWitWorld(document, worldName: 'test');
 
       expect(plan.canIngest, isTrue);
@@ -1373,9 +1370,7 @@ void main() {
     test('WIT invokeAsync waits for a pending sync socket import', () async {
       final backend = _PendingUdpSocketsBackend();
       final host = WASIPreview3SocketsHost(backend: backend);
-      final versioned = WASIComponentVersionedHost(
-        version: WASIVersion.preview3,
-      );
+      final versioned = WASIPreview3ComponentHost();
       final program = versioned.bindWitWorld(
         WitDocument.parse(_socketsWorld),
         worldName: 'test',

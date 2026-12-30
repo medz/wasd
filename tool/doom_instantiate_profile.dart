@@ -70,7 +70,7 @@ Future<int> _run(List<String> args) async {
   final guestIwadPath = '$guestRoot/$iwadName';
   final wasi = await profile.measure(
     'create_wasi',
-    () => WASI(
+    () => WASI.preview1(
       args: <String>[
         'doom.wasm',
         '-file',

@@ -383,7 +383,7 @@ final class _BenchmarkContext {
     required Map<String, String> preopens,
     Map<String, Uint8List> files = const <String, Uint8List>{},
   }) async {
-    final wasiHost = WASI(preopens: preopens, files: files);
+    final wasiHost = WASI.preview1(preopens: preopens, files: files);
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasiHost.imports,

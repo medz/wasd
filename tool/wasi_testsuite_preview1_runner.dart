@@ -37,7 +37,7 @@ Future<void> main(List<String> args) async {
 
   try {
     final wasmBytes = await io.File(wasmPath).readAsBytes();
-    final wasi = WASI(
+    final wasi = WASI.preview1(
       args: <String>[wasmPath, ...options.programArgs],
       env: options.env,
       preopens: preopens,

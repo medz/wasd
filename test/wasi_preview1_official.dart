@@ -61,7 +61,7 @@ Future<void> main() async {
           test(engine, () {
             final output = BytesBuilder();
             final errors = BytesBuilder();
-            final wasi = WASI(
+            final wasi = WASI.preview1(
               args: [
                 '$stem.wasm',
                 ...List<String>.from(config['args'] ?? const []),

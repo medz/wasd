@@ -30,7 +30,7 @@ void main(List<String> args) {
   }
 
   final report = _HostReport(_readHits(File(args.first)));
-  final p1 = WASI().imports['wasi_snapshot_preview1']!;
+  final p1 = WASI.preview1().imports['wasi_snapshot_preview1']!;
   if (p1.length != 46) {
     report.missing.add('Preview1: unexpected operation count ${p1.length}');
   }

@@ -4,7 +4,7 @@ import '../component/wit_adapter.dart';
 import '../component/model.dart';
 import '../wasm/host_control_flow.dart';
 import '../wasm/store.dart';
-import 'component/versioned_host.dart';
+import 'component/host.dart';
 
 /// A process exit from a versioned CLI import.
 abstract interface class ComponentCommandExit
@@ -16,7 +16,7 @@ abstract interface class ComponentCommandExit
 /// Links the given WASI profile without exposing it to the component executor.
 LinkedComponent versionedRuntime({
   required Component component,
-  required WASIComponentVersionedHost host,
+  required WASIComponentHost host,
   required Map<String, WitAdapterCallback> imports,
   required ComponentResourceType<Object>? Function(String, String) resourceType,
   required ComponentImportMode mode,

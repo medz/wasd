@@ -1,37 +1,63 @@
 import '../../component/model.dart';
-import '../version.dart';
 import '../../component/adapter_host.dart';
 import '../../component/adapter_plan.dart';
 import '../../component/async_host.dart';
 import '../../component/canonical_host.dart';
 import '../../component/host.dart';
 import '../../component/resource_host.dart';
+import '../../component/resource_table.dart';
 import 'standard_wit.dart';
 import '../../component/wit_adapter.dart';
 import '../../component/wit_document.dart';
 
-/// Versioned component-host facade for WASI Preview2/Preview3 adapters.
-///
-/// It separates version profile checks from host capability checks so P2/P3
-/// adapters can report whether a canonical definition is outside the selected
-/// WASI version surface or inside the version surface but not implemented by
-/// the current host yet.
-final class WASIComponentVersionedHost {
-  /// Creates a versioned host facade for [version].
-  WASIComponentVersionedHost({
-    required WASIVersion version,
-    ComponentHost? componentHost,
-  }) : profile = WASIComponentVersionProfile.forVersion(version),
-       componentHost = componentHost ?? ComponentHost();
+/// Resolves the single handle namespace shared by all injected capabilities.
+ComponentHost resolveComponentHost(
+  ComponentHost? host,
+  int? maxHandles,
+  Map<String, ComponentResourceTable> tables,
+) {
+  final table = host?.table ?? tables.values.firstOrNull;
+  if (table == null) {
+    return ComponentHost(table: ComponentResourceTable(maxHandles: maxHandles));
+  }
+  for (final entry in tables.entries) {
+    if (!identical(entry.value, table)) {
+      throw ArgumentError.value(
+        entry.value,
+        entry.key,
+        'must share the same component resource table',
+      );
+    }
+  }
+  if (maxHandles != null && maxHandles != table.maxHandles) {
+    throw ArgumentError.value(
+      maxHandles,
+      'maxHandles',
+      'must match the supplied component resource table',
+    );
+  }
+  return host ?? ComponentHost(table: table);
+}
+
+/// Shared binding and WIT resolution for Preview2 and Preview3 hosts.
+abstract base class WASIComponentHost {
+  /// Associates the component runtime with a fixed WASI profile.
+  WASIComponentHost(this.profile, this.componentHost);
+
+  /// Host callbacks keyed by the fully qualified interface and function.
+  Map<String, WitAdapterCallback> get standardImports;
+
+  /// Releases host-owned resources. Injected capabilities remain caller-owned.
+  void close({bool force = false});
 
   /// Version profile enforced by this facade.
-  final WASIComponentVersionProfile profile;
+  final WASIComponentProfile profile;
 
   /// Shared component host.
   final ComponentHost componentHost;
 
   /// Prepares [component] against the selected WASI version and host support.
-  WASIComponentVersionedBindingPlan prepareComponent(
+  WASIBindingPlan prepareComponent(
     Component component, {
     bool validate = true,
   }) {
@@ -41,9 +67,8 @@ final class WASIComponentVersionedHost {
     );
     final versionErrors = componentPlan.validationErrors.isEmpty
         ? _versionSupportErrors(profile, component.canonicalDefinitions)
-        : const <WASIComponentVersionSupportError>[];
-    return WASIComponentVersionedBindingPlan._(
-      host: this,
+        : const <WASIProfileError>[];
+    return WASIBindingPlan._(
       componentPlan: componentPlan,
       versionErrors: versionErrors,
     );
@@ -92,7 +117,7 @@ final class WASIComponentVersionedHost {
   }
 
   /// Prepares a WIT world against this WASI version profile.
-  WASIComponentVersionedWitWorldPlan prepareWitWorld(
+  WASIWitWorldPlan prepareWitWorld(
     WitDocument document, {
     String? worldName,
     Set<String> features = const {},
@@ -118,7 +143,7 @@ final class WASIComponentVersionedHost {
           final target = binding.item.target;
           if (target.isQualified && _requiresPreview3WitTarget(target.text)) {
             errors.add(
-              WASIComponentVersionedWitWorldError(
+              WASIWitWorldError(
                 profile: profile,
                 item: binding.item,
                 targetName: target.text,
@@ -130,7 +155,7 @@ final class WASIComponentVersionedHost {
           for (final function in binding.interface.functions) {
             if (!function.usesPreview3AsyncFeatures) continue;
             errors.add(
-              WASIComponentVersionedWitWorldError(
+              WASIWitWorldError(
                 profile: profile,
                 item: binding.item,
                 function: function,
@@ -145,7 +170,7 @@ final class WASIComponentVersionedHost {
       }
       for (final error in expansion.dependencyErrors) {
         errors.add(
-          WASIComponentVersionedWitWorldError(
+          WASIWitWorldError(
             profile: profile,
             item: error.item,
             targetName: error.target,
@@ -159,7 +184,7 @@ final class WASIComponentVersionedHost {
         rethrow;
       }
       errors.add(
-        WASIComponentVersionedWitWorldError(
+        WASIWitWorldError(
           profile: profile,
           item: item,
           targetName: error.target,
@@ -169,7 +194,7 @@ final class WASIComponentVersionedHost {
       functions = const <WitFunctionBinding>[];
       interfaces = const <WitInterfaceBinding>[];
     }
-    return WASIComponentVersionedWitWorldPlan._(
+    return WASIWitWorldPlan._(
       profile: profile,
       document: document,
       world: world,
@@ -179,7 +204,10 @@ final class WASIComponentVersionedHost {
     );
   }
 
-  /// Prepares and binds a WIT world through this version profile.
+  /// Binds the world's standard imports, with exact overrides from [imports].
+  ///
+  /// Supply [features] for optional contracts such as the Preview2
+  /// informational outbound responses extension.
   WitAdapterProgram bindWitWorld(
     WitDocument document, {
     String? worldName,
@@ -193,7 +221,13 @@ final class WASIComponentVersionedHost {
       document,
       worldName: worldName,
       features: features,
-    ).bindAdapters(imports: imports, exports: exports);
+    ).bindAdapters(
+      imports: {
+        ...normalizeWitCallbacks(standardImports),
+        ...normalizeWitCallbacks(imports),
+      },
+      exports: exports,
+    );
   }
 }
 
@@ -229,43 +263,19 @@ WitWorldItem? _witWorldItemForTarget(
 }
 
 /// Component canonical operation profile for one WASI version.
-final class WASIComponentVersionProfile {
-  const WASIComponentVersionProfile._({
-    required this.version,
-    required this.label,
-    required this.canonicalAreas,
-  });
-
-  /// Returns the component-host profile for [version].
-  factory WASIComponentVersionProfile.forVersion(WASIVersion version) {
-    return switch (version) {
-      WASIVersion.preview1 => preview1,
-      WASIVersion.preview2 => preview2,
-      WASIVersion.preview3 => preview3,
-    };
-  }
-
-  /// Preview1 is a core-module import-object host, not a component host.
-  static const preview1 = WASIComponentVersionProfile._(
-    version: WASIVersion.preview1,
-    label: 'WASI Preview1',
-    canonicalAreas: <ComponentCanonicalCapabilityArea>{},
-  );
-
+enum WASIComponentProfile {
   /// Preview2 profile for synchronous component-model host work.
-  static const preview2 = WASIComponentVersionProfile._(
-    version: WASIVersion.preview2,
+  preview2(
     label: 'WASI 0.2 / Preview2',
     canonicalAreas: <ComponentCanonicalCapabilityArea>{
       ComponentCanonicalCapabilityArea.adapterGeneration,
       ComponentCanonicalCapabilityArea.resource,
       ComponentCanonicalCapabilityArea.errorContext,
     },
-  );
+  ),
 
   /// Preview3 profile including Component Model async canonical areas.
-  static const preview3 = WASIComponentVersionProfile._(
-    version: WASIVersion.preview3,
+  preview3(
     label: 'WASI 0.3 / Preview3',
     canonicalAreas: <ComponentCanonicalCapabilityArea>{
       ComponentCanonicalCapabilityArea.adapterGeneration,
@@ -281,8 +291,10 @@ final class WASIComponentVersionProfile {
     },
   );
 
-  /// WASI version represented by this profile.
-  final WASIVersion version;
+  const WASIComponentProfile({
+    required this.label,
+    required this.canonicalAreas,
+  });
 
   /// Human-readable version label.
   final String label;
@@ -297,20 +309,17 @@ final class WASIComponentVersionProfile {
 }
 
 /// Prepared versioned component binding report.
-final class WASIComponentVersionedBindingPlan {
-  const WASIComponentVersionedBindingPlan._({
-    required WASIComponentVersionedHost host,
+final class WASIBindingPlan {
+  const WASIBindingPlan._({
     required this.componentPlan,
     required this.versionErrors,
-  }) : _host = host;
-
-  final WASIComponentVersionedHost _host;
+  });
 
   /// Underlying component-host binding plan.
   final ComponentHostBindingPlan componentPlan;
 
   /// Canonical definitions outside this host's WASI version profile.
-  final List<WASIComponentVersionSupportError> versionErrors;
+  final List<WASIProfileError> versionErrors;
 
   /// Component validation errors that must be fixed before binding.
   List<ComponentValidationError> get validationErrors =>
@@ -347,7 +356,7 @@ final class WASIComponentVersionedBindingPlan {
         const <int, ComponentCanonicalAdapterCallback>{},
   }) {
     if (versionErrors.isNotEmpty) {
-      throw WASIComponentVersionUnsupportedException(versionErrors);
+      throw WASIProfileException(versionErrors);
     }
     return componentPlan.bindAdapters(
       coreFunctions: coreFunctions,
@@ -370,7 +379,7 @@ final class WASIComponentVersionedBindingPlan {
     void Function(ComponentAsyncValueBinding binding)? onAsyncValueDrop,
   }) {
     if (versionErrors.isNotEmpty) {
-      throw WASIComponentVersionUnsupportedException(versionErrors);
+      throw WASIProfileException(versionErrors);
     }
     return componentPlan.bind(
       coreFunctions: coreFunctions,
@@ -382,15 +391,12 @@ final class WASIComponentVersionedBindingPlan {
       onAsyncValueDrop: onAsyncValueDrop,
     );
   }
-
-  /// Versioned host that owns this binding plan.
-  WASIComponentVersionedHost get host => _host;
 }
 
 /// A canonical definition that is outside a WASI version profile.
-final class WASIComponentVersionSupportError {
+final class WASIProfileError {
   /// Creates a version support error.
-  const WASIComponentVersionSupportError({
+  const WASIProfileError({
     required this.canonicalIndex,
     required this.definition,
     required this.profile,
@@ -404,7 +410,7 @@ final class WASIComponentVersionSupportError {
   final ComponentCanonicalDefinition definition;
 
   /// Version profile that rejected [definition].
-  final WASIComponentVersionProfile profile;
+  final WASIComponentProfile profile;
 
   /// Canonical capability required by [definition].
   final ComponentCanonicalKindCapability capability;
@@ -423,23 +429,21 @@ final class WASIComponentVersionSupportError {
 }
 
 /// Prepared WIT world ingestion report for one WASI version profile.
-final class WASIComponentVersionedWitWorldPlan {
-  WASIComponentVersionedWitWorldPlan._({
+final class WASIWitWorldPlan {
+  WASIWitWorldPlan._({
     required this.profile,
     required this.document,
     required this.world,
-    required List<WASIComponentVersionedWitWorldError> versionErrors,
+    required List<WASIWitWorldError> versionErrors,
     required List<WitFunctionBinding> functions,
     required List<WitInterfaceBinding> interfaces,
-  }) : versionErrors = List<WASIComponentVersionedWitWorldError>.unmodifiable(
-         versionErrors,
-       ),
+  }) : versionErrors = List<WASIWitWorldError>.unmodifiable(versionErrors),
        functions = List<WitFunctionBinding>.unmodifiable(functions),
        interfaces = List<WitInterfaceBinding>.unmodifiable(interfaces),
        bindingErrors = witAdapterBindingErrors(functions);
 
   /// Version profile used for WIT world ingestion.
-  final WASIComponentVersionProfile profile;
+  final WASIComponentProfile profile;
 
   /// Parsed WIT document.
   final WitDocument document;
@@ -448,7 +452,7 @@ final class WASIComponentVersionedWitWorldPlan {
   final WitWorld world;
 
   /// Version-specific WIT ingestion errors.
-  final List<WASIComponentVersionedWitWorldError> versionErrors;
+  final List<WASIWitWorldError> versionErrors;
 
   /// Direct world items preserved in declaration order.
   List<WitWorldItem> get items => world.items;
@@ -477,7 +481,7 @@ final class WASIComponentVersionedWitWorldPlan {
         const <String, WitAdapterCallback>{},
   }) {
     if (versionErrors.isNotEmpty) {
-      throw WASIComponentVersionedWitWorldUnsupportedException(versionErrors);
+      throw WASIWitWorldUnsupportedException(versionErrors);
     }
     final errors = bindingErrors;
     if (errors.isNotEmpty) {
@@ -492,9 +496,9 @@ final class WASIComponentVersionedWitWorldPlan {
 }
 
 /// WIT world item or function rejected by a WASI version profile.
-final class WASIComponentVersionedWitWorldError {
+final class WASIWitWorldError {
   /// Creates a WIT world version-profile error.
-  const WASIComponentVersionedWitWorldError({
+  const WASIWitWorldError({
     required this.profile,
     required this.item,
     required this.targetName,
@@ -503,7 +507,7 @@ final class WASIComponentVersionedWitWorldError {
   });
 
   /// Version profile that rejected the WIT boundary.
-  final WASIComponentVersionProfile profile;
+  final WASIComponentProfile profile;
 
   /// World item that introduced the rejected boundary.
   final WitWorldItem item;
@@ -522,15 +526,13 @@ final class WASIComponentVersionedWitWorldError {
 }
 
 /// Thrown when WIT world ingestion fails the selected WASI version profile.
-final class WASIComponentVersionedWitWorldUnsupportedException
-    implements Exception {
+final class WASIWitWorldUnsupportedException implements Exception {
   /// Creates an exception from WIT version [errors].
-  WASIComponentVersionedWitWorldUnsupportedException(
-    Iterable<WASIComponentVersionedWitWorldError> errors,
-  ) : errors = List<WASIComponentVersionedWitWorldError>.unmodifiable(errors);
+  WASIWitWorldUnsupportedException(Iterable<WASIWitWorldError> errors)
+    : errors = List<WASIWitWorldError>.unmodifiable(errors);
 
   /// WIT version errors that blocked adapter binding.
-  final List<WASIComponentVersionedWitWorldError> errors;
+  final List<WASIWitWorldError> errors;
 
   @override
   String toString() {
@@ -547,14 +549,13 @@ final class WASIComponentVersionedWitWorldUnsupportedException
 }
 
 /// Thrown when a component uses canonical operations outside a WASI profile.
-final class WASIComponentVersionUnsupportedException implements Exception {
+final class WASIProfileException implements Exception {
   /// Creates an exception from version support [errors].
-  WASIComponentVersionUnsupportedException(
-    Iterable<WASIComponentVersionSupportError> errors,
-  ) : errors = List<WASIComponentVersionSupportError>.unmodifiable(errors);
+  WASIProfileException(Iterable<WASIProfileError> errors)
+    : errors = List<WASIProfileError>.unmodifiable(errors);
 
   /// Version support errors that blocked binding.
-  final List<WASIComponentVersionSupportError> errors;
+  final List<WASIProfileError> errors;
 
   @override
   String toString() {
@@ -570,11 +571,11 @@ final class WASIComponentVersionUnsupportedException implements Exception {
   }
 }
 
-List<WASIComponentVersionSupportError> _versionSupportErrors(
-  WASIComponentVersionProfile profile,
+List<WASIProfileError> _versionSupportErrors(
+  WASIComponentProfile profile,
   List<ComponentCanonicalDefinition> definitions,
 ) {
-  final errors = <WASIComponentVersionSupportError>[];
+  final errors = <WASIProfileError>[];
   for (var index = 0; index < definitions.length; index++) {
     final definition = definitions[index];
     final capability = definition.kind.capability;
@@ -582,7 +583,7 @@ List<WASIComponentVersionSupportError> _versionSupportErrors(
     if (preview3Capability != null &&
         !profile.includesCapability(preview3Capability)) {
       errors.add(
-        WASIComponentVersionSupportError(
+        WASIProfileError(
           canonicalIndex: index,
           definition: definition,
           profile: profile,
@@ -593,7 +594,7 @@ List<WASIComponentVersionSupportError> _versionSupportErrors(
     }
     if (!profile.includesCapability(capability)) {
       errors.add(
-        WASIComponentVersionSupportError(
+        WASIProfileError(
           canonicalIndex: index,
           definition: definition,
           profile: profile,
@@ -602,7 +603,7 @@ List<WASIComponentVersionSupportError> _versionSupportErrors(
       );
     }
   }
-  return List<WASIComponentVersionSupportError>.unmodifiable(errors);
+  return List<WASIProfileError>.unmodifiable(errors);
 }
 
 ComponentCanonicalKindCapability? _preview3CanonicalCapability(
@@ -642,22 +643,22 @@ WitWorld _selectWitWorld(WitDocument document, String? worldName) {
   return document.worlds.single;
 }
 
-List<WASIComponentVersionedWitWorldError> _witWorldVersionErrors(
-  WASIComponentVersionProfile profile,
+List<WASIWitWorldError> _witWorldVersionErrors(
+  WASIComponentProfile profile,
   WitDocument document,
   WitWorld world, [
   Set<WitWorld>? visiting,
 ]) {
   final active = visiting ?? <WitWorld>{};
   if (!active.add(world)) return const [];
-  final errors = <WASIComponentVersionedWitWorldError>[];
+  final errors = <WASIWitWorldError>[];
   for (final item in world.items) {
     final target = item.target;
     if (target.isQualified) {
       if (_requiresPreview3WitTarget(target.text) &&
           !_profileSupportsPreview3Async(profile)) {
         errors.add(
-          WASIComponentVersionedWitWorldError(
+          WASIWitWorldError(
             profile: profile,
             item: item,
             targetName: target.text,
@@ -688,7 +689,7 @@ List<WASIComponentVersionedWitWorldError> _witWorldVersionErrors(
         continue;
       }
       errors.add(
-        WASIComponentVersionedWitWorldError(
+        WASIWitWorldError(
           profile: profile,
           item: item,
           function: function,
@@ -701,15 +702,15 @@ List<WASIComponentVersionedWitWorldError> _witWorldVersionErrors(
     }
   }
   active.remove(world);
-  return List<WASIComponentVersionedWitWorldError>.unmodifiable(errors);
+  return List<WASIWitWorldError>.unmodifiable(errors);
 }
 
-bool _profileSupportsPreview3Async(WASIComponentVersionProfile profile) {
+bool _profileSupportsPreview3Async(WASIComponentProfile profile) {
   return profile.canonicalAreas.contains(
     ComponentCanonicalCapabilityArea.asyncValue,
   );
 }
 
 bool _requiresPreview3WitTarget(String target) {
-  return target.contains('@0.3') || target.contains('@0.3.0');
+  return target.contains('@0.3');
 }

@@ -13,7 +13,7 @@ LinkedComponent preview3Runtime({
   required WASIPreview3ComponentHost host,
 }) => versionedRuntime(
   component: component,
-  host: host.versionedHost,
+  host: host,
   store: store,
   imports: host.standardImports,
   resourceType: host.canonicalResourceType,

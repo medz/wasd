@@ -57,7 +57,7 @@ Future<void> main(List<String> args) async {
           return;
         }
 
-        final host = WASIPreview3ComponentHost.native(
+        final host = WASIPreview3ComponentHost(
           network: const {WASINetworkAccess.http, WASINetworkAccess.sockets},
           args: <String>[_basename(componentPath), ...options.programArgs],
           env: options.env,

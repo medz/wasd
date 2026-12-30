@@ -1,8 +1,9 @@
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/component/versioned_host.dart';
+import 'package:wasd/src/wasi/preview3/component_host.dart';
+import 'package:wasd/src/wasi/preview2/component_host.dart';
+import 'package:wasd/src/wasi/component/host.dart';
 import 'package:wasd/src/component/wit_adapter.dart';
 import 'package:wasd/src/component/wit_document.dart';
-import 'package:wasd/src/wasi/version.dart';
 
 const _interfaces = '''
 package test:world@1.0.0;
@@ -243,9 +244,10 @@ interface empty {}
 world base { import named: empty; }
 world command { include base with { named as renamed } export service; }
 ''');
-      final plan = WASIComponentVersionedHost(
-        version: WASIVersion.preview2,
-      ).prepareWitWorld(document, worldName: 'command');
+      final plan = WASIPreview2ComponentHost().prepareWitWorld(
+        document,
+        worldName: 'command',
+      );
       expect(plan.canIngest, isTrue);
       expect(plan.functions, isEmpty);
       expect(
@@ -272,10 +274,7 @@ interface api { use dep.{token}; run: func(value: borrow<token>); }
 interface api { use wasi:clocks/types@0.3.0.{duration}; }
 ''';
 
-      void expectPreview2Rejected(
-        WASIComponentVersionedWitWorldPlan plan,
-        String target,
-      ) {
+      void expectPreview2Rejected(WASIWitWorldPlan plan, String target) {
         expect(plan.canIngest, isFalse);
         expect(plan.canBindAdapters, isFalse);
         expect(
@@ -284,7 +283,7 @@ interface api { use wasi:clocks/types@0.3.0.{duration}; }
         );
         expect(
           () => plan.bindAdapters(),
-          throwsA(isA<WASIComponentVersionedWitWorldUnsupportedException>()),
+          throwsA(isA<WASIWitWorldUnsupportedException>()),
         );
       }
 
@@ -294,9 +293,10 @@ interface api { use wasi:clocks/types@0.3.0.{duration}; }
 $asyncDependency
 world command { import $target; }
 ''');
-          final plan = WASIComponentVersionedHost(
-            version: WASIVersion.preview2,
-          ).prepareWitWorld(document, worldName: 'command');
+          final plan = WASIPreview2ComponentHost().prepareWitWorld(
+            document,
+            worldName: 'command',
+          );
           expect(
             plan.functions
                 .singleWhere((binding) => binding.qualifiedName == 'dep.work')
@@ -314,18 +314,20 @@ world command { import $target; }
 $preview3TypeDependency
 world command { import $target; }
 ''');
-          final preview3 = WASIComponentVersionedHost(
-            version: WASIVersion.preview3,
-          ).prepareWitWorld(document, worldName: 'command');
+          final preview3 = WASIPreview3ComponentHost().prepareWitWorld(
+            document,
+            worldName: 'command',
+          );
           expect(preview3.functions, isEmpty);
           expect(preview3.versionErrors, isEmpty);
           expect(preview3.canIngest, isTrue);
           expect(preview3.canBindAdapters, isTrue);
           expect(() => preview3.bindAdapters(), returnsNormally);
 
-          final preview2 = WASIComponentVersionedHost(
-            version: WASIVersion.preview2,
-          ).prepareWitWorld(document, worldName: 'command');
+          final preview2 = WASIPreview2ComponentHost().prepareWitWorld(
+            document,
+            worldName: 'command',
+          );
           expect(preview2.functions, isEmpty);
           expect(
             preview2.interfaces.map((binding) => binding.canonicalName),
@@ -340,9 +342,10 @@ world command { import $target; }
 $asyncDependency
 world command { export api; }
 ''');
-        final plan = WASIComponentVersionedHost(
-          version: WASIVersion.preview2,
-        ).prepareWitWorld(document, worldName: 'command');
+        final plan = WASIPreview2ComponentHost().prepareWitWorld(
+          document,
+          worldName: 'command',
+        );
         expect(_surface(plan.functions), ['import:dep.work', 'export:api.run']);
         expectPreview2Rejected(plan, 'dep.work');
       });
@@ -353,17 +356,19 @@ $preview3TypeDependency
 world base { export api; }
 world command { include base; }
 ''');
-        final preview3 = WASIComponentVersionedHost(
-          version: WASIVersion.preview3,
-        ).prepareWitWorld(document, worldName: 'command');
+        final preview3 = WASIPreview3ComponentHost().prepareWitWorld(
+          document,
+          worldName: 'command',
+        );
         expect(preview3.functions, isEmpty);
         expect(preview3.versionErrors, isEmpty);
         expect(preview3.canIngest, isTrue);
         expect(preview3.canBindAdapters, isTrue);
 
-        final preview2 = WASIComponentVersionedHost(
-          version: WASIVersion.preview2,
-        ).prepareWitWorld(document, worldName: 'command');
+        final preview2 = WASIPreview2ComponentHost().prepareWitWorld(
+          document,
+          worldName: 'command',
+        );
         expect(preview2.functions, isEmpty);
         expect(
           preview2.interfaces.map(
@@ -387,9 +392,10 @@ world command { include other; }
             // These malformed graphs check termination, not WIT validity.
             final document = WitDocument.parse(entry.value);
             try {
-              WASIComponentVersionedHost(
-                version: WASIVersion.preview2,
-              ).prepareWitWorld(document, worldName: 'command');
+              WASIPreview2ComponentHost().prepareWitWorld(
+                document,
+                worldName: 'command',
+              );
             } on WitTargetResolutionException catch (error) {
               expect(error.reason, isNotEmpty);
             }
@@ -428,9 +434,7 @@ world command { import first; import second; }
 interface service { use missing.{token}; run: func(); }
 world command { import service; }
 ''');
-      final plan = WASIComponentVersionedHost(
-        version: WASIVersion.preview2,
-      ).prepareWitWorld(document);
+      final plan = WASIPreview2ComponentHost().prepareWitWorld(document);
       expect(plan.canIngest, isFalse);
       expect(plan.versionErrors.single.targetName, 'missing');
       expect(plan.versionErrors.single.reason, contains('dependency'));
@@ -438,7 +442,7 @@ world command { import service; }
       expect(plan.functions.single.qualifiedName, 'service.run');
       expect(
         () => plan.bindAdapters(),
-        throwsA(isA<WASIComponentVersionedWitWorldUnsupportedException>()),
+        throwsA(isA<WASIWitWorldUnsupportedException>()),
       );
     });
 
@@ -450,9 +454,7 @@ interface dep { resource token; }
 interface service { use dep.{absent}; run: func(); }
 world command { import service; }
 ''');
-        final plan = WASIComponentVersionedHost(
-          version: WASIVersion.preview2,
-        ).prepareWitWorld(document);
+        final plan = WASIPreview2ComponentHost().prepareWitWorld(document);
         expect(plan.canIngest, isFalse);
         expect(plan.versionErrors.single.reason, contains("type 'absent'"));
         expect(plan.functions.single.qualifiedName, 'service.run');

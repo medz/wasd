@@ -161,7 +161,7 @@ void main() {
     test('wasi snippet style start returns exit code', () async {
       final stdout = BytesBuilder();
       final stderr = BytesBuilder();
-      final wasi = WASI(
+      final wasi = WASI.preview1(
         args: const ['demo'],
         env: const {'FOO': 'bar'},
         stdoutSink: stdout.add,

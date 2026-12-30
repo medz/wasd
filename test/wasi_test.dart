@@ -301,22 +301,6 @@ const _supportedClockIds = <int>[0, 1];
 
 void main() {
   group('WASI', () {
-    test('constructor creates instance', () {
-      final wasi = WASI();
-      expect(wasi, isA<WASI>());
-    });
-
-    test('constructor rejects unsupported component WASI versions', () {
-      expect(
-        () => WASI(version: WASIVersion.preview2),
-        throwsA(isA<UnsupportedError>()),
-      );
-      expect(
-        () => WASI(version: WASIVersion.preview3),
-        throwsA(isA<UnsupportedError>()),
-      );
-    });
-
     test('process signal codes follow WASI Preview1 numbering', () {
       expect(WASIProcessSignal.none.code, 0);
       expect(WASIProcessSignal.term.code, 15);
@@ -326,38 +310,20 @@ void main() {
       expect(WASIProcessSignal.fromPreview1Code(31), isNull);
     });
 
-    test('imports contains wasi_snapshot_preview1', () {
-      final wasi = WASI();
-      expect(wasi.imports.containsKey('wasi_snapshot_preview1'), isTrue);
-    });
+    test('imports expose all WASI Preview1 functions', () {
+      final WASIPreview1Host host = WASI.preview1();
+      final imports = host.imports;
+      expect(imports.keys, ['wasi_snapshot_preview1']);
+      final preview1 = imports['wasi_snapshot_preview1']!;
 
-    test(
-      'imports expose the full WASI Preview1 surface without ENOSYS slots',
-      () {
-        final wasi = WASI();
-        final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-
+      expect(preview1.keys.toSet(), _preview1StandardImports);
+      for (final name in _preview1StandardImports) {
         expect(
-          preview1_constants.preview1NosysImports,
-          isEmpty,
-          reason: 'Preview1 imports must not be backed by ENOSYS placeholders.',
+          preview1[name],
+          isA<FunctionImportExportValue>(),
+          reason: '$name must be a callable Preview1 host function.',
         );
-        expect(preview1.keys.toSet(), _preview1StandardImports);
-        for (final name in _preview1StandardImports) {
-          expect(
-            preview1[name],
-            isA<FunctionImportExportValue>(),
-            reason: '$name must be a callable Preview1 host function.',
-          );
-        }
-      },
-    );
-
-    test('imports has proc_exit function', () {
-      final wasi = WASI();
-      final preview1 = wasi.imports['wasi_snapshot_preview1']!;
-      expect(preview1.containsKey('proc_exit'), isTrue);
-      expect(preview1['proc_exit'], isA<FunctionImportExportValue>());
+      }
     });
 
     test('datagram sockets reject accepted queues', () {
@@ -896,10 +862,8 @@ void main() {
         throwsArgumentError,
       );
       expect(
-        () => Preview1VirtualFileSystem(
-          stdinFd: 3,
-          preopens: {'/sandbox': null},
-        ),
+        () =>
+            Preview1VirtualFileSystem(stdinFd: 3, preopens: {'/sandbox': null}),
         throwsArgumentError,
       );
       expect(
@@ -1197,28 +1161,28 @@ void main() {
     });
 
     test('imports has fd_write function', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('fd_write'), isTrue);
       expect(preview1['fd_write'], isA<FunctionImportExportValue>());
     });
 
     test('imports has fd_read function', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('fd_read'), isTrue);
       expect(preview1['fd_read'], isA<FunctionImportExportValue>());
     });
 
     test('imports has fd_close function', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('fd_close'), isTrue);
       expect(preview1['fd_close'], isA<FunctionImportExportValue>());
     });
 
     test('imports has args functions', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('args_sizes_get'), isTrue);
       expect(preview1.containsKey('args_get'), isTrue);
@@ -1227,7 +1191,7 @@ void main() {
     });
 
     test('imports has environ functions', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('environ_sizes_get'), isTrue);
       expect(preview1.containsKey('environ_get'), isTrue);
@@ -1236,35 +1200,35 @@ void main() {
     });
 
     test('imports has random_get function', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('random_get'), isTrue);
       expect(preview1['random_get'], isA<FunctionImportExportValue>());
     });
 
     test('imports has fd_fdstat_get function', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('fd_fdstat_get'), isTrue);
       expect(preview1['fd_fdstat_get'], isA<FunctionImportExportValue>());
     });
 
     test('imports has clock_time_get function', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('clock_time_get'), isTrue);
       expect(preview1['clock_time_get'], isA<FunctionImportExportValue>());
     });
 
     test('imports has clock_res_get function', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('clock_res_get'), isTrue);
       expect(preview1['clock_res_get'], isA<FunctionImportExportValue>());
     });
 
     test('imports exposes preview1 compatibility functions', () {
-      final wasi = WASI();
+      final wasi = WASI.preview1();
       final preview1 = wasi.imports['wasi_snapshot_preview1']!;
       expect(preview1.containsKey('sched_yield'), isTrue);
       expect(preview1.containsKey('fd_prestat_get'), isTrue);
@@ -1341,11 +1305,11 @@ void main() {
     });
 
     group('with instantiated module', () {
-      late WASI wasi;
+      late WASIPreview1Host wasi;
       late Instance instance;
 
       setUp(() async {
-        wasi = WASI(
+        wasi = WASI.preview1(
           args: ['app.wasm'],
           env: {'FOO': 'bar'},
           preopens: {'/sandbox': null},
@@ -1368,7 +1332,7 @@ void main() {
       });
 
       test('start rethrows on proc_exit when returnOnExit is false', () {
-        final nonReturningWasi = WASI(returnOnExit: false);
+        final nonReturningWasi = WASI.preview1(returnOnExit: false);
         expect(() => nonReturningWasi.start(instance), throwsA(isA<Error>()));
       });
 
@@ -1409,7 +1373,7 @@ void main() {
         () async {
           final stdout = BytesBuilder(copy: false);
           final stderr = BytesBuilder(copy: false);
-          final capturingWasi = WASI(
+          final capturingWasi = WASI.preview1(
             stdoutSink: stdout.add,
             stderrSink: stderr.add,
           );
@@ -1456,7 +1420,7 @@ void main() {
           final secondOutput = BytesBuilder(copy: false);
 
           Future<void> writeFrom(
-            WASI wasi,
+            WASIPreview1Host wasi,
             BytesBuilder output,
             List<int> text,
           ) async {
@@ -1486,10 +1450,16 @@ void main() {
             expect(output.toBytes(), text);
           }
 
-          await writeFrom(WASI(stdoutSink: firstOutput.add), firstOutput, [1]);
-          await writeFrom(WASI(stdoutSink: secondOutput.add), secondOutput, [
-            2,
-          ]);
+          await writeFrom(
+            WASI.preview1(stdoutSink: firstOutput.add),
+            firstOutput,
+            [1],
+          );
+          await writeFrom(
+            WASI.preview1(stdoutSink: secondOutput.add),
+            secondOutput,
+            [2],
+          );
 
           expect(firstOutput.toBytes(), <int>[1]);
           expect(secondOutput.toBytes(), <int>[2]);
@@ -1501,7 +1471,7 @@ void main() {
         () {
           final spy = installNodeStdioSpy();
           addTearDown(spy.restore);
-          final nodeWasi = WASI();
+          final nodeWasi = WASI.preview1();
           final preview1 = nodeWasi.imports['wasi_snapshot_preview1']!;
           final fdWrite = preview1['fd_write'] as FunctionImportExportValue;
           final nodeInstance = instance;
@@ -1723,7 +1693,9 @@ void main() {
       test(
         'fd_read reads configured stdin bytes and advances offset',
         () async {
-          final inputWasi = WASI(stdinData: utf8.encode('hello stdin'));
+          final inputWasi = WASI.preview1(
+            stdinData: utf8.encode('hello stdin'),
+          );
           final inputResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             inputWasi.imports,
@@ -1776,7 +1748,7 @@ void main() {
         addTearDown(() => disk?.delete());
         disk?.createDirectory('sandbox');
         disk?.writeFile('sandbox/host.txt', 'outside');
-        final host = WASI(
+        final host = WASI.preview1(
           preopens: {'/': disk?.path, '/sandbox': null},
           files: {
             '/sandbox/guest': Uint8List.fromList([42]),
@@ -1811,7 +1783,7 @@ void main() {
       });
 
       test('read-only preopens bound inheriting rights before open', () {
-        final host = WASI(
+        final host = WASI.preview1(
           canMutatePreopens: false,
           preopens: {'/sandbox': null},
           files: {
@@ -1839,7 +1811,7 @@ void main() {
         final listener = WASIPreview1Socket(
           pendingAccepted: [WASIPreview1Socket()],
         );
-        final host = WASI(
+        final host = WASI.preview1(
           maxDescriptors: 6,
           preopens: {'/sandbox': null},
           files: {
@@ -1877,7 +1849,7 @@ void main() {
         expect(call('sock_accept', [20, 0, 72]), 0);
         expect(listener.hasPendingAccept, isFalse);
         expect(open(0), 33);
-        expect(() => WASI(maxDescriptors: 2), throwsArgumentError);
+        expect(() => WASI.preview1(maxDescriptors: 2), throwsArgumentError);
       });
 
       test('fd_close returns badf for unknown descriptors', () {
@@ -1892,7 +1864,7 @@ void main() {
       test(
         'fd_close closes preopen descriptors without closing opened directories',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/assets/doom1.wad': Uint8List.fromList([7, 8, 9]),
@@ -2293,7 +2265,7 @@ void main() {
         expect(memoryValue, isA<MemoryImportExportValue>());
         final memory = (memoryValue as MemoryImportExportValue).ref;
 
-        final memoryAwareWasi = WASI();
+        final memoryAwareWasi = WASI.preview1();
         memoryAwareWasi.finalizeBindings(instance, memory: memory);
         expect(
           () => memoryAwareWasi.finalizeBindings(instance),
@@ -2304,7 +2276,7 @@ void main() {
       test(
         'custom stdio descriptors are honored by fd_read/fd_write/fd_close',
         () async {
-          final customWasi = WASI(stdin: 10, stdout: 11, stderr: 12);
+          final customWasi = WASI.preview1(stdin: 10, stdout: 11, stderr: 12);
           final customResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             customWasi.imports,
@@ -2341,7 +2313,7 @@ void main() {
       test(
         'stdio descriptors report capability errors for unsupported directions',
         () async {
-          final stdioWasi = WASI();
+          final stdioWasi = WASI.preview1();
           final stdioResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             stdioWasi.imports,
@@ -2395,7 +2367,7 @@ void main() {
         'proc_raise validates preview1 signals while basic scheduling syscalls succeed',
         () async {
           final raisedSignals = <WASIProcessSignal>[];
-          final signalWasi = WASI(
+          final signalWasi = WASI.preview1(
             procRaiseHandler: raisedSignals.add,
             args: ['app.wasm'],
             env: {'FOO': 'bar'},
@@ -2446,7 +2418,7 @@ void main() {
       test(
         'poll_oneoff rejects zero subscriptions without memory side effects',
         () async {
-          final pollWasi = WASI();
+          final pollWasi = WASI.preview1();
           final pollResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             pollWasi.imports,
@@ -2484,7 +2456,7 @@ void main() {
       test(
         'poll_oneoff reports invalid clock subscriptions as event errors',
         () async {
-          final pollWasi = WASI();
+          final pollWasi = WASI.preview1();
           final pollResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             pollWasi.imports,
@@ -2601,7 +2573,7 @@ void main() {
       test(
         'poll_oneoff waits for monotonic clock timeouts',
         () async {
-          final pollWasi = WASI();
+          final pollWasi = WASI.preview1();
           final pollResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             pollWasi.imports,
@@ -2654,14 +2626,14 @@ void main() {
 
       test('proc_raise requires explicit access to process signals', () {
         final procRaise =
-            WASI().imports['wasi_snapshot_preview1']!['proc_raise']
+            WASI.preview1().imports['wasi_snapshot_preview1']!['proc_raise']
                 as FunctionImportExportValue;
         expect(procRaise.ref([0]), preview1_constants.errnoInval);
         expect(procRaise.ref([27]), preview1_constants.errnoNotcapable);
       });
 
       test('proc_raise respects the platform after an explicit grant', () {
-        final host = WASI(allowProcessSignals: true);
+        final host = WASI.preview1(allowProcessSignals: true);
         final procRaise =
             host.imports['wasi_snapshot_preview1']!['proc_raise']
                 as FunctionImportExportValue;
@@ -2678,7 +2650,7 @@ void main() {
           final waiting = WASIPreview1Socket();
           final closed = WASIPreview1Socket();
           closed.shutdown(receive: true, send: false);
-          final socketWasi = WASI(
+          final socketWasi = WASI.preview1(
             sockets: {22: readable, 23: waiting, 24: closed},
           );
           final socketResult = await WebAssembly.instantiate(
@@ -2783,7 +2755,7 @@ void main() {
           final restricted = WASIPreview1Socket();
           final closedWrite = WASIPreview1Socket();
           closedWrite.shutdown(receive: false, send: true);
-          final socketWasi = WASI(
+          final socketWasi = WASI.preview1(
             sockets: {25: socket, 26: restricted, 27: closedWrite},
           );
           final socketResult = await WebAssembly.instantiate(
@@ -2882,7 +2854,7 @@ void main() {
           writeReady: false,
         );
         final datagram = WASIPreview1Socket.datagram(readReadyBytes: 5);
-        final socketWasi = WASI(sockets: {29: external, 31: datagram});
+        final socketWasi = WASI.preview1(sockets: {29: external, 31: datagram});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -3008,7 +2980,7 @@ void main() {
 
       test('poll_oneoff ignores zero-byte stream readiness hints', () async {
         final socket = WASIPreview1Socket(readReadyBytes: 0);
-        final socketWasi = WASI(sockets: {37: socket});
+        final socketWasi = WASI.preview1(sockets: {37: socket});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -3093,7 +3065,9 @@ void main() {
             return const <int>[0xff];
           },
         );
-        final socketWasi = WASI(sockets: {35: socket, 36: deniedSocket});
+        final socketWasi = WASI.preview1(
+          sockets: {35: socket, 36: deniedSocket},
+        );
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -3176,7 +3150,7 @@ void main() {
           final datagram = WASIPreview1Socket.datagram(
             receiveMessages: const <List<int>>[<int>[]],
           );
-          final socketWasi = WASI(sockets: {27: datagram});
+          final socketWasi = WASI.preview1(sockets: {27: datagram});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -3238,7 +3212,7 @@ void main() {
       test('poll_oneoff reports queued socket accepts as readable', () async {
         final accepted = WASIPreview1Socket(receiveData: utf8.encode('client'));
         final listener = WASIPreview1Socket(pendingAccepted: [accepted]);
-        final socketWasi = WASI(sockets: {28: listener});
+        final socketWasi = WASI.preview1(sockets: {28: listener});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -3298,7 +3272,7 @@ void main() {
             receiveData: utf8.encode('client'),
           );
           final listener = WASIPreview1Socket(pendingAccepted: [accepted]);
-          final socketWasi = WASI(sockets: {43: listener});
+          final socketWasi = WASI.preview1(sockets: {43: listener});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -3368,7 +3342,7 @@ void main() {
           final deniedListener = WASIPreview1Socket(
             pendingAccepted: [WASIPreview1Socket()],
           );
-          final socketWasi = WASI(
+          final socketWasi = WASI.preview1(
             sockets: {29: allowedListener, 30: deniedListener},
           );
           final socketResult = await WebAssembly.instantiate(
@@ -3453,7 +3427,7 @@ void main() {
         'sock_recv and sock_send use configured preview1 stream sockets',
         () async {
           final socket = WASIPreview1Socket(receiveData: utf8.encode('hello'));
-          final socketWasi = WASI(sockets: {10: socket});
+          final socketWasi = WASI.preview1(sockets: {10: socket});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -3529,7 +3503,7 @@ void main() {
           final datagram = WASIPreview1Socket.datagram(
             receiveMessages: [utf8.encode('packet')],
           );
-          final socketWasi = WASI(
+          final socketWasi = WASI.preview1(
             sockets: {
               35: stream,
               36: datagram,
@@ -3670,7 +3644,7 @@ void main() {
       );
 
       test('positioned fd descriptor errors do not require bound memory', () {
-        final socketWasi = WASI(sockets: {39: WASIPreview1Socket()});
+        final socketWasi = WASI.preview1(sockets: {39: WASIPreview1Socket()});
         final preview1 = socketWasi.imports['wasi_snapshot_preview1']!;
         final fdPread = preview1['fd_pread'] as FunctionImportExportValue;
         final fdPwrite = preview1['fd_pwrite'] as FunctionImportExportValue;
@@ -3691,7 +3665,9 @@ void main() {
       test(
         'fd_filestat_get descriptor errors do not require bound memory',
         () async {
-          final unboundWasi = WASI(sockets: {39: WASIPreview1Socket()});
+          final unboundWasi = WASI.preview1(
+            sockets: {39: WASIPreview1Socket()},
+          );
           final unboundPreview1 =
               unboundWasi.imports['wasi_snapshot_preview1']!;
           final unboundFilestatGet =
@@ -3704,7 +3680,7 @@ void main() {
           expect(unboundSetRights.ref([39, 0, 0]), 0);
           expect(unboundFilestatGet.ref([39, 0]), _errnoNotcapable);
 
-          final socketWasi = WASI(sockets: {40: WASIPreview1Socket()});
+          final socketWasi = WASI.preview1(sockets: {40: WASIPreview1Socket()});
           final result = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -3737,7 +3713,7 @@ void main() {
         'default socket rights expose socket-specific operations only',
         () async {
           final socket = WASIPreview1Socket();
-          final socketWasi = WASI(sockets: {39: socket});
+          final socketWasi = WASI.preview1(sockets: {39: socket});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -3829,7 +3805,7 @@ void main() {
             receiveData: utf8.encode('client'),
           );
           final listener = WASIPreview1Socket(pendingAccepted: [accepted]);
-          final socketWasi = WASI(sockets: {42: listener});
+          final socketWasi = WASI.preview1(sockets: {42: listener});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -3915,7 +3891,7 @@ void main() {
             return length;
           },
         );
-        final socketWasi = WASI(sockets: {11: socket});
+        final socketWasi = WASI.preview1(sockets: {11: socket});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -3980,7 +3956,7 @@ void main() {
             return <int>[byte];
           },
         );
-        final socketWasi = WASI(sockets: {34: socket});
+        final socketWasi = WASI.preview1(sockets: {34: socket});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -4029,7 +4005,7 @@ void main() {
         'connected stream sockets can opt out of accept capability',
         () async {
           final socket = WASIPreview1Socket(canAccept: false);
-          final socketWasi = WASI(sockets: {43: socket});
+          final socketWasi = WASI.preview1(sockets: {43: socket});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4079,7 +4055,7 @@ void main() {
             receiveData: utf8.encode('client'),
           );
           final listener = WASIPreview1Socket(pendingAccepted: [accepted]);
-          final socketWasi = WASI(sockets: {20: listener});
+          final socketWasi = WASI.preview1(sockets: {20: listener});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4152,7 +4128,7 @@ void main() {
           pendingAccepted: [blockedAccepted],
         );
         final socket = WASIPreview1Socket();
-        final socketWasi = WASI(
+        final socketWasi = WASI.preview1(
           sockets: {20: listener, 21: socket, 22: blockedListener},
         );
         final socketResult = await WebAssembly.instantiate(
@@ -4282,7 +4258,7 @@ void main() {
 
       test('datagram sockets do not expose accept rights', () async {
         final datagram = WASIPreview1Socket.datagram();
-        final socketWasi = WASI(sockets: {21: datagram});
+        final socketWasi = WASI.preview1(sockets: {21: datagram});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -4321,7 +4297,7 @@ void main() {
         () async {
           final stream = WASIPreview1Socket();
           final datagram = WASIPreview1Socket.datagram();
-          final socketWasi = WASI(sockets: {18: stream, 19: datagram});
+          final socketWasi = WASI.preview1(sockets: {18: stream, 19: datagram});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4377,7 +4353,9 @@ void main() {
             receiveData: utf8.encode('abcdef'),
           );
           final sendSocket = WASIPreview1Socket();
-          final socketWasi = WASI(sockets: {32: receiveSocket, 33: sendSocket});
+          final socketWasi = WASI.preview1(
+            sockets: {32: receiveSocket, 33: sendSocket},
+          );
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4430,7 +4408,9 @@ void main() {
             receiveData: utf8.encode('input'),
           );
           final sendSocket = WASIPreview1Socket();
-          final socketWasi = WASI(sockets: {46: receiveSocket, 47: sendSocket});
+          final socketWasi = WASI.preview1(
+            sockets: {46: receiveSocket, 47: sendSocket},
+          );
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4499,7 +4479,7 @@ void main() {
         final datagram = WASIPreview1Socket.datagram(
           receiveMessages: [utf8.encode('klmnopqrst')],
         );
-        final socketWasi = WASI(sockets: {44: stream, 45: datagram});
+        final socketWasi = WASI.preview1(sockets: {44: stream, 45: datagram});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -4595,7 +4575,7 @@ void main() {
         'sock_recv handles multi-iov peek without consuming socket data',
         () async {
           final socket = WASIPreview1Socket(receiveData: utf8.encode('abcdef'));
-          final socketWasi = WASI(sockets: {12: socket});
+          final socketWasi = WASI.preview1(sockets: {12: socket});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4647,7 +4627,7 @@ void main() {
         'sock_recv waitall returns again without consuming partial stream data',
         () async {
           final socket = WASIPreview1Socket(receiveData: utf8.encode('abc'));
-          final socketWasi = WASI(sockets: {13: socket});
+          final socketWasi = WASI.preview1(sockets: {13: socket});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4687,7 +4667,7 @@ void main() {
         'sock_recv keeps truncation flag clear for byte-stream partial reads',
         () async {
           final socket = WASIPreview1Socket(receiveData: utf8.encode('abcdef'));
-          final socketWasi = WASI(sockets: {14: socket});
+          final socketWasi = WASI.preview1(sockets: {14: socket});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4720,7 +4700,7 @@ void main() {
         final socket = WASIPreview1Socket.datagram(
           receiveMessages: [utf8.encode('abcdef'), utf8.encode('xy')],
         );
-        final socketWasi = WASI(sockets: {15: socket});
+        final socketWasi = WASI.preview1(sockets: {15: socket});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -4767,7 +4747,7 @@ void main() {
           final socket = WASIPreview1Socket.datagram(
             receiveMessages: [utf8.encode('packet')],
           );
-          final socketWasi = WASI(sockets: {16: socket});
+          final socketWasi = WASI.preview1(sockets: {16: socket});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4834,7 +4814,7 @@ void main() {
               return message.length;
             },
           );
-          final socketWasi = WASI(sockets: {17: socket});
+          final socketWasi = WASI.preview1(sockets: {17: socket});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4893,7 +4873,7 @@ void main() {
         final socket = WASIPreview1Socket.datagram(
           sendMessageHandler: (message) => message.length - 1,
         );
-        final socketWasi = WASI(sockets: {17: socket});
+        final socketWasi = WASI.preview1(sockets: {17: socket});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -4926,7 +4906,7 @@ void main() {
         () async {
           final source = WASIPreview1Socket(receiveData: utf8.encode('data'));
           final target = WASIPreview1Socket(receiveData: utf8.encode('old'));
-          final socketWasi = WASI(sockets: {40: source, 41: target});
+          final socketWasi = WASI.preview1(sockets: {40: source, 41: target});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -4976,7 +4956,7 @@ void main() {
         'sock_shutdown and descriptor rights are enforced for preview1 sockets',
         () async {
           final socket = WASIPreview1Socket(receiveData: utf8.encode('in'));
-          final socketWasi = WASI(sockets: {30: socket});
+          final socketWasi = WASI.preview1(sockets: {30: socket});
           final socketResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             socketWasi.imports,
@@ -5021,7 +5001,7 @@ void main() {
 
       test('sock_shutdown validates how before descriptor state', () async {
         final socket = WASIPreview1Socket(receiveData: utf8.encode('in'));
-        final socketWasi = WASI(sockets: {48: socket});
+        final socketWasi = WASI.preview1(sockets: {48: socket});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -5075,7 +5055,7 @@ void main() {
           final blocked = WASIPreview1Socket(writeReady: false);
           stream.shutdown(receive: false, send: true);
           datagram.shutdown(receive: false, send: true);
-          final socketWasi = WASI(
+          final socketWasi = WASI.preview1(
             sockets: {31: stream, 32: datagram, 33: blocked},
           );
           final socketResult = await WebAssembly.instantiate(
@@ -5132,7 +5112,7 @@ void main() {
           final fdWriteSocket = WASIPreview1Socket(writeReady: false);
           final shutdownSocket = WASIPreview1Socket();
           shutdownSocket.shutdown(receive: false, send: true);
-          final socketWasi = WASI(
+          final socketWasi = WASI.preview1(
             sockets: {
               34: sockSendSocket,
               39: fdWriteSocket,
@@ -5181,7 +5161,7 @@ void main() {
 
       test('sock_send reports pipe after write-side shutdown', () async {
         final socket = WASIPreview1Socket();
-        final socketWasi = WASI(sockets: {31: socket});
+        final socketWasi = WASI.preview1(sockets: {31: socket});
         final socketResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           socketWasi.imports,
@@ -5213,7 +5193,7 @@ void main() {
       test(
         'path_open opens virtual file and fd_seek updates file offset',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/doom1.wad': Uint8List.fromList([1, 2, 3, 4]),
@@ -5264,7 +5244,7 @@ void main() {
       );
 
       test('fd_pread, fd_pwrite, and fd_write update virtual files', () async {
-        final fileWasi = WASI(
+        final fileWasi = WASI.preview1(
           preopens: {'/sandbox': null},
           files: {
             '/sandbox/data.txt': Uint8List.fromList(utf8.encode('abcdef')),
@@ -5354,7 +5334,7 @@ void main() {
           addTearDown(() => host?.delete());
           host!.writeFile('rw.txt', 'abcdef');
 
-          final fileWasi = WASI(preopens: {'/host': host.path});
+          final fileWasi = WASI.preview1(preopens: {'/host': host.path});
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             fileWasi.imports,
@@ -5423,466 +5403,442 @@ void main() {
         skip: _skipUnlessNative('requires Dart VM host filesystem access'),
       );
 
-      test(
-        'host preview1 preopens use real host regular files',
-        () async {
-          final host = createHostTemp('wasd_host_fs_');
-          expect(host, isNotNull);
-          addTearDown(() => host?.delete());
-          host!
-            ..writeFile('live.txt', 'before')
-            ..writeFile('mutable.txt', 'abcdef');
+      test('host preview1 preopens use real host regular files', () async {
+        final host = createHostTemp('wasd_host_fs_');
+        expect(host, isNotNull);
+        addTearDown(() => host?.delete());
+        host!
+          ..writeFile('live.txt', 'before')
+          ..writeFile('mutable.txt', 'abcdef');
 
-          final fileWasi = WASI(preopens: {'/host': host.path});
-          host.writeFile('live.txt', 'after');
-          final fileResult = await WebAssembly.instantiate(
-            _wasiBytes.buffer,
-            fileWasi.imports,
-          );
-          final fileInstance = fileResult.instance;
-          final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
-          final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-          final fdRead = preview1['fd_read'] as FunctionImportExportValue;
-          final fdWrite = preview1['fd_write'] as FunctionImportExportValue;
-          final fdPread = preview1['fd_pread'] as FunctionImportExportValue;
-          final fdPwrite = preview1['fd_pwrite'] as FunctionImportExportValue;
-          final fdSeek = preview1['fd_seek'] as FunctionImportExportValue;
-          final fdTell = preview1['fd_tell'] as FunctionImportExportValue;
-          final fdFilestatGet =
-              preview1['fd_filestat_get'] as FunctionImportExportValue;
-          final fdFilestatSetSize =
-              preview1['fd_filestat_set_size'] as FunctionImportExportValue;
-          final fdAllocate =
-              preview1['fd_allocate'] as FunctionImportExportValue;
-          final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-          final memory =
-              (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
-          fileWasi.finalizeBindings(fileInstance, memory: memory);
+        final fileWasi = WASI.preview1(preopens: {'/host': host.path});
+        host.writeFile('live.txt', 'after');
+        final fileResult = await WebAssembly.instantiate(
+          _wasiBytes.buffer,
+          fileWasi.imports,
+        );
+        final fileInstance = fileResult.instance;
+        final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
+        final pathOpen = preview1['path_open'] as FunctionImportExportValue;
+        final fdRead = preview1['fd_read'] as FunctionImportExportValue;
+        final fdWrite = preview1['fd_write'] as FunctionImportExportValue;
+        final fdPread = preview1['fd_pread'] as FunctionImportExportValue;
+        final fdPwrite = preview1['fd_pwrite'] as FunctionImportExportValue;
+        final fdSeek = preview1['fd_seek'] as FunctionImportExportValue;
+        final fdTell = preview1['fd_tell'] as FunctionImportExportValue;
+        final fdFilestatGet =
+            preview1['fd_filestat_get'] as FunctionImportExportValue;
+        final fdFilestatSetSize =
+            preview1['fd_filestat_set_size'] as FunctionImportExportValue;
+        final fdAllocate = preview1['fd_allocate'] as FunctionImportExportValue;
+        final fdClose = preview1['fd_close'] as FunctionImportExportValue;
+        final memory =
+            (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
+        fileWasi.finalizeBindings(fileInstance, memory: memory);
 
-          final bytes = Uint8List.view(memory.buffer);
-          final data = ByteData.view(memory.buffer);
-          const pathPtr = 2240;
-          const openedFdPtr = 2260;
-          const iovPtr = 2272;
-          const bufferPtr = 2304;
-          const countPtr = 2336;
-          const filestatPtr = 2352;
-          const newOffsetPtr = 2432;
+        final bytes = Uint8List.view(memory.buffer);
+        final data = ByteData.view(memory.buffer);
+        const pathPtr = 2240;
+        const openedFdPtr = 2260;
+        const iovPtr = 2272;
+        const bufferPtr = 2304;
+        const countPtr = 2336;
+        const filestatPtr = 2352;
+        const newOffsetPtr = 2432;
 
-          int openHostFile(String path, int rights, {int oflags = 0}) {
-            final pathBytes = utf8.encode(path);
-            bytes.setAll(pathPtr, pathBytes);
-            final errno = pathOpen.ref([
-              3,
-              0,
-              pathPtr,
-              pathBytes.length,
-              oflags,
-              rights,
-              0,
-              0,
-              openedFdPtr,
-            ]);
-            expect(errno, 0);
-            return data.getUint32(openedFdPtr, Endian.little);
-          }
-
-          final liveFd = openHostFile(
-            'live.txt',
-            _rightFdRead | _rightFdSeek | _rightFdTell | _rightFdFdstatGet,
-          );
-          expect(fdFilestatGet.ref([liveFd, filestatPtr]), 0);
-          expect(_getUint64Le(data, filestatPtr + 32), 'after'.length);
-
-          data.setUint32(iovPtr, bufferPtr, Endian.little);
-          data.setUint32(iovPtr + 4, 2, Endian.little);
-          expect(fdRead.ref([liveFd, iovPtr, 1, countPtr]), 0);
-          expect(data.getUint32(countPtr, Endian.little), 2);
-          expect(utf8.decode(bytes.sublist(bufferPtr, bufferPtr + 2)), 'af');
-          expect(fdTell.ref([liveFd, newOffsetPtr]), 0);
-          expect(_getUint64Le(data, newOffsetPtr), 2);
-          expect(fdSeek.ref([liveFd, 1, 0, newOffsetPtr]), 0);
-          expect(_getUint64Le(data, newOffsetPtr), 1);
-
-          data.setUint32(iovPtr + 4, 16, Endian.little);
-          expect(fdPread.ref([liveFd, iovPtr, 1, 0, countPtr]), 0);
-          final liveRead = data.getUint32(countPtr, Endian.little);
-          expect(
-            utf8.decode(bytes.sublist(bufferPtr, bufferPtr + liveRead)),
-            'after',
-          );
-          expect(fdClose.ref([liveFd]), 0);
-
-          final mutableFd = openHostFile(
-            'mutable.txt',
-            _rightFdWrite | _rightFdSeek | _rightFdTell | _rightFdFdstatGet,
-          );
-          expect(fdSeek.ref([mutableFd, 2, 0, newOffsetPtr]), 0);
-          bytes.setAll(bufferPtr, utf8.encode('NODE'));
-          data.setUint32(iovPtr, bufferPtr, Endian.little);
-          data.setUint32(iovPtr + 4, 4, Endian.little);
-          expect(fdWrite.ref([mutableFd, iovPtr, 1, countPtr]), 0);
-          expect(data.getUint32(countPtr, Endian.little), 4);
-          expect(fdTell.ref([mutableFd, newOffsetPtr]), 0);
-          expect(_getUint64Le(data, newOffsetPtr), 6);
-          expect(fdClose.ref([mutableFd]), 0);
-          expect(host.readFile('mutable.txt'), 'abNODE');
-
-          final createdFd = openHostFile(
-            'created.txt',
-            _rightFdWrite | _rightFdSeek | _rightFdFdstatGet,
-            oflags: _oflagCreat,
-          );
-          bytes.setAll(bufferPtr, utf8.encode('new'));
-          data.setUint32(iovPtr, bufferPtr, Endian.little);
-          data.setUint32(iovPtr + 4, 3, Endian.little);
-          expect(fdPwrite.ref([createdFd, iovPtr, 1, 0, countPtr]), 0);
-          expect(fdClose.ref([createdFd]), 0);
-          expect(host.readFile('created.txt'), 'new');
-
-          host.writeFile('truncate.txt', '123456');
-          final truncateFd = openHostFile(
-            'truncate.txt',
-            _rightFdWrite | _rightFdSeek | _rightFdFdstatGet,
-            oflags: _oflagTrunc,
-          );
-          expect(fdFilestatGet.ref([truncateFd, filestatPtr]), 0);
-          expect(_getUint64Le(data, filestatPtr + 32), 0);
-          expect(fdClose.ref([truncateFd]), 0);
-          expect(host.readFile('truncate.txt'), isEmpty);
-
-          host.writeFile('sized.txt', 'abcdef');
-          final sizedFd = openHostFile(
-            'sized.txt',
-            _rightFdWrite |
-                _rightFdSeek |
-                _rightFdTell |
-                _rightFdFdstatGet |
-                _rightFdFilestatSetSize |
-                _rightFdAllocate,
-          );
-          expect(fdFilestatSetSize.ref([sizedFd, 3]), 0);
-          expect(host.readFile('sized.txt'), 'abc');
-          expect(fdAllocate.ref([sizedFd, 6, 2]), 0);
-          expect(host.readFile('sized.txt').codeUnits, <int>[
-            0x61,
-            0x62,
-            0x63,
+        int openHostFile(String path, int rights, {int oflags = 0}) {
+          final pathBytes = utf8.encode(path);
+          bytes.setAll(pathPtr, pathBytes);
+          final errno = pathOpen.ref([
+            3,
+            0,
+            pathPtr,
+            pathBytes.length,
+            oflags,
+            rights,
             0,
             0,
-            0,
-            0,
-            0,
+            openedFdPtr,
           ]);
-          expect(fdClose.ref([sizedFd]), 0);
-        },
-        skip: _skipIfBrowser('requires host filesystem access'),
-      );
+          expect(errno, 0);
+          return data.getUint32(openedFdPtr, Endian.little);
+        }
 
-      test(
-        'host preview1 fd_readdir lists real host directories',
-        () async {
-          final host = createHostTemp('wasd_host_readdir_');
-          expect(host, isNotNull);
-          addTearDown(() => host?.delete());
-          host!
-            ..createDirectory('assets')
-            ..writeFile('assets/b.txt', 'b')
-            ..writeFile('assets/a.txt', 'a')
-            ..createDirectory('assets/sub');
+        final liveFd = openHostFile(
+          'live.txt',
+          _rightFdRead | _rightFdSeek | _rightFdTell | _rightFdFdstatGet,
+        );
+        expect(fdFilestatGet.ref([liveFd, filestatPtr]), 0);
+        expect(_getUint64Le(data, filestatPtr + 32), 'after'.length);
 
-          final fileWasi = WASI(preopens: {'/host': host.path});
-          host.writeFile('later.txt', 'after-construction');
-          final fileResult = await WebAssembly.instantiate(
-            _wasiBytes.buffer,
-            fileWasi.imports,
-          );
-          final fileInstance = fileResult.instance;
-          final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
-          final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-          final pathCreateDirectory =
-              preview1['path_create_directory'] as FunctionImportExportValue;
-          final pathRemoveDirectory =
-              preview1['path_remove_directory'] as FunctionImportExportValue;
-          final pathUnlinkFile =
-              preview1['path_unlink_file'] as FunctionImportExportValue;
-          final fdReaddir = preview1['fd_readdir'] as FunctionImportExportValue;
-          final fdClose = preview1['fd_close'] as FunctionImportExportValue;
-          final memory =
-              (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
-          fileWasi.finalizeBindings(fileInstance, memory: memory);
+        data.setUint32(iovPtr, bufferPtr, Endian.little);
+        data.setUint32(iovPtr + 4, 2, Endian.little);
+        expect(fdRead.ref([liveFd, iovPtr, 1, countPtr]), 0);
+        expect(data.getUint32(countPtr, Endian.little), 2);
+        expect(utf8.decode(bytes.sublist(bufferPtr, bufferPtr + 2)), 'af');
+        expect(fdTell.ref([liveFd, newOffsetPtr]), 0);
+        expect(_getUint64Le(data, newOffsetPtr), 2);
+        expect(fdSeek.ref([liveFd, 1, 0, newOffsetPtr]), 0);
+        expect(_getUint64Le(data, newOffsetPtr), 1);
 
-          final bytes = Uint8List.view(memory.buffer);
-          final data = ByteData.view(memory.buffer);
-          const pathPtr = 2480;
-          const openedFdPtr = 2520;
-          const direntsPtr = 2560;
-          const bufusedPtr = 2944;
+        data.setUint32(iovPtr + 4, 16, Endian.little);
+        expect(fdPread.ref([liveFd, iovPtr, 1, 0, countPtr]), 0);
+        final liveRead = data.getUint32(countPtr, Endian.little);
+        expect(
+          utf8.decode(bytes.sublist(bufferPtr, bufferPtr + liveRead)),
+          'after',
+        );
+        expect(fdClose.ref([liveFd]), 0);
 
-          expect(fdReaddir.ref([3, direntsPtr, 256, 0, bufusedPtr]), 0);
-          final rootBufused = data.getUint32(bufusedPtr, Endian.little);
-          final rootEntries = _readDirents(
-            bytes,
-            data,
+        final mutableFd = openHostFile(
+          'mutable.txt',
+          _rightFdWrite | _rightFdSeek | _rightFdTell | _rightFdFdstatGet,
+        );
+        expect(fdSeek.ref([mutableFd, 2, 0, newOffsetPtr]), 0);
+        bytes.setAll(bufferPtr, utf8.encode('NODE'));
+        data.setUint32(iovPtr, bufferPtr, Endian.little);
+        data.setUint32(iovPtr + 4, 4, Endian.little);
+        expect(fdWrite.ref([mutableFd, iovPtr, 1, countPtr]), 0);
+        expect(data.getUint32(countPtr, Endian.little), 4);
+        expect(fdTell.ref([mutableFd, newOffsetPtr]), 0);
+        expect(_getUint64Le(data, newOffsetPtr), 6);
+        expect(fdClose.ref([mutableFd]), 0);
+        expect(host.readFile('mutable.txt'), 'abNODE');
+
+        final createdFd = openHostFile(
+          'created.txt',
+          _rightFdWrite | _rightFdSeek | _rightFdFdstatGet,
+          oflags: _oflagCreat,
+        );
+        bytes.setAll(bufferPtr, utf8.encode('new'));
+        data.setUint32(iovPtr, bufferPtr, Endian.little);
+        data.setUint32(iovPtr + 4, 3, Endian.little);
+        expect(fdPwrite.ref([createdFd, iovPtr, 1, 0, countPtr]), 0);
+        expect(fdClose.ref([createdFd]), 0);
+        expect(host.readFile('created.txt'), 'new');
+
+        host.writeFile('truncate.txt', '123456');
+        final truncateFd = openHostFile(
+          'truncate.txt',
+          _rightFdWrite | _rightFdSeek | _rightFdFdstatGet,
+          oflags: _oflagTrunc,
+        );
+        expect(fdFilestatGet.ref([truncateFd, filestatPtr]), 0);
+        expect(_getUint64Le(data, filestatPtr + 32), 0);
+        expect(fdClose.ref([truncateFd]), 0);
+        expect(host.readFile('truncate.txt'), isEmpty);
+
+        host.writeFile('sized.txt', 'abcdef');
+        final sizedFd = openHostFile(
+          'sized.txt',
+          _rightFdWrite |
+              _rightFdSeek |
+              _rightFdTell |
+              _rightFdFdstatGet |
+              _rightFdFilestatSetSize |
+              _rightFdAllocate,
+        );
+        expect(fdFilestatSetSize.ref([sizedFd, 3]), 0);
+        expect(host.readFile('sized.txt'), 'abc');
+        expect(fdAllocate.ref([sizedFd, 6, 2]), 0);
+        expect(host.readFile('sized.txt').codeUnits, <int>[
+          0x61,
+          0x62,
+          0x63,
+          0,
+          0,
+          0,
+          0,
+          0,
+        ]);
+        expect(fdClose.ref([sizedFd]), 0);
+      }, skip: _skipIfBrowser('requires host filesystem access'));
+
+      test('host preview1 fd_readdir lists real host directories', () async {
+        final host = createHostTemp('wasd_host_readdir_');
+        expect(host, isNotNull);
+        addTearDown(() => host?.delete());
+        host!
+          ..createDirectory('assets')
+          ..writeFile('assets/b.txt', 'b')
+          ..writeFile('assets/a.txt', 'a')
+          ..createDirectory('assets/sub');
+
+        final fileWasi = WASI.preview1(preopens: {'/host': host.path});
+        host.writeFile('later.txt', 'after-construction');
+        final fileResult = await WebAssembly.instantiate(
+          _wasiBytes.buffer,
+          fileWasi.imports,
+        );
+        final fileInstance = fileResult.instance;
+        final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
+        final pathOpen = preview1['path_open'] as FunctionImportExportValue;
+        final pathCreateDirectory =
+            preview1['path_create_directory'] as FunctionImportExportValue;
+        final pathRemoveDirectory =
+            preview1['path_remove_directory'] as FunctionImportExportValue;
+        final pathUnlinkFile =
+            preview1['path_unlink_file'] as FunctionImportExportValue;
+        final fdReaddir = preview1['fd_readdir'] as FunctionImportExportValue;
+        final fdClose = preview1['fd_close'] as FunctionImportExportValue;
+        final memory =
+            (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
+        fileWasi.finalizeBindings(fileInstance, memory: memory);
+
+        final bytes = Uint8List.view(memory.buffer);
+        final data = ByteData.view(memory.buffer);
+        const pathPtr = 2480;
+        const openedFdPtr = 2520;
+        const direntsPtr = 2560;
+        const bufusedPtr = 2944;
+
+        expect(fdReaddir.ref([3, direntsPtr, 256, 0, bufusedPtr]), 0);
+        final rootBufused = data.getUint32(bufusedPtr, Endian.little);
+        final rootEntries = _readDirents(bytes, data, direntsPtr, rootBufused);
+        expect(rootEntries.map((entry) => entry.name), contains('later.txt'));
+        expect(rootEntries.map((entry) => entry.name), contains('assets'));
+
+        final dirPath = utf8.encode('assets');
+        bytes.setAll(pathPtr, dirPath);
+        expect(
+          pathOpen.ref([
+            3,
+            0,
+            pathPtr,
+            dirPath.length,
+            _oflagDirectory,
+            _rightFdReaddir | _rightPathOpen,
+            _rightFdRead,
+            0,
+            openedFdPtr,
+          ]),
+          0,
+        );
+        final dirFd = data.getUint32(openedFdPtr, Endian.little);
+
+        bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
+        expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
+        final bufused = data.getUint32(bufusedPtr, Endian.little);
+        final entries = _readDirents(bytes, data, direntsPtr, bufused);
+        expect(entries.map((entry) => entry.name), [
+          '.',
+          '..',
+          'a.txt',
+          'b.txt',
+          'sub',
+        ]);
+        expect(entries.map((entry) => entry.type), [
+          _filetypeDirectory,
+          _filetypeDirectory,
+          _filetypeRegularFile,
+          _filetypeRegularFile,
+          _filetypeDirectory,
+        ]);
+
+        bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
+        expect(
+          fdReaddir.ref([
+            dirFd,
             direntsPtr,
-            rootBufused,
-          );
-          expect(rootEntries.map((entry) => entry.name), contains('later.txt'));
-          expect(rootEntries.map((entry) => entry.name), contains('assets'));
+            256,
+            entries.first.next,
+            bufusedPtr,
+          ]),
+          0,
+        );
+        final nextBufused = data.getUint32(bufusedPtr, Endian.little);
+        final nextEntries = _readDirents(bytes, data, direntsPtr, nextBufused);
+        expect(nextEntries.map((entry) => entry.name), [
+          '..',
+          'a.txt',
+          'b.txt',
+          'sub',
+        ]);
 
-          final dirPath = utf8.encode('assets');
-          bytes.setAll(pathPtr, dirPath);
-          expect(
-            pathOpen.ref([
-              3,
-              0,
-              pathPtr,
-              dirPath.length,
-              _oflagDirectory,
-              _rightFdReaddir | _rightPathOpen,
-              _rightFdRead,
-              0,
-              openedFdPtr,
-            ]),
+        host.writeFile('assets/c.txt', 'c');
+        bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
+        expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
+        final refreshedBufused = data.getUint32(bufusedPtr, Endian.little);
+        final refreshedEntries = _readDirents(
+          bytes,
+          data,
+          direntsPtr,
+          refreshedBufused,
+        );
+        expect(refreshedEntries.map((entry) => entry.name), [
+          '.',
+          '..',
+          'a.txt',
+          'b.txt',
+          'c.txt',
+          'sub',
+        ]);
+
+        for (final child in ['a.txt', 'b.txt', 'c.txt']) {
+          final childPath = utf8.encode('assets/$child');
+          bytes.setAll(pathPtr, childPath);
+          expect(pathUnlinkFile.ref([3, pathPtr, childPath.length]), 0);
+        }
+        final subPath = utf8.encode('assets/sub');
+        bytes.setAll(pathPtr, subPath);
+        expect(pathRemoveDirectory.ref([3, pathPtr, subPath.length]), 0);
+        bytes.setAll(pathPtr, dirPath);
+        expect(pathRemoveDirectory.ref([3, pathPtr, dirPath.length]), 0);
+        expect(host.directoryExists('assets'), isFalse);
+
+        bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
+        expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
+        final detachedBufused = data.getUint32(bufusedPtr, Endian.little);
+        final detachedEntries = _readDirents(
+          bytes,
+          data,
+          direntsPtr,
+          detachedBufused,
+        );
+        expect(detachedEntries.map((entry) => entry.name), [
+          '.',
+          '..',
+          'a.txt',
+          'b.txt',
+          'c.txt',
+          'sub',
+        ]);
+
+        bytes.setAll(pathPtr, dirPath);
+        expect(pathCreateDirectory.ref([3, pathPtr, dirPath.length]), 0);
+        final recreatedPath = utf8.encode('assets/recreated.txt');
+        bytes.setAll(pathPtr, recreatedPath);
+        expect(
+          pathOpen.ref([
+            3,
             0,
-          );
-          final dirFd = data.getUint32(openedFdPtr, Endian.little);
-
-          bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
-          expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
-          final bufused = data.getUint32(bufusedPtr, Endian.little);
-          final entries = _readDirents(bytes, data, direntsPtr, bufused);
-          expect(entries.map((entry) => entry.name), [
-            '.',
-            '..',
-            'a.txt',
-            'b.txt',
-            'sub',
-          ]);
-          expect(entries.map((entry) => entry.type), [
-            _filetypeDirectory,
-            _filetypeDirectory,
-            _filetypeRegularFile,
-            _filetypeRegularFile,
-            _filetypeDirectory,
-          ]);
-
-          bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
-          expect(
-            fdReaddir.ref([
-              dirFd,
-              direntsPtr,
-              256,
-              entries.first.next,
-              bufusedPtr,
-            ]),
+            pathPtr,
+            recreatedPath.length,
+            _oflagCreat,
+            _rightFdRead,
             0,
-          );
-          final nextBufused = data.getUint32(bufusedPtr, Endian.little);
-          final nextEntries = _readDirents(
-            bytes,
-            data,
-            direntsPtr,
-            nextBufused,
-          );
-          expect(nextEntries.map((entry) => entry.name), [
-            '..',
-            'a.txt',
-            'b.txt',
-            'sub',
-          ]);
-
-          host.writeFile('assets/c.txt', 'c');
-          bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
-          expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
-          final refreshedBufused = data.getUint32(bufusedPtr, Endian.little);
-          final refreshedEntries = _readDirents(
-            bytes,
-            data,
-            direntsPtr,
-            refreshedBufused,
-          );
-          expect(refreshedEntries.map((entry) => entry.name), [
-            '.',
-            '..',
-            'a.txt',
-            'b.txt',
-            'c.txt',
-            'sub',
-          ]);
-
-          for (final child in ['a.txt', 'b.txt', 'c.txt']) {
-            final childPath = utf8.encode('assets/$child');
-            bytes.setAll(pathPtr, childPath);
-            expect(pathUnlinkFile.ref([3, pathPtr, childPath.length]), 0);
-          }
-          final subPath = utf8.encode('assets/sub');
-          bytes.setAll(pathPtr, subPath);
-          expect(pathRemoveDirectory.ref([3, pathPtr, subPath.length]), 0);
-          bytes.setAll(pathPtr, dirPath);
-          expect(pathRemoveDirectory.ref([3, pathPtr, dirPath.length]), 0);
-          expect(host.directoryExists('assets'), isFalse);
-
-          bytes.fillRange(direntsPtr, direntsPtr + 256, 0);
-          expect(fdReaddir.ref([dirFd, direntsPtr, 256, 0, bufusedPtr]), 0);
-          final detachedBufused = data.getUint32(bufusedPtr, Endian.little);
-          final detachedEntries = _readDirents(
-            bytes,
-            data,
-            direntsPtr,
-            detachedBufused,
-          );
-          expect(detachedEntries.map((entry) => entry.name), [
-            '.',
-            '..',
-            'a.txt',
-            'b.txt',
-            'c.txt',
-            'sub',
-          ]);
-
-          bytes.setAll(pathPtr, dirPath);
-          expect(pathCreateDirectory.ref([3, pathPtr, dirPath.length]), 0);
-          final recreatedPath = utf8.encode('assets/recreated.txt');
-          bytes.setAll(pathPtr, recreatedPath);
-          expect(
-            pathOpen.ref([
-              3,
-              0,
-              pathPtr,
-              recreatedPath.length,
-              _oflagCreat,
-              _rightFdRead,
-              0,
-              0,
-              openedFdPtr,
-            ]),
             0,
-          );
-          expect(fdClose.ref([data.getUint32(openedFdPtr, Endian.little)]), 0);
-          final childName = utf8.encode('recreated.txt');
-          bytes.setAll(pathPtr, childName);
-          expect(
-            pathOpen.ref([
-              dirFd,
-              0,
-              pathPtr,
-              childName.length,
-              0,
-              _rightFdRead,
-              0,
-              0,
-              openedFdPtr,
-            ]),
-            _errnoNoent,
-          );
+            openedFdPtr,
+          ]),
+          0,
+        );
+        expect(fdClose.ref([data.getUint32(openedFdPtr, Endian.little)]), 0);
+        final childName = utf8.encode('recreated.txt');
+        bytes.setAll(pathPtr, childName);
+        expect(
+          pathOpen.ref([
+            dirFd,
+            0,
+            pathPtr,
+            childName.length,
+            0,
+            _rightFdRead,
+            0,
+            0,
+            openedFdPtr,
+          ]),
+          _errnoNoent,
+        );
 
-          expect(fdClose.ref([dirFd]), 0);
-        },
-        skip: _skipIfBrowser('requires host filesystem access'),
-      );
+        expect(fdClose.ref([dirFd]), 0);
+      }, skip: _skipIfBrowser('requires host filesystem access'));
 
-      test(
-        'host preview1 mutates real host directory paths',
-        () async {
-          final host = createHostTemp('wasd_host_mutation_');
-          expect(host, isNotNull);
-          addTearDown(() => host?.delete());
-          host!
-            ..createDirectory('assets')
-            ..writeFile('assets/remove.txt', 'remove')
-            ..writeFile('assets/rename.txt', 'rename')
-            ..createDirectory('assets/empty')
-            ..createDirectory('assets/nonempty')
-            ..writeFile('assets/nonempty/child.txt', 'child')
-            ..createDirectory('assets/source-dir')
-            ..createDirectory('assets/target-empty');
+      test('host preview1 mutates real host directory paths', () async {
+        final host = createHostTemp('wasd_host_mutation_');
+        expect(host, isNotNull);
+        addTearDown(() => host?.delete());
+        host!
+          ..createDirectory('assets')
+          ..writeFile('assets/remove.txt', 'remove')
+          ..writeFile('assets/rename.txt', 'rename')
+          ..createDirectory('assets/empty')
+          ..createDirectory('assets/nonempty')
+          ..writeFile('assets/nonempty/child.txt', 'child')
+          ..createDirectory('assets/source-dir')
+          ..createDirectory('assets/target-empty');
 
-          final fileWasi = WASI(preopens: {'/host': host.path});
-          final fileResult = await WebAssembly.instantiate(
-            _wasiBytes.buffer,
-            fileWasi.imports,
-          );
-          final fileInstance = fileResult.instance;
-          final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
-          final pathCreateDirectory =
-              preview1['path_create_directory'] as FunctionImportExportValue;
-          final pathUnlinkFile =
-              preview1['path_unlink_file'] as FunctionImportExportValue;
-          final pathRemoveDirectory =
-              preview1['path_remove_directory'] as FunctionImportExportValue;
-          final pathRename =
-              preview1['path_rename'] as FunctionImportExportValue;
-          final memory =
-              (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
-          fileWasi.finalizeBindings(fileInstance, memory: memory);
+        final fileWasi = WASI.preview1(preopens: {'/host': host.path});
+        final fileResult = await WebAssembly.instantiate(
+          _wasiBytes.buffer,
+          fileWasi.imports,
+        );
+        final fileInstance = fileResult.instance;
+        final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
+        final pathCreateDirectory =
+            preview1['path_create_directory'] as FunctionImportExportValue;
+        final pathUnlinkFile =
+            preview1['path_unlink_file'] as FunctionImportExportValue;
+        final pathRemoveDirectory =
+            preview1['path_remove_directory'] as FunctionImportExportValue;
+        final pathRename = preview1['path_rename'] as FunctionImportExportValue;
+        final memory =
+            (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
+        fileWasi.finalizeBindings(fileInstance, memory: memory);
 
-          final bytes = Uint8List.view(memory.buffer);
-          const pathPtr = 3168;
-          const secondPathPtr = 3232;
+        final bytes = Uint8List.view(memory.buffer);
+        const pathPtr = 3168;
+        const secondPathPtr = 3232;
 
-          int writePath(int ptr, String path) {
-            final encoded = utf8.encode(path);
-            bytes.setAll(ptr, encoded);
-            return encoded.length;
-          }
+        int writePath(int ptr, String path) {
+          final encoded = utf8.encode(path);
+          bytes.setAll(ptr, encoded);
+          return encoded.length;
+        }
 
-          int createDirectory(String path) {
-            final pathLen = writePath(pathPtr, path);
-            return pathCreateDirectory.ref([3, pathPtr, pathLen]) as int;
-          }
+        int createDirectory(String path) {
+          final pathLen = writePath(pathPtr, path);
+          return pathCreateDirectory.ref([3, pathPtr, pathLen]) as int;
+        }
 
-          int unlinkFile(String path) {
-            final pathLen = writePath(pathPtr, path);
-            return pathUnlinkFile.ref([3, pathPtr, pathLen]) as int;
-          }
+        int unlinkFile(String path) {
+          final pathLen = writePath(pathPtr, path);
+          return pathUnlinkFile.ref([3, pathPtr, pathLen]) as int;
+        }
 
-          int removeDirectory(String path) {
-            final pathLen = writePath(pathPtr, path);
-            return pathRemoveDirectory.ref([3, pathPtr, pathLen]) as int;
-          }
+        int removeDirectory(String path) {
+          final pathLen = writePath(pathPtr, path);
+          return pathRemoveDirectory.ref([3, pathPtr, pathLen]) as int;
+        }
 
-          int renamePath(String oldPath, String newPath) {
-            final oldPathLen = writePath(pathPtr, oldPath);
-            final newPathLen = writePath(secondPathPtr, newPath);
-            return pathRename.ref([
-                  3,
-                  pathPtr,
-                  oldPathLen,
-                  3,
-                  secondPathPtr,
-                  newPathLen,
-                ])
-                as int;
-          }
+        int renamePath(String oldPath, String newPath) {
+          final oldPathLen = writePath(pathPtr, oldPath);
+          final newPathLen = writePath(secondPathPtr, newPath);
+          return pathRename.ref([
+                3,
+                pathPtr,
+                oldPathLen,
+                3,
+                secondPathPtr,
+                newPathLen,
+              ])
+              as int;
+        }
 
-          expect(createDirectory('created'), 0);
-          expect(host.directoryExists('created'), isTrue);
-          expect(createDirectory('created'), _errnoExist);
+        expect(createDirectory('created'), 0);
+        expect(host.directoryExists('created'), isTrue);
+        expect(createDirectory('created'), _errnoExist);
 
-          expect(unlinkFile('assets/remove.txt'), 0);
-          expect(host.fileExists('assets/remove.txt'), isFalse);
+        expect(unlinkFile('assets/remove.txt'), 0);
+        expect(host.fileExists('assets/remove.txt'), isFalse);
 
-          expect(removeDirectory('assets/empty'), 0);
-          expect(host.directoryExists('assets/empty'), isFalse);
-          expect(removeDirectory('assets/nonempty'), _errnoNotempty);
-          expect(host.directoryExists('assets/nonempty'), isTrue);
+        expect(removeDirectory('assets/empty'), 0);
+        expect(host.directoryExists('assets/empty'), isFalse);
+        expect(removeDirectory('assets/nonempty'), _errnoNotempty);
+        expect(host.directoryExists('assets/nonempty'), isTrue);
 
-          expect(renamePath('assets/rename.txt', 'assets/renamed.txt'), 0);
-          expect(host.fileExists('assets/rename.txt'), isFalse);
-          expect(host.readFile('assets/renamed.txt'), 'rename');
+        expect(renamePath('assets/rename.txt', 'assets/renamed.txt'), 0);
+        expect(host.fileExists('assets/rename.txt'), isFalse);
+        expect(host.readFile('assets/renamed.txt'), 'rename');
 
-          expect(renamePath('assets/source-dir', 'assets/target-empty'), 0);
-          expect(host.directoryExists('assets/source-dir'), isFalse);
-          expect(host.directoryExists('assets/target-empty'), isTrue);
-          expect(
-            renamePath('assets/target-empty', 'assets/nonempty'),
-            _errnoNotempty,
-          );
-          expect(host.directoryExists('assets/target-empty'), isTrue);
-        },
-        skip: _skipIfBrowser('requires host filesystem access'),
-      );
+        expect(renamePath('assets/source-dir', 'assets/target-empty'), 0);
+        expect(host.directoryExists('assets/source-dir'), isFalse);
+        expect(host.directoryExists('assets/target-empty'), isTrue);
+        expect(
+          renamePath('assets/target-empty', 'assets/nonempty'),
+          _errnoNotempty,
+        );
+        expect(host.directoryExists('assets/target-empty'), isTrue);
+      }, skip: _skipIfBrowser('requires host filesystem access'));
 
       test(
         'host preview1 directory fds follow renamed host directories',
@@ -5894,7 +5850,7 @@ void main() {
             ..createDirectory('source')
             ..writeFile('source/child.txt', 'child');
 
-          final fileWasi = WASI(preopens: {'/host': host.path});
+          final fileWasi = WASI.preview1(preopens: {'/host': host.path});
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             fileWasi.imports,
@@ -5991,184 +5947,176 @@ void main() {
         skip: _skipIfBrowser('requires host filesystem access'),
       );
 
-      test(
-        'host preview1 creates real host links and symlinks',
-        () async {
-          final host = createHostTemp('wasd_host_links_');
-          expect(host, isNotNull);
-          addTearDown(() => host?.delete());
-          host!
-            ..writeFile('source.txt', 'source')
-            ..writeFile('target.txt', 'target')
-            ..createDirectory('dir');
+      test('host preview1 creates real host links and symlinks', () async {
+        final host = createHostTemp('wasd_host_links_');
+        expect(host, isNotNull);
+        addTearDown(() => host?.delete());
+        host!
+          ..writeFile('source.txt', 'source')
+          ..writeFile('target.txt', 'target')
+          ..createDirectory('dir');
 
-          final fileWasi = WASI(preopens: {'/host': host.path});
-          final fileResult = await WebAssembly.instantiate(
-            _wasiBytes.buffer,
-            fileWasi.imports,
-          );
-          final fileInstance = fileResult.instance;
-          final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
-          final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-          final pathLink = preview1['path_link'] as FunctionImportExportValue;
-          final fdFilestatGet =
-              preview1['fd_filestat_get'] as FunctionImportExportValue;
-          final pathFilestatGet =
-              preview1['path_filestat_get'] as FunctionImportExportValue;
-          final pathSymlink =
-              preview1['path_symlink'] as FunctionImportExportValue;
-          final pathReadlink =
-              preview1['path_readlink'] as FunctionImportExportValue;
-          final pathUnlinkFile =
-              preview1['path_unlink_file'] as FunctionImportExportValue;
-          final memory =
-              (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
-          fileWasi.finalizeBindings(fileInstance, memory: memory);
+        final fileWasi = WASI.preview1(preopens: {'/host': host.path});
+        final fileResult = await WebAssembly.instantiate(
+          _wasiBytes.buffer,
+          fileWasi.imports,
+        );
+        final fileInstance = fileResult.instance;
+        final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
+        final pathOpen = preview1['path_open'] as FunctionImportExportValue;
+        final pathLink = preview1['path_link'] as FunctionImportExportValue;
+        final fdFilestatGet =
+            preview1['fd_filestat_get'] as FunctionImportExportValue;
+        final pathFilestatGet =
+            preview1['path_filestat_get'] as FunctionImportExportValue;
+        final pathSymlink =
+            preview1['path_symlink'] as FunctionImportExportValue;
+        final pathReadlink =
+            preview1['path_readlink'] as FunctionImportExportValue;
+        final pathUnlinkFile =
+            preview1['path_unlink_file'] as FunctionImportExportValue;
+        final memory =
+            (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
+        fileWasi.finalizeBindings(fileInstance, memory: memory);
 
-          final bytes = Uint8List.view(memory.buffer);
-          final data = ByteData.view(memory.buffer);
-          const pathPtr = 3360;
-          const secondPathPtr = 3424;
-          const readlinkBufferPtr = 3488;
-          const readlinkUsedPtr = 3552;
-          const filestatPtr = 3568;
-          const openedFdPtr = 3648;
+        final bytes = Uint8List.view(memory.buffer);
+        final data = ByteData.view(memory.buffer);
+        const pathPtr = 3360;
+        const secondPathPtr = 3424;
+        const readlinkBufferPtr = 3488;
+        const readlinkUsedPtr = 3552;
+        const filestatPtr = 3568;
+        const openedFdPtr = 3648;
 
-          int writePath(int ptr, String path) {
-            final encoded = utf8.encode(path);
-            bytes.setAll(ptr, encoded);
-            return encoded.length;
-          }
+        int writePath(int ptr, String path) {
+          final encoded = utf8.encode(path);
+          bytes.setAll(ptr, encoded);
+          return encoded.length;
+        }
 
-          int linkPath(String oldPath, String newPath, {int lookupFlags = 0}) {
-            final oldPathLen = writePath(pathPtr, oldPath);
-            final newPathLen = writePath(secondPathPtr, newPath);
-            return pathLink.ref([
-                  3,
-                  lookupFlags,
-                  pathPtr,
-                  oldPathLen,
-                  3,
-                  secondPathPtr,
-                  newPathLen,
-                ])
-                as int;
-          }
+        int linkPath(String oldPath, String newPath, {int lookupFlags = 0}) {
+          final oldPathLen = writePath(pathPtr, oldPath);
+          final newPathLen = writePath(secondPathPtr, newPath);
+          return pathLink.ref([
+                3,
+                lookupFlags,
+                pathPtr,
+                oldPathLen,
+                3,
+                secondPathPtr,
+                newPathLen,
+              ])
+              as int;
+        }
 
-          int symlinkPath(String target, String linkPath) {
-            final targetLen = writePath(pathPtr, target);
-            final linkLen = writePath(secondPathPtr, linkPath);
-            return pathSymlink.ref([
-                  pathPtr,
-                  targetLen,
-                  3,
-                  secondPathPtr,
-                  linkLen,
-                ])
-                as int;
-          }
+        int symlinkPath(String target, String linkPath) {
+          final targetLen = writePath(pathPtr, target);
+          final linkLen = writePath(secondPathPtr, linkPath);
+          return pathSymlink.ref([
+                pathPtr,
+                targetLen,
+                3,
+                secondPathPtr,
+                linkLen,
+              ])
+              as int;
+        }
 
-          int readlinkPath(String path) {
-            final pathLen = writePath(pathPtr, path);
-            return pathReadlink.ref([
-                  3,
-                  pathPtr,
-                  pathLen,
-                  readlinkBufferPtr,
-                  32,
-                  readlinkUsedPtr,
-                ])
-                as int;
-          }
-
-          int linkCount(String path) {
-            final pathLen = writePath(pathPtr, path);
-            final errno =
-                pathFilestatGet.ref([3, 0, pathPtr, pathLen, filestatPtr])
-                    as int;
-            expect(errno, 0);
-            return _getUint64Le(data, filestatPtr + _filestatLinkCountOffset);
-          }
-
-          int openFile(String path) {
-            final pathLen = writePath(pathPtr, path);
-            final errno =
-                pathOpen.ref([
-                      3,
-                      0,
-                      pathPtr,
-                      pathLen,
-                      0,
-                      _rightFdFdstatGet,
-                      0,
-                      0,
-                      openedFdPtr,
-                    ])
-                    as int;
-            expect(errno, 0);
-            return data.getUint32(openedFdPtr, Endian.little);
-          }
-
-          int fdLinkCount(int fd) {
-            final errno = fdFilestatGet.ref([fd, filestatPtr]) as int;
-            expect(errno, 0);
-            return _getUint64Le(data, filestatPtr + _filestatLinkCountOffset);
-          }
-
-          final sourceFd = openFile('source.txt');
-          expect(linkPath('source.txt', 'hard.txt'), 0);
-          expect(host.fileExists('hard.txt'), isTrue);
-          host.writeFile('source.txt', 'changed');
-          expect(host.readFile('hard.txt'), 'changed');
-          expect(linkCount('source.txt'), 2);
-          expect(fdLinkCount(sourceFd), 2);
-          expect(
-            pathUnlinkFile.ref([3, pathPtr, writePath(pathPtr, 'source.txt')]),
-            0,
-          );
-          expect(host.fileExists('source.txt'), isFalse);
-          expect(host.readFile('hard.txt'), 'changed');
-          expect(linkPath('dir', 'dir-hard'), _errnoPerm);
-          expect(linkPath('hard.txt', 'missing/'), _errnoNoent);
-
-          expect(symlinkPath('target.txt', 'link.txt'), 0);
-          expect(host.symlinkExists('link.txt'), isTrue);
-          expect(host.readLink('link.txt'), 'target.txt');
-          expect(readlinkPath('link.txt'), 0);
-          final readlinkUsed = data.getUint32(readlinkUsedPtr, Endian.little);
-          expect(
-            utf8.decode(
-              bytes.sublist(
+        int readlinkPath(String path) {
+          final pathLen = writePath(pathPtr, path);
+          return pathReadlink.ref([
+                3,
+                pathPtr,
+                pathLen,
                 readlinkBufferPtr,
-                readlinkBufferPtr + readlinkUsed,
-              ),
-            ),
-            'target.txt',
-          );
-          expect(linkPath('link.txt', 'link-hard.txt'), 0);
-          expect(host.symlinkExists('link-hard.txt'), isTrue);
-          expect(host.readLink('link-hard.txt'), 'target.txt');
-          expect(
-            linkPath(
-              'link.txt',
-              'target-hard.txt',
-              lookupFlags: _lookupflagSymlinkFollow,
-            ),
-            0,
-          );
-          expect(host.fileExists('target-hard.txt'), isTrue);
-          expect(host.readFile('target-hard.txt'), 'target');
-          expect(linkCount('target.txt'), 2);
-          host.writeFile('target.txt', 'target changed');
-          expect(host.readFile('target-hard.txt'), 'target changed');
-          expect(
-            symlinkPath('/absolute-target', 'absolute.txt'),
-            _errnoNotcapable,
-          );
-          expect(readlinkPath('target.txt'), _errnoInval);
-        },
-        skip: _skipIfBrowser('requires host filesystem access'),
-      );
+                32,
+                readlinkUsedPtr,
+              ])
+              as int;
+        }
+
+        int linkCount(String path) {
+          final pathLen = writePath(pathPtr, path);
+          final errno =
+              pathFilestatGet.ref([3, 0, pathPtr, pathLen, filestatPtr]) as int;
+          expect(errno, 0);
+          return _getUint64Le(data, filestatPtr + _filestatLinkCountOffset);
+        }
+
+        int openFile(String path) {
+          final pathLen = writePath(pathPtr, path);
+          final errno =
+              pathOpen.ref([
+                    3,
+                    0,
+                    pathPtr,
+                    pathLen,
+                    0,
+                    _rightFdFdstatGet,
+                    0,
+                    0,
+                    openedFdPtr,
+                  ])
+                  as int;
+          expect(errno, 0);
+          return data.getUint32(openedFdPtr, Endian.little);
+        }
+
+        int fdLinkCount(int fd) {
+          final errno = fdFilestatGet.ref([fd, filestatPtr]) as int;
+          expect(errno, 0);
+          return _getUint64Le(data, filestatPtr + _filestatLinkCountOffset);
+        }
+
+        final sourceFd = openFile('source.txt');
+        expect(linkPath('source.txt', 'hard.txt'), 0);
+        expect(host.fileExists('hard.txt'), isTrue);
+        host.writeFile('source.txt', 'changed');
+        expect(host.readFile('hard.txt'), 'changed');
+        expect(linkCount('source.txt'), 2);
+        expect(fdLinkCount(sourceFd), 2);
+        expect(
+          pathUnlinkFile.ref([3, pathPtr, writePath(pathPtr, 'source.txt')]),
+          0,
+        );
+        expect(host.fileExists('source.txt'), isFalse);
+        expect(host.readFile('hard.txt'), 'changed');
+        expect(linkPath('dir', 'dir-hard'), _errnoPerm);
+        expect(linkPath('hard.txt', 'missing/'), _errnoNoent);
+
+        expect(symlinkPath('target.txt', 'link.txt'), 0);
+        expect(host.symlinkExists('link.txt'), isTrue);
+        expect(host.readLink('link.txt'), 'target.txt');
+        expect(readlinkPath('link.txt'), 0);
+        final readlinkUsed = data.getUint32(readlinkUsedPtr, Endian.little);
+        expect(
+          utf8.decode(
+            bytes.sublist(readlinkBufferPtr, readlinkBufferPtr + readlinkUsed),
+          ),
+          'target.txt',
+        );
+        expect(linkPath('link.txt', 'link-hard.txt'), 0);
+        expect(host.symlinkExists('link-hard.txt'), isTrue);
+        expect(host.readLink('link-hard.txt'), 'target.txt');
+        expect(
+          linkPath(
+            'link.txt',
+            'target-hard.txt',
+            lookupFlags: _lookupflagSymlinkFollow,
+          ),
+          0,
+        );
+        expect(host.fileExists('target-hard.txt'), isTrue);
+        expect(host.readFile('target-hard.txt'), 'target');
+        expect(linkCount('target.txt'), 2);
+        host.writeFile('target.txt', 'target changed');
+        expect(host.readFile('target-hard.txt'), 'target changed');
+        expect(
+          symlinkPath('/absolute-target', 'absolute.txt'),
+          _errnoNotcapable,
+        );
+        expect(readlinkPath('target.txt'), _errnoInval);
+      }, skip: _skipIfBrowser('requires host filesystem access'));
 
       test(
         'host preview1 follows real host symlinks and reports path filestat',
@@ -6185,7 +6133,7 @@ void main() {
             ..writeFile('assets/nested.txt', 'nested');
           outside!.writeFile('escape.txt', 'escape');
 
-          final fileWasi = WASI(preopens: {'/host': host.path});
+          final fileWasi = WASI.preview1(preopens: {'/host': host.path});
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             fileWasi.imports,
@@ -6398,120 +6346,108 @@ void main() {
         skip: _skipIfBrowser('requires host filesystem access'),
       );
 
-      test(
-        'host preview1 updates real host file timestamps',
-        () async {
-          final host = createHostTemp('wasd_host_times_');
-          expect(host, isNotNull);
-          addTearDown(() => host?.delete());
-          host!.writeFile('data.txt', 'metadata');
+      test('host preview1 updates real host file timestamps', () async {
+        final host = createHostTemp('wasd_host_times_');
+        expect(host, isNotNull);
+        addTearDown(() => host?.delete());
+        host!.writeFile('data.txt', 'metadata');
 
-          final fileWasi = WASI(preopens: {'/host': host.path});
-          final fileResult = await WebAssembly.instantiate(
-            _wasiBytes.buffer,
-            fileWasi.imports,
-          );
-          final fileInstance = fileResult.instance;
-          final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
-          final pathOpen = preview1['path_open'] as FunctionImportExportValue;
-          final fdFilestatGet =
-              preview1['fd_filestat_get'] as FunctionImportExportValue;
-          final fdFilestatSetTimes =
-              preview1['fd_filestat_set_times'] as FunctionImportExportValue;
-          final pathFilestatGet =
-              preview1['path_filestat_get'] as FunctionImportExportValue;
-          final pathFilestatSetTimes =
-              preview1['path_filestat_set_times'] as FunctionImportExportValue;
-          final memory =
-              (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
-          fileWasi.finalizeBindings(fileInstance, memory: memory);
+        final fileWasi = WASI.preview1(preopens: {'/host': host.path});
+        final fileResult = await WebAssembly.instantiate(
+          _wasiBytes.buffer,
+          fileWasi.imports,
+        );
+        final fileInstance = fileResult.instance;
+        final preview1 = fileWasi.imports['wasi_snapshot_preview1']!;
+        final pathOpen = preview1['path_open'] as FunctionImportExportValue;
+        final fdFilestatGet =
+            preview1['fd_filestat_get'] as FunctionImportExportValue;
+        final fdFilestatSetTimes =
+            preview1['fd_filestat_set_times'] as FunctionImportExportValue;
+        final pathFilestatGet =
+            preview1['path_filestat_get'] as FunctionImportExportValue;
+        final pathFilestatSetTimes =
+            preview1['path_filestat_set_times'] as FunctionImportExportValue;
+        final memory =
+            (fileInstance.exports['memory'] as MemoryImportExportValue).ref;
+        fileWasi.finalizeBindings(fileInstance, memory: memory);
 
-          final bytes = Uint8List.view(memory.buffer);
-          final data = ByteData.view(memory.buffer);
-          final path = utf8.encode('data.txt');
-          const pathPtr = 4208;
-          const openedFdPtr = 4240;
-          const filestatPtr = 4256;
-          const timeFlags = 1 | 4;
-          final fdAccessTime = _unixTimeNanos(
-            DateTime.utc(2024, 3, 4, 5, 6, 7),
-          );
-          final fdModificationTime = _unixTimeNanos(
-            DateTime.utc(2024, 3, 4, 5, 6, 8),
-          );
-          final pathAccessTime = _unixTimeNanos(
-            DateTime.utc(2025, 4, 5, 6, 7, 8),
-          );
-          final pathModificationTime = _unixTimeNanos(
-            DateTime.utc(2025, 4, 5, 6, 7, 9),
-          );
+        final bytes = Uint8List.view(memory.buffer);
+        final data = ByteData.view(memory.buffer);
+        final path = utf8.encode('data.txt');
+        const pathPtr = 4208;
+        const openedFdPtr = 4240;
+        const filestatPtr = 4256;
+        const timeFlags = 1 | 4;
+        final fdAccessTime = _unixTimeNanos(DateTime.utc(2024, 3, 4, 5, 6, 7));
+        final fdModificationTime = _unixTimeNanos(
+          DateTime.utc(2024, 3, 4, 5, 6, 8),
+        );
+        final pathAccessTime = _unixTimeNanos(
+          DateTime.utc(2025, 4, 5, 6, 7, 8),
+        );
+        final pathModificationTime = _unixTimeNanos(
+          DateTime.utc(2025, 4, 5, 6, 7, 9),
+        );
 
-          bytes.setAll(pathPtr, path);
-          expect(
-            pathOpen.ref([
-              3,
-              0,
-              pathPtr,
-              path.length,
-              0,
-              _rightFdFdstatGet | _rightFdFilestatSetTimes,
-              0,
-              0,
-              openedFdPtr,
-            ]),
+        bytes.setAll(pathPtr, path);
+        expect(
+          pathOpen.ref([
+            3,
             0,
-          );
-          final fd = data.getUint32(openedFdPtr, Endian.little);
-
-          expect(
-            fdFilestatSetTimes.ref([
-              fd,
-              fdAccessTime,
-              fdModificationTime,
-              timeFlags,
-            ]),
+            pathPtr,
+            path.length,
             0,
-          );
-          var times = host.fileTimes('data.txt');
-          expect(BigInt.from(times.accessTimeNanos), fdAccessTime);
-          expect(BigInt.from(times.modificationTimeNanos), fdModificationTime);
-          expect(fdFilestatGet.ref([fd, filestatPtr]), 0);
-          expect(_getUint64LeBigInt(data, filestatPtr + 40), fdAccessTime);
-          expect(
-            _getUint64LeBigInt(data, filestatPtr + 48),
+            _rightFdFdstatGet | _rightFdFilestatSetTimes,
+            0,
+            0,
+            openedFdPtr,
+          ]),
+          0,
+        );
+        final fd = data.getUint32(openedFdPtr, Endian.little);
+
+        expect(
+          fdFilestatSetTimes.ref([
+            fd,
+            fdAccessTime,
             fdModificationTime,
-          );
+            timeFlags,
+          ]),
+          0,
+        );
+        var times = host.fileTimes('data.txt');
+        expect(BigInt.from(times.accessTimeNanos), fdAccessTime);
+        expect(BigInt.from(times.modificationTimeNanos), fdModificationTime);
+        expect(fdFilestatGet.ref([fd, filestatPtr]), 0);
+        expect(_getUint64LeBigInt(data, filestatPtr + 40), fdAccessTime);
+        expect(_getUint64LeBigInt(data, filestatPtr + 48), fdModificationTime);
 
-          expect(
-            pathFilestatSetTimes.ref([
-              3,
-              0,
-              pathPtr,
-              path.length,
-              pathAccessTime,
-              pathModificationTime,
-              timeFlags,
-            ]),
+        expect(
+          pathFilestatSetTimes.ref([
+            3,
             0,
-          );
-          times = host.fileTimes('data.txt');
-          expect(BigInt.from(times.accessTimeNanos), pathAccessTime);
-          expect(
-            BigInt.from(times.modificationTimeNanos),
+            pathPtr,
+            path.length,
+            pathAccessTime,
             pathModificationTime,
-          );
-          expect(
-            pathFilestatGet.ref([3, 0, pathPtr, path.length, filestatPtr]),
-            0,
-          );
-          expect(_getUint64LeBigInt(data, filestatPtr + 40), pathAccessTime);
-          expect(
-            _getUint64LeBigInt(data, filestatPtr + 48),
-            pathModificationTime,
-          );
-        },
-        skip: _skipIfBrowser('requires host filesystem access'),
-      );
+            timeFlags,
+          ]),
+          0,
+        );
+        times = host.fileTimes('data.txt');
+        expect(BigInt.from(times.accessTimeNanos), pathAccessTime);
+        expect(BigInt.from(times.modificationTimeNanos), pathModificationTime);
+        expect(
+          pathFilestatGet.ref([3, 0, pathPtr, path.length, filestatPtr]),
+          0,
+        );
+        expect(_getUint64LeBigInt(data, filestatPtr + 40), pathAccessTime);
+        expect(
+          _getUint64LeBigInt(data, filestatPtr + 48),
+          pathModificationTime,
+        );
+      }, skip: _skipIfBrowser('requires host filesystem access'));
 
       test(
         'host preview1 updates real host directory and symlink timestamps',
@@ -6527,7 +6463,7 @@ void main() {
               .fileTimes('target.txt')
               .modificationTimeNanos;
 
-          final wasi = WASI(preopens: {'/host': host.path});
+          final wasi = WASI.preview1(preopens: {'/host': host.path});
           final result = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             wasi.imports,
@@ -6625,7 +6561,7 @@ void main() {
           const originalTargetPtr = 0x1641;
           const mutatedTargetPtr = 0x1650;
           const countPtr = 5824;
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/alias.txt': Uint8List.fromList([
@@ -6694,7 +6630,7 @@ void main() {
       test(
         'fd_pwrite validates all iovs before mutating virtual files',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/preflight.txt': Uint8List.fromList(
@@ -6768,7 +6704,7 @@ void main() {
       );
 
       test('fd read and write counts can target memory zero', () async {
-        final fileWasi = WASI(
+        final fileWasi = WASI.preview1(
           preopens: {'/sandbox': null},
           files: {
             '/sandbox/data.txt': Uint8List.fromList(utf8.encode('abcdef')),
@@ -6854,7 +6790,7 @@ void main() {
       test(
         'path_open creates, exclusively opens, and truncates virtual files',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/existing.txt': Uint8List.fromList(
@@ -6964,7 +6900,7 @@ void main() {
       );
 
       test('path_open create and truncate require directory rights', () async {
-        final fileWasi = WASI(
+        final fileWasi = WASI.preview1(
           preopens: {'/sandbox': null},
           files: {
             '/sandbox/existing.txt': Uint8List.fromList(utf8.encode('abcdef')),
@@ -7058,9 +6994,7 @@ void main() {
       });
 
       test('path_open rejects file descriptors as directory bases', () async {
-        final fileWasi = WASI(
-          preopens: {'/sandbox': null},
-        );
+        final fileWasi = WASI.preview1(preopens: {'/sandbox': null});
         final fileResult = await WebAssembly.instantiate(
           _wasiBytes.buffer,
           fileWasi.imports,
@@ -7120,7 +7054,7 @@ void main() {
       test(
         'fd_renumber moves virtual descriptors and requires an open target',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/source.txt': Uint8List.fromList(utf8.encode('abcd')),
@@ -7242,7 +7176,7 @@ void main() {
       test(
         'fd_fdstat_set_rights persists and enforces descriptor rights',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.txt': Uint8List.fromList(utf8.encode('abcdef')),
@@ -7347,7 +7281,7 @@ void main() {
       test(
         'fd_tell, fd_filestat_set_size, and fd_allocate update file size',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.bin': Uint8List.fromList(utf8.encode('abcdef')),
@@ -7443,7 +7377,7 @@ void main() {
       test(
         'fd_advise, fd_datasync, and fd_sync validate virtual descriptors',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.bin': Uint8List.fromList(utf8.encode('abcdef')),
@@ -7500,7 +7434,7 @@ void main() {
       test(
         'fd_fdstat_set_flags persists descriptor flags and append mode',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.txt': Uint8List.fromList(utf8.encode('abcdef')),
@@ -7581,7 +7515,7 @@ void main() {
       test(
         'fd_filestat_set_times and path_filestat_set_times persist virtual timestamps',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/data.bin': Uint8List.fromList(utf8.encode('abcdef')),
@@ -7692,7 +7626,7 @@ void main() {
       test(
         'new virtual nodes start with non-zero filestat timestamps',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/existing.txt': Uint8List.fromList([1]),
@@ -7765,7 +7699,7 @@ void main() {
       test(
         'path_open opens virtual directories and resolves nested files',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/assets/doom1.wad': Uint8List.fromList([7, 8, 9]),
@@ -7902,7 +7836,7 @@ void main() {
       test(
         'path_open rejects absolute, escaping, nul, and file-slash paths',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/dir/nested/file': Uint8List.fromList(
@@ -7972,7 +7906,7 @@ void main() {
       );
 
       test('path_open does not grant fd_seek rights to directories', () async {
-        final fileWasi = WASI(
+        final fileWasi = WASI.preview1(
           preopens: {'/sandbox': null},
           files: {
             '/sandbox/assets/doom1.wad': Uint8List.fromList([7, 8, 9]),
@@ -8029,9 +7963,7 @@ void main() {
       test(
         'path_open rejects directory read-write rights with O_DIRECTORY',
         () async {
-          final fileWasi = WASI(
-            preopens: {'/sandbox': null},
-          );
+          final fileWasi = WASI.preview1(preopens: {'/sandbox': null});
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             fileWasi.imports,
@@ -8087,7 +8019,7 @@ void main() {
       test(
         'fd_readdir reads virtual directory entries and respects cookies',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/assets/doom1.wad': Uint8List.fromList([7, 8, 9]),
@@ -8191,7 +8123,7 @@ void main() {
       test(
         'filestat and readdir report stable virtual node identities',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/assets/a.txt': Uint8List.fromList([1]),
@@ -8329,7 +8261,7 @@ void main() {
       test(
         'fd_readdir keeps buffer full while directory entries remain',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               for (var index = 0; index < 100; index++)
@@ -8405,7 +8337,7 @@ void main() {
       test(
         'path_create_directory, path_rename, path_unlink_file, and path_remove_directory update virtual paths',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/source.txt': Uint8List.fromList(utf8.encode('hello')),
@@ -8543,9 +8475,7 @@ void main() {
       test(
         'path_rename replaces empty directories and rejects nonempty targets',
         () async {
-          final fileWasi = WASI(
-            preopens: {'/sandbox': null},
-          );
+          final fileWasi = WASI.preview1(preopens: {'/sandbox': null});
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             fileWasi.imports,
@@ -8689,9 +8619,7 @@ void main() {
       test(
         'path_rename treats virtual directory self-renames as no-ops',
         () async {
-          final fileWasi = WASI(
-            preopens: {'/sandbox': null},
-          );
+          final fileWasi = WASI.preview1(preopens: {'/sandbox': null});
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             fileWasi.imports,
@@ -8784,9 +8712,7 @@ void main() {
       test(
         'path_rename preserves open replaced virtual directory fds',
         () async {
-          final fileWasi = WASI(
-            preopens: {'/sandbox': null},
-          );
+          final fileWasi = WASI.preview1(preopens: {'/sandbox': null});
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             fileWasi.imports,
@@ -8968,7 +8894,7 @@ void main() {
       );
 
       test('path_rename replaces virtual file and symlink entries', () async {
-        final fileWasi = WASI(
+        final fileWasi = WASI.preview1(
           preopens: {'/sandbox': null},
           files: {
             '/sandbox/file-source.txt': Uint8List.fromList(
@@ -9271,9 +9197,7 @@ void main() {
       test(
         'path_remove_directory preserves open virtual directory fds',
         () async {
-          final fileWasi = WASI(
-            preopens: {'/sandbox': null},
-          );
+          final fileWasi = WASI.preview1(preopens: {'/sandbox': null});
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             fileWasi.imports,
@@ -9348,7 +9272,7 @@ void main() {
       );
 
       test('path mutation preserves trailing slash errors', () async {
-        final fileWasi = WASI(
+        final fileWasi = WASI.preview1(
           preopens: {'/sandbox': null},
           files: {
             '/sandbox/file.txt': Uint8List.fromList([1]),
@@ -9476,7 +9400,7 @@ void main() {
       });
 
       test('path_link creates hard links to virtual files', () async {
-        final fileWasi = WASI(
+        final fileWasi = WASI.preview1(
           preopens: {'/sandbox': null},
           files: {
             '/sandbox/source.txt': Uint8List.fromList(utf8.encode('hello')),
@@ -9587,7 +9511,7 @@ void main() {
       test(
         'path_link handles directory, trailing slash, and symlink edges',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/source.txt': Uint8List.fromList(utf8.encode('hello')),
@@ -9763,9 +9687,7 @@ void main() {
       test(
         'path_open rejects nofollow symlinks without resolving targets',
         () async {
-          final fileWasi = WASI(
-            preopens: {'/sandbox': null},
-          );
+          final fileWasi = WASI.preview1(preopens: {'/sandbox': null});
           final fileResult = await WebAssembly.instantiate(
             _wasiBytes.buffer,
             fileWasi.imports,
@@ -9965,7 +9887,7 @@ void main() {
       test(
         'path_symlink and path_readlink preserve virtual symlink targets',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/target.txt': Uint8List.fromList(utf8.encode('target')),
@@ -10313,7 +10235,7 @@ void main() {
       test(
         'path_filestat_get reports file, directory, and missing paths',
         () async {
-          final fileWasi = WASI(
+          final fileWasi = WASI.preview1(
             preopens: {'/sandbox': null},
             files: {
               '/sandbox/doom1.wad': Uint8List.fromList([1, 2, 3, 4]),

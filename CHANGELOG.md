@@ -2,6 +2,12 @@
 
 ### Migration
 
+- Create hosts with `WASI.preview1()`, `WASI.preview2()` or `WASI.preview3()`.
+  The first returns a `WASIPreview1Host` for Core modules. The other two
+  share `WASIComponentHost` for component and WIT binding. Choose the
+  correct constructor instead of passing a version or using `.native`.
+  Read the component profile from `host.profile`. An injected resource
+  table and a supplied `maxHandles` must agree.
 - Pass a `ComponentResourceTable` directly to `ComponentHost(table: ...)`
   and supply `host:` to `ComponentRuntime`. Control async admission via
   `host.backpressure`. Scheduler internals, per-builtin canonical hosts and

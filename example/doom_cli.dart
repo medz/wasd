@@ -80,7 +80,7 @@ Future<int> _run(List<String> args) async {
     '-nosound',
     if (timedemoEnabled) ...<String>['-timedemo', timedemo],
   ];
-  final wasi = WASI(
+  final wasi = WASI.preview1(
     args: wasiArgs,
     preopens: <String, String>{guestRoot: guestRoot},
     files: <String, Uint8List>{guestIwadPath: iwadBytes},

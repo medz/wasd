@@ -1,14 +1,9 @@
-import '../../component/adapter_host.dart';
-import '../../component/async_host.dart';
 import '../../component/host.dart';
-import '../../component/resource_host.dart';
 import '../../component/resource_table.dart';
-import '../component/versioned_host.dart';
+import '../component/host.dart';
 import '../component/versions.dart';
 import '../../component/wit_adapter.dart';
-import '../../component/wit_document.dart';
 import '../network.dart';
-import '../version.dart';
 import '../../component/model.dart';
 import 'cli.dart';
 import 'clocks.dart';
@@ -22,60 +17,18 @@ import 'native/default_hosts_stub.dart'
     if (dart.library.io) 'native/default_hosts.dart'
     as native_defaults;
 
-/// WASI 0.2 / Preview2 component host boundary.
-///
-/// This fixed-version wrapper keeps Preview2 adapter code from constructing a
-/// mixed-version component host by hand.
-final class WASIPreview2ComponentHost {
-  /// Creates a Dart VM-native Preview2 component host.
+/// WASI 0.2 host for component commands and HTTP proxies.
+final class WASIPreview2ComponentHost extends WASIComponentHost {
+  /// Creates a Preview2 host with a shared handle budget.
   ///
-  /// This factory requires `dart:io`. The [network] grants control the
-  /// system sockets and HTTP client just as in the default constructor.
-  factory WASIPreview2ComponentHost.native({
-    ComponentHost? componentHost,
-    Set<WASINetworkAccess> network = const {},
-    List<String> args = const <String>[],
-    Map<String, String> env = const <String, String>{},
-    String? initialCwd,
-    List<int> stdinData = const <int>[],
-    WASIPreview2OutputStream? stdout,
-    WASIPreview2OutputStream? stderr,
-    Map<String, String> preopens = const <String, String>{},
-    bool canMutatePreopens = false,
-    bool? terminalStdin,
-    bool? terminalStdout,
-    bool? terminalStderr,
-    WASIPreview2AddressResolver? resolveAddresses,
-  }) {
-    if (!const bool.fromEnvironment('dart.library.io')) {
-      throw UnsupportedError(
-        'WASIPreview2ComponentHost.native requires dart:io.',
-      );
-    }
-    return WASIPreview2ComponentHost(
-      componentHost: componentHost,
-      network: network,
-      args: args,
-      env: env,
-      initialCwd: initialCwd,
-      stdinData: stdinData,
-      stdout: stdout,
-      stderr: stderr,
-      preopens: preopens,
-      canMutatePreopens: canMutatePreopens,
-      terminalStdin: terminalStdin,
-      terminalStdout: terminalStdout,
-      terminalStderr: terminalStderr,
-      resolveAddresses: resolveAddresses,
-    );
-  }
-
-  /// Creates a Preview2 component host over [componentHost] or a new host.
+  /// [maxHandles] limits all live guest handles. An injected resource table
+  /// already owns its limit, so any explicit budget must match that table.
   ///
   /// Grant [network] access explicitly. Injected hosts and [resolveAddresses]
   /// are independent capabilities supplied by the embedder.
   WASIPreview2ComponentHost({
     ComponentHost? componentHost,
+    int? maxHandles,
     Set<WASINetworkAccess> network = const {},
     WASIPreview2CliHost? cliHost,
     WASIPreview2ClocksHost? clocksHost,
@@ -98,21 +51,7 @@ final class WASIPreview2ComponentHost {
     bool? terminalStdout,
     bool? terminalStderr,
     WASIPreview2AddressResolver? resolveAddresses,
-  }) : versionedHost = WASIComponentVersionedHost(
-         version: WASIVersion.preview2,
-         componentHost: _resolvePreview2ComponentHost(
-           componentHost: componentHost,
-           cliHost: cliHost,
-           clocksHost: clocksHost,
-           errorHost: errorHost,
-           filesystemHost: filesystemHost,
-           httpHost: httpHost,
-           pollHost: pollHost,
-           socketsHost: socketsHost,
-           streamsHost: streamsHost,
-         ),
-       ),
-       _cliHostOverride = cliHost,
+  }) : _cliHostOverride = cliHost,
        _cliArgs = List<String>.unmodifiable(args),
        _cliEnv = Map<String, String>.unmodifiable(env),
        _cliInitialCwd = initialCwd,
@@ -138,10 +77,22 @@ final class WASIPreview2ComponentHost {
            cliHost?.streamsHost ??
            filesystemHost?.streamsHost ??
            socketsHost?.streamsHost ??
-           httpHost?.streamsHost;
-
-  /// Underlying versioned component-host facade.
-  final WASIComponentVersionedHost versionedHost;
+           httpHost?.streamsHost,
+       super(
+         WASIComponentProfile.preview2,
+         _resolvePreview2ComponentHost(
+           maxHandles: maxHandles,
+           componentHost: componentHost,
+           cliHost: cliHost,
+           clocksHost: clocksHost,
+           errorHost: errorHost,
+           filesystemHost: filesystemHost,
+           httpHost: httpHost,
+           pollHost: pollHost,
+           socketsHost: socketsHost,
+           streamsHost: streamsHost,
+         ),
+       );
 
   final WASIPreview2CliHost? _cliHostOverride;
   final List<String> _cliArgs;
@@ -229,13 +180,8 @@ final class WASIPreview2ComponentHost {
                 .new)(pollHost: _pollHost, streamsHost: _streamsHost));
 
   /// Closes the built-in HTTP client, leaving injected hosts caller-owned.
+  @override
   void close({bool force = false}) => _ownedHttpHost?.close(force: force);
-
-  /// Preview2 version profile.
-  WASIComponentVersionProfile get profile => versionedHost.profile;
-
-  /// Shared component host.
-  ComponentHost get componentHost => versionedHost.componentHost;
 
   /// Random host state for standard `wasi:random` imports.
   WASIPreview2RandomHost get randomHost => _randomHost;
@@ -265,6 +211,7 @@ final class WASIPreview2ComponentHost {
   WASIPreview2HttpHost get httpHost => _httpHost;
 
   /// Standard Preview2 WIT import callbacks implemented by this host.
+  @override
   late final Map<String, WitAdapterCallback> standardImports =
       versionedImports(preview2Versions, {
         ..._randomHost.imports,
@@ -279,104 +226,11 @@ final class WASIPreview2ComponentHost {
         'wasi:cli/exit@0.2.12.exit-with-code': (args) =>
             throw WASIPreview2Exit(_preview2ExitCode(args.single)),
       });
-
-  /// Prepares [component] for Preview2 component-host binding.
-  WASIComponentVersionedBindingPlan prepareComponent(
-    Component component, {
-    bool validate = true,
-  }) {
-    return versionedHost.prepareComponent(component, validate: validate);
-  }
-
-  /// Prepares a WIT world for Preview2 adapter binding.
-  WASIComponentVersionedWitWorldPlan prepareWitWorld(
-    WitDocument document, {
-    String? worldName,
-    Set<String> features = const {},
-  }) {
-    return versionedHost.prepareWitWorld(
-      document,
-      worldName: worldName,
-      features: features,
-    );
-  }
-
-  /// Prepares and binds a Preview2 WIT world.
-  ///
-  /// Built-in standard WASI imports are supplied by default and can be
-  /// overridden by passing the same semantic or historical escaped key in
-  /// [imports]. [features] selects optional fixed 0.2.12 contracts, such as
-  /// `informational-outbound-responses`.
-  WitAdapterProgram bindWitWorld(
-    WitDocument document, {
-    String? worldName,
-    Set<String> features = const {},
-    Map<String, WitAdapterCallback> imports =
-        const <String, WitAdapterCallback>{},
-    Map<String, WitAdapterCallback> exports =
-        const <String, WitAdapterCallback>{},
-  }) {
-    return versionedHost.bindWitWorld(
-      document,
-      worldName: worldName,
-      features: features,
-      imports: <String, WitAdapterCallback>{
-        ...normalizeWitCallbacks(standardImports),
-        ...normalizeWitCallbacks(imports),
-      },
-      exports: exports,
-    );
-  }
-
-  /// Prepares and binds Preview2 canonical `lift`/`lower` adapter operations.
-  ComponentCanonicalAdapterProgram bindAdapters(
-    Component component, {
-    bool validate = true,
-    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, ComponentCanonicalAdapterCallback>{},
-    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, ComponentCanonicalAdapterCallback>{},
-  }) {
-    return versionedHost.bindAdapters(
-      component,
-      validate: validate,
-      coreFunctions: coreFunctions,
-      componentFunctions: componentFunctions,
-    );
-  }
-
-  /// Prepares and binds [component] through the Preview2 profile.
-  ComponentHostBinding bindComponent(
-    Component component, {
-    bool validate = true,
-    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, ComponentCanonicalAdapterCallback>{},
-    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, ComponentCanonicalAdapterCallback>{},
-    String Function(ComponentResourceBinding binding)? resourceName,
-    void Function(ComponentResourceBinding binding, Object resource)?
-    onResourceDrop,
-    String Function(ComponentAsyncValueBinding binding)? asyncValueName,
-    int? Function(ComponentAsyncValueBinding binding)?
-    maxBufferedElementsForStream,
-    void Function(ComponentAsyncValueBinding binding)? onAsyncValueDrop,
-  }) {
-    return versionedHost.bindComponent(
-      component,
-      validate: validate,
-      coreFunctions: coreFunctions,
-      componentFunctions: componentFunctions,
-      resourceName: resourceName,
-      onResourceDrop: onResourceDrop,
-      asyncValueName: asyncValueName,
-      maxBufferedElementsForStream: maxBufferedElementsForStream,
-      onAsyncValueDrop: onAsyncValueDrop,
-    );
-  }
 }
 
 ComponentHost _resolvePreview2ComponentHost({
   required ComponentHost? componentHost,
+  required int? maxHandles,
   required WASIPreview2CliHost? cliHost,
   required WASIPreview2ClocksHost? clocksHost,
   required WASIPreview2IoErrorHost? errorHost,
@@ -414,23 +268,14 @@ ComponentHost _resolvePreview2ComponentHost({
   ];
   _requireIdenticalHosts(errorHosts, 'Preview2 error host');
 
-  final tableHosts = <_NamedHost<ComponentResourceTable>>[
-    if (componentHost != null)
-      (name: 'componentHost', value: componentHost.table),
-    for (final streamHost in streamHosts)
-      (name: streamHost.name, value: streamHost.value.table),
-    for (final pollHost in pollHosts)
-      (name: pollHost.name, value: pollHost.value.table),
-    for (final errorHost in errorHosts)
-      (name: errorHost.name, value: errorHost.value.table),
-    if (filesystemHost != null)
-      (name: 'filesystemHost', value: filesystemHost.table),
-    if (socketsHost != null) (name: 'socketsHost', value: socketsHost.table),
-    if (httpHost != null) (name: 'httpHost', value: httpHost.table),
-  ];
-  _requireIdenticalHosts(tableHosts, 'component resource table');
-  final table = tableHosts.isEmpty ? null : tableHosts.first.value;
-  return componentHost ?? ComponentHost(table: table);
+  return resolveComponentHost(componentHost, maxHandles, {
+    for (final stream in streamHosts) stream.name: stream.value.table,
+    for (final poll in pollHosts) poll.name: poll.value.table,
+    for (final error in errorHosts) error.name: error.value.table,
+    if (filesystemHost != null) 'filesystemHost': filesystemHost.table,
+    if (socketsHost != null) 'socketsHost': socketsHost.table,
+    if (httpHost != null) 'httpHost': httpHost.table,
+  });
 }
 
 typedef _NamedHost<T extends Object> = ({String name, T value});

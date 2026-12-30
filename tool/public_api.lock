@@ -1115,45 +1115,14 @@ final class Vector128 extends Value<Vector128, ByteData>
   ValueKind<Vector128, ByteData> get kind
 
 WASI [wasd, wasi]
-abstract interface class WASI
-  abstract Imports get imports
-  abstract int start(Instance instance)
-  abstract void finalizeBindings(Instance instance, {Memory? memory})
-  abstract void initialize(Instance instance)
-  factory WASI({List<String> args = const [], Map<String, String> env = const {}, Map<String, String?> preopens = const {}, Map<String, Uint8List> files = const {}, bool returnOnExit = true, int? maxDescriptors, bool canMutatePreopens = true, int stdin = 0, List<int> stdinData = const <int>[], int stdout = 1, int stderr = 2, Map<int, WASIPreview1Socket> sockets = const <int, WASIPreview1Socket>{}, WASIOutputSink? stdoutSink, WASIOutputSink? stderrSink, WASIProcRaiseHandler? procRaiseHandler, bool allowProcessSignals = false, WASIVersion version = WASIVersion.preview1})
-  static WASIPreview2ComponentHost preview2({Set<WASINetworkAccess> network = const {}, int? maxHandles, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
-  static WASIPreview3ComponentHost preview3({Set<WASINetworkAccess> network = const {}, int? maxHandles, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
+abstract final class WASI
+  WASI()
+  static const WASIPreview1Host Function({bool allowProcessSignals, List<String> args, bool canMutatePreopens, Map<String, String> env, Map<String, Uint8List> files, int? maxDescriptors, Map<String, String?> preopens, WASIProcRaiseHandler? procRaiseHandler, bool returnOnExit, Map<int, WASIPreview1Socket> sockets, int stderr, WASIOutputSink? stderrSink, int stdin, List<int> stdinData, int stdout, WASIOutputSink? stdoutSink}) preview1
+  static const WASIPreview2ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, WASIPreview2PollHost? pollHost, Map<String, String> preopens, WASIPreview2RandomHost? randomHost, WASIPreview2AddressResolver? resolveAddresses, WASIPreview2SocketsHost? socketsHost, WASIPreview2OutputStream? stderr, List<int> stdinData, WASIPreview2OutputStream? stdout, WASIPreview2StreamsHost? streamsHost, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview2
+  static const WASIPreview3ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpBackend? handlerBackend, WASIPreview3HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, Map<String, String> preopens, WASIPreview2ComponentHost? preview2CompatibilityHost, WASIPreview3RandomHost? randomHost, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3SocketsHost? socketsHost, WASIPreview3CliOutputHandler? stderr, ComponentReadableStream<int>? stdin, List<int> stdinData, WASIPreview3CliOutputHandler? stdout, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview3
 
-WASIComponentVersionProfile [wasd, wasi]
-final class WASIComponentVersionProfile
-  bool includesCapability(ComponentCanonicalKindCapability capability)
-  factory WASIComponentVersionProfile.forVersion(WASIVersion version)
-  final Set<ComponentCanonicalCapabilityArea> canonicalAreas
-  final String label
-  final WASIVersion version
-  static const WASIComponentVersionProfile preview1
-  static const WASIComponentVersionProfile preview2
-  static const WASIComponentVersionProfile preview3
-
-WASIComponentVersionSupportError [wasd, wasi]
-final class WASIComponentVersionSupportError
-  ComponentCanonicalKind get kind
-  String get reason
-  String toString()
-  const WASIComponentVersionSupportError({required int canonicalIndex, required ComponentCanonicalDefinition definition, required WASIComponentVersionProfile profile, required ComponentCanonicalKindCapability capability})
-  final ComponentCanonicalDefinition definition
-  final ComponentCanonicalKindCapability capability
-  final WASIComponentVersionProfile profile
-  final int canonicalIndex
-
-WASIComponentVersionUnsupportedException [wasd, wasi]
-final class WASIComponentVersionUnsupportedException implements Exception
-  String toString()
-  WASIComponentVersionUnsupportedException(Iterable<WASIComponentVersionSupportError> errors)
-  final List<WASIComponentVersionSupportError> errors
-
-WASIComponentVersionedBindingPlan [wasd, wasi]
-final class WASIComponentVersionedBindingPlan
+WASIBindingPlan [wasd, wasi]
+final class WASIBindingPlan
   ComponentCanonicalAdapterProgram bindAdapters({Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}})
   ComponentHostBinding bind({Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}, String Function(ComponentResourceBinding)? resourceName, void Function(ComponentResourceBinding, Object)? onResourceDrop, String Function(ComponentAsyncValueBinding)? asyncValueName, int? Function(ComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(ComponentAsyncValueBinding)? onAsyncValueDrop})
   List<ComponentCanonicalAdapterPlan> get adapterPlans
@@ -1161,52 +1130,30 @@ final class WASIComponentVersionedBindingPlan
   List<ComponentHostBindingError> get bindingErrors
   List<ComponentResourceUse> get resourceUses
   List<ComponentValidationError> get validationErrors
-  WASIComponentVersionedHost get host
   bool get canBind
   bool get canBindWithAdapters
   final ComponentHostBindingPlan componentPlan
-  final List<WASIComponentVersionSupportError> versionErrors
+  final List<WASIProfileError> versionErrors
 
-WASIComponentVersionedHost [wasd, wasi]
-final class WASIComponentVersionedHost
+WASIComponentHost [wasd, wasi]
+abstract base class WASIComponentHost
   ComponentCanonicalAdapterProgram bindAdapters(Component component, {bool validate = true, Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}})
   ComponentHostBinding bindComponent(Component component, {bool validate = true, Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}, String Function(ComponentResourceBinding)? resourceName, void Function(ComponentResourceBinding, Object)? onResourceDrop, String Function(ComponentAsyncValueBinding)? asyncValueName, int? Function(ComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(ComponentAsyncValueBinding)? onAsyncValueDrop})
-  WASIComponentVersionedBindingPlan prepareComponent(Component component, {bool validate = true})
-  WASIComponentVersionedHost({required WASIVersion version, ComponentHost? componentHost})
-  WASIComponentVersionedWitWorldPlan prepareWitWorld(WitDocument document, {String? worldName, Set<String> features = const {}})
+  WASIBindingPlan prepareComponent(Component component, {bool validate = true})
+  WASIComponentHost(WASIComponentProfile profile, ComponentHost componentHost)
+  WASIWitWorldPlan prepareWitWorld(WitDocument document, {String? worldName, Set<String> features = const {}})
   WitAdapterProgram bindWitWorld(WitDocument document, {String? worldName, Set<String> features = const {}, Map<String, WitAdapterCallback> imports = const <String, WitAdapterCallback>{}, Map<String, WitAdapterCallback> exports = const <String, WitAdapterCallback>{}})
+  abstract Map<String, WitAdapterCallback> get standardImports
+  abstract void close({bool force = false})
   final ComponentHost componentHost
-  final WASIComponentVersionProfile profile
+  final WASIComponentProfile profile
 
-WASIComponentVersionedWitWorldError [wasd, wasi]
-final class WASIComponentVersionedWitWorldError
-  String toString()
-  const WASIComponentVersionedWitWorldError({required WASIComponentVersionProfile profile, required WitWorldItem item, required String targetName, required String reason, WitFunction? function})
-  final String reason
-  final String targetName
-  final WASIComponentVersionProfile profile
-  final WitFunction? function
-  final WitWorldItem item
-
-WASIComponentVersionedWitWorldPlan [wasd, wasi]
-final class WASIComponentVersionedWitWorldPlan
-  List<WitWorldItem> get items
-  WitAdapterProgram bindAdapters({Map<String, WitAdapterCallback> imports = const <String, WitAdapterCallback>{}, Map<String, WitAdapterCallback> exports = const <String, WitAdapterCallback>{}})
-  bool get canBindAdapters
-  bool get canIngest
-  final List<WASIComponentVersionedWitWorldError> versionErrors
-  final List<WitAdapterBindingError> bindingErrors
-  final List<WitFunctionBinding> functions
-  final List<WitInterfaceBinding> interfaces
-  final WASIComponentVersionProfile profile
-  final WitDocument document
-  final WitWorld world
-
-WASIComponentVersionedWitWorldUnsupportedException [wasd, wasi]
-final class WASIComponentVersionedWitWorldUnsupportedException implements Exception
-  String toString()
-  WASIComponentVersionedWitWorldUnsupportedException(Iterable<WASIComponentVersionedWitWorldError> errors)
-  final List<WASIComponentVersionedWitWorldError> errors
+WASIComponentProfile [wasd, wasi]
+enum WASIComponentProfile
+  values: preview2, preview3
+  bool includesCapability(ComponentCanonicalKindCapability capability)
+  final Set<ComponentCanonicalCapabilityArea> canonicalAreas
+  final String label
 
 WASIFilesystemDescriptorKind [wasd, wasi]
 enum WASIFilesystemDescriptorKind
@@ -1338,6 +1285,14 @@ enum WASINetworkAccess
 WASIOutputSink [wasd, wasi]
 typedef WASIOutputSink = void Function(Uint8List)
 
+WASIPreview1Host [wasd, wasi]
+final class WASIPreview1Host
+  Imports get imports
+  WASIPreview1Host({List<String> args = const [], Map<String, String> env = const {}, Map<String, String?> preopens = const {}, Map<String, Uint8List> files = const {}, bool returnOnExit = true, int stdin = 0, List<int> stdinData = const <int>[], int stdout = 1, int stderr = 2, Map<int, WASIPreview1Socket> sockets = const <int, WASIPreview1Socket>{}, WASIOutputSink? stdoutSink, WASIOutputSink? stderrSink, WASIProcRaiseHandler? procRaiseHandler, bool allowProcessSignals = false, int? maxDescriptors, bool canMutatePreopens = true})
+  int start(Instance instance)
+  void finalizeBindings(Instance instance, {Memory? memory})
+  void initialize(Instance instance)
+
 WASIPreview1Socket [wasd, wasi]
 final class WASIPreview1Socket
   List<Uint8List> get remainingReceiveMessages
@@ -1437,16 +1392,10 @@ final class WASIPreview2ComponentExecutionException extends ComponentExecutionEx
   const WASIPreview2ComponentExecutionException(String message)
 
 WASIPreview2ComponentHost [wasd, wasi]
-final class WASIPreview2ComponentHost
-  ComponentCanonicalAdapterProgram bindAdapters(Component component, {bool validate = true, Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}})
-  ComponentHost get componentHost
-  ComponentHostBinding bindComponent(Component component, {bool validate = true, Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}, String Function(ComponentResourceBinding)? resourceName, void Function(ComponentResourceBinding, Object)? onResourceDrop, String Function(ComponentAsyncValueBinding)? asyncValueName, int? Function(ComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(ComponentAsyncValueBinding)? onAsyncValueDrop})
-  WASIComponentVersionProfile get profile
-  WASIComponentVersionedBindingPlan prepareComponent(Component component, {bool validate = true})
-  WASIComponentVersionedWitWorldPlan prepareWitWorld(WitDocument document, {String? worldName, Set<String> features = const {}})
+final class WASIPreview2ComponentHost extends WASIComponentHost
   WASIPreview2CliHost get cliHost
   WASIPreview2ClocksHost get clocksHost
-  WASIPreview2ComponentHost({ComponentHost? componentHost, Set<WASINetworkAccess> network = const {}, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, WASIPreview2PollHost? pollHost, WASIPreview2RandomHost? randomHost, WASIPreview2SocketsHost? socketsHost, WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
+  WASIPreview2ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, WASIPreview2PollHost? pollHost, WASIPreview2RandomHost? randomHost, WASIPreview2SocketsHost? socketsHost, WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
   WASIPreview2FilesystemHost get filesystemHost
   WASIPreview2HttpHost get httpHost
   WASIPreview2IoErrorHost get errorHost
@@ -1454,9 +1403,6 @@ final class WASIPreview2ComponentHost
   WASIPreview2RandomHost get randomHost
   WASIPreview2SocketsHost get socketsHost
   WASIPreview2StreamsHost get streamsHost
-  WitAdapterProgram bindWitWorld(WitDocument document, {String? worldName, Set<String> features = const {}, Map<String, WitAdapterCallback> imports = const <String, WitAdapterCallback>{}, Map<String, WitAdapterCallback> exports = const <String, WitAdapterCallback>{}})
-  factory WASIPreview2ComponentHost.native({ComponentHost? componentHost, Set<WASINetworkAccess> network = const {}, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
-  final WASIComponentVersionedHost versionedHost
   late final Map<String, WitAdapterCallback> standardImports
   void close({bool force = false})
 
@@ -1894,13 +1840,7 @@ final class WASIPreview3ComponentExecutionException extends ComponentExecutionEx
   const WASIPreview3ComponentExecutionException(String message)
 
 WASIPreview3ComponentHost [wasd, wasi]
-final class WASIPreview3ComponentHost
-  ComponentCanonicalAdapterProgram bindAdapters(Component component, {bool validate = true, Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}})
-  ComponentHost get componentHost
-  ComponentHostBinding bindComponent(Component component, {bool validate = true, Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}, String Function(ComponentResourceBinding)? resourceName, void Function(ComponentResourceBinding, Object)? onResourceDrop, String Function(ComponentAsyncValueBinding)? asyncValueName, int? Function(ComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(ComponentAsyncValueBinding)? onAsyncValueDrop})
-  WASIComponentVersionProfile get profile
-  WASIComponentVersionedBindingPlan prepareComponent(Component component, {bool validate = true})
-  WASIComponentVersionedWitWorldPlan prepareWitWorld(WitDocument document, {String? worldName})
+final class WASIPreview3ComponentHost extends WASIComponentHost
   WASIPreview2ComponentHost get preview2CompatibilityHost
   WASIPreview3CliHost get cliHost
   WASIPreview3ClocksHost get clocksHost
@@ -1908,10 +1848,7 @@ final class WASIPreview3ComponentHost
   WASIPreview3HttpHost get httpHost
   WASIPreview3RandomHost get randomHost
   WASIPreview3SocketsHost get socketsHost
-  WitAdapterProgram bindWitWorld(WitDocument document, {String? worldName, Map<String, WitAdapterCallback> imports = const <String, WitAdapterCallback>{}, Map<String, WitAdapterCallback> exports = const <String, WitAdapterCallback>{}})
-  factory WASIPreview3ComponentHost({ComponentHost? componentHost, Set<WASINetworkAccess> network = const {}, WASIPreview2ComponentHost? preview2CompatibilityHost, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIPreview3RandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
-  factory WASIPreview3ComponentHost.native({ComponentHost? componentHost, Set<WASINetworkAccess> network = const {}, WASIPreview2ComponentHost? preview2CompatibilityHost, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIPreview3RandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
-  final WASIComponentVersionedHost versionedHost
+  factory WASIPreview3ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview2ComponentHost? preview2CompatibilityHost, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIPreview3RandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIPreview3CliOutputHandler? stdout, WASIPreview3CliOutputHandler? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
   late final Map<String, WitAdapterCallback> standardImports
   void close({bool force = false})
 
@@ -2212,9 +2149,52 @@ enum WASIProcessSignal
   final int code
   static WASIProcessSignal? fromPreview1Code(int code)
 
-WASIVersion [wasd, wasi]
-enum WASIVersion
-  values: preview1, preview2, preview3
+WASIProfileError [wasd, wasi]
+final class WASIProfileError
+  ComponentCanonicalKind get kind
+  String get reason
+  String toString()
+  const WASIProfileError({required int canonicalIndex, required ComponentCanonicalDefinition definition, required WASIComponentProfile profile, required ComponentCanonicalKindCapability capability})
+  final ComponentCanonicalDefinition definition
+  final ComponentCanonicalKindCapability capability
+  final WASIComponentProfile profile
+  final int canonicalIndex
+
+WASIProfileException [wasd, wasi]
+final class WASIProfileException implements Exception
+  String toString()
+  WASIProfileException(Iterable<WASIProfileError> errors)
+  final List<WASIProfileError> errors
+
+WASIWitWorldError [wasd, wasi]
+final class WASIWitWorldError
+  String toString()
+  const WASIWitWorldError({required WASIComponentProfile profile, required WitWorldItem item, required String targetName, required String reason, WitFunction? function})
+  final String reason
+  final String targetName
+  final WASIComponentProfile profile
+  final WitFunction? function
+  final WitWorldItem item
+
+WASIWitWorldPlan [wasd, wasi]
+final class WASIWitWorldPlan
+  List<WitWorldItem> get items
+  WitAdapterProgram bindAdapters({Map<String, WitAdapterCallback> imports = const <String, WitAdapterCallback>{}, Map<String, WitAdapterCallback> exports = const <String, WitAdapterCallback>{}})
+  bool get canBindAdapters
+  bool get canIngest
+  final List<WASIWitWorldError> versionErrors
+  final List<WitAdapterBindingError> bindingErrors
+  final List<WitFunctionBinding> functions
+  final List<WitInterfaceBinding> interfaces
+  final WASIComponentProfile profile
+  final WitDocument document
+  final WitWorld world
+
+WASIWitWorldUnsupportedException [wasd, wasi]
+final class WASIWitWorldUnsupportedException implements Exception
+  String toString()
+  WASIWitWorldUnsupportedException(Iterable<WASIWitWorldError> errors)
+  final List<WASIWitWorldError> errors
 
 WasmError [wasd, wasm]
 abstract class WasmError extends Error

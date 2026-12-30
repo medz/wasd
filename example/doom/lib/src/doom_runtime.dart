@@ -114,7 +114,7 @@ final class DoomRuntime {
     required Uint8List iwadBytes,
   }) async {
     try {
-      final wasi = WASI(
+      final wasi = WASI.preview1(
         args: const <String>[
           'doom.wasm',
           '-file',

@@ -10,9 +10,7 @@ import 'package:wasd/src/component/host.dart';
 import 'package:wasd/src/component/resource_host.dart';
 import 'package:wasd/src/component/string_memory.dart';
 import 'package:wasd/src/component/value_memory.dart';
-import 'package:wasd/src/wasi/component/versioned_host.dart';
 import 'package:wasd/src/wasi/preview3/component_host.dart';
-import 'package:wasd/src/wasi/version.dart';
 import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart' as wasm;
 
@@ -3563,19 +3561,6 @@ void main() {
       );
       expect(binding.program.invoke(0, const <Object?>[]), 33);
       expect(binding.program.invoke(1, const <Object?>[]), 34);
-
-      final preview1Plan = WASIComponentVersionedHost(
-        version: WASIVersion.preview1,
-      ).prepareComponent(component);
-
-      expect(preview1Plan.versionErrors, hasLength(2));
-      expect(
-        () => preview1Plan.bindAdapters(
-          coreFunctions: {0: (_) => 1},
-          componentFunctions: {0: (_) => 2},
-        ),
-        throwsA(isA<WASIComponentVersionUnsupportedException>()),
-      );
     });
 
     test('exposes resource adapter plans through Preview3 preparation', () {

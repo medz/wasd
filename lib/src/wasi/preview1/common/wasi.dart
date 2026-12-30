@@ -6,7 +6,7 @@ import '../../../wasm/host_control_flow.dart';
 import '../../../wasm/instance.dart' as wasm;
 import '../../../wasm/memory.dart' as wasm;
 import '../../../wasm/module.dart' as wasm;
-import '../../wasi.dart' as wasi_iface;
+import '../process.dart';
 import 'constants.dart' as wasi_common;
 import 'fd_syscalls.dart' as wasi_fd;
 import 'socket_syscalls.dart' as wasi_socket;
@@ -18,8 +18,27 @@ import '../native/platform.dart'
     as platform;
 import 'host.dart';
 
-final class WASI implements wasi_iface.WASI {
-  WASI({
+/// A Preview1 import object and the Core instance it is bound to.
+final class WASIPreview1Host {
+  /// Creates a Preview1 host for a Core module.
+  ///
+  /// Map a guest directory in [preopens] to `null` to keep it entirely
+  /// in memory, even when a parent path maps to a host directory. Seed
+  /// virtual files with [files] using their guest paths.
+  ///
+  /// Set [canMutatePreopens] to false to restrict all preopened directories
+  /// and descriptors opened through them to read-only rights. Preopens
+  /// allow writes by default.
+  ///
+  /// [maxDescriptors] limits all live Preview1 descriptors, including stdio,
+  /// preopens and supplied sockets. When full, path_open and sock_accept
+  /// return MFILE without creating a file or consuming a queued connection.
+  /// Omit it for no additional limit.
+  ///
+  /// `proc_raise` reports NOTCAPABLE by default. Supply [procRaiseHandler]
+  /// to handle guest signals, or set [allowProcessSignals] to let the guest
+  /// signal the host process directly on supported platforms.
+  WASIPreview1Host({
     List<String> args = const [],
     Map<String, String> env = const {},
     Map<String, String?> preopens = const {},
@@ -30,9 +49,9 @@ final class WASI implements wasi_iface.WASI {
     int stdout = 1,
     int stderr = 2,
     Map<int, WASIPreview1Socket> sockets = const <int, WASIPreview1Socket>{},
-    wasi_iface.WASIOutputSink? stdoutSink,
-    wasi_iface.WASIOutputSink? stderrSink,
-    wasi_iface.WASIProcRaiseHandler? procRaiseHandler,
+    WASIOutputSink? stdoutSink,
+    WASIOutputSink? stderrSink,
+    WASIProcRaiseHandler? procRaiseHandler,
     bool allowProcessSignals = false,
     int? maxDescriptors,
     bool canMutatePreopens = true,
@@ -64,10 +83,10 @@ final class WASI implements wasi_iface.WASI {
 
   late final platform.Host _host;
   final bool _returnOnExit;
-  final wasi_iface.WASIProcRaiseHandler? _procRaiseHandler;
+  final WASIProcRaiseHandler? _procRaiseHandler;
   final bool _allowProcessSignals;
-  final wasi_iface.WASIOutputSink? _stdoutSink;
-  final wasi_iface.WASIOutputSink? _stderrSink;
+  final WASIOutputSink? _stdoutSink;
+  final WASIOutputSink? _stderrSink;
   final List<Uint8List> _argsData;
   final List<Uint8List> _envData;
   final wasi_vfs.Preview1VirtualFileSystem _vfs;
@@ -76,13 +95,10 @@ final class WASI implements wasi_iface.WASI {
   ByteBuffer? _cachedMemoryBuffer;
   _MemoryView? _cachedMemoryView;
   wasm.Memory? _boundMemory;
-  late final wasm.FunctionImportExportValue _nosysImport = wasm
-      .ImportExportKind.function((List<Object?> _) => wasi_common.errnoNosys);
 
-  @override
+  /// The WASI import object to pass when instantiating a module.
   wasm.Imports get imports {
     final preview1 = <String, wasm.ImportValue>{
-      for (final name in wasi_common.preview1NosysImports) name: _nosysImport,
       'proc_exit': _procExitImport,
       'proc_raise': _procRaiseImport,
       'args_sizes_get': _argsSizesGetImport,
@@ -143,10 +159,10 @@ final class WASI implements wasi_iface.WASI {
         if (args.isEmpty) {
           return wasi_common.errnoInval;
         }
-        final signal = wasi_iface.WASIProcessSignal.fromPreview1Code(
+        final signal = WASIProcessSignal.fromPreview1Code(
           platform.asInt(args.first),
         );
-        if (signal == null || signal == wasi_iface.WASIProcessSignal.none) {
+        if (signal == null || signal == WASIProcessSignal.none) {
           return wasi_common.errnoInval;
         }
 
@@ -2079,7 +2095,9 @@ final class WASI implements wasi_iface.WASI {
     return cachedView;
   }
 
-  @override
+  /// Starts a WASI command module by invoking its `_start` export.
+  ///
+  /// Returns the exit code reported by the module.
   int start(wasm.Instance instance) {
     finalizeBindings(instance);
     final startExport = instance.exports['_start'];
@@ -2097,7 +2115,7 @@ final class WASI implements wasi_iface.WASI {
     }
   }
 
-  @override
+  /// Initializes a WASI reactor module by invoking its `_initialize` export.
   void initialize(wasm.Instance instance) {
     finalizeBindings(instance);
     final initializeExport = instance.exports['_initialize'];
@@ -2107,7 +2125,12 @@ final class WASI implements wasi_iface.WASI {
     initializeExport.ref(const []);
   }
 
-  @override
+  /// Binds the WASI runtime to an instance's memory.
+  ///
+  /// Prefers the explicitly provided [memory]. Falls back to
+  /// `instance.exports['memory']`. Throws if neither is available.
+  ///
+  /// [start] and [initialize] call this automatically when needed.
   void finalizeBindings(wasm.Instance instance, {wasm.Memory? memory}) {
     if (memory != null) {
       _boundMemory = memory;

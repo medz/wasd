@@ -26,16 +26,16 @@ export '../host/filesystem.dart'
         WASIFilesystemReadLinkResult,
         WASIFilesystemSetTimesCallback,
         WASIFilesystemTimestampUpdate;
-export 'component/versioned_host.dart'
+export 'component/host.dart'
     show
-        WASIComponentVersionProfile,
-        WASIComponentVersionSupportError,
-        WASIComponentVersionUnsupportedException,
-        WASIComponentVersionedBindingPlan,
-        WASIComponentVersionedHost,
-        WASIComponentVersionedWitWorldError,
-        WASIComponentVersionedWitWorldPlan,
-        WASIComponentVersionedWitWorldUnsupportedException;
+        WASIBindingPlan,
+        WASIComponentHost,
+        WASIComponentProfile,
+        WASIProfileError,
+        WASIProfileException,
+        WASIWitWorldError,
+        WASIWitWorldPlan,
+        WASIWitWorldUnsupportedException;
 export 'preview2/cli.dart'
     show
         WASIPreview2CliHost,

@@ -10,7 +10,7 @@ import 'package:wasd/src/component/execution.dart';
 import 'package:wasd/src/component/host.dart';
 import 'package:wasd/src/component/resource_host.dart';
 import 'package:wasd/src/component/resource_table.dart';
-import 'package:wasd/src/wasi/component/versioned_host.dart';
+import 'package:wasd/src/wasi/component/host.dart';
 import 'package:wasd/src/component/waitable_set.dart';
 import 'package:wasd/src/component/wit_adapter.dart';
 import 'package:wasd/src/component/wit_document.dart';
@@ -28,7 +28,6 @@ import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/wasi/preview3/filesystem.dart';
 import 'package:wasd/src/wasi/preview3/http.dart';
 import 'package:wasd/src/wasi/preview3/sockets.dart';
-import 'package:wasd/src/wasi/version.dart';
 import 'package:wasd/src/component/model.dart';
 import 'package:wasd/src/wasm/memory.dart';
 
@@ -207,22 +206,21 @@ void main() {
     );
   }
 
-  group('WASIComponentVersionProfile', () {
+  group('WASIComponentProfile', () {
     test('describes component canonical areas by WASI version', () {
-      expect(WASIComponentVersionProfile.preview1.canonicalAreas, isEmpty);
       expect(
-        WASIComponentVersionProfile.preview2.canonicalAreas,
+        WASIComponentProfile.preview2.canonicalAreas,
         containsAll(<ComponentCanonicalCapabilityArea>[
           ComponentCanonicalCapabilityArea.adapterGeneration,
           ComponentCanonicalCapabilityArea.resource,
         ]),
       );
       expect(
-        WASIComponentVersionProfile.preview2.canonicalAreas,
+        WASIComponentProfile.preview2.canonicalAreas,
         isNot(contains(ComponentCanonicalCapabilityArea.asyncValue)),
       );
       expect(
-        WASIComponentVersionProfile.preview3.canonicalAreas,
+        WASIComponentProfile.preview3.canonicalAreas,
         containsAll(<ComponentCanonicalCapabilityArea>[
           ComponentCanonicalCapabilityArea.asyncValue,
           ComponentCanonicalCapabilityArea.waitable,
@@ -230,56 +228,18 @@ void main() {
         ]),
       );
       expect(
-        () => WASIComponentVersionProfile.preview3.canonicalAreas.add(
+        () => WASIComponentProfile.preview3.canonicalAreas.add(
           ComponentCanonicalCapabilityArea.resource,
         ),
         throwsUnsupportedError,
       );
-      expect(
-        WASIComponentVersionProfile.forVersion(WASIVersion.preview3),
-        same(WASIComponentVersionProfile.preview3),
-      );
     });
   });
 
-  group('WASIComponentVersionedHost', () {
-    test('rejects component canonical definitions for Preview1', () {
-      final component = Component.decode(_canonicalResourceProgramBytes());
-      final host = WASIComponentVersionedHost(version: WASIVersion.preview1);
-
-      final plan = host.prepareComponent(component);
-
-      expect(plan.canBind, isFalse);
-      expect(plan.validationErrors, isEmpty);
-      expect(plan.unsupportedDefinitions, isEmpty);
-      expect(plan.bindingErrors, isEmpty);
-      expect(plan.versionErrors, hasLength(3));
-      expect(
-        plan.versionErrors.map((error) => error.kind),
-        <ComponentCanonicalKind>[
-          ComponentCanonicalKind.resourceNew,
-          ComponentCanonicalKind.resourceRep,
-          ComponentCanonicalKind.resourceDrop,
-        ],
-      );
-      expect(
-        () => plan.bind(),
-        throwsA(
-          isA<WASIComponentVersionUnsupportedException>()
-              .having((error) => error.errors, 'errors', hasLength(3))
-              .having(
-                (error) => error.toString(),
-                'message',
-                contains('WASI Preview1'),
-              ),
-        ),
-      );
-      expect(host.componentHost.table.activeCount, 0);
-    });
-
+  group('WASIComponentHost', () {
     test('binds Preview2 resource components through the shared host', () {
       final component = Component.decode(_canonicalResourceProgramBytes());
-      final host = WASIComponentVersionedHost(version: WASIVersion.preview2);
+      final host = WASIPreview2ComponentHost();
       final dropped = <int>[];
 
       final plan = host.prepareComponent(component);
@@ -303,10 +263,7 @@ void main() {
     test('rejects Preview2 async stream canonical definitions', () {
       final component = Component.decode(_canonicalStreamProgramBytes());
       final componentHost = ComponentHost();
-      final host = WASIComponentVersionedHost(
-        version: WASIVersion.preview2,
-        componentHost: componentHost,
-      );
+      final host = WASIPreview2ComponentHost(componentHost: componentHost);
 
       final plan = host.prepareComponent(component);
 
@@ -333,7 +290,7 @@ void main() {
       expect(
         () => plan.bind(),
         throwsA(
-          isA<WASIComponentVersionUnsupportedException>()
+          isA<WASIProfileException>()
               .having((error) => error.errors, 'errors', hasLength(7))
               .having(
                 (error) => error.toString(),
@@ -347,7 +304,7 @@ void main() {
 
     test('allows Preview3 async stream components through the profile', () {
       final component = Component.decode(_canonicalStreamProgramBytes());
-      final host = WASIComponentVersionedHost(version: WASIVersion.preview3);
+      final host = WASIPreview3ComponentHost();
 
       final plan = host.prepareComponent(component);
 
@@ -371,7 +328,7 @@ void main() {
       'keeps Preview3 adapter callback requirements separate from gates',
       () {
         final component = Component.decode(_canonicalMixedResourceBytes());
-        final host = WASIComponentVersionedHost(version: WASIVersion.preview3);
+        final host = WASIPreview3ComponentHost();
 
         final plan = host.prepareComponent(component, validate: false);
 
@@ -829,7 +786,7 @@ world http {
       final sharedHost = ComponentHost();
       final host = WASIPreview2ComponentHost(componentHost: sharedHost);
 
-      expect(host.profile, same(WASIComponentVersionProfile.preview2));
+      expect(host.profile, same(WASIComponentProfile.preview2));
       expect(host.componentHost, same(sharedHost));
 
       final resourcePlan = host.prepareComponent(resourceComponent);
@@ -916,7 +873,7 @@ world command {
       expect(plan.versionErrors, hasLength(1));
       expect(
         plan.versionErrors.single,
-        isA<WASIComponentVersionedWitWorldError>()
+        isA<WASIWitWorldError>()
             .having(
               (error) => error.targetName,
               'targetName',
@@ -930,7 +887,7 @@ world command {
       );
       expect(
         () => plan.bindAdapters(),
-        throwsA(isA<WASIComponentVersionedWitWorldUnsupportedException>()),
+        throwsA(isA<WASIWitWorldUnsupportedException>()),
       );
     });
 
@@ -2579,14 +2536,9 @@ world http-test {
       test('WIT features reject unknown names for $kind worlds', () {
         final document = WitDocument.parse(source);
         const features = {'informational-outbound-response'};
-        final versioned = WASIComponentVersionedHost(
-          version: WASIVersion.preview2,
-        );
         final preview2 = WASIPreview2ComponentHost();
         for (final prepare in [
-          () => versioned.prepareWitWorld(document, features: features),
           () => preview2.prepareWitWorld(document, features: features),
-          () => versioned.bindWitWorld(document, features: features),
           () => preview2.bindWitWorld(document, features: features),
         ]) {
           expect(
@@ -6487,14 +6439,8 @@ world command {
               .byteLength,
           4,
         );
-        expect(
-          () => streamPlan.bind(),
-          throwsA(isA<WASIComponentVersionUnsupportedException>()),
-        );
-        expect(
-          () => futurePlan.bind(),
-          throwsA(isA<WASIComponentVersionUnsupportedException>()),
-        );
+        expect(() => streamPlan.bind(), throwsA(isA<WASIProfileException>()));
+        expect(() => futurePlan.bind(), throwsA(isA<WASIProfileException>()));
         expect(host.componentHost.table.activeCount, 0);
       },
     );
@@ -6503,7 +6449,7 @@ world command {
       final component = Component.decode(_canonicalStreamProgramBytes());
       final host = WASIPreview3ComponentHost();
 
-      expect(host.profile, same(WASIComponentVersionProfile.preview3));
+      expect(host.profile, same(WASIComponentProfile.preview3));
 
       final binding = host.bindComponent(component);
       final handles = ComponentAsyncEndpointHandles.unpack(
@@ -6687,14 +6633,8 @@ world command {
             .byteLength,
         4,
       );
-      expect(
-        () => streamPlan.bind(),
-        throwsA(isA<WASIComponentVersionUnsupportedException>()),
-      );
-      expect(
-        () => futurePlan.bind(),
-        throwsA(isA<WASIComponentVersionUnsupportedException>()),
-      );
+      expect(() => streamPlan.bind(), throwsA(isA<WASIProfileException>()));
+      expect(() => futurePlan.bind(), throwsA(isA<WASIProfileException>()));
       expect(host.componentHost.table.activeCount, 0);
     });
 

@@ -181,7 +181,7 @@ void main() {
     File('${temp.path}/hello.txt').writeAsStringSync('host-backed');
     Directory('${temp.path}/dir').createSync();
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -287,7 +287,7 @@ void main() {
     final truncateFile = File('${temp.path}/truncate.txt')
       ..writeAsStringSync('truncate-me');
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -476,7 +476,7 @@ void main() {
     addTearDown(() => temp.delete(recursive: true));
     File('${temp.path}/rw.txt').writeAsStringSync('read-write');
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -539,7 +539,7 @@ void main() {
       final nonEmpty = Directory('${temp.path}/non-empty')..createSync();
       File('${nonEmpty.path}/child.txt').writeAsStringSync('child');
 
-      final wasi = WASI(preopens: {'/host': temp.path});
+      final wasi = WASI.preview1(preopens: {'/host': temp.path});
       final result = await WebAssembly.instantiate(
         wasiStartModuleBytes().buffer,
         wasi.imports,
@@ -630,7 +630,7 @@ void main() {
       ..createSync();
     File('${nonEmptyTarget.path}/child.txt').writeAsStringSync('target-child');
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -781,7 +781,7 @@ void main() {
     final source = Directory('${temp.path}/source')..createSync();
     File('${source.path}/child.txt').writeAsStringSync('child');
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -872,7 +872,7 @@ void main() {
     File('${temp.path}/exists.txt').writeAsStringSync('exists');
     Directory('${temp.path}/dir').createSync();
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -1060,7 +1060,7 @@ void main() {
     File('${temp.path}/target.txt').writeAsStringSync('target');
     File('${temp.path}/exists.txt').writeAsStringSync('exists');
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -1212,7 +1212,7 @@ void main() {
     File('${directoryTarget.path}/child.txt').writeAsStringSync('child');
     Link('${temp.path}/dir_link').createSync('dir');
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -1442,7 +1442,7 @@ void main() {
           '/',
         );
 
-    final wasi = WASI(preopens: {'/': rootPath});
+    final wasi = WASI.preview1(preopens: {'/': rootPath});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -1503,7 +1503,7 @@ void main() {
     addTearDown(() => temp.delete(recursive: true));
     File('${temp.path}/root.txt').writeAsStringSync('root-backed');
 
-    final wasi = WASI(preopens: {'/': temp.path});
+    final wasi = WASI.preview1(preopens: {'/': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -1545,7 +1545,7 @@ void main() {
     File('${temp.path}/data.txt').writeAsStringSync('metadata');
     Directory('${temp.path}/assets').createSync();
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -1595,7 +1595,7 @@ void main() {
     addTearDown(() => temp.delete(recursive: true));
     final file = File('${temp.path}/data.txt')..writeAsStringSync('metadata');
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,
@@ -1717,7 +1717,7 @@ void main() {
       Link('${temp.path}/link.txt').createSync('target.txt');
       final targetModifiedBefore = _hostTimeNanos(target.lastModifiedSync());
 
-      final wasi = WASI(preopens: {'/host': temp.path});
+      final wasi = WASI.preview1(preopens: {'/host': temp.path});
       final result = await WebAssembly.instantiate(
         wasiStartModuleBytes().buffer,
         wasi.imports,
@@ -1797,7 +1797,7 @@ void main() {
     File('${assets.path}/a.txt').writeAsStringSync('a');
     Directory('${assets.path}/sub').createSync();
 
-    final wasi = WASI(preopens: {'/host': temp.path});
+    final wasi = WASI.preview1(preopens: {'/host': temp.path});
     final result = await WebAssembly.instantiate(
       wasiStartModuleBytes().buffer,
       wasi.imports,

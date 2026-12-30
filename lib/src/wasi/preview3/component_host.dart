@@ -1,18 +1,12 @@
-import '../../component/adapter_host.dart';
-import '../../component/async_host.dart';
 import '../../component/async_values.dart';
 import '../../component/host.dart';
-import '../../component/resource_host.dart';
 import '../../component/resource_table.dart';
-import '../component/versioned_host.dart';
+import '../component/host.dart';
 import '../component/versions.dart';
 import '../../component/wit_adapter.dart';
-import '../../component/wit_document.dart';
 import '../preview2/component_host.dart';
 import '../preview2/io.dart';
 import '../network.dart';
-import '../version.dart';
-import '../../component/model.dart';
 import 'cli.dart';
 import 'clocks.dart';
 import 'filesystem.dart';
@@ -23,18 +17,19 @@ import 'native/default_hosts_stub.dart'
     if (dart.library.io) 'native/default_hosts.dart'
     as native_defaults;
 
-/// WASI 0.3 / Preview3 component host boundary.
-///
-/// This fixed-version wrapper keeps Preview3 adapter code on the async-aware
-/// component profile while host capability gaps remain explicitly reported.
-final class WASIPreview3ComponentHost {
-  /// Creates a Preview3 component host over [componentHost] or a new host.
+/// WASI 0.3 host for component commands and HTTP services.
+final class WASIPreview3ComponentHost extends WASIComponentHost {
+  /// Creates a Preview3 host with a shared handle budget.
+  ///
+  /// [maxHandles] limits all live guest handles. An injected resource table
+  /// already owns its limit, so any explicit budget must match that table.
   ///
   /// The built-in socket and outbound HTTP transports require [network]
   /// access. Preview2 compatibility imports share the grants. Explicit hosts,
   /// address resolvers and handler callbacks retain their own policies.
   factory WASIPreview3ComponentHost({
     ComponentHost? componentHost,
+    int? maxHandles,
     Set<WASINetworkAccess> network = const {},
     WASIPreview2ComponentHost? preview2CompatibilityHost,
     WASIPreview3CliHost? cliHost,
@@ -59,6 +54,7 @@ final class WASIPreview3ComponentHost {
     WASIPreview3HttpBackend? handlerBackend,
   }) {
     final host = _resolvePreview3ComponentHost(
+      maxHandles: maxHandles,
       componentHost: componentHost,
       preview2CompatibilityHost: preview2CompatibilityHost,
       cliHost: cliHost,
@@ -110,10 +106,7 @@ final class WASIPreview3ComponentHost {
         );
 
     return WASIPreview3ComponentHost._(
-      versionedHost: WASIComponentVersionedHost(
-        version: WASIVersion.preview3,
-        componentHost: host,
-      ),
+      componentHost: host,
       preview2CompatibilityHost: compatibilityHost,
       randomHost: randomHost ?? WASIPreview3RandomHost(),
       clocksHost: clocksHost ?? WASIPreview3ClocksHost(),
@@ -143,69 +136,8 @@ final class WASIPreview3ComponentHost {
     );
   }
 
-  /// Creates a Dart VM-native Preview3 component host.
-  ///
-  /// This factory requires `dart:io` and wires all standard Preview3 hosts and
-  /// the Preview2 compatibility adapters through one component resource table.
-  factory WASIPreview3ComponentHost.native({
-    ComponentHost? componentHost,
-    Set<WASINetworkAccess> network = const {},
-    WASIPreview2ComponentHost? preview2CompatibilityHost,
-    WASIPreview3CliHost? cliHost,
-    WASIPreview3ClocksHost? clocksHost,
-    WASIPreview3FilesystemHost? filesystemHost,
-    WASIPreview3HttpHost? httpHost,
-    WASIPreview3RandomHost? randomHost,
-    WASIPreview3SocketsHost? socketsHost,
-    List<String> args = const <String>[],
-    Map<String, String> env = const <String, String>{},
-    String? initialCwd,
-    List<int> stdinData = const <int>[],
-    ComponentReadableStream<int>? stdin,
-    WASIPreview3CliOutputHandler? stdout,
-    WASIPreview3CliOutputHandler? stderr,
-    Map<String, String> preopens = const <String, String>{},
-    bool canMutatePreopens = false,
-    bool? terminalStdin,
-    bool? terminalStdout,
-    bool? terminalStderr,
-    WASIPreview3AddressResolver? resolveAddresses,
-    WASIPreview3HttpBackend? handlerBackend,
-  }) {
-    if (!const bool.fromEnvironment('dart.library.io')) {
-      throw UnsupportedError(
-        'WASIPreview3ComponentHost.native requires dart:io.',
-      );
-    }
-    return WASIPreview3ComponentHost(
-      componentHost: componentHost,
-      network: network,
-      preview2CompatibilityHost: preview2CompatibilityHost,
-      cliHost: cliHost,
-      clocksHost: clocksHost,
-      filesystemHost: filesystemHost,
-      httpHost: httpHost,
-      randomHost: randomHost,
-      socketsHost: socketsHost,
-      args: args,
-      env: env,
-      initialCwd: initialCwd,
-      stdinData: stdinData,
-      stdin: stdin,
-      stdout: stdout,
-      stderr: stderr,
-      preopens: preopens,
-      canMutatePreopens: canMutatePreopens,
-      terminalStdin: terminalStdin,
-      terminalStdout: terminalStdout,
-      terminalStderr: terminalStderr,
-      resolveAddresses: resolveAddresses,
-      handlerBackend: handlerBackend,
-    );
-  }
-
   WASIPreview3ComponentHost._({
-    required this.versionedHost,
+    required ComponentHost componentHost,
     required WASIPreview2ComponentHost preview2CompatibilityHost,
     required WASIPreview3RandomHost randomHost,
     required WASIPreview3ClocksHost clocksHost,
@@ -223,10 +155,8 @@ final class WASIPreview3ComponentHost {
        _socketsHost = socketsHost,
        _httpHost = httpHost,
        _ownsHttpHost = ownsHttpHost,
-       _ownsCompatibilityHost = ownsCompatibilityHost;
-
-  /// Underlying versioned component-host facade.
-  final WASIComponentVersionedHost versionedHost;
+       _ownsCompatibilityHost = ownsCompatibilityHost,
+       super(WASIComponentProfile.preview3, componentHost);
 
   final WASIPreview2ComponentHost _preview2CompatibilityHost;
   final WASIPreview3RandomHost _randomHost;
@@ -237,12 +167,6 @@ final class WASIPreview3ComponentHost {
   final WASIPreview3HttpHost _httpHost;
   final bool _ownsHttpHost;
   final bool _ownsCompatibilityHost;
-
-  /// Preview3 version profile.
-  WASIComponentVersionProfile get profile => versionedHost.profile;
-
-  /// Shared component host.
-  ComponentHost get componentHost => versionedHost.componentHost;
 
   /// Preview2 imports used by adapters embedded in Preview3 components.
   WASIPreview2ComponentHost get preview2CompatibilityHost =>
@@ -269,12 +193,14 @@ final class WASIPreview3ComponentHost {
   /// Releases resources created and owned by this component host.
   ///
   /// Hosts supplied through constructor parameters remain caller-owned.
+  @override
   void close({bool force = false}) {
     if (_ownsHttpHost) _httpHost.close(force: force);
     if (_ownsCompatibilityHost) _preview2CompatibilityHost.close(force: force);
   }
 
   /// Standard Preview3 callbacks and Preview2 compatibility imports.
+  @override
   late final Map<String, WitAdapterCallback> standardImports =
       versionedImports(preview3Versions, {
         ..._preview2CompatibilityHost.standardImports,
@@ -285,92 +211,6 @@ final class WASIPreview3ComponentHost {
         ..._socketsHost.imports,
         ..._httpHost.imports,
       });
-
-  /// Prepares [component] for Preview3 component-host binding.
-  WASIComponentVersionedBindingPlan prepareComponent(
-    Component component, {
-    bool validate = true,
-  }) {
-    return versionedHost.prepareComponent(component, validate: validate);
-  }
-
-  /// Prepares a WIT world for Preview3 adapter binding.
-  WASIComponentVersionedWitWorldPlan prepareWitWorld(
-    WitDocument document, {
-    String? worldName,
-  }) {
-    return versionedHost.prepareWitWorld(document, worldName: worldName);
-  }
-
-  /// Prepares and binds a Preview3 WIT world.
-  ///
-  /// Built-in standard WASI imports are supplied by default and can be
-  /// overridden by passing the same key in [imports]. Overrides affect only
-  /// that exact versioned key; aliases are built before overrides are applied.
-  WitAdapterProgram bindWitWorld(
-    WitDocument document, {
-    String? worldName,
-    Map<String, WitAdapterCallback> imports =
-        const <String, WitAdapterCallback>{},
-    Map<String, WitAdapterCallback> exports =
-        const <String, WitAdapterCallback>{},
-  }) {
-    return versionedHost.bindWitWorld(
-      document,
-      worldName: worldName,
-      imports: <String, WitAdapterCallback>{
-        ...normalizeWitCallbacks(standardImports),
-        ...normalizeWitCallbacks(imports),
-      },
-      exports: exports,
-    );
-  }
-
-  /// Prepares and binds Preview3 canonical `lift`/`lower` adapter operations.
-  ComponentCanonicalAdapterProgram bindAdapters(
-    Component component, {
-    bool validate = true,
-    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, ComponentCanonicalAdapterCallback>{},
-    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, ComponentCanonicalAdapterCallback>{},
-  }) {
-    return versionedHost.bindAdapters(
-      component,
-      validate: validate,
-      coreFunctions: coreFunctions,
-      componentFunctions: componentFunctions,
-    );
-  }
-
-  /// Prepares and binds [component] through the Preview3 profile.
-  ComponentHostBinding bindComponent(
-    Component component, {
-    bool validate = true,
-    Map<int, ComponentCanonicalAdapterCallback> coreFunctions =
-        const <int, ComponentCanonicalAdapterCallback>{},
-    Map<int, ComponentCanonicalAdapterCallback> componentFunctions =
-        const <int, ComponentCanonicalAdapterCallback>{},
-    String Function(ComponentResourceBinding binding)? resourceName,
-    void Function(ComponentResourceBinding binding, Object resource)?
-    onResourceDrop,
-    String Function(ComponentAsyncValueBinding binding)? asyncValueName,
-    int? Function(ComponentAsyncValueBinding binding)?
-    maxBufferedElementsForStream,
-    void Function(ComponentAsyncValueBinding binding)? onAsyncValueDrop,
-  }) {
-    return versionedHost.bindComponent(
-      component,
-      validate: validate,
-      coreFunctions: coreFunctions,
-      componentFunctions: componentFunctions,
-      resourceName: resourceName,
-      onResourceDrop: onResourceDrop,
-      asyncValueName: asyncValueName,
-      maxBufferedElementsForStream: maxBufferedElementsForStream,
-      onAsyncValueDrop: onAsyncValueDrop,
-    );
-  }
 }
 
 WASIPreview2OutputStream? _preview2OutputStream(
@@ -389,6 +229,7 @@ WASIPreview2OutputStream? _preview2OutputStream(
 
 ComponentHost _resolvePreview3ComponentHost({
   required ComponentHost? componentHost,
+  required int? maxHandles,
   required WASIPreview2ComponentHost? preview2CompatibilityHost,
   required WASIPreview3CliHost? cliHost,
   required WASIPreview3FilesystemHost? filesystemHost,
@@ -406,29 +247,12 @@ ComponentHost _resolvePreview3ComponentHost({
   }
   final resolvedComponentHost =
       componentHost ?? preview2CompatibilityHost?.componentHost;
-  final tables = <({String name, ComponentResourceTable table})>[
-    if (resolvedComponentHost != null)
-      (name: 'componentHost', table: resolvedComponentHost.table),
-    if (cliHost != null) (name: 'cliHost', table: cliHost.table),
-    if (filesystemHost != null)
-      (name: 'filesystemHost', table: filesystemHost.table),
-    if (socketsHost != null) (name: 'socketsHost', table: socketsHost.table),
-    if (httpHost != null) (name: 'httpHost', table: httpHost.table),
-  ];
-  if (tables.isNotEmpty) {
-    final expected = tables.first;
-    for (final entry in tables.skip(1)) {
-      if (!identical(entry.table, expected.table)) {
-        throw ArgumentError.value(
-          entry.table,
-          entry.name,
-          'must share the same component resource table as ${expected.name}',
-        );
-      }
-    }
-  }
-  return resolvedComponentHost ??
-      ComponentHost(table: tables.firstOrNull?.table);
+  return resolveComponentHost(resolvedComponentHost, maxHandles, {
+    if (cliHost != null) 'cliHost': cliHost.table,
+    if (filesystemHost != null) 'filesystemHost': filesystemHost.table,
+    if (socketsHost != null) 'socketsHost': socketsHost.table,
+    if (httpHost != null) 'httpHost': httpHost.table,
+  });
 }
 
 /// Internal standard-contract access to this host's resource identities.

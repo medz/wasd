@@ -7,7 +7,7 @@ import 'dart:js_interop_unsafe';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import '../../wasi.dart' as wasi_iface;
+import '../process.dart';
 import '../common/constants.dart' as wasi_common;
 import '../common/host.dart';
 import '../common/vfs.dart' as wasi_vfs;
@@ -1098,7 +1098,7 @@ BigInt? cpuClockNanos(int clockId) {
   }
 }
 
-int raiseProcessSignal(wasi_iface.WASIProcessSignal signal) {
+int raiseProcessSignal(WASIProcessSignal signal) {
   final hostSignal = _nodeProcessSignalNameFor(signal);
   if (hostSignal == null) {
     return wasi_common.errnoNosys;
@@ -1121,40 +1121,39 @@ int raiseProcessSignal(wasi_iface.WASIProcessSignal signal) {
   }
 }
 
-String? _nodeProcessSignalNameFor(wasi_iface.WASIProcessSignal signal) =>
-    switch (signal) {
-      wasi_iface.WASIProcessSignal.none => null,
-      wasi_iface.WASIProcessSignal.hup => 'SIGHUP',
-      wasi_iface.WASIProcessSignal.interrupt => 'SIGINT',
-      wasi_iface.WASIProcessSignal.quit => 'SIGQUIT',
-      wasi_iface.WASIProcessSignal.ill => 'SIGILL',
-      wasi_iface.WASIProcessSignal.trap => 'SIGTRAP',
-      wasi_iface.WASIProcessSignal.abrt => 'SIGABRT',
-      wasi_iface.WASIProcessSignal.bus => 'SIGBUS',
-      wasi_iface.WASIProcessSignal.fpe => 'SIGFPE',
-      wasi_iface.WASIProcessSignal.kill => 'SIGKILL',
-      wasi_iface.WASIProcessSignal.usr1 => 'SIGUSR1',
-      wasi_iface.WASIProcessSignal.segv => 'SIGSEGV',
-      wasi_iface.WASIProcessSignal.usr2 => 'SIGUSR2',
-      wasi_iface.WASIProcessSignal.pipe => 'SIGPIPE',
-      wasi_iface.WASIProcessSignal.alrm => 'SIGALRM',
-      wasi_iface.WASIProcessSignal.term => 'SIGTERM',
-      wasi_iface.WASIProcessSignal.chld => 'SIGCHLD',
-      wasi_iface.WASIProcessSignal.cont => 'SIGCONT',
-      wasi_iface.WASIProcessSignal.stop => 'SIGSTOP',
-      wasi_iface.WASIProcessSignal.tstp => 'SIGTSTP',
-      wasi_iface.WASIProcessSignal.ttin => 'SIGTTIN',
-      wasi_iface.WASIProcessSignal.ttou => 'SIGTTOU',
-      wasi_iface.WASIProcessSignal.urg => 'SIGURG',
-      wasi_iface.WASIProcessSignal.xcpu => 'SIGXCPU',
-      wasi_iface.WASIProcessSignal.xfsz => 'SIGXFSZ',
-      wasi_iface.WASIProcessSignal.vtalrm => 'SIGVTALRM',
-      wasi_iface.WASIProcessSignal.prof => 'SIGPROF',
-      wasi_iface.WASIProcessSignal.winch => 'SIGWINCH',
-      wasi_iface.WASIProcessSignal.poll => 'SIGPOLL',
-      wasi_iface.WASIProcessSignal.pwr => null,
-      wasi_iface.WASIProcessSignal.sys => 'SIGSYS',
-    };
+String? _nodeProcessSignalNameFor(WASIProcessSignal signal) => switch (signal) {
+  WASIProcessSignal.none => null,
+  WASIProcessSignal.hup => 'SIGHUP',
+  WASIProcessSignal.interrupt => 'SIGINT',
+  WASIProcessSignal.quit => 'SIGQUIT',
+  WASIProcessSignal.ill => 'SIGILL',
+  WASIProcessSignal.trap => 'SIGTRAP',
+  WASIProcessSignal.abrt => 'SIGABRT',
+  WASIProcessSignal.bus => 'SIGBUS',
+  WASIProcessSignal.fpe => 'SIGFPE',
+  WASIProcessSignal.kill => 'SIGKILL',
+  WASIProcessSignal.usr1 => 'SIGUSR1',
+  WASIProcessSignal.segv => 'SIGSEGV',
+  WASIProcessSignal.usr2 => 'SIGUSR2',
+  WASIProcessSignal.pipe => 'SIGPIPE',
+  WASIProcessSignal.alrm => 'SIGALRM',
+  WASIProcessSignal.term => 'SIGTERM',
+  WASIProcessSignal.chld => 'SIGCHLD',
+  WASIProcessSignal.cont => 'SIGCONT',
+  WASIProcessSignal.stop => 'SIGSTOP',
+  WASIProcessSignal.tstp => 'SIGTSTP',
+  WASIProcessSignal.ttin => 'SIGTTIN',
+  WASIProcessSignal.ttou => 'SIGTTOU',
+  WASIProcessSignal.urg => 'SIGURG',
+  WASIProcessSignal.xcpu => 'SIGXCPU',
+  WASIProcessSignal.xfsz => 'SIGXFSZ',
+  WASIProcessSignal.vtalrm => 'SIGVTALRM',
+  WASIProcessSignal.prof => 'SIGPROF',
+  WASIProcessSignal.winch => 'SIGWINCH',
+  WASIProcessSignal.poll => 'SIGPOLL',
+  WASIProcessSignal.pwr => null,
+  WASIProcessSignal.sys => 'SIGSYS',
+};
 
 @JS('require')
 external JSAny _jsRequire(JSString module);

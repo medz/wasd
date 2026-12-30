@@ -10,7 +10,7 @@ import '../../../host/native/open_file.dart';
 import '../../../host/native/posix_file.dart';
 import '../../../host/native/stat.dart';
 import '../../../host/native/windows_file.dart';
-import '../../wasi.dart' as wasi_iface;
+import '../process.dart';
 import '../common/constants.dart' as wasi_common;
 import '../common/host.dart';
 import '../common/vfs.dart' as wasi_vfs;
@@ -996,7 +996,7 @@ int? cpuClockNanos(int clockId) =>
 int? cpuClockResolution(int clockId) =>
     _nativeCpuClockNanos(clockId, resolution: true);
 
-int raiseProcessSignal(wasi_iface.WASIProcessSignal signal) {
+int raiseProcessSignal(WASIProcessSignal signal) {
   final hostSignal = _hostProcessSignalFor(signal);
   if (hostSignal == null) {
     return wasi_common.errnoNosys;
@@ -1012,39 +1012,39 @@ int raiseProcessSignal(wasi_iface.WASIProcessSignal signal) {
   }
 }
 
-io.ProcessSignal? _hostProcessSignalFor(wasi_iface.WASIProcessSignal signal) =>
+io.ProcessSignal? _hostProcessSignalFor(WASIProcessSignal signal) =>
     switch (signal) {
-      wasi_iface.WASIProcessSignal.none => null,
-      wasi_iface.WASIProcessSignal.hup => io.ProcessSignal.sighup,
-      wasi_iface.WASIProcessSignal.interrupt => io.ProcessSignal.sigint,
-      wasi_iface.WASIProcessSignal.quit => io.ProcessSignal.sigquit,
-      wasi_iface.WASIProcessSignal.ill => io.ProcessSignal.sigill,
-      wasi_iface.WASIProcessSignal.trap => io.ProcessSignal.sigtrap,
-      wasi_iface.WASIProcessSignal.abrt => io.ProcessSignal.sigabrt,
-      wasi_iface.WASIProcessSignal.bus => io.ProcessSignal.sigbus,
-      wasi_iface.WASIProcessSignal.fpe => io.ProcessSignal.sigfpe,
-      wasi_iface.WASIProcessSignal.kill => io.ProcessSignal.sigkill,
-      wasi_iface.WASIProcessSignal.usr1 => io.ProcessSignal.sigusr1,
-      wasi_iface.WASIProcessSignal.segv => io.ProcessSignal.sigsegv,
-      wasi_iface.WASIProcessSignal.usr2 => io.ProcessSignal.sigusr2,
-      wasi_iface.WASIProcessSignal.pipe => io.ProcessSignal.sigpipe,
-      wasi_iface.WASIProcessSignal.alrm => io.ProcessSignal.sigalrm,
-      wasi_iface.WASIProcessSignal.term => io.ProcessSignal.sigterm,
-      wasi_iface.WASIProcessSignal.chld => io.ProcessSignal.sigchld,
-      wasi_iface.WASIProcessSignal.cont => io.ProcessSignal.sigcont,
-      wasi_iface.WASIProcessSignal.stop => io.ProcessSignal.sigstop,
-      wasi_iface.WASIProcessSignal.tstp => io.ProcessSignal.sigtstp,
-      wasi_iface.WASIProcessSignal.ttin => io.ProcessSignal.sigttin,
-      wasi_iface.WASIProcessSignal.ttou => io.ProcessSignal.sigttou,
-      wasi_iface.WASIProcessSignal.urg => io.ProcessSignal.sigurg,
-      wasi_iface.WASIProcessSignal.xcpu => io.ProcessSignal.sigxcpu,
-      wasi_iface.WASIProcessSignal.xfsz => io.ProcessSignal.sigxfsz,
-      wasi_iface.WASIProcessSignal.vtalrm => io.ProcessSignal.sigvtalrm,
-      wasi_iface.WASIProcessSignal.prof => io.ProcessSignal.sigprof,
-      wasi_iface.WASIProcessSignal.winch => io.ProcessSignal.sigwinch,
-      wasi_iface.WASIProcessSignal.poll => io.ProcessSignal.sigpoll,
-      wasi_iface.WASIProcessSignal.pwr => null,
-      wasi_iface.WASIProcessSignal.sys => io.ProcessSignal.sigsys,
+      WASIProcessSignal.none => null,
+      WASIProcessSignal.hup => io.ProcessSignal.sighup,
+      WASIProcessSignal.interrupt => io.ProcessSignal.sigint,
+      WASIProcessSignal.quit => io.ProcessSignal.sigquit,
+      WASIProcessSignal.ill => io.ProcessSignal.sigill,
+      WASIProcessSignal.trap => io.ProcessSignal.sigtrap,
+      WASIProcessSignal.abrt => io.ProcessSignal.sigabrt,
+      WASIProcessSignal.bus => io.ProcessSignal.sigbus,
+      WASIProcessSignal.fpe => io.ProcessSignal.sigfpe,
+      WASIProcessSignal.kill => io.ProcessSignal.sigkill,
+      WASIProcessSignal.usr1 => io.ProcessSignal.sigusr1,
+      WASIProcessSignal.segv => io.ProcessSignal.sigsegv,
+      WASIProcessSignal.usr2 => io.ProcessSignal.sigusr2,
+      WASIProcessSignal.pipe => io.ProcessSignal.sigpipe,
+      WASIProcessSignal.alrm => io.ProcessSignal.sigalrm,
+      WASIProcessSignal.term => io.ProcessSignal.sigterm,
+      WASIProcessSignal.chld => io.ProcessSignal.sigchld,
+      WASIProcessSignal.cont => io.ProcessSignal.sigcont,
+      WASIProcessSignal.stop => io.ProcessSignal.sigstop,
+      WASIProcessSignal.tstp => io.ProcessSignal.sigtstp,
+      WASIProcessSignal.ttin => io.ProcessSignal.sigttin,
+      WASIProcessSignal.ttou => io.ProcessSignal.sigttou,
+      WASIProcessSignal.urg => io.ProcessSignal.sigurg,
+      WASIProcessSignal.xcpu => io.ProcessSignal.sigxcpu,
+      WASIProcessSignal.xfsz => io.ProcessSignal.sigxfsz,
+      WASIProcessSignal.vtalrm => io.ProcessSignal.sigvtalrm,
+      WASIProcessSignal.prof => io.ProcessSignal.sigprof,
+      WASIProcessSignal.winch => io.ProcessSignal.sigwinch,
+      WASIProcessSignal.poll => io.ProcessSignal.sigpoll,
+      WASIProcessSignal.pwr => null,
+      WASIProcessSignal.sys => io.ProcessSignal.sigsys,
     };
 
 Map<String, String?> _buildHostPreopens(Map<String, String?> preopens) {

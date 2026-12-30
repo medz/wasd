@@ -450,7 +450,7 @@ void main() {
         );
         expect(fixture.existsSync(), isTrue, reason: fixture.path);
         final component = Component.decode(await fixture.readAsBytes());
-        final host = WASIPreview3ComponentHost.native();
+        final host = WASIPreview3ComponentHost();
         addTearDown(host.close);
         final runner = WASIPreview3ServiceRunner(host);
         addTearDown(runner.dispose);

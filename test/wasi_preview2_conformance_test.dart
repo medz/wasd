@@ -9,7 +9,6 @@ import 'package:wasd/wasi.dart';
 import 'package:wasd/wasm.dart';
 
 import 'support/fixture.dart';
-import 'support/runtime_environment.dart';
 
 const _fixturePath =
     'test/fixtures/wasi_preview2/wasmtime_v47_0_3_hello.component.wasm';
@@ -115,9 +114,7 @@ void main() {
     test('executes with wasd', () async {
       final bytes = await readFixture(_fixturePath);
       final component = Component.decode(bytes);
-      final host = hasDartIoRuntime
-          ? WASIPreview2ComponentHost.native(args: [_fixturePath])
-          : WASI.preview2(args: [_fixturePath]);
+      final host = WASI.preview2(args: [_fixturePath]);
 
       final result = await WASIPreview2CommandRunner(host).run(component);
 
@@ -182,9 +179,7 @@ void main() {
     test('returns the requested process exit code', () async {
       final bytes = await readFixture(_exitWithCodeFixturePath);
       final component = Component.decode(bytes);
-      final host = hasDartIoRuntime
-          ? WASIPreview2ComponentHost.native()
-          : WASI.preview2();
+      final host = WASI.preview2();
 
       final result = await WASIPreview2CommandRunner(host).run(component);
 

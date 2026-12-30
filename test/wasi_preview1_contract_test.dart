@@ -21,7 +21,7 @@ void main() {
     expect((abi['functions'] as List).length, 46);
     expect(
       (abi['functions'] as List).toSet(),
-      WASI().imports['wasi_snapshot_preview1']!.keys.toSet(),
+      WASI.preview1().imports['wasi_snapshot_preview1']!.keys.toSet(),
     );
     expect(suite['source_commit'], '6600796756adce3632409d7e207a9834c9d99ff8');
     expect(suite['fixture_commit'], 'c63d52e69316d1aa2c9e7db6251892775204e7e0');

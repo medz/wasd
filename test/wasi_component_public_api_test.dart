@@ -25,12 +25,12 @@ void main() {
 
     test('decodes components and prepares fixed Preview2/Preview3 hosts', () {
       final component = Component.decode(_emptyComponentBytes());
-      final preview2 = WASIPreview2ComponentHost();
-      final preview3 = WASIPreview3ComponentHost();
+      final WASIComponentHost preview2 = WASI.preview2();
+      final WASIComponentHost preview3 = WASI.preview3();
 
       expect(component.validate(), isEmpty);
-      expect(preview2.profile, same(WASIComponentVersionProfile.preview2));
-      expect(preview3.profile, same(WASIComponentVersionProfile.preview3));
+      expect(preview2.profile, same(WASIComponentProfile.preview2));
+      expect(preview3.profile, same(WASIComponentProfile.preview3));
       expect(preview2.prepareComponent(component).canBind, isTrue);
       expect(preview3.prepareComponent(component).canBind, isTrue);
     });
@@ -42,7 +42,7 @@ void main() {
         terminalStdout: true,
       );
 
-      expect(host.profile, same(WASIComponentVersionProfile.preview2));
+      expect(host.profile, same(WASIComponentProfile.preview2));
       expect(host.cliHost.args, ['command.wasm', 'arg']);
       expect(host.cliHost.env, {'mode': 'test'});
       expect(host.cliHost.terminalStdoutHandle, isNotNull);
@@ -83,7 +83,7 @@ void main() {
         terminalStderr: true,
       );
 
-      expect(host.profile, same(WASIComponentVersionProfile.preview3));
+      expect(host.profile, same(WASIComponentProfile.preview3));
       expect(host.cliHost.args, ['command.wasm', 'arg']);
       expect(host.cliHost.env, {'mode': 'test'});
       expect(host.filesystemHost.table, same(host.componentHost.table));
@@ -178,6 +178,20 @@ void main() {
         ),
         throwsUnsupportedError,
       );
+    });
+
+    test('injected hosts keep the same handle budget on both profiles', () {
+      final table = ComponentResourceTable(maxHandles: 3);
+      final host = ComponentHost(table: table);
+      for (final create in [
+        (int limit) => WASI.preview2(componentHost: host, maxHandles: limit),
+        (int limit) => WASI.preview3(componentHost: host, maxHandles: limit),
+      ]) {
+        expect(() => create(1), throwsArgumentError);
+        final profile = create(3);
+        addTearDown(profile.close);
+        expect(profile.componentHost, same(host));
+      }
     });
 
     test('rejects Preview3 hosts backed by different resource tables', () {
@@ -650,7 +664,7 @@ world native-host-test {
 }
 ''';
       final document = WitDocument.parse(source);
-      final host = WASIPreview2ComponentHost.native(
+      final host = WASIPreview2ComponentHost(
         network: const {WASINetworkAccess.sockets, WASINetworkAccess.http},
         args: const <String>['component.wasm'],
         env: const <String, String>{'mode': 'native'},
