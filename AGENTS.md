@@ -2,15 +2,14 @@
 
 ## Project Layout
 
-`lib/` contains the public package entrypoints: `wasd.dart`, `wasm.dart`, and `wasi.dart`. Prefer keeping new API surface small and routing implementation details through `lib/src/`.
+The portable entrypoints are `lib/wasm.dart`, `lib/component.dart` and `lib/wasi.dart`, also exported by `lib/wasd.dart`. Native HTTP client injection uses `lib/wasi_io.dart`. Keep the public API small and route implementation details through `lib/src/`.
 
-Key implementation areas:
+Follow the [architecture](doc/architecture.md) and check dependencies with `dart test test/architecture_test.dart`.
 
-- `lib/src/wasm/`: core Wasm parsing, instantiation, backends, and runtime support.
-- `lib/src/wasi/`: WASI host implementations and compatibility layers.
-- `lib/src/wasi/preview1/native/`: Dart VM and native Preview1 host behavior.
-- `lib/src/wasi/preview1/js/web/`: browser Preview1 host shim.
-- `lib/src/wasi/preview1/js/node/`: Node Preview1 bridge backed by the in-repo JS Preview1 host.
+- `lib/src/wasm/` implements Core parsing, validation, instantiation and execution.
+- `lib/src/component/` implements the Component Model, Canonical ABI and WIT binding.
+- `lib/src/wasi/` provides Preview1 system calls and Preview2 and Preview3 component adapters.
+- `lib/src/host/` provides shared capabilities, including `native/` and `js/` platform implementations.
 - `test/`: unit, regression, README, runtime, and smoke tests.
 - `test/support/`: shared helpers and runtime detection.
 - `test/fixtures/`: checked-in binary fixtures.
@@ -21,16 +20,11 @@ Avoid broad edits in `third_party/` unless the task explicitly updates vendored 
 
 ## WASI-Specific Expectations
 
-This repository currently exposes a limited WASI Preview1 implementation. Do not assume full Preview1 coverage, and do not imply Preview2 or Preview3 support in code or docs unless the repository actually implements it.
-
-Current runtime split matters:
-
-- `native`, `js/web`, and `js/node` implement the in-repo Preview1 host surface.
-- Browser and native behavior are intended to stay aligned for the supported Preview1 subset.
+Preview1 uses the same system calls on the Dart VM, Node.js and browsers. Preview2 and Preview3 bind versioned interfaces through the Component Model. Keep supported behavior aligned across runtimes and check the [standards matrix](doc/standards.md) before making support claims.
 
 When changing WASI behavior:
 
-- update the targeted regression tests in `test/wasi_test.dart`;
+- update the targeted regression tests in `test/wasi_test.dart` for Preview1 or the corresponding component and profile suites for Preview2 and Preview3;
 - keep README support claims aligned with actual runtime behavior;
 - verify the relevant runtime paths, not just the default Dart VM path.
 
@@ -48,8 +42,8 @@ Baseline:
 Fast targeted checks:
 
 - `dart test test/wasi_test.dart test/wasm_test.dart`: fast verification for core runtime changes.
-- `dart test -p chrome test/wasi_test.dart`: required when touching `lib/src/wasi/preview1/js/web/` or shared JS/browser behavior.
-- `dart test -p node test/wasi_test.dart`: useful when touching `lib/src/wasi/preview1/js/node/` or Node-specific integration.
+- `dart test -p chrome test/wasi_test.dart`: required when touching `lib/src/host/js/` or shared JS/browser behavior.
+- `dart test -p node test/wasi_test.dart`: useful when touching `lib/src/host/js/` or Node-specific integration.
 - `dart run example/wasm_cli.dart 3 9`: quick CLI smoke test.
 
 Fixtures and toolchains:

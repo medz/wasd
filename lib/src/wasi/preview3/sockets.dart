@@ -10,7 +10,7 @@ import '../component/sockets.dart';
 import '../component/values.dart' as wit;
 
 /// WASI 0.3 `wasi:sockets` host imports.
-base class WASIPreview3SocketsHost {
+final class WASIPreview3SocketsHost {
   /// Creates a sockets host.
   WASIPreview3SocketsHost({
     ComponentResourceTable? table,
@@ -18,13 +18,15 @@ base class WASIPreview3SocketsHost {
     WASISocketsBackend? backend,
   }) : table = table ?? ComponentResourceTable(),
        _resolveAddresses = resolveAddresses ?? localAddresses,
-       _backend = backend ?? const WASIUnsupportedSocketsBackend();
+       backend = backend ?? const WASIUnsupportedSocketsBackend();
 
   /// Shared component resource table.
   final ComponentResourceTable table;
 
   final WASIAddressResolver _resolveAddresses;
-  final WASISocketsBackend _backend;
+
+  /// Transport selected by the host's socket grant or supplied by the embedder.
+  final WASISocketsBackend backend;
   final Set<WASIIpSocketAddress> _tcpReservations = <WASIIpSocketAddress>{};
   final Set<WASIIpSocketAddress> _udpReservations = <WASIIpSocketAddress>{};
 
@@ -228,7 +230,7 @@ base class WASIPreview3SocketsHost {
       return _error('address-in-use');
     }
 
-    final operation = _backend.startTcpBind(address);
+    final operation = backend.startTcpBind(address);
     final immediate = operation.resultOrNull;
     if (immediate != null) {
       return _completeTcpBind(socket, operation, immediate);
@@ -293,7 +295,7 @@ base class WASIPreview3SocketsHost {
     if (addressError != null) return _error(addressError);
     socket.state = _TcpState.connecting;
 
-    final operation = _backend.startTcpConnect(
+    final operation = backend.startTcpConnect(
       remoteAddress: remote!,
       localAddress: socket.localAddress,
       binding: socket.binding,
@@ -344,7 +346,7 @@ base class WASIPreview3SocketsHost {
       return _error('invalid-state');
     }
     final requested = socket.localAddress ?? _wildcard(socket.family);
-    final operation = _backend.startTcpListen(
+    final operation = backend.startTcpListen(
       localAddress: requested,
       backlog: socket.listenBacklog,
       binding: socket.binding,
@@ -667,7 +669,7 @@ base class WASIPreview3SocketsHost {
     if (socket == null || socket.state == _TcpState.closed) {
       return _error('invalid-state');
     }
-    final backend = _backend;
+    final backend = this.backend;
     if (backend is WASISocketOptionsBackend &&
         !(backend as WASISocketOptionsBackend).supportsTcpSocketOptions) {
       return _error('not-supported');
@@ -693,7 +695,7 @@ base class WASIPreview3SocketsHost {
     WASITcpConnection? connection,
     WASITcpListener<WASITcpConnection>? listener,
   }) {
-    final backend = _backend;
+    final backend = this.backend;
     if (backend is! WASISocketOptionsBackend) return null;
     return (backend as WASISocketOptionsBackend).applyTcpSocketOptions(
       options: _tcpSocketOptions(socket),
@@ -745,7 +747,7 @@ base class WASIPreview3SocketsHost {
     if (address!.port != 0 && _reservationInUse(_udpReservations, address)) {
       return _error('address-in-use');
     }
-    final operation = _backend.startUdpBind(address);
+    final operation = backend.startUdpBind(address);
     final immediate = operation.resultOrNull;
     if (immediate != null) {
       final error = _completeUdpBind(socket, operation, immediate);
@@ -949,7 +951,7 @@ base class WASIPreview3SocketsHost {
     final requested = remote != null && _isLoopback(remote.address)
         ? _withPort(remote, 0)
         : _wildcard(socket.family);
-    final operation = _backend.startUdpBind(requested);
+    final operation = backend.startUdpBind(requested);
     final immediate = operation.resultOrNull;
     if (immediate != null) {
       return _completeUdpBind(socket, operation, immediate);
@@ -1007,7 +1009,7 @@ base class WASIPreview3SocketsHost {
   ) {
     final socket = _udp(handle);
     if (socket == null || socket.closed) return _error('invalid-state');
-    final backend = _backend;
+    final backend = this.backend;
     if (backend is WASISocketOptionsBackend &&
         !(backend as WASISocketOptionsBackend).supportsUdpSocketOptions) {
       return _error('not-supported');
@@ -1029,7 +1031,7 @@ base class WASIPreview3SocketsHost {
   });
 
   String? _applyUdpSocketOptions(_UdpSocket socket, {WASIUdpBinding? binding}) {
-    final backend = _backend;
+    final backend = this.backend;
     if (backend is! WASISocketOptionsBackend) return null;
     return (backend as WASISocketOptionsBackend).applyUdpSocketOptions(
       options: _udpSocketOptions(socket),

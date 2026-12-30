@@ -6,7 +6,6 @@ import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart';
 
 import 'support/fixture.dart';
 

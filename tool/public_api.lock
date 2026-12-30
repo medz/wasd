@@ -1474,21 +1474,21 @@ final class WASIPreview2ClocksHost
 
 WASIPreview2ComponentHost [wasd, wasi]
 final class WASIPreview2ComponentHost extends WASIComponentHost
-  WASIPreview2CliHost get cliHost
-  WASIPreview2ClocksHost get clocksHost
-  WASIPreview2ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, WASIPreview2PollHost? pollHost, WASIRandomHost? randomHost, WASIPreview2SocketsHost? socketsHost, WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIAddressResolver? resolveAddresses})
-  WASIPreview2FilesystemHost get filesystemHost
-  WASIPreview2HttpHost get httpHost
   WASIPreview2IoErrorHost get errorHost
   WASIPreview2PollHost get pollHost
-  WASIPreview2SocketsHost get socketsHost
-  WASIPreview2StreamsHost get streamsHost
-  WASIRandomHost get randomHost
+  factory WASIPreview2ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, WASIPreview2PollHost? pollHost, WASIRandomHost? randomHost, WASIPreview2SocketsHost? socketsHost, WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIAddressResolver? resolveAddresses})
+  final WASIPreview2CliHost cliHost
+  final WASIPreview2ClocksHost clocksHost
+  final WASIPreview2FilesystemHost filesystemHost
+  final WASIPreview2HttpHost httpHost
+  final WASIPreview2SocketsHost socketsHost
+  final WASIPreview2StreamsHost streamsHost
+  final WASIRandomHost randomHost
   late final Map<String, WitAdapterCallback> standardImports
   void close({bool force = false})
 
 WASIPreview2FilesystemHost [wasd, wasi]
-base class WASIPreview2FilesystemHost
+final class WASIPreview2FilesystemHost
   ComponentResourceTable get table
   WASIPreview2FilesystemHost({Map<String, WASIFilesystemDirectory> preopens = const <String, WASIFilesystemDirectory>{}, ComponentResourceTable? table, WASIPreview2StreamsHost? streamsHost})
   final WASIPreview2StreamsHost streamsHost
@@ -1515,11 +1515,11 @@ final class WASIPreview2HttpFutureTrailers
 
 WASIPreview2HttpHost [wasd, wasi]
 base class WASIPreview2HttpHost
+  ComponentResourceTable get table
   WASIPreview2HttpHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIPreview2HttpBackend? backend, BigInt? maximumRequestTimeoutNanos})
+  WASIPreview2PollHost get pollHost
   final BigInt? maximumRequestTimeoutNanos
-  final ComponentResourceTable table
   final WASIPreview2HttpBackend backend
-  final WASIPreview2PollHost pollHost
   final WASIPreview2StreamsHost streamsHost
   int insertFields(WASIHttpFields fields)
   int insertIncomingRequest(WASIPreview2HttpIncomingRequest request)
@@ -1619,30 +1619,10 @@ final class WASIPreview2IoErrorHost
   int insert(WASIPreview2IoError error)
   late final Map<String, WitAdapterCallback> imports
 
-WASIPreview2NativeFilesystemHost [wasd, wasi]
-final class WASIPreview2NativeFilesystemHost extends WASIPreview2FilesystemHost
-  WASIPreview2NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, WASIPreview2StreamsHost? streamsHost})
-
-WASIPreview2NativeFilesystemHost [wasd, wasi] (dart:io)
-final class WASIPreview2NativeFilesystemHost extends WASIPreview2FilesystemHost
-  WASIPreview2NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, WASIPreview2StreamsHost? streamsHost})
-
-WASIPreview2NativeHttpHost [wasd, wasi]
-final class WASIPreview2NativeHttpHost extends WASIPreview2HttpHost
-  WASIPreview2NativeHttpHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost})
-
-WASIPreview2NativeHttpHost [wasd, wasi] (dart:io)
+WASIPreview2NativeHttpHost [wasi_io]
 final class WASIPreview2NativeHttpHost extends WASIPreview2HttpHost
   WASIPreview2NativeHttpHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, HttpClient? client})
   void close({bool force = false})
-
-WASIPreview2NativeSocketsHost [wasd, wasi]
-final class WASIPreview2NativeSocketsHost extends WASIPreview2SocketsHost
-  WASIPreview2NativeSocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIAddressResolver? resolveAddresses})
-
-WASIPreview2NativeSocketsHost [wasd, wasi] (dart:io)
-final class WASIPreview2NativeSocketsHost extends WASIPreview2SocketsHost
-  WASIPreview2NativeSocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIAddressResolver? resolveAddresses})
 
 WASIPreview2OutputStream [wasd, wasi]
 final class WASIPreview2OutputStream
@@ -1673,11 +1653,12 @@ final class WASIPreview2ProxyRunner
   final WasmStore? store
 
 WASIPreview2SocketsHost [wasd, wasi]
-base class WASIPreview2SocketsHost
+final class WASIPreview2SocketsHost
+  ComponentResourceTable get table
+  WASIPreview2PollHost get pollHost
   WASIPreview2SocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIAddressResolver? resolveAddresses, WASISocketsBackend? backend})
-  final ComponentResourceTable table
-  final WASIPreview2PollHost pollHost
   final WASIPreview2StreamsHost streamsHost
+  final WASISocketsBackend backend
   late final Map<String, WitAdapterCallback> imports
 
 WASIPreview2StreamsHost [wasd, wasi]
@@ -1729,7 +1710,7 @@ final class WASIPreview3ComponentHost extends WASIComponentHost
   void close({bool force = false})
 
 WASIPreview3FilesystemHost [wasd, wasi]
-base class WASIPreview3FilesystemHost
+final class WASIPreview3FilesystemHost
   ComponentResourceTable get table
   WASIPreview3FilesystemHost({Map<String, WASIFilesystemDirectory> preopens = const <String, WASIFilesystemDirectory>{}, ComponentResourceTable? table})
   late final Map<String, WitAdapterCallback> imports
@@ -1781,30 +1762,10 @@ final class WASIPreview3HttpResponse
   final WASIHttpFields headers
   int statusCode
 
-WASIPreview3NativeFilesystemHost [wasd, wasi]
-final class WASIPreview3NativeFilesystemHost extends WASIPreview3FilesystemHost
-  WASIPreview3NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, ComponentResourceTable? table})
-
-WASIPreview3NativeFilesystemHost [wasd, wasi] (dart:io)
-final class WASIPreview3NativeFilesystemHost extends WASIPreview3FilesystemHost
-  WASIPreview3NativeFilesystemHost({required Map<String, String> preopens, bool canMutate = false, ComponentResourceTable? table})
-
-WASIPreview3NativeHttpHost [wasd, wasi]
-final class WASIPreview3NativeHttpHost extends WASIPreview3HttpHost
-  WASIPreview3NativeHttpHost({ComponentResourceTable? table, WASIPreview3HttpBackend? handlerBackend})
-
-WASIPreview3NativeHttpHost [wasd, wasi] (dart:io)
+WASIPreview3NativeHttpHost [wasi_io]
 final class WASIPreview3NativeHttpHost extends WASIPreview3HttpHost
   WASIPreview3NativeHttpHost({ComponentResourceTable? table, WASIPreview3HttpBackend? handlerBackend, HttpClient? client})
   void close({bool force = false})
-
-WASIPreview3NativeSocketsHost [wasd, wasi]
-final class WASIPreview3NativeSocketsHost extends WASIPreview3SocketsHost
-  WASIPreview3NativeSocketsHost({ComponentResourceTable? table, WASIAddressResolver? resolveAddresses})
-
-WASIPreview3NativeSocketsHost [wasd, wasi] (dart:io)
-final class WASIPreview3NativeSocketsHost extends WASIPreview3SocketsHost
-  WASIPreview3NativeSocketsHost({ComponentResourceTable? table, WASIAddressResolver? resolveAddresses})
 
 WASIPreview3ServiceRunner [wasd, wasi]
 final class WASIPreview3ServiceRunner
@@ -1816,9 +1777,10 @@ final class WASIPreview3ServiceRunner
   final WasmStore? store
 
 WASIPreview3SocketsHost [wasd, wasi]
-base class WASIPreview3SocketsHost
+final class WASIPreview3SocketsHost
   WASIPreview3SocketsHost({ComponentResourceTable? table, WASIAddressResolver? resolveAddresses, WASISocketsBackend? backend})
   final ComponentResourceTable table
+  final WASISocketsBackend backend
   late final Map<String, WitAdapterCallback> imports
 
 WASIPreview3UnsupportedHttpBackend [wasd, wasi]
@@ -2028,7 +1990,7 @@ WasmHostControlFlowException [wasd, wasm]
 abstract interface class WasmHostControlFlowException implements Exception
   WasmHostControlFlowException()
 
-WasmLimitError [wasd, wasm]
+WasmLimitError [wasd, wasm, component]
 final class WasmLimitError extends RuntimeError implements WasmHostControlFlowException
   WasmLimitError(String message)
 
@@ -2041,7 +2003,7 @@ final class WasmLimits
   final int pageSizeLog2
   final int? max
 
-WasmStore [wasd, wasm]
+WasmStore [wasd, wasm, component]
 final class WasmStore
   Global<T, V> global<T extends Value<T, V>, V extends Object?>(GlobalDescriptor<T, V> descriptor, V value)
   Instance instantiate(Module module, [Imports imports = const {}])

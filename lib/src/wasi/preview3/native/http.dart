@@ -150,3 +150,6 @@ void _completeTrailers(
 }
 
 const int _responseBodyBufferSize = 64 * 1024;
+
+/// Default adapter for a host with outgoing HTTP access.
+const systemHttpHost = WASIPreview3NativeHttpHost.new;

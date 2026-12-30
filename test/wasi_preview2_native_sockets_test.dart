@@ -18,7 +18,7 @@ void main() {
     test('dropping a pending TCP connection cancels the system task', () async {
       final overrides = TrackingSocketStartConnectOverrides();
       await io.IOOverrides.runWithIOOverrides(() async {
-        final host = WASIPreview2NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         final network =
             imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
@@ -77,7 +77,7 @@ void main() {
     });
 
     test('native UDP rejects IPv6 metadata it cannot preserve', () async {
-      final sockets = WASIPreview2NativeSocketsHost();
+      final sockets = _nativeSockets();
       final imports = sockets.imports;
       final network =
           imports['wasi:sockets/instance-network@0.2.0.instance-network']!([])
@@ -131,7 +131,7 @@ void main() {
     });
 
     test('native UDP receive accepts the maximum u64 result count', () async {
-      final sockets = WASIPreview2NativeSocketsHost();
+      final sockets = _nativeSockets();
       final imports = sockets.imports;
       final network =
           imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
@@ -228,7 +228,7 @@ void main() {
     });
 
     test('native TCP bind and socket options do not report fake success', () {
-      final sockets = WASIPreview2NativeSocketsHost();
+      final sockets = _nativeSockets();
       final imports = sockets.imports;
       final network =
           imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
@@ -294,7 +294,7 @@ void main() {
           await server.close();
         });
 
-        final sockets = WASIPreview2NativeSocketsHost();
+        final sockets = _nativeSockets();
         final imports = sockets.imports;
         final network =
             imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
@@ -522,3 +522,6 @@ final class _DatagramSource extends Stream<io.RawSocketEvent>
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+WASIPreview2SocketsHost _nativeSockets() =>
+    WASI.preview2(network: const {WASINetworkAccess.sockets}).socketsHost;

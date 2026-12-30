@@ -109,7 +109,11 @@ export 'src/component/model.dart'
         ComponentValueTypeKind,
         ComponentVariantCase;
 export 'src/component/native_runtime.dart'
-    show ComponentExecutionException, ComponentRuntime;
+    show
+        WasmStore,
+        WasmLimitError,
+        ComponentExecutionException,
+        ComponentRuntime;
 export 'src/component/resource_host.dart'
     show
         ComponentResourceBinding,

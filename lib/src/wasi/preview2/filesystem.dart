@@ -8,7 +8,7 @@ import '../component/filesystem.dart';
 import 'io.dart';
 
 /// WASI 0.2 `wasi:filesystem` host imports.
-base class WASIPreview2FilesystemHost {
+final class WASIPreview2FilesystemHost {
   /// Creates a filesystem host with preopened guest directories.
   WASIPreview2FilesystemHost({
     Map<String, WASIFilesystemDirectory> preopens =
@@ -17,7 +17,7 @@ base class WASIPreview2FilesystemHost {
     WASIPreview2StreamsHost? streamsHost,
   }) : this._(
          preopens: preopens,
-         streamsHost: _resolveStreamsHost(table, streamsHost),
+         streamsHost: resolveStreamsHost(streamsHost, table),
        );
 
   WASIPreview2FilesystemHost._({
@@ -25,21 +25,6 @@ base class WASIPreview2FilesystemHost {
     required this.streamsHost,
   }) : _bindings = FilesystemBindings.preview2(streamsHost.table, preopens);
   final FilesystemBindings _bindings;
-
-  static WASIPreview2StreamsHost _resolveStreamsHost(
-    ComponentResourceTable? table,
-    WASIPreview2StreamsHost? streamsHost,
-  ) {
-    if (streamsHost == null) return WASIPreview2StreamsHost(table: table);
-    if (table != null && !identical(table, streamsHost.table)) {
-      throw ArgumentError.value(
-        streamsHost,
-        'streamsHost',
-        'must use the same component resource table as filesystem',
-      );
-    }
-    return streamsHost;
-  }
 
   /// Resource table used by both filesystem descriptors and streams.
   ComponentResourceTable get table => streamsHost.table;

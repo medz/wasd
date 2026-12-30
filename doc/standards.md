@@ -228,8 +228,9 @@ the POSIX TCP bind/listen backend.
 ## Public API and package verification
 
 `lib/wasm.dart`, `lib/component.dart`, `lib/wasi.dart` and `lib/wasd.dart` define the supported
-entrypoints. [The API snapshot](../tool/public_api.lock) covers exported
-declarations and conditional native variants. The checker rejects internal
+portable entrypoints. Native HTTP client injection uses `lib/wasi_io.dart`.
+[The API snapshot](../tool/public_api.lock) covers every exported declaration
+and records which entrypoints provide it. The checker rejects internal
 types in public fields, arguments, results and supertypes, including during
 snapshot updates.
 For an intentional API change, run `dart run tool/public_api.dart --update`,

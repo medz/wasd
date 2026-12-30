@@ -630,35 +630,15 @@ base class WASIPreview2HttpHost {
     WASIPreview2PollHost? pollHost,
     WASIPreview2StreamsHost? streamsHost,
     WASIPreview2HttpBackend? backend,
-    BigInt? maximumRequestTimeoutNanos,
-  }) : this._fromParts(
-         _resolveHttpHostParts(
-           table: table,
-           pollHost: pollHost,
-           streamsHost: streamsHost,
-         ),
-         backend ?? const WASIPreview2UnsupportedHttpBackend(),
-         maximumRequestTimeoutNanos,
-       );
-
-  WASIPreview2HttpHost._fromParts(
-    ({
-      ComponentResourceTable table,
-      WASIPreview2PollHost pollHost,
-      WASIPreview2StreamsHost streamsHost,
-    })
-    parts,
-    this.backend,
     this.maximumRequestTimeoutNanos,
-  ) : table = parts.table,
-      pollHost = parts.pollHost,
-      streamsHost = parts.streamsHost;
+  }) : streamsHost = resolveStreamsHost(streamsHost, table, pollHost),
+       backend = backend ?? const WASIPreview2UnsupportedHttpBackend();
 
   /// Shared resource table.
-  final ComponentResourceTable table;
+  ComponentResourceTable get table => streamsHost.table;
 
   /// Poll host used by HTTP futures.
-  final WASIPreview2PollHost pollHost;
+  WASIPreview2PollHost get pollHost => streamsHost.pollHost;
 
   /// Streams host used by HTTP body resources.
   final WASIPreview2StreamsHost streamsHost;
@@ -1256,57 +1236,6 @@ final class _WASIPreview2HttpFutureRead<T> {
   final bool alreadyTaken;
 }
 
-({
-  ComponentResourceTable table,
-  WASIPreview2PollHost pollHost,
-  WASIPreview2StreamsHost streamsHost,
-})
-_resolveHttpHostParts({
-  ComponentResourceTable? table,
-  WASIPreview2PollHost? pollHost,
-  WASIPreview2StreamsHost? streamsHost,
-}) {
-  final resolvedTable =
-      table ??
-      streamsHost?.table ??
-      pollHost?.table ??
-      ComponentResourceTable();
-  if (pollHost != null && !identical(resolvedTable, pollHost.table)) {
-    throw ArgumentError.value(
-      pollHost,
-      'pollHost',
-      'must use the same component resource table as HTTP',
-    );
-  }
-  if (streamsHost != null && !identical(resolvedTable, streamsHost.table)) {
-    throw ArgumentError.value(
-      streamsHost,
-      'streamsHost',
-      'must use the same component resource table as HTTP',
-    );
-  }
-  final resolvedPollHost =
-      pollHost ??
-      streamsHost?.pollHost ??
-      WASIPreview2PollHost(table: resolvedTable);
-  if (streamsHost != null &&
-      !identical(resolvedPollHost, streamsHost.pollHost)) {
-    throw ArgumentError.value(
-      streamsHost,
-      'streamsHost',
-      'must use the same Preview2 poll host as HTTP',
-    );
-  }
-  final resolvedStreamsHost =
-      streamsHost ??
-      WASIPreview2StreamsHost(table: resolvedTable, pollHost: resolvedPollHost);
-  return (
-    table: resolvedTable,
-    pollHost: resolvedPollHost,
-    streamsHost: resolvedStreamsHost,
-  );
-}
-
 String? _httpErrorCodeFromDebugString(String debugString) {
   if (http.httpErrorCodeCases.contains(debugString)) {
     return debugString;
@@ -1346,3 +1275,6 @@ extension WASIPreview2HttpResourceTypes on WASIPreview2HttpHost {
         _ => null,
       };
 }
+
+/// On portable runtimes a grant alone cannot provide system HTTP.
+const systemHttpHost = WASIPreview2HttpHost.new;

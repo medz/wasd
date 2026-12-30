@@ -111,14 +111,14 @@ void main() {
         final child = Directory('${grant.path}/child')..createSync();
         final preopens = {'/': grant.path};
         final imports = minor == 2
-            ? WASIPreview2NativeFilesystemHost(
-                preopens: preopens,
-                canMutate: true,
-              ).imports
-            : WASIPreview3NativeFilesystemHost(
-                preopens: preopens,
-                canMutate: true,
-              ).imports;
+            ? WASI
+                  .preview2(preopens: preopens, canMutatePreopens: true)
+                  .filesystemHost
+                  .imports
+            : WASI
+                  .preview3(preopens: preopens, canMutatePreopens: true)
+                  .filesystemHost
+                  .imports;
         final root =
             await imports['wasi:filesystem/preopens@0.$minor.0.get-directories']!(
                   const [],

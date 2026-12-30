@@ -9,7 +9,7 @@ import '../../host/filesystem.dart';
 import '../component/filesystem.dart';
 
 /// WASI 0.3 `wasi:filesystem` host imports.
-base class WASIPreview3FilesystemHost {
+final class WASIPreview3FilesystemHost {
   /// Creates a filesystem host with preopened guest directories.
   WASIPreview3FilesystemHost({
     Map<String, WASIFilesystemDirectory> preopens =

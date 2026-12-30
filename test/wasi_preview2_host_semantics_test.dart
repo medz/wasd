@@ -5,27 +5,11 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart' show WasmLimitError;
-import 'package:wasd/src/wasi/preview2/native/default_hosts_stub.dart'
-    as portable;
 
 import 'support/preview2_sockets.dart' as p2;
 
 void main() {
   group('WASI 0.2.12 host semantics', () {
-    test('portable filesystems reject requests for host preopens', () {
-      for (final mutate in [false, true]) {
-        expect(
-          () => portable.createDefaultPreview2FilesystemHost(
-            streamsHost: WASIPreview2StreamsHost(),
-            preopens: mutate ? const {} : const {'/data': 'data'},
-            canMutate: mutate,
-          ),
-          throwsUnsupportedError,
-        );
-      }
-    });
-
     test('binds the Preview2 insecure-seed function name', () {
       const source = '''
 package wasi-test:host;

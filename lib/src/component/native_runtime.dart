@@ -29,6 +29,8 @@ import 'wit_adapter.dart';
 import 'resource_table.dart';
 import 'resource_trap.dart';
 
+export '../wasm/store.dart' show WasmStore, WasmLimitError;
+
 final _coreStartKey = Object();
 
 /// A Component Model link or execution error.

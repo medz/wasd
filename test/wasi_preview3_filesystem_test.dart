@@ -3,31 +3,11 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wasd/src/component/async_values.dart';
 import 'package:wasd/src/host/filesystem.dart';
-import 'package:wasd/src/component/resource_table.dart';
 import 'package:wasd/src/wasi/preview3/filesystem.dart';
-import 'package:wasd/src/wasi/preview3/native/default_hosts_stub.dart'
-    as portable;
 import 'package:wasd/src/component/model.dart';
 
 void main() {
   group('WASIPreview3FilesystemHost', () {
-    test('reports portable preopen and mutation requirements', () {
-      expect(
-        () => portable.createDefaultPreview3FilesystemHost(
-          preopens: const <String, String>{},
-          canMutate: true,
-          table: ComponentResourceTable(),
-        ),
-        throwsA(
-          isA<UnsupportedError>().having(
-            (error) => error.toString(),
-            'message',
-            contains('preopens and mutation support require dart:io'),
-          ),
-        ),
-      );
-    });
-
     test('enforces descriptor flags and official symlink resolution', () async {
       final directory = WASIFilesystemDirectory(
         canMutate: true,

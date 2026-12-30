@@ -1,6 +1,8 @@
 import '../../component/host.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
+import '../../host/portable.dart'
+    if (dart.library.io) '../../host/native/capabilities.dart';
 import '../../host/random.dart';
 import '../../host/sockets.dart';
 import '../../host/stdio.dart';
@@ -14,9 +16,10 @@ import 'http.dart';
 import 'io.dart';
 import 'poll.dart';
 import 'sockets.dart';
-import 'native/default_hosts_stub.dart'
-    if (dart.library.io) 'native/default_hosts.dart'
-    as native_defaults;
+import 'http.dart'
+    if (dart.library.io) 'native/http.dart'
+    as transport
+    show systemHttpHost;
 
 /// WASI 0.2 host for component commands and HTTP proxies.
 final class WASIPreview2ComponentHost extends WASIComponentHost {
@@ -27,7 +30,7 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
   ///
   /// Grant [network] access explicitly. Injected hosts and [resolveAddresses]
   /// are independent capabilities supplied by the embedder.
-  WASIPreview2ComponentHost({
+  factory WASIPreview2ComponentHost({
     ComponentHost? componentHost,
     int? maxHandles,
     Set<WASINetworkAccess> network = const {},
@@ -52,244 +55,143 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
     bool? terminalStdout,
     bool? terminalStderr,
     WASIAddressResolver? resolveAddresses,
-  }) : _cliHostOverride = cliHost,
-       _cliArgs = List<String>.unmodifiable(args),
-       _cliEnv = Map<String, String>.unmodifiable(env),
-       _cliInitialCwd = initialCwd,
-       _cliStdinData = List<int>.unmodifiable(stdinData),
-       _cliStdout = stdout,
-       _cliStderr = stderr,
-       _cliTerminalStdin = terminalStdin,
-       _cliTerminalStdout = terminalStdout,
-       _cliTerminalStderr = terminalStderr,
-       _filesystemPreopens = Map<String, String>.unmodifiable(preopens),
-       _filesystemCanMutatePreopens = canMutatePreopens,
-       _network = Set.unmodifiable(network),
-       _resolveAddresses = resolveAddresses,
-       _clocksHostOverride = clocksHost,
-       _errorHostOverride = errorHost,
-       _filesystemHostOverride = filesystemHost,
-       _httpHostOverride = httpHost,
-       _pollHostOverride = pollHost,
-       _randomHost = randomHost ?? WASIRandomHost(),
-       _socketsHostOverride = socketsHost,
-       _streamsHostOverride =
-           streamsHost ??
-           cliHost?.streamsHost ??
-           filesystemHost?.streamsHost ??
-           socketsHost?.streamsHost ??
-           httpHost?.streamsHost,
-       super(
-         WASIComponentProfile.preview2,
-         _resolvePreview2ComponentHost(
-           maxHandles: maxHandles,
-           componentHost: componentHost,
-           cliHost: cliHost,
-           clocksHost: clocksHost,
-           errorHost: errorHost,
-           filesystemHost: filesystemHost,
-           httpHost: httpHost,
-           pollHost: pollHost,
-           socketsHost: socketsHost,
-           streamsHost: streamsHost,
-         ),
-       );
+  }) {
+    final shared = _shared({
+      'streamsHost': streamsHost,
+      'cliHost': cliHost?.streamsHost,
+      'filesystemHost': filesystemHost?.streamsHost,
+      'socketsHost': socketsHost?.streamsHost,
+      'httpHost': httpHost?.streamsHost,
+    });
+    final poll = _shared({
+      'pollHost': pollHost,
+      'clocksHost': clocksHost?.pollHost,
+      'streamsHost': shared?.pollHost,
+    });
+    final host = resolveComponentHost(componentHost, maxHandles, {
+      if (shared != null) 'streamsHost': shared.table,
+      if (poll != null) 'pollHost': poll.table,
+      if (errorHost != null) 'errorHost': errorHost.table,
+    });
+    final streams = resolveStreamsHost(shared, host.table, poll, errorHost);
+    final sockets =
+        socketsHost == null && network.contains(WASINetworkAccess.sockets)
+        ? systemSockets(allowListen: false)
+        : null;
+    return WASIPreview2ComponentHost._(
+      host,
+      streamsHost: streams,
+      randomHost: randomHost ?? WASIRandomHost(),
+      clocksHost:
+          clocksHost ?? WASIPreview2ClocksHost(pollHost: streams.pollHost),
+      cliHost:
+          cliHost ??
+          WASIPreview2CliHost(
+            streamsHost: streams,
+            args: args,
+            env: env,
+            initialCwd: initialCwd,
+            stdinData: stdinData,
+            stdout: stdout,
+            stderr: stderr,
+            terminalStdin: terminalStdin ?? isNativeStdinTerminal(),
+            terminalStdout: terminalStdout ?? isNativeStdoutTerminal(),
+            terminalStderr: terminalStderr ?? isNativeStderrTerminal(),
+          ),
+      filesystemHost:
+          filesystemHost ??
+          WASIPreview2FilesystemHost(
+            streamsHost: streams,
+            preopens: systemPreopens(preopens, canMutate: canMutatePreopens),
+          ),
+      socketsHost:
+          socketsHost ??
+          WASIPreview2SocketsHost(
+            streamsHost: streams,
+            resolveAddresses: resolveAddresses ?? sockets?.resolve,
+            backend: sockets?.backend,
+          ),
+      httpHost:
+          httpHost ??
+          (network.contains(WASINetworkAccess.http)
+              ? transport.systemHttpHost
+              : WASIPreview2HttpHost.new)(streamsHost: streams),
+      ownsHttpHost: httpHost == null,
+    );
+  }
 
-  final WASIPreview2CliHost? _cliHostOverride;
-  final List<String> _cliArgs;
-  final Map<String, String> _cliEnv;
-  final String? _cliInitialCwd;
-  final List<int> _cliStdinData;
-  final WASIPreview2OutputStream? _cliStdout;
-  final WASIPreview2OutputStream? _cliStderr;
-  final bool? _cliTerminalStdin;
-  final bool? _cliTerminalStdout;
-  final bool? _cliTerminalStderr;
-  final Map<String, String> _filesystemPreopens;
-  final bool _filesystemCanMutatePreopens;
-  final Set<WASINetworkAccess> _network;
-  final WASIAddressResolver? _resolveAddresses;
-  final WASIPreview2ClocksHost? _clocksHostOverride;
-  final WASIPreview2IoErrorHost? _errorHostOverride;
-  final WASIPreview2FilesystemHost? _filesystemHostOverride;
-  final WASIPreview2HttpHost? _httpHostOverride;
-  final WASIPreview2PollHost? _pollHostOverride;
-  final WASIRandomHost _randomHost;
-  final WASIPreview2SocketsHost? _socketsHostOverride;
-  final WASIPreview2StreamsHost? _streamsHostOverride;
-  late final WASIPreview2PollHost _pollHost =
-      _clocksHostOverride?.pollHost ??
-      _streamsHostOverride?.pollHost ??
-      _socketsHostOverride?.pollHost ??
-      _httpHostOverride?.pollHost ??
-      _pollHostOverride ??
-      WASIPreview2PollHost(table: componentHost.table);
-  late final WASIPreview2IoErrorHost _errorHost =
-      _streamsHostOverride?.errorHost ??
-      _socketsHostOverride?.streamsHost.errorHost ??
-      _httpHostOverride?.streamsHost.errorHost ??
-      _errorHostOverride ??
-      WASIPreview2IoErrorHost(table: componentHost.table);
-  late final WASIPreview2StreamsHost _streamsHost =
-      _streamsHostOverride ??
-      WASIPreview2StreamsHost(
-        table: componentHost.table,
-        pollHost: _pollHost,
-        errorHost: _errorHost,
-      );
-  late final WASIPreview2ClocksHost _clocksHost =
-      _clocksHostOverride ?? WASIPreview2ClocksHost(pollHost: _pollHost);
-  late final WASIPreview2CliHost _cliHost =
-      _cliHostOverride ??
-      WASIPreview2CliHost(
-        streamsHost: _streamsHost,
-        args: _cliArgs,
-        env: _cliEnv,
-        initialCwd: _cliInitialCwd,
-        stdinData: _cliStdinData,
-        stdout: _cliStdout,
-        stderr: _cliStderr,
-        terminalStdin: _cliTerminalStdin ?? isNativeStdinTerminal(),
-        terminalStdout: _cliTerminalStdout ?? isNativeStdoutTerminal(),
-        terminalStderr: _cliTerminalStderr ?? isNativeStderrTerminal(),
-      );
-  late final WASIPreview2FilesystemHost _filesystemHost =
-      _filesystemHostOverride ??
-      native_defaults.createDefaultPreview2FilesystemHost(
-        preopens: _filesystemPreopens,
-        canMutate: _filesystemCanMutatePreopens,
-        streamsHost: _streamsHost,
-      );
-  late final WASIPreview2SocketsHost _socketsHost =
-      _socketsHostOverride ??
-      (_network.contains(WASINetworkAccess.sockets)
-          ? native_defaults.createDefaultPreview2SocketsHost
-          : WASIPreview2SocketsHost.new)(
-        pollHost: _pollHost,
-        streamsHost: _streamsHost,
-        resolveAddresses: _resolveAddresses,
-      );
-  WASIPreview2HttpHost? _ownedHttpHost;
-  WASIPreview2HttpHost get _httpHost =>
-      _httpHostOverride ??
-      (_ownedHttpHost ??= (_network.contains(WASINetworkAccess.http)
-          ? native_defaults.createDefaultPreview2HttpHost
-          : WASIPreview2HttpHost
-                .new)(pollHost: _pollHost, streamsHost: _streamsHost));
+  WASIPreview2ComponentHost._(
+    ComponentHost host, {
+    required this.streamsHost,
+    required this.randomHost,
+    required this.clocksHost,
+    required this.cliHost,
+    required this.filesystemHost,
+    required this.socketsHost,
+    required this.httpHost,
+    required bool ownsHttpHost,
+  }) : _ownsHttpHost = ownsHttpHost,
+       super(WASIComponentProfile.preview2, host);
+
+  final bool _ownsHttpHost;
+
+  /// Randomness provider.
+  final WASIRandomHost randomHost;
+
+  /// System and monotonic clocks.
+  final WASIPreview2ClocksHost clocksHost;
+
+  /// Error resources shared by all streams.
+  WASIPreview2IoErrorHost get errorHost => streamsHost.errorHost;
+
+  /// Pollables shared by clocks, sockets and streams.
+  WASIPreview2PollHost get pollHost => streamsHost.pollHost;
+
+  /// Shared input and output resources.
+  final WASIPreview2StreamsHost streamsHost;
+
+  /// Process arguments, environment and stdio.
+  final WASIPreview2CliHost cliHost;
+
+  /// Guest filesystem and preopens.
+  final WASIPreview2FilesystemHost filesystemHost;
+
+  /// Resolver and socket operations.
+  final WASIPreview2SocketsHost socketsHost;
+
+  /// HTTP types and client operations.
+  final WASIPreview2HttpHost httpHost;
 
   /// Closes the built-in HTTP client, leaving injected hosts caller-owned.
   @override
-  void close({bool force = false}) => _ownedHttpHost?.close(force: force);
-
-  /// Random host state for standard `wasi:random` imports.
-  WASIRandomHost get randomHost => _randomHost;
-
-  /// Clocks host state for standard `wasi:clocks` imports.
-  WASIPreview2ClocksHost get clocksHost => _clocksHost;
-
-  /// Error host state for standard `wasi:io/error` imports.
-  WASIPreview2IoErrorHost get errorHost => _errorHost;
-
-  /// Poll host state for standard `wasi:io/poll` imports.
-  WASIPreview2PollHost get pollHost => _pollHost;
-
-  /// Streams host state for standard `wasi:io/streams` imports.
-  WASIPreview2StreamsHost get streamsHost => _streamsHost;
-
-  /// CLI host state and stdio resources for standard `wasi:cli` imports.
-  WASIPreview2CliHost get cliHost => _cliHost;
-
-  /// Filesystem host state for standard `wasi:filesystem` imports.
-  WASIPreview2FilesystemHost get filesystemHost => _filesystemHost;
-
-  /// Sockets host state for standard `wasi:sockets` imports.
-  WASIPreview2SocketsHost get socketsHost => _socketsHost;
-
-  /// HTTP host state for standard `wasi:http` imports.
-  WASIPreview2HttpHost get httpHost => _httpHost;
+  void close({bool force = false}) {
+    if (_ownsHttpHost) httpHost.close(force: force);
+  }
 
   /// Standard Preview2 WIT import callbacks implemented by this host.
   @override
   late final Map<String, WitAdapterCallback> standardImports =
       versionedImports(preview2Versions, {
-        ..._randomHost.imports(preview2Versions.last),
-        ..._clocksHost.imports,
-        ..._cliHost.stdioImports,
-        ..._filesystemHost.imports,
-        ..._socketsHost.imports,
-        ..._httpHost.imports,
+        ...randomHost.imports(preview2Versions.last),
+        ...clocksHost.imports,
+        ...cliHost.stdioImports,
+        ...filesystemHost.imports,
+        ...socketsHost.imports,
+        ...httpHost.imports,
       });
 }
 
-ComponentHost _resolvePreview2ComponentHost({
-  required ComponentHost? componentHost,
-  required int? maxHandles,
-  required WASIPreview2CliHost? cliHost,
-  required WASIPreview2ClocksHost? clocksHost,
-  required WASIPreview2IoErrorHost? errorHost,
-  required WASIPreview2FilesystemHost? filesystemHost,
-  required WASIPreview2HttpHost? httpHost,
-  required WASIPreview2PollHost? pollHost,
-  required WASIPreview2SocketsHost? socketsHost,
-  required WASIPreview2StreamsHost? streamsHost,
-}) {
-  final streamHosts = <_NamedHost<WASIPreview2StreamsHost>>[
-    if (streamsHost != null) (name: 'streamsHost', value: streamsHost),
-    if (cliHost != null) (name: 'cliHost', value: cliHost.streamsHost),
-    if (filesystemHost != null)
-      (name: 'filesystemHost', value: filesystemHost.streamsHost),
-    if (socketsHost != null)
-      (name: 'socketsHost', value: socketsHost.streamsHost),
-    if (httpHost != null) (name: 'httpHost', value: httpHost.streamsHost),
-  ];
-  _requireIdenticalHosts(streamHosts, 'Preview2 streams host');
-
-  final pollHosts = <_NamedHost<WASIPreview2PollHost>>[
-    if (pollHost != null) (name: 'pollHost', value: pollHost),
-    if (clocksHost != null) (name: 'clocksHost', value: clocksHost.pollHost),
-    for (final streamHost in streamHosts)
-      (name: streamHost.name, value: streamHost.value.pollHost),
-    if (socketsHost != null) (name: 'socketsHost', value: socketsHost.pollHost),
-    if (httpHost != null) (name: 'httpHost', value: httpHost.pollHost),
-  ];
-  _requireIdenticalHosts(pollHosts, 'Preview2 poll host');
-
-  final errorHosts = <_NamedHost<WASIPreview2IoErrorHost>>[
-    if (errorHost != null) (name: 'errorHost', value: errorHost),
-    for (final streamHost in streamHosts)
-      (name: streamHost.name, value: streamHost.value.errorHost),
-  ];
-  _requireIdenticalHosts(errorHosts, 'Preview2 error host');
-
-  return resolveComponentHost(componentHost, maxHandles, {
-    for (final stream in streamHosts) stream.name: stream.value.table,
-    for (final poll in pollHosts) poll.name: poll.value.table,
-    for (final error in errorHosts) error.name: error.value.table,
-    if (filesystemHost != null) 'filesystemHost': filesystemHost.table,
-    if (socketsHost != null) 'socketsHost': socketsHost.table,
-    if (httpHost != null) 'httpHost': httpHost.table,
-  });
-}
-
-typedef _NamedHost<T extends Object> = ({String name, T value});
-
-void _requireIdenticalHosts<T extends Object>(
-  List<_NamedHost<T>> hosts,
-  String description,
-) {
-  if (hosts.isEmpty) {
-    return;
-  }
-  final expected = hosts.first.value;
-  for (final host in hosts.skip(1)) {
-    if (!identical(host.value, expected)) {
-      throw ArgumentError.value(
-        host.value,
-        host.name,
-        'must share the same $description as ${hosts.first.name}',
-      );
+T? _shared<T extends Object>(Map<String, T?> candidates) {
+  T? shared;
+  for (final entry in candidates.entries) {
+    final value = entry.value;
+    if (value == null) continue;
+    shared ??= value;
+    if (!identical(shared, value)) {
+      throw ArgumentError.value(value, entry.key, 'must share the same $T');
     }
   }
+  return shared;
 }
 
 /// Internal standard-contract access to this host's resource identities.

@@ -10,7 +10,7 @@ import 'io.dart';
 import 'poll.dart';
 
 /// WASI 0.2 `wasi:sockets` host imports.
-base class WASIPreview2SocketsHost {
+final class WASIPreview2SocketsHost {
   /// Creates a sockets host backed by [table] or [pollHost].
   WASIPreview2SocketsHost({
     ComponentResourceTable? table,
@@ -18,44 +18,23 @@ base class WASIPreview2SocketsHost {
     WASIPreview2StreamsHost? streamsHost,
     WASIAddressResolver? resolveAddresses,
     WASISocketsBackend? backend,
-  }) : this._resolved(
-         _resolveSocketsHostParts(table, pollHost, streamsHost),
-         resolveAddresses: resolveAddresses,
-         backend: backend,
-       );
+  }) : streamsHost = resolveStreamsHost(streamsHost, table, pollHost),
+       _resolveAddresses = resolveAddresses ?? localAddresses,
+       backend = backend ?? const WASIUnsupportedSocketsBackend();
 
-  WASIPreview2SocketsHost._resolved(
-    _ResolvedSocketsHostParts parts, {
-    WASIAddressResolver? resolveAddresses,
-    WASISocketsBackend? backend,
-  }) : this._(
-         table: parts.table,
-         pollHost: parts.pollHost,
-         streamsHost: parts.streamsHost,
-         resolveAddresses: resolveAddresses ?? localAddresses,
-         backend: backend ?? const WASIUnsupportedSocketsBackend(),
-       );
+  /// Component resource table that owns socket resources.
+  ComponentResourceTable get table => streamsHost.table;
 
-  WASIPreview2SocketsHost._({
-    required this.table,
-    required this.pollHost,
-    required this.streamsHost,
-    required WASIAddressResolver resolveAddresses,
-    required WASISocketsBackend backend,
-  }) : _resolveAddresses = resolveAddresses,
-       _backend = backend;
-
-  /// Component resource table that owns sockets resources.
-  final ComponentResourceTable table;
-
-  /// Poll host used by sockets `subscribe` operations.
-  final WASIPreview2PollHost pollHost;
+  /// Poll host used by socket subscriptions.
+  WASIPreview2PollHost get pollHost => streamsHost.pollHost;
 
   /// Streams host used by connected TCP streams.
   final WASIPreview2StreamsHost streamsHost;
 
   final WASIAddressResolver _resolveAddresses;
-  final WASISocketsBackend _backend;
+
+  /// Transport selected by the host's socket grant or supplied by the embedder.
+  final WASISocketsBackend backend;
 
   late final ComponentResourceType<_Network> _networkType = table
       .defineType<_Network>('wasi:sockets/network@0.2.0.network');
@@ -340,7 +319,7 @@ base class WASIPreview2SocketsHost {
     if (socket.state != _TcpSocketState.unbound) {
       return _errorResult('invalid-state');
     }
-    final operation = _backend.startTcpBind(address);
+    final operation = backend.startTcpBind(address);
     final immediate = operation.resultOrNull;
     if (immediate != null && !immediate.isOk) {
       operation.dispose();
@@ -402,7 +381,7 @@ base class WASIPreview2SocketsHost {
     if (socket.networkId case final networkId? when networkId != network.id) {
       return _errorResult('invalid-argument');
     }
-    socket.pendingConnect = _backend.startTcpConnect(
+    socket.pendingConnect = backend.startTcpConnect(
       localAddress: socket.localAddress,
       remoteAddress: address,
       binding: socket.binding,
@@ -455,7 +434,7 @@ base class WASIPreview2SocketsHost {
     if (localAddress == null) {
       return _errorResult('invalid-state');
     }
-    socket.pendingListen = _backend.startTcpListen(
+    socket.pendingListen = backend.startTcpListen(
       localAddress: localAddress,
       backlog: socket.listenBacklog,
       binding: socket.binding,
@@ -589,7 +568,7 @@ base class WASIPreview2SocketsHost {
     if (socket.bound || socket.pendingBind != null) {
       return _errorResult('invalid-state');
     }
-    socket.pendingBind = _backend.startUdpBind(address);
+    socket.pendingBind = backend.startUdpBind(address);
     socket.pendingNetworkId = network.id;
     return wit.ok();
   }
@@ -889,7 +868,7 @@ base class WASIPreview2SocketsHost {
   ) {
     final socket = _tcpSocket(handle);
     if (socket == null) return _errorResult('invalid-argument');
-    if (_backend case WASISocketOptionsBackend(
+    if (backend case WASISocketOptionsBackend(
       supportsTcpSocketOptions: false,
     )) {
       return _errorResult('not-supported');
@@ -903,7 +882,7 @@ base class WASIPreview2SocketsHost {
   ) {
     final socket = _udpSocket(handle);
     if (socket == null) return _errorResult('invalid-argument');
-    if (_backend case WASISocketOptionsBackend(
+    if (backend case WASISocketOptionsBackend(
       supportsUdpSocketOptions: false,
     )) {
       return _errorResult('not-supported');
@@ -1045,66 +1024,6 @@ base class WASIPreview2SocketsHost {
       handle,
     );
   }
-}
-
-final class _ResolvedSocketsHostParts {
-  const _ResolvedSocketsHostParts({
-    required this.table,
-    required this.pollHost,
-    required this.streamsHost,
-  });
-
-  final ComponentResourceTable table;
-  final WASIPreview2PollHost pollHost;
-  final WASIPreview2StreamsHost streamsHost;
-}
-
-_ResolvedSocketsHostParts _resolveSocketsHostParts(
-  ComponentResourceTable? table,
-  WASIPreview2PollHost? pollHost,
-  WASIPreview2StreamsHost? streamsHost,
-) {
-  final resolvedTable =
-      table ??
-      pollHost?.table ??
-      streamsHost?.table ??
-      ComponentResourceTable();
-  if (pollHost != null && !identical(resolvedTable, pollHost.table)) {
-    throw ArgumentError.value(
-      pollHost,
-      'pollHost',
-      'must use the same component resource table as sockets',
-    );
-  }
-  if (streamsHost != null && !identical(resolvedTable, streamsHost.table)) {
-    throw ArgumentError.value(
-      streamsHost,
-      'streamsHost',
-      'must use the same component resource table as sockets',
-    );
-  }
-  final resolvedPollHost =
-      pollHost ??
-      streamsHost?.pollHost ??
-      WASIPreview2PollHost(table: resolvedTable);
-  if (streamsHost != null &&
-      !identical(resolvedPollHost, streamsHost.pollHost)) {
-    throw ArgumentError.value(
-      streamsHost,
-      'streamsHost',
-      'must use the same Preview2 poll host as sockets',
-    );
-  }
-  return _ResolvedSocketsHostParts(
-    table: resolvedTable,
-    pollHost: resolvedPollHost,
-    streamsHost:
-        streamsHost ??
-        WASIPreview2StreamsHost(
-          table: resolvedTable,
-          pollHost: resolvedPollHost,
-        ),
-  );
 }
 
 final class _Network {

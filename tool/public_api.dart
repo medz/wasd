@@ -5,7 +5,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
-/// Checks all three package entrypoints, including native-only signatures.
+/// Checks all package entrypoints, including the optional native adapters.
 Future<void> main(List<String> args) async {
   if (args.isNotEmpty && (args.length != 1 || args.single != '--update')) {
     stderr.writeln('Usage: dart run tool/public_api.dart [--update]');
@@ -28,31 +28,18 @@ Future<void> main(List<String> args) async {
 
     // Group re-exports by identity so each declaration appears only once.
     final exports = <Element, List<String>>{};
-    for (final name in ['wasd', 'wasm', 'component', 'wasi']) {
+    for (final name in ['wasd', 'wasm', 'component', 'wasi', 'wasi_io']) {
       final namespace = await symbols('package:wasd/$name.dart');
       for (final element in namespace.values) {
         (exports[element] ??= []).add(name);
       }
     }
     final declared = exports.keys.toSet();
-    final variants = <Element, Element>{};
-    // Resolve both sides before inspecting references between adapters.
-    for (final element in exports.keys) {
-      final uri = element.library!.uri.toString();
-      if (uri.endsWith('_stub.dart')) {
-        final native = await symbols(uri.replaceFirst('_stub.dart', '.dart'));
-        variants[element] = native[element.displayName]!;
-      }
-    }
-    declared.addAll(variants.values);
     final entries = <String>[];
     for (final MapEntry(key: element, value: libraries) in exports.entries) {
       final name = element.displayName;
       final prefix = '$name [${libraries.join(', ')}]';
       entries.add('$prefix\n${_signature(element, declared)}');
-      if (variants[element] case final native?) {
-        entries.add('$prefix (dart:io)\n${_signature(native, declared)}');
-      }
     }
     if (exitCode != 0) return;
     final snapshot = '${(entries..sort()).join('\n\n')}\n';
@@ -80,9 +67,7 @@ Future<void> main(List<String> args) async {
       exitCode = 1;
       return;
     }
-    stdout.writeln(
-      '${exports.length} public symbols, ${entries.length - exports.length} native variants.',
-    );
+    stdout.writeln('${exports.length} public symbols.');
   } finally {
     await contexts.dispose();
   }

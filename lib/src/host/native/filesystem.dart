@@ -15,7 +15,7 @@ import 'system_files.dart';
 import 'windows_file.dart';
 
 /// Opens the host directories granted to this guest.
-Map<String, WASIFilesystemDirectory> nativePreopens(
+Map<String, WASIFilesystemDirectory> systemPreopens(
   Map<String, String> preopens, {
   required bool canMutate,
 }) {

@@ -6,32 +6,10 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/component/async_values.dart';
-import 'package:wasd/src/component/resource_table.dart';
-import 'package:wasd/src/wasi/preview3/native/default_hosts_stub.dart'
-    as default_hosts_stub;
-import 'package:wasd/src/wasi/preview3/native/filesystem.dart';
+import 'package:wasd/wasi.dart';
 import 'package:wasd/src/component/model.dart';
 
 void main() {
-  test('portable default filesystem rejects native-only configuration', () {
-    expect(
-      () => default_hosts_stub.createDefaultPreview3FilesystemHost(
-        preopens: const <String, String>{'/': '/tmp'},
-        canMutate: false,
-        table: ComponentResourceTable(),
-      ),
-      throwsUnsupportedError,
-    );
-    expect(
-      () => default_hosts_stub.createDefaultPreview3FilesystemHost(
-        preopens: const <String, String>{},
-        canMutate: true,
-        table: ComponentResourceTable(),
-      ),
-      throwsUnsupportedError,
-    );
-  });
-
   test('sets fractional pre-epoch timestamps through POSIX timeval', () async {
     if (Platform.isWindows) {
       markTestSkipped('POSIX timeval semantics are not available on Windows.');
@@ -42,10 +20,9 @@ void main() {
     );
     addTearDown(() => directory.deleteSync(recursive: true));
     final file = File('${directory.path}/old.txt')..writeAsStringSync('old');
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
     final handle = _okHandle(
       await _open(host, root, 'old.txt', flags: _flags(['write'])),
@@ -83,10 +60,9 @@ void main() {
     addTearDown(() => directory.deleteSync(recursive: true));
     File('${directory.path}/source.txt').writeAsStringSync('source');
     final alias = File('${directory.path}/alias.txt');
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
     expect(
       (await _invoke(host, 'descriptor.link-at', [
@@ -167,10 +143,9 @@ void main() {
         ..writeAsStringSync('source');
       final alias = File('${directory.path}/alias.txt');
       final replacement = File('${directory.path}/replacement.txt');
-      final host = WASIPreview3NativeFilesystemHost(
-        preopens: {'/': directory.path},
-        canMutate: true,
-      );
+      final host = WASI
+          .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+          .filesystemHost;
       final root = await _preopen(host);
       expect(
         (await _invoke(host, 'descriptor.link-at', [
@@ -222,10 +197,9 @@ void main() {
       addTearDown(() => directory.deleteSync(recursive: true));
       final bytes = List<int>.generate(100000, (index) => index & 0xff);
       final file = File('${directory.path}/large.bin')..writeAsBytesSync(bytes);
-      final host = WASIPreview3NativeFilesystemHost(
-        preopens: {'/': directory.path},
-        canMutate: true,
-      );
+      final host = WASI
+          .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+          .filesystemHost;
       final root = await _preopen(host);
 
       final readHandle = _okHandle(
@@ -318,10 +292,9 @@ void main() {
     final directory = Directory.systemTemp.createTempSync('wasd-p3-paths-');
     addTearDown(() => directory.deleteSync(recursive: true));
     File('${directory.path}/a.txt').writeAsStringSync('a');
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
 
     expect(
@@ -399,10 +372,9 @@ void main() {
       expect(Process.runSync('chmod', ['400', readable.path]).exitCode, 0);
       expect(Process.runSync('chmod', ['200', writable.path]).exitCode, 0);
 
-      final host = WASIPreview3NativeFilesystemHost(
-        preopens: {'/': directory.path},
-        canMutate: true,
-      );
+      final host = WASI
+          .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+          .filesystemHost;
       final root = await _preopen(host);
       final readHandle = _okHandle(
         await _open(host, root, 'readable.cleanup', flags: _flags(['read'])),
@@ -490,10 +462,9 @@ void main() {
     addTearDown(() => directory.deleteSync(recursive: true));
     File('${directory.path}/metadata.cleanup').writeAsStringSync('metadata');
 
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
     final handle = _okHandle(
       await _open(
@@ -541,10 +512,9 @@ void main() {
     final path = '${directory.path}/opened.cleanup';
     final detachedPath = '${directory.path}/detached.cleanup';
     File(path).writeAsStringSync('abcdef');
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
     final opened = _okHandle(
       await _open(
@@ -676,10 +646,9 @@ void main() {
     );
     addTearDown(() => directory.deleteSync(recursive: true));
     File('${directory.path}/reused.cleanup').writeAsStringSync('original');
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
     final original = _okHandle(
       await _open(host, root, 'reused.cleanup', flags: _flags(['read'])),
@@ -738,10 +707,9 @@ void main() {
     File('${directory.path}/target.txt').writeAsStringSync('old');
     Directory('${directory.path}/old/sub').createSync(recursive: true);
     File('${directory.path}/old/sub/file.txt').writeAsStringSync('child');
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
     int? target;
     if (!Platform.isWindows) {
@@ -830,10 +798,9 @@ void main() {
     Directory('${directory.path}/held').createSync();
     Directory('${directory.path}/source').createSync();
     Directory('${directory.path}/target').createSync();
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
 
     final held = _okHandle(
@@ -893,10 +860,9 @@ void main() {
       if (!caseInsensitive) File(aliasPath).writeAsStringSync('lower');
       final renamed = File('${directory.path}/RenameCase.cleanup')
         ..writeAsStringSync('rename');
-      final host = WASIPreview3NativeFilesystemHost(
-        preopens: {'/': directory.path},
-        canMutate: true,
-      );
+      final host = WASI
+          .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+          .filesystemHost;
       final root = await _preopen(host);
 
       if (!caseInsensitive) {
@@ -991,10 +957,9 @@ void main() {
     final parent = Directory.systemTemp.createTempSync('wasd-p3-case-root-');
     addTearDown(() => parent.deleteSync(recursive: true));
     final directory = Directory('${parent.path}/123456')..createSync();
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
     File('${directory.path}/NumericCase.cleanup').writeAsStringSync('upper');
     final lowerPath = '${directory.path}/numericcase.cleanup';
@@ -1071,10 +1036,9 @@ void main() {
         isTrue,
       );
 
-      final host = WASIPreview3NativeFilesystemHost(
-        preopens: {'/': directory.path},
-        canMutate: false,
-      );
+      final host = WASI
+          .preview3(preopens: {'/': directory.path}, canMutatePreopens: false)
+          .filesystemHost;
       final root = await _preopen(host);
       File('${directory.path}/AlphaCase.cleanup').writeAsStringSync('upper');
       File('${directory.path}/alphaCase.cleanup').writeAsStringSync('lower');
@@ -1101,10 +1065,9 @@ void main() {
     final directory = Directory.systemTemp.createTempSync('wasd-p3-win-fs-');
     addTearDown(() => directory.deleteSync(recursive: true));
     File('${directory.path}/open.cleanup').writeAsStringSync('open');
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
     final handle = _okHandle(
       await _open(host, root, 'open.cleanup', flags: _flags(['read'])),
@@ -1132,10 +1095,9 @@ void main() {
     File('${directory.path}/a.txt').writeAsStringSync('a');
     Link('${directory.path}/parent.cleanup').createSync('..');
     Link('${directory.path}/file.cleanup').createSync('a.txt');
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
 
     expect(
@@ -1183,10 +1145,9 @@ void main() {
     File('${directory.path}/a.txt').writeAsStringSync('a');
     File('${directory.path}/exists.cleanup').writeAsStringSync('exists');
     File('${directory.path}/open.cleanup').writeAsStringSync('open');
-    final host = WASIPreview3NativeFilesystemHost(
-      preopens: {'/': directory.path},
-      canMutate: true,
-    );
+    final host = WASI
+        .preview3(preopens: {'/': directory.path}, canMutatePreopens: true)
+        .filesystemHost;
     final root = await _preopen(host);
     final readOnly = _okHandle(
       await _open(host, root, 'a.txt', flags: _flags(['read'])),
@@ -1380,7 +1341,7 @@ void main() {
 }
 
 Future<List<int>> _readDescriptor(
-  WASIPreview3NativeFilesystemHost host,
+  WASIPreview3FilesystemHost host,
   int handle,
 ) async {
   final read =
@@ -1403,12 +1364,12 @@ Future<List<int>> _readDescriptor(
 }
 
 Future<Object?> _invoke(
-  WASIPreview3NativeFilesystemHost host,
+  WASIPreview3FilesystemHost host,
   String function,
   List<Object?> args,
 ) async => await host.imports['wasi:filesystem/types@0.3.0.$function']!(args);
 
-Future<int> _preopen(WASIPreview3NativeFilesystemHost host) async {
+Future<int> _preopen(WASIPreview3FilesystemHost host) async {
   final directories =
       await host.imports['wasi:filesystem/preopens@0.3.0.get-directories']!(
             const <Object?>[],
@@ -1418,7 +1379,7 @@ Future<int> _preopen(WASIPreview3NativeFilesystemHost host) async {
 }
 
 Future<ComponentValueData> _open(
-  WASIPreview3NativeFilesystemHost host,
+  WASIPreview3FilesystemHost host,
   int root,
   String path, {
   ComponentValueData? openFlags,
@@ -1455,7 +1416,7 @@ String _errorLabel(ComponentValueData result) {
 }
 
 Future<List<String>> _descriptorFlags(
-  WASIPreview3NativeFilesystemHost host,
+  WASIPreview3FilesystemHost host,
   int handle,
 ) async {
   final result =

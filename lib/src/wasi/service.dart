@@ -1,7 +1,6 @@
 import '../component/model.dart';
 import '../component/native_runtime.dart';
 import '../host/http.dart';
-import '../wasm/store.dart';
 import 'component/versions.dart';
 import 'component_runner.dart';
 import 'exit.dart';

@@ -61,6 +61,10 @@ bool _allows(String source, String target) {
     return source.startsWith('src/host/native/');
   }
   if (target.startsWith('dart:')) return true;
+  if (source == 'wasi_io.dart') {
+    return target.startsWith('src/wasi/preview') &&
+        target.endsWith('/native/http.dart');
+  }
   if (source == 'wasd.dart') {
     return const {'wasm.dart', 'component.dart', 'wasi.dart'}.contains(target);
   }
@@ -70,17 +74,26 @@ bool _allows(String source, String target) {
   if (from == to) return true;
   return switch (from) {
     'component' => to == 'wasm',
-    'preview1' =>
-      to == 'wasm' || to == 'host' || target == 'src/wasi/exit.dart',
-    'preview2' || 'preview3' || 'bindings' =>
-      const {'component', 'host', 'bindings'}.contains(to) ||
-          target == 'src/wasi/exit.dart',
-    'wasi' => true,
+    'exit' => target == 'src/wasm/host_control_flow.dart',
+    'preview1' => const {'wasm', 'host', 'exit'}.contains(to),
+    'preview2' ||
+    'preview3' ||
+    'bindings' => const {'component', 'host', 'bindings', 'exit'}.contains(to),
+    'wasi' => const {
+      'component',
+      'host',
+      'bindings',
+      'preview1',
+      'preview2',
+      'preview3',
+      'exit',
+    }.contains(to),
     _ => false,
   };
 }
 
 String _layer(String path) => switch (path.split('/')) {
+  ['src', 'wasi', 'exit.dart'] => 'exit',
   ['src', 'wasi', 'component', ...] => 'bindings',
   ['src', 'wasi', final profile, ...] when profile.startsWith('preview') =>
     profile,

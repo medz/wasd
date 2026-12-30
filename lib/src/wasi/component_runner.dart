@@ -11,7 +11,6 @@ import 'preview2/component_host.dart';
 import 'preview2/io.dart';
 import 'preview3/cli.dart';
 import 'preview3/component_host.dart';
-import '../wasm/store.dart';
 import 'component/host.dart';
 
 /// Runs a command under the profile selected by the host.

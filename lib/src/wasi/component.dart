@@ -93,15 +93,7 @@ export 'preview2/io.dart'
         WASIPreview2IoErrorHost,
         WASIPreview2OutputStream,
         WASIPreview2StreamsHost;
-export 'preview2/native/filesystem_stub.dart'
-    if (dart.library.io) 'preview2/native/filesystem.dart'
-    show WASIPreview2NativeFilesystemHost;
-export 'preview2/native/http_stub.dart'
-    if (dart.library.io) 'preview2/native/http.dart'
-    show WASIPreview2NativeHttpHost;
-export 'preview2/native/sockets_stub.dart'
-    if (dart.library.io) 'preview2/native/sockets.dart'
-    show WASIPreview2NativeSocketsHost;
+
 export 'preview2/poll.dart' show WASIPreview2PollHost, WASIPreview2Pollable;
 export '../host/random.dart' show WASIRandomHost;
 export 'preview2/sockets.dart' show WASIPreview2SocketsHost;
@@ -117,13 +109,5 @@ export 'preview3/http.dart'
         WASIPreview3HttpRequest,
         WASIPreview3HttpResponse,
         WASIPreview3UnsupportedHttpBackend;
-export 'preview3/native/filesystem_stub.dart'
-    if (dart.library.io) 'preview3/native/filesystem.dart'
-    show WASIPreview3NativeFilesystemHost;
-export 'preview3/native/http_stub.dart'
-    if (dart.library.io) 'preview3/native/http.dart'
-    show WASIPreview3NativeHttpHost;
-export 'preview3/native/sockets_stub.dart'
-    if (dart.library.io) 'preview3/native/sockets.dart'
-    show WASIPreview3NativeSocketsHost;
+
 export 'preview3/sockets.dart' show WASIPreview3SocketsHost;

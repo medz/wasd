@@ -431,6 +431,44 @@ final class WASIPreview2OutputStream {
   }
 }
 
+/// All Preview2 interfaces sharing streams use the same poll and error handles.
+WASIPreview2StreamsHost resolveStreamsHost(
+  WASIPreview2StreamsHost? streams,
+  ComponentResourceTable? table, [
+  WASIPreview2PollHost? poll,
+  WASIPreview2IoErrorHost? errors,
+]) {
+  if (streams == null) {
+    return WASIPreview2StreamsHost(
+      table: table,
+      pollHost: poll,
+      errorHost: errors,
+    );
+  }
+  if (table != null && !identical(table, streams.table)) {
+    throw ArgumentError.value(
+      table,
+      'table',
+      'must match the stream resource table',
+    );
+  }
+  if (poll != null && !identical(poll, streams.pollHost)) {
+    throw ArgumentError.value(
+      poll,
+      'pollHost',
+      'must match the stream poll host',
+    );
+  }
+  if (errors != null && !identical(errors, streams.errorHost)) {
+    throw ArgumentError.value(
+      errors,
+      'errorHost',
+      'must match the stream error host',
+    );
+  }
+  return streams;
+}
+
 /// WASI 0.2 `wasi:io/streams` host imports.
 final class WASIPreview2StreamsHost {
   /// Creates a streams host backed by [table] or shared host tables.

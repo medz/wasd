@@ -1,6 +1,5 @@
 import '../component/native_runtime.dart';
 import '../component/model.dart';
-import '../wasm/store.dart';
 import 'component/versions.dart';
 import 'component_runner.dart';
 import 'preview2/component_host.dart';

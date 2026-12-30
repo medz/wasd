@@ -2,6 +2,8 @@ import '../../component/async_values.dart';
 import '../../component/host.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
+import '../../host/portable.dart'
+    if (dart.library.io) '../../host/native/capabilities.dart';
 import '../../host/random.dart';
 import '../../host/sockets.dart';
 import '../../host/stdio.dart';
@@ -13,9 +15,10 @@ import 'clocks.dart';
 import 'filesystem.dart';
 import 'http.dart';
 import 'sockets.dart';
-import 'native/default_hosts_stub.dart'
-    if (dart.library.io) 'native/default_hosts.dart'
-    as native_defaults;
+import 'http.dart'
+    if (dart.library.io) 'native/http.dart'
+    as transport
+    show systemHttpHost;
 
 /// WASI 0.3 host for component commands and HTTP services.
 final class WASIPreview3ComponentHost extends WASIComponentHost {
@@ -58,30 +61,10 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
       if (httpHost != null) 'httpHost': httpHost.table,
       if (socketsHost != null) 'socketsHost': socketsHost.table,
     });
-    final resolvedFilesystemHost =
-        filesystemHost ??
-        native_defaults.createDefaultPreview3FilesystemHost(
-          preopens: preopens,
-          canMutate: canMutatePreopens,
-          table: host.table,
-        );
-    final resolvedSocketsHost =
-        socketsHost ??
-        (network.contains(WASINetworkAccess.sockets)
-            ? native_defaults.createDefaultPreview3SocketsHost
-            : WASIPreview3SocketsHost.new)(
-          table: host.table,
-          resolveAddresses: resolveAddresses,
-        );
-    final resolvedHttpHost =
-        httpHost ??
-        (network.contains(WASINetworkAccess.http)
-            ? native_defaults.createDefaultPreview3HttpHost
-            : WASIPreview3HttpHost.new)(
-          table: host.table,
-          handlerBackend: handlerBackend,
-        );
-
+    final sockets =
+        socketsHost == null && network.contains(WASINetworkAccess.sockets)
+        ? systemSockets(allowListen: true)
+        : null;
     return WASIPreview3ComponentHost._(
       componentHost: host,
       randomHost: randomHost ?? WASIRandomHost(),
@@ -101,9 +84,27 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
             terminalStdout: terminalStdout ?? isNativeStdoutTerminal(),
             terminalStderr: terminalStderr ?? isNativeStderrTerminal(),
           ),
-      filesystemHost: resolvedFilesystemHost,
-      socketsHost: resolvedSocketsHost,
-      httpHost: resolvedHttpHost,
+      filesystemHost:
+          filesystemHost ??
+          WASIPreview3FilesystemHost(
+            table: host.table,
+            preopens: systemPreopens(preopens, canMutate: canMutatePreopens),
+          ),
+      socketsHost:
+          socketsHost ??
+          WASIPreview3SocketsHost(
+            table: host.table,
+            resolveAddresses: resolveAddresses ?? sockets?.resolve,
+            backend: sockets?.backend,
+          ),
+      httpHost:
+          httpHost ??
+          (network.contains(WASINetworkAccess.http)
+              ? transport.systemHttpHost
+              : WASIPreview3HttpHost.new)(
+            table: host.table,
+            handlerBackend: handlerBackend,
+          ),
       ownsHttpHost: httpHost == null,
     );
   }

@@ -30,6 +30,13 @@ flowchart TD
 | [wasi.dart](../lib/wasi.dart) | Select a host with `WASI.preview1()`, `WASI.preview2()` or `WASI.preview3()` and grant access to host services. |
 | [wasd.dart](../lib/wasd.dart) | Import all three entrypoints together. |
 
+For native applications that supply a `dart:io` client,
+[wasi_io.dart](../lib/wasi_io.dart) exports the two HTTP adapters.
+The portable entrypoints compile without `dart:io`. Both component
+profiles resolve preopens, DNS and sockets through the same host
+[capabilities](../lib/src/host/native/capabilities.dart). Injected
+backends take precedence over platform defaults.
+
 ## One execution path per binary format
 
 [Preview1](../lib/src/wasi/preview1/common/wasi.dart) binds Core functions.

@@ -8,7 +8,7 @@ import 'package:wasd/src/host/sockets.dart';
 import 'package:wasd/src/wasi/preview3/component_host.dart';
 import 'package:wasd/src/component/async_values.dart';
 import 'package:wasd/src/component/wit_document.dart';
-import 'package:wasd/src/wasi/preview3/native/sockets.dart';
+import 'package:wasd/wasi.dart' show WASI;
 import 'package:wasd/src/host/native/socket_options.dart';
 import 'package:wasd/src/wasi/preview3/sockets.dart';
 import 'package:wasd/src/component/model.dart';
@@ -1157,7 +1157,7 @@ void main() {
     test('native TCP connect drop cancels its ConnectionTask', () async {
       final overrides = TrackingSocketStartConnectOverrides();
       await io.IOOverrides.runWithIOOverrides(() async {
-        final host = WASIPreview3NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         final tcp = _createSocket(imports, tcp: true);
         final connect =
@@ -1180,7 +1180,7 @@ void main() {
         return;
       }
       await io.IOOverrides.runWithIOOverrides(() async {
-        final host = WASIPreview3NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         final tcp = _createSocket(imports, tcp: true);
         expect(
@@ -1447,7 +1447,7 @@ void main() {
     );
 
     test('native socket options preserve supported values before bind', () {
-      final host = WASIPreview3NativeSocketsHost();
+      final host = _nativeSockets();
       final imports = host.imports;
       final tcp = _createSocket(imports, tcp: true);
       final udp = _createSocket(imports, tcp: false);
@@ -1518,7 +1518,7 @@ void main() {
     });
 
     test('native rejects IPv6 metadata that dart:io cannot preserve', () {
-      final host = WASIPreview3NativeSocketsHost();
+      final host = _nativeSockets();
       final imports = host.imports;
       for (final (flowInfo, scopeId) in <(int, int)>[(1, 0), (0, 1)]) {
         final tcp = _createSocket(imports, tcp: true, family: 'ipv6');
@@ -1541,7 +1541,7 @@ void main() {
       addTearDown(server.close);
       final accepted = server.first;
 
-      final host = WASIPreview3NativeSocketsHost();
+      final host = _nativeSockets();
       final imports = host.imports;
       final tcp = _createSocket(imports, tcp: true);
       final udp = _createSocket(imports, tcp: false);
@@ -1619,7 +1619,7 @@ void main() {
     test(
       'native UDP bind awaits an OS reservation before connect returns',
       () async {
-        final host = WASIPreview3NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         final udp = _createSocket(imports, tcp: false);
         addTearDown(
@@ -1702,7 +1702,7 @@ void main() {
     test(
       'native TCP bind waits for listen and releases the listener on drop',
       () async {
-        final host = WASIPreview3NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         final tcp = _createSocket(imports, tcp: true);
         ComponentStream<int>? accepted;
@@ -1794,8 +1794,8 @@ void main() {
     test(
       'native TCP listener reservation is enforced across independent hosts',
       () async {
-        final first = WASIPreview3NativeSocketsHost();
-        final second = WASIPreview3NativeSocketsHost();
+        final first = _nativeSockets();
+        final second = _nativeSockets();
         final firstSocket = _createSocket(first.imports, tcp: true);
         final secondSocket = _createSocket(second.imports, tcp: true);
         ComponentStream<int>? accepted;
@@ -1854,7 +1854,7 @@ void main() {
       'native TCP receive lets a timer cancel a sustained transfer',
       () async {
         const totalBytes = 16 * 1024 * 1024;
-        final host = WASIPreview3NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         final server = _createSocket(imports, tcp: true);
         ComponentStream<int>? accepted;
@@ -1945,7 +1945,7 @@ void main() {
           await peers.cancel();
           await peer.close();
         });
-        final host = WASIPreview3NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         for (var iteration = 0; iteration < 12; iteration++) {
           final client = _createSocket(imports, tcp: true);
@@ -1995,7 +1995,7 @@ void main() {
     );
 
     test('native IPv6 TCP listener does not reserve the IPv4 port', () async {
-      final host = WASIPreview3NativeSocketsHost();
+      final host = _nativeSockets();
       final imports = host.imports;
       final server = _createSocket(imports, tcp: true, family: 'ipv6');
       ComponentStream<int>? accepted;
@@ -2046,7 +2046,7 @@ void main() {
     test(
       'native loopback TCP listens, connects, and half-closes',
       () async {
-        final host = WASIPreview3NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         final server = _createSocket(imports, tcp: true);
         final client = _createSocket(imports, tcp: true);
@@ -2177,7 +2177,7 @@ void main() {
     test(
       'native TCP listener resumes after its backlog queue drains',
       () async {
-        final host = WASIPreview3NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         final server = _createSocket(imports, tcp: true);
         expect(
@@ -2259,7 +2259,7 @@ void main() {
         });
         addTearDown(() => peerSubscription.cancel());
 
-        final host = WASIPreview3NativeSocketsHost();
+        final host = _nativeSockets();
         final imports = host.imports;
         final udp = _createSocket(imports, tcp: false);
         addTearDown(
@@ -2314,7 +2314,7 @@ void main() {
     );
 
     test('native IPv6 UDP ignores IPv4-mapped datagrams', () async {
-      final host = WASIPreview3NativeSocketsHost();
+      final host = _nativeSockets();
       final imports = host.imports;
       final udp = _createSocket(imports, tcp: false, family: 'ipv6');
       io.RawDatagramSocket? ipv4;
@@ -3047,3 +3047,6 @@ Future<void> _produceTcpBytes((int, int, SendPort) args) async {
     socket.destroy();
   }
 }
+
+WASIPreview3SocketsHost _nativeSockets() =>
+    WASI.preview3(network: const {WASINetworkAccess.sockets}).socketsHost;

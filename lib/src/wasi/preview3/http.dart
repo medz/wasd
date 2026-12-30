@@ -983,3 +983,6 @@ extension WASIPreview3HttpResourceTypes on WASIPreview3HttpHost {
         _ => null,
       };
 }
+
+/// On portable runtimes a grant alone cannot provide system HTTP.
+const systemHttpHost = WASIPreview3HttpHost.new;

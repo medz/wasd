@@ -1,13 +1,14 @@
+@TestOn('vm')
+library;
+
 import 'dart:async';
 import 'dart:io' as io;
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/component/async_values.dart';
-import 'package:wasd/src/component/model.dart';
-import 'package:wasd/src/host/http.dart';
-import 'package:wasd/src/wasi/preview3/http.dart';
-import 'package:wasd/src/wasi/preview3/native/http.dart';
+import 'package:wasd/component.dart';
+import 'package:wasd/wasi.dart';
+import 'package:wasd/wasi_io.dart';
 
 void main() {
   test(

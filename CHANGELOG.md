@@ -36,6 +36,12 @@
 
 ### Migration
 
+- Grant system directories with `preopens` and `canMutatePreopens`.
+  Grant sockets through `network: const {WASINetworkAccess.sockets}`.
+  The preview-specific native filesystem and socket subclasses have been
+  removed. For a custom `dart:io` HTTP client, import
+  `package:wasd/wasi_io.dart` alongside `package:wasd/wasi.dart`.
+  Portable applications can inject their own HTTP and socket backends.
 - Read `WASIPreview2HttpOutgoingBody.chunks` once to stream an upload.
   Its `bytes` getter returns buffered data only. Collect the stream explicitly
   if an application needs to keep a copy after sending it.

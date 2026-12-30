@@ -110,3 +110,6 @@ Future<void> _pipeResponseBody(
 }
 
 const String _trailersUnsupportedError = 'HTTP-protocol-error';
+
+/// Default adapter for a host with outgoing HTTP access.
+const systemHttpHost = WASIPreview2NativeHttpHost.new;

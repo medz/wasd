@@ -7,8 +7,8 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
-import 'package:wasd/src/wasi/preview2/native/http.dart' as native_http;
 import 'package:wasd/wasi.dart';
+import 'package:wasd/wasi_io.dart';
 
 void main() {
   test(
@@ -27,7 +27,7 @@ void main() {
           ]);
 
           final supplied = _RecordingHttpClient(_RecordingHttpClientRequest());
-          final http = native_http.WASIPreview2NativeHttpHost(client: supplied);
+          final http = WASIPreview2NativeHttpHost(client: supplied);
           WASI.preview2(httpHost: http).close(force: true);
           http.close(force: true);
           expect(supplied.closes, isEmpty);
@@ -45,7 +45,7 @@ void main() {
     'Preview2 native HTTP aborts Content-Length protocol failures',
     () async {
       final nativeRequest = _RecordingHttpClientRequest();
-      final host = native_http.WASIPreview2NativeHttpHost(
+      final host = WASIPreview2NativeHttpHost(
         client: _RecordingHttpClient(nativeRequest),
       );
       final request = _outgoingRequest(contentLength: '1');
@@ -65,7 +65,7 @@ void main() {
     final headerFailure = _RecordingHttpClientRequest(
       headerError: const io.HttpException('invalid header'),
     );
-    final headerHost = native_http.WASIPreview2NativeHttpHost(
+    final headerHost = WASIPreview2NativeHttpHost(
       client: _RecordingHttpClient(headerFailure),
     );
     final headerHandled = headerHost.backend.handle(
@@ -80,7 +80,7 @@ void main() {
     final closeFailure = _RecordingHttpClientRequest(
       closeError: StateError('close failed'),
     );
-    final closeHost = native_http.WASIPreview2NativeHttpHost(
+    final closeHost = WASIPreview2NativeHttpHost(
       client: _RecordingHttpClient(closeFailure),
     );
     final closeHandled = closeHost.backend.handle(_outgoingRequest(), null);
@@ -116,7 +116,7 @@ void main() {
   test('Preview2 native HTTP aborts requests opened after timeout', () async {
     final pendingRequest = Completer<io.HttpClientRequest>();
     final nativeRequest = _RecordingHttpClientRequest();
-    final host = native_http.WASIPreview2NativeHttpHost(
+    final host = WASIPreview2NativeHttpHost(
       client: _RecordingHttpClient(pendingRequest.future),
     );
     final options = WASIHttpRequestOptions()..connectTimeout = BigInt.zero;
@@ -315,7 +315,7 @@ void main() {
   test('Preview2 uploads await flush and release the sent body', () async {
     final gate = Completer<void>();
     final native = _RecordingHttpClientRequest(flushGate: gate);
-    final host = native_http.WASIPreview2NativeHttpHost(
+    final host = WASIPreview2NativeHttpHost(
       client: _RecordingHttpClient(native),
     );
     final request = _outgoingRequest(contentLength: '4');
@@ -357,7 +357,7 @@ void main() {
       final native = _RecordingHttpClientRequest();
       final client = _RecordingHttpClient(native);
       final host = io.HttpOverrides.runZoned(
-        () => native_http.WASIPreview2NativeHttpHost(),
+        () => WASIPreview2NativeHttpHost(),
         createHttpClient: (_) => client,
       );
       final request = _outgoingRequest();
@@ -383,7 +383,7 @@ void main() {
   });
 
   test('Preview2 stops accepting uploads when opening fails', () async {
-    final host = native_http.WASIPreview2NativeHttpHost(
+    final host = WASIPreview2NativeHttpHost(
       client: _RecordingHttpClient(
         Future<io.HttpClientRequest>.error(const io.SocketException('offline')),
       ),
@@ -557,7 +557,7 @@ world http-trailers-test {
 }
 ''';
     final nativeRequest = _RecordingHttpClientRequest();
-    final nativeHost = native_http.WASIPreview2NativeHttpHost(
+    final nativeHost = WASIPreview2NativeHttpHost(
       client: _RecordingHttpClient(nativeRequest),
     );
     final host = WASIPreview2ComponentHost(httpHost: nativeHost);
@@ -688,7 +688,7 @@ world http-trailers-test {
 }
 ''';
     final host = WASIPreview2ComponentHost(
-      httpHost: native_http.WASIPreview2NativeHttpHost(),
+      httpHost: WASIPreview2NativeHttpHost(),
     );
     final program = host.bindWitWorld(
       WitDocument.parse(source),
@@ -1105,7 +1105,7 @@ world http-trailers-test {
       ],
     );
     final host = WASIPreview2ComponentHost(
-      httpHost: native_http.WASIPreview2NativeHttpHost(
+      httpHost: WASIPreview2NativeHttpHost(
         client: _RecordingHttpClient(
           _RecordingHttpClientRequest(response: response),
         ),
@@ -1448,7 +1448,7 @@ world http-get-test {
 }
 ''';
   final host = WASIPreview2ComponentHost(
-    httpHost: native_http.WASIPreview2NativeHttpHost(client: client),
+    httpHost: WASIPreview2NativeHttpHost(client: client),
   );
   final program = host.bindWitWorld(
     WitDocument.parse(source),
@@ -1633,9 +1633,7 @@ world http-abandon-test {
   FutureOr<io.HttpClientRequest> request,
 ) {
   final host = WASIPreview2ComponentHost(
-    httpHost: native_http.WASIPreview2NativeHttpHost(
-      client: _RecordingHttpClient(request),
-    ),
+    httpHost: WASIPreview2NativeHttpHost(client: _RecordingHttpClient(request)),
   );
   return (host: host, program: _httpAbandonProgram(host));
 }

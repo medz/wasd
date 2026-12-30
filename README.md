@@ -283,6 +283,10 @@ Preview2 buffers data written before handoff. Once the transport takes
 queued data. Both native profiles pause response reads while the guest is
 catching up.
 
+To supply a `dart:io` client, import `package:wasd/wasi_io.dart` and
+pass `WASIPreview2NativeHttpHost(client: client)` or
+`WASIPreview3NativeHttpHost(client: client)` as `httpHost`.
+Use the regular WASI entrypoint for default clients and custom backends.
 Explicitly supplied hosts, resolvers and callbacks keep their own policies.
 Call `host.close()` when a component host is no longer needed. Use
 `host.close(force: true)` to abort active requests. Injected hosts and

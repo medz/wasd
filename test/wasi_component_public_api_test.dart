@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
-import 'package:wasd/wasm.dart' show WasmLimitError;
 
 import 'support/host_fs.dart';
 import 'support/public_api_sentinels.dart';
@@ -59,12 +58,24 @@ void main() {
       expect(preview3.componentHost.table.maxHandles, 1);
       final preview2 = WASI.preview2();
       addTearDown(preview2.close);
-      expect(preview2.socketsHost, isNot(isA<WASIPreview2NativeSocketsHost>()));
-      expect(preview2.httpHost, isNot(isA<WASIPreview2NativeHttpHost>()));
+      expect(
+        preview2.socketsHost.backend,
+        isA<WASIUnsupportedSocketsBackend>(),
+      );
+      expect(
+        preview2.httpHost.backend,
+        isA<WASIPreview2UnsupportedHttpBackend>(),
+      );
       expect(preview2.socketsHost.table, same(preview2.componentHost.table));
       expect(preview2.httpHost.table, same(preview2.componentHost.table));
-      expect(preview3.socketsHost, isNot(isA<WASIPreview3NativeSocketsHost>()));
-      expect(preview3.httpHost, isNot(isA<WASIPreview3NativeHttpHost>()));
+      expect(
+        preview3.socketsHost.backend,
+        isA<WASIUnsupportedSocketsBackend>(),
+      );
+      expect(
+        preview3.httpHost.clientBackend,
+        isA<WASIPreview3UnsupportedHttpBackend>(),
+      );
     });
 
     test('creates a complete Preview3 host through the WASI facade', () {
@@ -83,18 +94,14 @@ void main() {
       expect(host.filesystemHost.table, same(host.componentHost.table));
       expect(host.socketsHost.table, same(host.componentHost.table));
       expect(host.httpHost.table, same(host.componentHost.table));
-      if (hasDartIoRuntime) {
-        expect(host.filesystemHost, isA<WASIPreview3NativeFilesystemHost>());
-        expect(host.socketsHost, isA<WASIPreview3NativeSocketsHost>());
-        expect(host.httpHost, isA<WASIPreview3NativeHttpHost>());
-      } else {
-        expect(
-          host.filesystemHost,
-          isNot(isA<WASIPreview3NativeFilesystemHost>()),
-        );
-        expect(host.socketsHost, isNot(isA<WASIPreview3NativeSocketsHost>()));
-        expect(host.httpHost, isNot(isA<WASIPreview3NativeHttpHost>()));
-      }
+      expect(
+        host.socketsHost.backend is WASIUnsupportedSocketsBackend,
+        !hasDartIoRuntime,
+      );
+      expect(
+        host.httpHost.clientBackend is WASIPreview3UnsupportedHttpBackend,
+        !hasDartIoRuntime,
+      );
       addTearDown(host.close);
       expect(
         host.standardImports,
@@ -147,27 +154,21 @@ void main() {
       expect(WASIPreview3HttpHost(), isA<WASIPreview3HttpHost>());
     });
 
-    test('keeps the native Preview3 filesystem constructor portable', () {
-      final table = ComponentResourceTable();
-      if (hasDartIoRuntime) {
-        final host = WASIPreview3NativeFilesystemHost(
-          preopens: const <String, String>{},
-          table: table,
-        );
-
-        expect(host.table, same(table));
-        return;
-      }
-
-      expect(
-        () => WASIPreview3NativeFilesystemHost(
-          preopens: const <String, String>{},
-          table: table,
-        ),
-        throwsUnsupportedError,
-      );
-    });
-
+    if (!hasDartIoRuntime) {
+      test('portable hosts reject system directory grants at construction', () {
+        for (final mutate in [false, true]) {
+          final paths = mutate ? <String, String>{} : {'/data': 'data'};
+          expect(
+            () => WASI.preview2(preopens: paths, canMutatePreopens: mutate),
+            throwsUnsupportedError,
+          );
+          expect(
+            () => WASI.preview3(preopens: paths, canMutatePreopens: mutate),
+            throwsUnsupportedError,
+          );
+        }
+      });
+    }
     test('preopen lists stay atomic when the handle budget is too small', () {
       final table = ComponentResourceTable(maxHandles: 1);
       final preopens = {
@@ -645,29 +646,34 @@ world http-test {
       expect(host.componentHost.table.maxHandles, 2);
       final preview3 = WASI.preview3(network: const {WASINetworkAccess.http});
       addTearDown(preview3.close);
-      expect(host.httpHost, isNot(isA<WASIPreview2NativeHttpHost>()));
-      expect(preview3.socketsHost, isNot(isA<WASIPreview3NativeSocketsHost>()));
+      expect(host.httpHost.backend, isA<WASIPreview2UnsupportedHttpBackend>());
       expect(
-        host.socketsHost is WASIPreview2NativeSocketsHost,
-        hasDartIoRuntime,
+        preview3.socketsHost.backend,
+        isA<WASIUnsupportedSocketsBackend>(),
       );
-      expect(preview3.httpHost is WASIPreview3NativeHttpHost, hasDartIoRuntime);
+      expect(
+        host.socketsHost.backend is WASIUnsupportedSocketsBackend,
+        !hasDartIoRuntime,
+      );
+      expect(
+        preview3.httpHost.clientBackend is WASIPreview3UnsupportedHttpBackend,
+        !hasDartIoRuntime,
+      );
     });
 
-    test('creates authorized Preview2 native backends on Dart VM', () {
-      final host = WASIPreview2ComponentHost(
+    test('granted Preview2 backends share the same streams', () {
+      final host = WASI.preview2(
         network: const {WASINetworkAccess.sockets, WASINetworkAccess.http},
       );
-      if (!hasDartIoRuntime) {
-        expect(host.filesystemHost, isA<WASIPreview2FilesystemHost>());
-        expect(host.socketsHost, isA<WASIPreview2SocketsHost>());
-        expect(host.httpHost, isA<WASIPreview2HttpHost>());
-        return;
-      }
-
-      expect(host.filesystemHost, isA<WASIPreview2NativeFilesystemHost>());
-      expect(host.socketsHost, isA<WASIPreview2NativeSocketsHost>());
-      expect(host.httpHost, isA<WASIPreview2NativeHttpHost>());
+      addTearDown(host.close);
+      expect(
+        host.socketsHost.backend is WASIUnsupportedSocketsBackend,
+        !hasDartIoRuntime,
+      );
+      expect(
+        host.httpHost.backend is WASIPreview2UnsupportedHttpBackend,
+        !hasDartIoRuntime,
+      );
       expect(host.filesystemHost.streamsHost, same(host.streamsHost));
       expect(host.socketsHost.streamsHost, same(host.streamsHost));
       expect(host.httpHost.streamsHost, same(host.streamsHost));
@@ -746,9 +752,6 @@ world native-host-test {
               )
               as ComponentValueData;
 
-      expect(host.filesystemHost, isA<WASIPreview2NativeFilesystemHost>());
-      expect(host.socketsHost, isA<WASIPreview2NativeSocketsHost>());
-      expect(host.httpHost, isA<WASIPreview2NativeHttpHost>());
       expect(host.filesystemHost.streamsHost, same(host.streamsHost));
       expect(host.socketsHost.streamsHost, same(host.streamsHost));
       expect(host.httpHost.streamsHost, same(host.streamsHost));
@@ -801,8 +804,8 @@ world sockets-test {
 }
 ''';
       final document = WitDocument.parse(source);
-      final sockets = WASIPreview2NativeSocketsHost();
-      final host = WASIPreview2ComponentHost(socketsHost: sockets);
+      final host = WASI.preview2(network: const {WASINetworkAccess.sockets});
+      final sockets = host.socketsHost;
       final program = host.bindWitWorld(document, worldName: 'sockets-test');
       final network =
           program.invokeImport(
@@ -854,11 +857,11 @@ world filesystem-test {
 }
 ''';
       final document = WitDocument.parse(source);
-      final filesystem = WASIPreview2NativeFilesystemHost(
+      final host = WASI.preview2(
         preopens: {'/': temp.path},
-        canMutate: true,
+        canMutatePreopens: true,
       );
-      final host = WASIPreview2ComponentHost(filesystemHost: filesystem);
+      final filesystem = host.filesystemHost;
       final program = host.bindWitWorld(document, worldName: 'filesystem-test');
       final directories =
           program.invokeImport(
@@ -978,10 +981,8 @@ world filesystem-test {
 ''';
       final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost(
-        filesystemHost: WASIPreview2NativeFilesystemHost(
-          preopens: {'/': temp.path},
-          canMutate: true,
-        ),
+        preopens: {'/': temp.path},
+        canMutatePreopens: true,
       );
       final program = host.bindWitWorld(document, worldName: 'filesystem-test');
       final directories =
@@ -1140,10 +1141,8 @@ world filesystem-test {
 ''';
       final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost(
-        filesystemHost: WASIPreview2NativeFilesystemHost(
-          preopens: {'/': temp.path},
-          canMutate: true,
-        ),
+        preopens: {'/': temp.path},
+        canMutatePreopens: true,
       );
       final program = host.bindWitWorld(document, worldName: 'filesystem-test');
       final directories =
@@ -1259,10 +1258,8 @@ world filesystem-test {
 ''';
       final document = WitDocument.parse(source);
       final host = WASIPreview2ComponentHost(
-        filesystemHost: WASIPreview2NativeFilesystemHost(
-          preopens: {'/': temp.path},
-          canMutate: true,
-        ),
+        preopens: {'/': temp.path},
+        canMutatePreopens: true,
       );
       final program = host.bindWitWorld(document, worldName: 'filesystem-test');
       final directories =
@@ -1597,11 +1594,7 @@ world filesystem-test {
 }
 ''';
         final document = WitDocument.parse(source);
-        final host = WASIPreview3ComponentHost(
-          filesystemHost: WASIPreview3NativeFilesystemHost(
-            preopens: {'/': temp.path},
-          ),
-        );
+        final host = WASIPreview3ComponentHost(preopens: {'/': temp.path});
         final program = host.bindWitWorld(
           document,
           worldName: 'filesystem-test',
@@ -1673,10 +1666,8 @@ world filesystem-test {
 ''';
       final document = WitDocument.parse(source);
       final host = WASIPreview3ComponentHost(
-        filesystemHost: WASIPreview3NativeFilesystemHost(
-          preopens: {'/': temp.path},
-          canMutate: true,
-        ),
+        preopens: {'/': temp.path},
+        canMutatePreopens: true,
       );
       final program = host.bindWitWorld(document, worldName: 'filesystem-test');
       final directories =
@@ -1822,10 +1813,8 @@ world filesystem-test {
 ''';
       final document = WitDocument.parse(source);
       final host = WASIPreview3ComponentHost(
-        filesystemHost: WASIPreview3NativeFilesystemHost(
-          preopens: {'/': temp.path},
-          canMutate: true,
-        ),
+        preopens: {'/': temp.path},
+        canMutatePreopens: true,
       );
       final program = host.bindWitWorld(document, worldName: 'filesystem-test');
       final directories =
@@ -1935,10 +1924,8 @@ world filesystem-test {
 ''';
       final document = WitDocument.parse(source);
       final host = WASIPreview3ComponentHost(
-        filesystemHost: WASIPreview3NativeFilesystemHost(
-          preopens: {'/': temp.path},
-          canMutate: true,
-        ),
+        preopens: {'/': temp.path},
+        canMutatePreopens: true,
       );
       final program = host.bindWitWorld(document, worldName: 'filesystem-test');
       final directories =
