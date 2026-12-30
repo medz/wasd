@@ -1996,10 +1996,9 @@ final class WasmStore
   int? get remainingFuel
 
 WebAssembly [wasd, wasm]
-abstract interface class WebAssembly
-  WebAssembly()
-  abstract Instance get instance
-  abstract Module get module
+final class WebAssembly
+  final Instance instance
+  final Module module
   static Future<Instance> instantiateModule(Module module, [Imports imports = const {}])
   static Future<Module> compile(ByteBuffer bytes)
   static Future<Module> compileStreaming(Stream<List<int>> source)

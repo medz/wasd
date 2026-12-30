@@ -99,14 +99,14 @@ wasm.Exports _createExports(
   return result;
 }
 
-bool hasAsyncBindings(wasm.Imports imports) => imports.values.any(
+bool _hasAsyncBindings(wasm.Imports imports) => imports.values.any(
   (bindings) => bindings.values.any(
     (value) => value is wasm.FunctionImportExportValue && _isAsync(value.ref),
   ),
 );
 
 bool hasAsyncHostImports(wasm.Module module, wasm.Imports imports) {
-  if (!hasAsyncBindings(imports)) return false;
+  if (!_hasAsyncBindings(imports)) return false;
   return wasm.Module.imports(module).any((descriptor) {
     if (descriptor.kind != wasm.ImportExportKind.function) return false;
     final binding = imports[descriptor.module]?[descriptor.name];

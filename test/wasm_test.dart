@@ -963,21 +963,39 @@ void main() {
       expect(module, isA<Module>());
     });
 
-    test('chunked stream works correctly', () async {
-      final half = _wasmBytes.length ~/ 2;
-      final stream = Stream.fromIterable([
-        _wasmBytes.sublist(0, half).toList(),
-        _wasmBytes.sublist(half).toList(),
-      ]);
-      final module = await WebAssembly.compileStreaming(stream);
+    test('the producer can reuse a buffer after each chunk', () async {
+      Stream<Uint8List> chunks() async* {
+        final buffer = Uint8List(1);
+        for (final byte in _wasmBytes) {
+          buffer[0] = byte;
+          yield buffer;
+        }
+      }
+
+      final module = await WebAssembly.compileStreaming(chunks());
       expect(Module.exports(module), hasLength(2));
     });
+
+    test(
+      'a source failure cancels the stream and preserves the error',
+      () async {
+        final error = StateError('read failed');
+        final source = StreamController<List<int>>()..addError(error);
+        addTearDown(source.close);
+        await expectLater(
+          WebAssembly.compileStreaming(source.stream),
+          throwsA(same(error)),
+        );
+        expect(source.hasListener, isFalse);
+      },
+    );
   });
 
   group('WebAssembly.instantiateStreaming', () {
-    test('instantiates from a stream', () async {
-      final stream = Stream.value(_wasmBytes.toList());
-      final result = await WebAssembly.instantiateStreaming(stream);
+    test('instantiates only the selected bytes of a single view', () async {
+      final padded = Uint8List(_wasmBytes.length + 2)..setAll(1, _wasmBytes);
+      final view = Uint8List.sublistView(padded, 1, padded.length - 1);
+      final result = await WebAssembly.instantiateStreaming(Stream.value(view));
       expect(result.instance.exports.containsKey('add'), isTrue);
     });
   });

@@ -10,21 +10,10 @@ import '../native/module.dart' as interpreter;
 import '../native/instance.dart' as interpreter;
 import '../../instance.dart' as wasm;
 import '../../module.dart' as wasm;
-import '../../webassembly.dart' as wasm;
 import 'errors.dart' as js_errors;
 import 'instance.dart' as js_instance;
 import 'module.dart' as js_module;
 import 'export_metadata.dart';
-
-class WebAssembly implements wasm.WebAssembly {
-  WebAssembly(this.module, this.instance);
-
-  @override
-  final wasm.Module module;
-
-  @override
-  final wasm.Instance instance;
-}
 
 Future<wasm.Module> compile(ByteBuffer bytes) async {
   try {
@@ -39,62 +28,47 @@ Future<wasm.Module> compile(ByteBuffer bytes) async {
 }
 
 Future<wasm.Module> compileStreaming(Stream<List<int>> source) async {
-  try {
-    final metadata = ExportMetadataCollector();
-    return js_module.Module.fromHost(
-      await _jsCompileStreaming(_streamToResponse(source, metadata)).toDart,
-      metadata.finish(),
-    );
-  } catch (e, st) {
-    js_errors.translateJsError(e, st);
-  }
-}
+  final metadata = ExportMetadataCollector();
+  late final StreamSubscription<Uint8List> subscription;
+  AsyncError? failure;
 
-Future<wasm.WebAssembly> instantiate(
-  ByteBuffer bytes, [
-  wasm.Imports imports = const {},
-]) async {
-  if (js_instance.hasAsyncBindings(imports)) {
-    final module = await compile(bytes);
-    return WebAssembly(module, await instantiateModule(module, imports));
+  void start(_JSReadableStreamController controller) {
+    subscription = source
+        .map(Uint8List.fromList)
+        .listen(
+          (bytes) {
+            metadata.add(bytes);
+            controller.enqueue(bytes.toJS);
+            if (controller.desiredSize <= 0) subscription.pause();
+          },
+          onError: (Object error, StackTrace stack) {
+            // A browser may replace the original error with a network failure.
+            failure = AsyncError(error, stack);
+            controller.error();
+          },
+          cancelOnError: true,
+          onDone: () => controller.close(),
+        );
   }
-  try {
-    final metadata = js_module.snapshotExportMetadata(bytes);
-    final result = await _jsInstantiateBytes(
-      bytes.toJS,
-      js_instance.createImportObject(imports),
-    ).toDart;
-    final module = js_module.Module.fromHost(result.module, metadata);
-    return WebAssembly(
-      module,
-      js_instance.Instance.fromHost(module, result.instance),
-    );
-  } catch (e, st) {
-    js_errors.translateJsError(e, st);
-  }
-}
 
-Future<wasm.WebAssembly> instantiateStreaming(
-  Stream<List<int>> source, [
-  wasm.Imports imports = const {},
-]) async {
-  if (js_instance.hasAsyncBindings(imports)) {
-    final module = await compileStreaming(source);
-    return WebAssembly(module, await instantiateModule(module, imports));
-  }
+  final stream = JSReadableStream(
+    JSObject()
+      ..['start'] = start.toJS
+      ..['pull'] = ((JSAny? _) => subscription.resume()).toJS
+      ..['cancel'] = ((JSAny? _) => subscription.cancel().toJS).toJS,
+  );
+  final headers = JSObject()..['Content-Type'] = 'application/wasm'.toJS;
+  final response = JSResponse(stream, JSObject()..['headers'] = headers);
   try {
-    final metadata = ExportMetadataCollector();
-    final result = await _jsInstantiateStreaming(
-      _streamToResponse(source, metadata),
-      js_instance.createImportObject(imports),
-    ).toDart;
-    final module = js_module.Module.fromHost(result.module, metadata.finish());
-    return WebAssembly(
-      module,
-      js_instance.Instance.fromHost(module, result.instance),
-    );
-  } catch (e, st) {
-    js_errors.translateJsError(e, st);
+    final host = await _jsCompileStreaming(response).toDart;
+    return js_module.Module.fromHost(host, metadata.finish());
+  } catch (error, stack) {
+    if (failure case AsyncError(:final error, :final stackTrace)) {
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    js_errors.translateJsError(error, stack);
+  } finally {
+    await subscription.cancel();
   }
 }
 
@@ -123,47 +97,6 @@ Future<wasm.Instance> instantiateModule(
 
 bool validate(ByteBuffer bytes) => _jsValidate(bytes.toJS);
 
-/// Creates a JS [Response] backed by a [ReadableStream] fed from [source].
-///
-/// This allows [WebAssembly.compileStreaming] / [instantiateStreaming] to
-/// start processing bytes as they arrive rather than waiting for the full
-/// payload.
-JSResponse _streamToResponse(
-  Stream<List<int>> source,
-  ExportMetadataCollector metadata,
-) {
-  StreamSubscription<List<int>>? subscription;
-  _JSReadableStreamController? controller;
-
-  void start(JSAny? ctrl) {
-    controller = ctrl as _JSReadableStreamController;
-    subscription = source.listen(
-      (chunk) {
-        final bytes = chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
-        metadata.add(bytes);
-        controller!.enqueue(bytes.toJS);
-      },
-      onError: (e) => controller?.error(e.toString().toJS),
-      onDone: () => controller?.close(),
-    );
-  }
-
-  void cancel(JSAny? _) => subscription?.cancel();
-
-  final underlyingSource = JSObject();
-  underlyingSource['start'] = start.toJS;
-  underlyingSource['cancel'] = cancel.toJS;
-  final stream = JSReadableStream(underlyingSource);
-
-  final headers = JSObject();
-  headers['Content-Type'] = 'application/wasm'.toJS;
-  final init = JSObject();
-  init['headers'] = headers;
-  return JSResponse(stream, init);
-}
-
-// ── JS interop declarations ───────────────────────────────────────────────────
-
 @JS('WebAssembly.compile')
 external JSPromise<js_module.JSImportModule> _jsCompile(JSArrayBuffer bytes);
 
@@ -176,27 +109,10 @@ external JSPromise<js_module.JSImportModule> _jsCompileStreaming(
 external bool _jsValidate(JSArrayBuffer bytes);
 
 @JS('WebAssembly.instantiate')
-external JSPromise<_JSInstantiatedSource> _jsInstantiateBytes(
-  JSArrayBuffer bytes, [
-  JSObject? importObject,
-]);
-
-@JS('WebAssembly.instantiate')
 external JSPromise<js_instance.JSImportInstance> _jsInstantiateModule(
   js_module.JSImportModule module, [
   JSObject? importObject,
 ]);
-
-@JS('WebAssembly.instantiateStreaming')
-external JSPromise<_JSInstantiatedSource> _jsInstantiateStreaming(
-  JSObject response, [
-  JSObject? importObject,
-]);
-
-extension type _JSInstantiatedSource._(JSObject _) implements JSObject {
-  external js_module.JSImportModule get module;
-  external js_instance.JSImportInstance get instance;
-}
 
 @JS('ReadableStream')
 extension type JSReadableStream._(JSObject _) implements JSObject {
@@ -209,6 +125,7 @@ extension type JSResponse._(JSObject _) implements JSObject {
 }
 
 extension type _JSReadableStreamController._(JSObject _) implements JSObject {
+  external double get desiredSize;
   external void enqueue(JSAny? chunk);
   external void close();
   external void error([JSAny? reason]);

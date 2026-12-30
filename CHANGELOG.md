@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Streaming compilation and instantiation accept slices and reusable input
+  buffers. A read failure cancels the subscription and propagates the
+  original error on the VM, Node.js and browsers.
+
 - Core linking keeps the module and field names together as a pair. Global
   imports share one typed binding for storage, mutability and reference types.
 
@@ -59,6 +63,10 @@
 
 ### Migration
 
+- `WebAssembly` is now a final result type. Use `WebAssembly.instantiate` or
+  `WebAssembly.instantiateStreaming` to obtain the compiled module and its
+  instance. Code that previously implemented `WebAssembly` can accept
+  `Module` and `Instance` directly.
 - Remove the `features` argument from `Component.decode`. Embedded modules use
   a fixed Core configuration. `WasmFeatureSet` and `WasmFeatureProfile` have
   been removed. Pass a set of `CoreFeature` values to `Module.interpreted`.

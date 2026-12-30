@@ -10,10 +10,13 @@ class Module implements wasm.Module {
   Module.fromValidated(this.compiled, this._customSections);
 
   Module(ByteBuffer bytes, {Set<CoreFeature> features = const {}})
+    : this.fromBytes(bytes.asUint8List(), features: features);
+
+  Module.fromBytes(Uint8List bytes, {Set<CoreFeature> features = const {}})
     : _customSections = {} {
     try {
       final decoded = native_ir.WasmModule.decode(
-        bytes.asUint8List(),
+        bytes,
         features: features,
         customSections: _customSections,
       );

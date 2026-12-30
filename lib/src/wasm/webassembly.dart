@@ -7,18 +7,24 @@ import 'backend/native/webassembly.dart'
 import 'instance.dart';
 import 'module.dart';
 
-/// Minimal WebAssembly facade interface.
-abstract interface class WebAssembly {
-  /// Instantiated module instance.
-  Instance get instance;
+/// A compiled [module] and the [instance] linked from it.
+final class WebAssembly {
+  const WebAssembly._(this.module, this.instance);
 
-  /// Compiled module object used for [instance].
-  Module get module;
+  /// Compiled module, reusable for additional instances.
+  final Module module;
+
+  /// The instance created with the supplied imports.
+  final Instance instance;
 
   /// Compiles raw [bytes] into a [Module].
   static Future<Module> compile(ByteBuffer bytes) => backend.compile(bytes);
 
-  /// Compiles binary stream [source] into a [Module].
+  /// Compiles the bytes delivered by [source] into a [Module].
+  ///
+  /// Each event contributes only its visible byte range. A producer may reuse
+  /// a buffer after the event is consumed. A read error stops compilation and
+  /// is propagated to the caller.
   static Future<Module> compileStreaming(Stream<List<int>> source) =>
       backend.compileStreaming(source);
 
@@ -26,13 +32,21 @@ abstract interface class WebAssembly {
   static Future<WebAssembly> instantiate(
     ByteBuffer bytes, [
     Imports imports = const {},
-  ]) => backend.instantiate(bytes, imports);
+  ]) => _link(compile(bytes), imports);
 
-  /// Instantiates WebAssembly from binary stream [source].
+  /// Compiles [source] with [compileStreaming] and links the resulting module.
   static Future<WebAssembly> instantiateStreaming(
     Stream<List<int>> source, [
     Imports imports = const {},
-  ]) => backend.instantiateStreaming(source, imports);
+  ]) => _link(compileStreaming(source), imports);
+
+  static Future<WebAssembly> _link(
+    Future<Module> compiled,
+    Imports imports,
+  ) async {
+    final module = await compiled;
+    return WebAssembly._(module, await instantiateModule(module, imports));
+  }
 
   /// Instantiates a precompiled [module] and returns an [Instance].
   static Future<Instance> instantiateModule(
