@@ -18,6 +18,11 @@ Each kind has its own binding table. A global keeps its declaring types,
 mutability and storage together. Binding the same global under two keys
 intentionally shares storage.
 
+The [JavaScript adapter](../lib/src/wasm/backend/js/instance.dart) builds
+its import object from the module's declarations. Both levels have a null
+prototype, so a name such as `toString` requires an explicit binding.
+The callback receives the actual argument list, including trailing nulls.
+
 A function exported from a linked module retains its original reference.
 The [type relation](../lib/src/wasm/backend/native/interpreter/type_relation.dart)
 checks its declaration against the import, including recursive groups and

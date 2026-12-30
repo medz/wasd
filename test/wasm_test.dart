@@ -397,6 +397,46 @@ void main() {
     WasmFunction function(Instance instance, String name) =>
         (instance.exports[name]! as FunctionImportExportValue).ref;
 
+    test('host imports receive every argument including trailing nulls', () {
+      // run calls host.receive with i32 values 1..17 and a null externref.
+      final bytes = base64Decode(
+        'AGFzbQEAAAABGwJgEn9/f39/f39/f39/f39/f39/bwF/YAABfwIQAQRob3N0B3JlY2VpdmUAAAMCAQEHBwEDcnVuAAEKKgEoAEEBQQJBA0EEQQVBBkEHQQhBCUEKQQtBDEENQQ5BD0EQQRHQbxAACwARBG5hbWUBCgEAB3JlY2VpdmU=',
+      );
+      late List<Object?> received;
+      final instance = Instance(Module(bytes.buffer), {
+        'host': {
+          'receive': ImportExportKind.function((args) {
+            received = args;
+            return args.length;
+          }),
+        },
+      });
+      expect(function(instance, 'run')([]), 18);
+      expect(received, [for (var i = 1; i <= 17; i++) i, null]);
+    });
+
+    test('only declared import names can provide host functions', () {
+      // (import "env" "toString" (func (result i32))) (export "run" (func 0))
+      final module = Module(
+        base64Decode(
+          'AGFzbQEAAAABBQFgAAF/AhABA2Vudgh0b1N0cmluZwAABwcBA3J1bgAA',
+        ).buffer,
+      );
+      expect(
+        () => Instance(module, const {'env': {}}),
+        throwsA(isA<LinkError>()),
+      );
+      final instance = Instance(module, {
+        'env': {
+          'toString': ImportExportKind.function((_) => 42),
+          'unused': ImportExportKind.memory(
+            WasmStore().memory(const MemoryDescriptor(initial: 0)),
+          ),
+        },
+      });
+      expect(function(instance, 'run')([]), 42);
+    });
+
     for (final creation in ['Instance', 'bytes', 'module', 'streaming']) {
       test('awaits pending typed host results through $creation', () async {
         final pending = Completer<int>();

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import '../../errors.dart' as wasm;
 import '../../global.dart' as wasm;
 import '../../instance.dart' as wasm;
 import '../../module.dart' as wasm;
@@ -20,14 +21,11 @@ import 'value_codec.dart' as codec;
 
 class Instance implements wasm.Instance {
   factory Instance(wasm.Module module, [wasm.Imports imports = const {}]) {
-    final asynchronous = hasAsyncHostImports(module, imports);
+    final bindings = linkImports(module, imports);
     return Instance.fromHost(
       module,
-      _instantiate(
-        (module as js_module.Module).host,
-        createImportObject(imports, asynchronous: asynchronous),
-      ),
-      asynchronous: asynchronous,
+      _instantiate((module as js_module.Module).host, bindings.object),
+      asynchronous: bindings.asynchronous,
     );
   }
 
@@ -99,27 +97,33 @@ wasm.Exports _createExports(
   return result;
 }
 
-bool _hasAsyncBindings(wasm.Imports imports) => imports.values.any(
-  (bindings) => bindings.values.any(
-    (value) => value is wasm.FunctionImportExportValue && _isAsync(value.ref),
-  ),
-);
-
-bool hasAsyncHostImports(wasm.Module module, wasm.Imports imports) {
-  if (!_hasAsyncBindings(imports)) return false;
-  return wasm.Module.imports(module).any((descriptor) {
-    if (descriptor.kind != wasm.ImportExportKind.function) return false;
-    final binding = imports[descriptor.module]?[descriptor.name];
-    return binding is wasm.FunctionImportExportValue && _isAsync(binding.ref);
-  });
-}
-
 // A synchronous function inferred as Never is also a subtype of Future<...>.
 bool _isAsync(wasm.WasmFunction function) =>
     function is Future<Object?> Function(List<Object?>) &&
     function is! Never Function(List<Object?>);
 
-JSObject createImportObject(wasm.Imports imports, {bool asynchronous = false}) {
+/// Select bindings before converting them. Unused entries may belong to a
+/// different backend, and cannot turn a synchronous module into an async one.
+({JSObject object, bool asynchronous}) linkImports(
+  wasm.Module module,
+  wasm.Imports imports,
+) {
+  final selected = <String, wasm.ModuleImports>{};
+  var asynchronous = false;
+  for (final descriptor in wasm.Module.imports(module)) {
+    final binding = imports[descriptor.module]?[descriptor.name];
+    if (binding == null) {
+      throw wasm.LinkError(
+        'Missing import "${descriptor.module}"."${descriptor.name}".',
+      );
+    }
+    (selected[descriptor.module] ??= {})[descriptor.name] = binding;
+    if (descriptor.kind == wasm.ImportExportKind.function &&
+        binding is wasm.FunctionImportExportValue &&
+        _isAsync(binding.ref)) {
+      asynchronous = true;
+    }
+  }
   if (asynchronous &&
       (_suspendingConstructor == null ||
           _promisingConstructor == null ||
@@ -129,19 +133,20 @@ JSObject createImportObject(wasm.Imports imports, {bool asynchronous = false}) {
       'WebAssembly.promising and WebAssembly.JSTag.',
     );
   }
-  final root = JSObject();
-  for (final moduleEntry in imports.entries) {
-    final moduleObject = JSObject();
-    for (final importEntry in moduleEntry.value.entries) {
-      moduleObject[importEntry.key] = _encodeImport(
-        importEntry.value,
-        asynchronous,
-      );
+  // Module and field names are literal strings, including Object properties.
+  final root = _dictionary(null);
+  for (final entry in selected.entries) {
+    final namespace = _dictionary(null);
+    for (final field in entry.value.entries) {
+      namespace[field.key] = _encodeImport(field.value, asynchronous);
     }
-    root[moduleEntry.key] = moduleObject;
+    root[entry.key] = namespace;
   }
-  return root;
+  return (object: root, asynchronous: asynchronous);
 }
+
+@JS('Object.create')
+external JSObject _dictionary(JSAny? prototype);
 
 JSAny? _encodeImport(wasm.ImportValue value, bool asynchronous) =>
     switch (value) {
@@ -199,43 +204,13 @@ wasm.WasmFunction _wrapFunction(JSFunction jsFunc) => (List<Object?> args) {
   }
 };
 
-/// Converts a [wasm.WasmFunction] host function to a [JSFunction] for use as
-/// a WebAssembly import.
-///
-/// WebAssembly calls the import with exactly N positional arguments matching
-/// the wasm function type. Our bridge has a fixed 8-param signature; the extra
-/// params arrive as JS `undefined` (Dart `null`). Trailing nulls are trimmed
-/// to recover the actual argument list.
-///
-/// Limitation: this heuristic is incorrect for host functions whose final
-/// parameter is a nullable reference type (externref / funcref). Numeric types
-/// (i32, i64, f32, f64) are always non-null and are unaffected.
+// The apply trap receives the exact argument list, including trailing null
+// references. Dart's fixed-arity JS callbacks cannot distinguish omitted
+// arguments from explicit nulls.
 JSAny _hostFuncToJS(wasm.WasmFunction hostFn, bool asynchronous) {
   final suspending = asynchronous && _isAsync(hostFn);
-  JSAny? bridge([
-    JSAny? a,
-    JSAny? b,
-    JSAny? c,
-    JSAny? d,
-    JSAny? e,
-    JSAny? f,
-    JSAny? g,
-    JSAny? h,
-    JSAny? i,
-    JSAny? j,
-    JSAny? k,
-    JSAny? l,
-    JSAny? m,
-    JSAny? n,
-    JSAny? o,
-    JSAny? p,
-  ]) {
-    final all = [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p];
-    final last = all.lastIndexWhere((x) => x != null);
-    final args = all
-        .sublist(0, last + 1)
-        .map(_decodeHostArg)
-        .toList(growable: false);
+  JSAny? apply(JSFunction target, JSAny? receiver, JSArray<JSAny?> values) {
+    final args = values.toDart.map(_decodeHostArg).toList(growable: false);
     try {
       final result = hostFn(args);
       if (result is Future) {
@@ -255,7 +230,14 @@ JSAny _hostFuncToJS(wasm.WasmFunction hostFn, bool asynchronous) {
     }
   }
 
-  return suspending ? _JSSuspending(bridge.toJS) : bridge.toJS;
+  final trap = apply.toJS;
+  final bridge = _Callable(trap, JSObject()..['apply'] = trap);
+  return suspending ? _JSSuspending(bridge) : bridge;
+}
+
+@JS('Proxy')
+extension type _Callable._(JSFunction _) implements JSFunction {
+  external factory _Callable(JSFunction target, JSObject handler);
 }
 
 JSPromise<JSAny?> _hostPromise(Future<Object?> future) => JSPromise<JSAny?>(

@@ -1,5 +1,9 @@
 ## Unreleased
 
+- JavaScript host callbacks receive every declared argument, including
+  trailing null references. Linking converts only requested imports and
+  treats module and field names as literal strings.
+
 - Streaming compilation and instantiation accept slices and reusable input
   buffers. A read failure cancels the subscription and propagates the
   original error on the VM, Node.js and browsers.

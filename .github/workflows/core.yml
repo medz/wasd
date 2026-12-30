@@ -143,12 +143,12 @@ jobs:
       - run: dart test -p chrome test/wasi_component_wit_test.dart test/wasi_component_wit_adapter_runtime_test.dart test/wasi_component_adapter_plan_test.dart test/wasi_component_value_memory_test.dart
       - run: dart test -p node test/wasi_test.dart
       - run: dart test -p chrome test/wasi_test.dart
-      - name: Check Dart-to-Wasm byte transfers and streaming compilation
+      - name: Check dart2wasm streaming, byte transfers and host imports
         run: >-
           dart test -p chrome -c dart2wasm
           test/wasm_test.dart test/wasm_exception_test.dart
           test/wasi_test.dart test/wasi_component_public_api_test.dart
-          test/wasi_component_profiles_test.dart --name 'Streaming|random|short reads'
+          test/wasi_component_profiles_test.dart --name 'Streaming|random|short reads|trailing nulls|declared import names'
       - run: >-
           dart test -p node -p chrome
           test/wasi_preview3_clocks_test.dart

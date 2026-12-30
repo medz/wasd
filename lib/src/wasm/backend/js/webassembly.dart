@@ -79,16 +79,16 @@ Future<wasm.Instance> instantiateModule(
   if (module is interpreter.Module) {
     return interpreter.Instance(module, imports);
   }
+  final bindings = js_instance.linkImports(module, imports);
   try {
-    final asynchronous = js_instance.hasAsyncHostImports(module, imports);
     final jsInstance = await _jsInstantiateModule(
       (module as js_module.Module).host,
-      js_instance.createImportObject(imports, asynchronous: asynchronous),
+      bindings.object,
     ).toDart;
     return js_instance.Instance.fromHost(
       module,
       jsInstance,
-      asynchronous: asynchronous,
+      asynchronous: bindings.asynchronous,
     );
   } catch (e, st) {
     js_instance.translateAsyncError(e, st);
