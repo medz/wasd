@@ -1208,6 +1208,8 @@ void main() {
     Link('${temp.path}/dangling.txt').createSync('missing.txt');
     Link('${temp.path}/chain.txt').createSync('dangling.txt');
     Link('${temp.path}/self.txt').createSync('self.txt');
+    Link('${temp.path}/cycle-a').createSync('cycle-b');
+    Link('${temp.path}/cycle-b').createSync('cycle-a');
     final directoryTarget = Directory('${temp.path}/dir')..createSync();
     File('${directoryTarget.path}/child.txt').writeAsStringSync('child');
     Link('${temp.path}/dir_link').createSync('dir');
@@ -1399,26 +1401,30 @@ void main() {
       _errnoNoent,
     );
 
-    final selfPath = utf8.encode('self.txt');
-    bytes.setAll(pathPtr, selfPath);
-    expect(
-      pathOpen.ref([
-        3,
-        1,
-        pathPtr,
-        selfPath.length,
-        0,
-        _rightFdRead,
-        0,
-        0,
-        openedFdPtr,
-      ]),
-      _errnoLoop,
-    );
-    expect(
-      pathFilestatGet.ref([3, 1, pathPtr, selfPath.length, filestatPtr]),
-      _errnoLoop,
-    );
+    for (final name in ['self.txt', 'cycle-a']) {
+      final path = utf8.encode(name);
+      bytes.setAll(pathPtr, path);
+      expect(
+        pathOpen.ref([
+          3,
+          1,
+          pathPtr,
+          path.length,
+          0,
+          _rightFdRead,
+          0,
+          0,
+          openedFdPtr,
+        ]),
+        _errnoLoop,
+        reason: name,
+      );
+      expect(
+        pathFilestatGet.ref([3, 1, pathPtr, path.length, filestatPtr]),
+        _errnoLoop,
+        reason: name,
+      );
+    }
   });
 
   test('native root host preopens permit contained symlink targets', () async {

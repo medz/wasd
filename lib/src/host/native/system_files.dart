@@ -207,6 +207,7 @@ WASIFilesystemError? nativeFileError(int? errorCode) {
       145 => WASIFilesystemError.notEmpty,
       206 => WASIFilesystemError.nameTooLong,
       267 => WASIFilesystemError.notDirectory,
+      1921 => WASIFilesystemError.loop, // ERROR_CANT_RESOLVE_FILENAME
       _ => null,
     };
   }
