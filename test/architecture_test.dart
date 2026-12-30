@@ -50,26 +50,17 @@ Iterable<String> _dependencies(CompilationUnit unit, String source) sync* {
 }
 
 bool _allows(String source, String target) {
-  if (target.startsWith('dart:') || target.startsWith('package:ffi/')) {
-    if (_layer(source) == 'preview1' &&
-        (target == 'dart:io' || target.startsWith('dart:js'))) {
-      return false;
-    }
-    if (target == 'dart:io' && source.endsWith('/native/sockets.dart')) {
-      return _layer(source) == 'host';
-    }
-    if (target == 'dart:ffi' ||
-        target.startsWith('package:ffi/') ||
-        target == 'dart:isolate') {
-      return !const {
-        'preview1',
-        'preview2',
-        'preview3',
-        'bindings',
-      }.contains(_layer(source));
-    }
-    return true;
+  if (target.startsWith('dart:js')) {
+    return source.startsWith('src/host/js/') ||
+        source.startsWith('src/wasm/backend/js/');
   }
+  if (target == 'dart:io' ||
+      target == 'dart:ffi' ||
+      target == 'dart:isolate' ||
+      target.startsWith('package:ffi/')) {
+    return source.startsWith('src/host/native/');
+  }
+  if (target.startsWith('dart:')) return true;
   if (source == 'wasd.dart') {
     return const {'wasm.dart', 'component.dart', 'wasi.dart'}.contains(target);
   }

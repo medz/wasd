@@ -66,7 +66,7 @@ WASIPreview2InputStream fileInputStream(
 
 /// Forwards output to a sink with no additional capture buffer.
 WASIPreview2OutputStream forwardOutput(
-  String? Function(Uint8List bytes) write, [
+  FutureOr<String?> Function(Uint8List bytes) write, [
   void Function()? release,
 ]) => WASIPreview2OutputStream._forward(write).._release = release;
 
@@ -208,6 +208,25 @@ final class WASIPreview2InputStream {
   void _notifyReadable() {
     _readable?.complete();
     _readable = null;
+  }
+}
+
+/// An HTTP reader has exclusive use of the stream until the body is finished.
+/// Dropping an unfinished body abandons the transfer. Finishing it drains the
+/// transport without buffering more body data while trailers are outstanding.
+final class HttpInput {
+  /// Pollable view of the current chunk.
+  final stream = WASIPreview2InputStream();
+  bool _skip = false;
+
+  /// Backpressure applies only while the guest can still read the body.
+  Future<void> accept(List<int> chunk) =>
+      _skip ? Future.value() : stream._accept(chunk);
+
+  /// Releases a pending write, including when the stream was never taken.
+  void discard() {
+    _skip = true;
+    stream._discard();
   }
 }
 

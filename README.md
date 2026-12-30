@@ -277,6 +277,12 @@ table keeps its own handle limit. If you also specify `maxHandles`, it must matc
 | `maxHandles: 256` | Up to 256 live component resource handles shared across the host |
 
 An HTTP service can accept requests supplied by Dart without outbound access.
+On native hosts, start the outgoing request before writing a large body.
+Preview2 buffers data written before handoff. Once the transport takes
+`body.chunks`, each write waits for capacity and `body.bytes` contains only
+queued data. Both native profiles pause response reads while the guest is
+catching up.
+
 Explicitly supplied hosts, resolvers and callbacks keep their own policies.
 Call `host.close()` when a component host is no longer needed. Use
 `host.close(force: true)` to abort active requests. Injected hosts and

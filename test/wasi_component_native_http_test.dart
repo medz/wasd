@@ -260,13 +260,141 @@ void main() {
 
       await Future<void>.delayed(const Duration(milliseconds: 40));
       responseBody.add(const <int>[65]);
-      await responseBody.close();
-
+      final closing = responseBody.close();
       expect(await _readHttpInput(host, program, input), const <int>[65]);
+      await closing;
       expect(await _readHttpInput(host, program, input), isNull);
       expect(response.cancelCalls, 0);
     },
   );
+
+  test('Preview2 pauses a slow HTTP reader and drains on finish', () async {
+    final source = StreamController<List<int>>();
+    addTearDown(source.close);
+    final response = _RecordingHttpClientResponse(
+      headers: _RecordingHttpHeaders(null),
+      stream: source.stream,
+    );
+    final (:host, :program) = _httpFixture(
+      _RecordingHttpClientRequest(response: response),
+    );
+
+    await host.componentHost.table.runScoped(() async {
+      final future = await _startReadyHttpRequest(program);
+      final incoming = _takeHttpResponse(program, future);
+      final body = _consumeHttpResponse(program, incoming);
+      final input = _takeHttpInput(program, body);
+      source.add(List.filled(17, 65));
+      expect(await _readHttpInput(host, program, input), List.filled(16, 65));
+      await Future<void>.delayed(Duration.zero);
+      expect(source.isPaused, isTrue, reason: 'One byte is still unread');
+      expect(await _readHttpInput(host, program, input), [65]);
+      await Future<void>.delayed(Duration.zero);
+      expect(source.isPaused, isFalse);
+      source.add([66]);
+      await Future<void>.delayed(Duration.zero);
+      expect(source.isPaused, isTrue);
+      _dropHttpResource(host, 'input-stream', input, ioResource: true);
+      final trailers = _finishHttpBody(program, body);
+      source.add([67]);
+      source.addError(const io.HttpException('incomplete message'));
+      await source.close();
+      await _block(
+        program,
+        'wasi:http/types@0.2.0.future-trailers.subscribe',
+        trailers,
+      );
+      expect(
+        _resultErrorLabel(_takeHttpTrailers(program, trailers)),
+        'HTTP-protocol-error',
+      );
+    });
+    expect(host.componentHost.table.activeCount, 0);
+  });
+
+  test('Preview2 uploads await flush and release the sent body', () async {
+    final gate = Completer<void>();
+    final native = _RecordingHttpClientRequest(flushGate: gate);
+    final host = native_http.WASIPreview2NativeHttpHost(
+      client: _RecordingHttpClient(native),
+    );
+    final request = _outgoingRequest(contentLength: '4');
+    final body = request.takeBody()!;
+    final output = body.takeStream()!;
+    final streams = host.streamsHost;
+    final handle = streams.insertOutputStream(output);
+    const prefix = 'wasi:io/streams@0.2.0.output-stream.';
+    void write(List<int> bytes) {
+      streams.imports['${prefix}check-write']!([handle]);
+      _expectUnitOk(
+        streams.imports['${prefix}write']!([handle, _u8ListValue(bytes)])
+            as ComponentValueData,
+      );
+    }
+
+    write([1]);
+    expect(body.bytes, [1]);
+    final future = host.backend.handle(request, null).value!;
+    write([2, 3]);
+    expect(output.isWritable, isFalse);
+    await Future<void>.delayed(Duration.zero);
+    expect(native.bytes, [1]);
+    gate.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(output.isWritable, isTrue);
+    expect(body.bytes, isEmpty);
+    expect(output.bytes, isEmpty);
+    write([4]);
+    expect(body.finish(null).isOk, isTrue);
+    await future.waitReady();
+    expect(native.bytes, [1, 2, 3, 4]);
+    expect(native.closeCalls, 1);
+  });
+
+  test(
+    'Preview2 force close releases a request waiting for guest data',
+    () async {
+      final native = _RecordingHttpClientRequest();
+      final client = _RecordingHttpClient(native);
+      final host = io.HttpOverrides.runZoned(
+        () => native_http.WASIPreview2NativeHttpHost(),
+        createHttpClient: (_) => client,
+      );
+      final request = _outgoingRequest();
+      final body = request.takeBody()!;
+      final pending = host.backend.handle(request, null).value!;
+      await Future<void>.delayed(Duration.zero);
+      host.close(force: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(native.abortCalls, 1);
+      expect(body.isFinished, isTrue);
+      expect(pending.isReady, isTrue);
+      expect(client.closes, [true]);
+    },
+  );
+
+  test('Preview2 cancels an idle upload without another write', () async {
+    final body = _outgoingRequest().takeBody()!;
+    final subscription = body.chunks.listen((_) {});
+    await Future<void>.delayed(Duration.zero);
+    await subscription.cancel().timeout(const Duration(seconds: 1));
+    expect((await body.done).isOk, isFalse);
+    expect(body.takeStream(), isNull);
+  });
+
+  test('Preview2 stops accepting uploads when opening fails', () async {
+    final host = native_http.WASIPreview2NativeHttpHost(
+      client: _RecordingHttpClient(
+        Future<io.HttpClientRequest>.error(const io.SocketException('offline')),
+      ),
+    );
+    final request = _outgoingRequest();
+    final body = request.takeBody()!;
+    final future = host.backend.handle(request, null).value!;
+    await future.waitReady();
+    expect(body.isFinished, isTrue);
+    expect((await body.done).isOk, isFalse);
+  });
 
   test('Preview2 native HTTP cancels an unclaimed response future', () async {
     final responseBody = StreamController<List<int>>();
@@ -1698,7 +1826,17 @@ final class _RecordingHttpClientRequest implements io.HttpClientRequest {
     this.closeError,
     this.response,
     this.closeResult,
+    this.flushGate,
   });
+
+  final Completer<void>? flushGate;
+  final bytes = <int>[];
+
+  @override
+  void add(List<int> data) => bytes.addAll(data);
+
+  @override
+  Future<void> flush() => flushGate?.future ?? Future.value();
 
   final Object? headerError;
   final Object? closeError;
@@ -1821,6 +1959,12 @@ final class _RecordingHttpClientResponse extends Stream<List<int>>
 
 final class _RecordingStreamSubscription<T> implements StreamSubscription<T> {
   _RecordingStreamSubscription(this._subscription, this._onCancel);
+
+  @override
+  void pause([Future<void>? resumeSignal]) => _subscription.pause(resumeSignal);
+
+  @override
+  void resume() => _subscription.resume();
 
   final StreamSubscription<T> _subscription;
   final void Function() _onCancel;

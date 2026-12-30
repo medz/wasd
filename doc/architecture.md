@@ -62,6 +62,11 @@ adapters implement the parts that differ. For example, a 0.2 random read
 requests an exact length while a 0.3 read specifies a maximum. An HTTP proxy
 uses pollable streams, while a service returns asynchronous streams and futures.
 
+The [native HTTP transport](../lib/src/host/native/http.dart) owns requests,
+timeouts, cancellation and response subscriptions. It waits for each adapter
+to accept a chunk before restarting the network timer. A slow guest therefore
+limits buffering without consuming the timeout for the next network read.
+
 [Socket operations](../lib/src/host/sockets.dart) expose one result to both
 profiles. Preview2 polls it and Preview3 awaits it. The [native backend](../lib/src/host/native/sockets.dart)
 owns connection cancellation, address conversion and UDP backpressure.

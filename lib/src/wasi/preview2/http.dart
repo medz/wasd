@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import '../../component/model.dart';
 import '../../component/resource_table.dart';
@@ -191,6 +192,7 @@ final class WASIPreview2HttpIncomingBody {
        _trailers = _futureTrailersForStream(stream, trailers),
        _onDrop = onDrop;
 
+  HttpInput? _input;
   WASIPreview2InputStream? _stream;
   final WASIPreview2HttpFutureTrailers _trailers;
   void Function()? _onDrop;
@@ -204,6 +206,8 @@ final class WASIPreview2HttpIncomingBody {
 
   /// Future trailers associated with this body.
   WASIPreview2HttpFutureTrailers finish() {
+    _input?.discard();
+    _stream = null;
     final onDrop = _onDrop;
     _onDrop = null;
     _trailers._adoptOnDrop(onDrop);
@@ -211,11 +215,23 @@ final class WASIPreview2HttpIncomingBody {
   }
 
   void _drop() {
+    _input?.discard();
     final onDrop = _onDrop;
     _onDrop = null;
     onDrop?.call();
   }
 }
+
+/// Connects a backpressured transport to a pollable HTTP body.
+WASIPreview2HttpIncomingBody transportBody(
+  HttpInput input, {
+  required void Function() cancel,
+  required WASIPreview2HttpFutureTrailers? trailers,
+}) => WASIPreview2HttpIncomingBody(
+  input.stream,
+  onDrop: cancel,
+  trailers: trailers,
+).._input = input;
 
 WASIPreview2HttpFutureTrailers _futureTrailersForStream(
   WASIPreview2InputStream stream,
@@ -295,9 +311,10 @@ final class WASIPreview2HttpOutgoingBody {
   WASIPreview2HttpOutgoingBody({BigInt? contentLength})
     : _expectedContentLength = contentLength;
 
-  final StreamController<List<int>> _chunks = StreamController<List<int>>();
-  final Completer<WASIHttpResult<void>> _done =
-      Completer<WASIHttpResult<void>>();
+  final _buffer = ListQueue<List<int>>();
+  final _done = Completer<WASIHttpResult<void>>();
+  StreamController<List<int>>? _consumer;
+  Completer<String?>? _drained;
   WASIPreview2OutputStream? _stream;
   WASIHttpFields? _trailers;
   final BigInt? _expectedContentLength;
@@ -305,17 +322,38 @@ final class WASIPreview2HttpOutgoingBody {
   BigInt _writtenLength = BigInt.zero;
   bool _finished = false;
 
-  /// Bytes written to the body stream so far.
-  List<int> get bytes =>
-      List<int>.unmodifiable(_stream?.bytes ?? const <int>[]);
+  /// Buffered bytes awaiting a consumer. Reading [chunks] transfers ownership.
+  List<int> get bytes => List.unmodifiable(_buffer.expand((chunk) => chunk));
 
-  /// Body chunks written after the output stream is taken.
-  Stream<List<int>> get chunks => _chunks.stream;
+  /// Takes the body for streaming. A paused reader holds the next write permit.
+  Stream<List<int>> get chunks => (_consumer ??= StreamController<List<int>>(
+    sync: true,
+    onListen: () => scheduleMicrotask(_drain),
+    onResume: _drain,
+    onCancel: _abort,
+  )).stream;
+
+  void _drain() {
+    final sink = _consumer!;
+    while (sink.hasListener && !sink.isPaused && !sink.isClosed) {
+      if (_buffer.isEmpty) {
+        _releaseWriter();
+        if (_finished) unawaited(sink.close());
+        return;
+      }
+      sink.add(_buffer.removeFirst());
+    }
+  }
+
+  void _releaseWriter() {
+    _drained?.complete();
+    _drained = null;
+  }
 
   /// Completes when the body is finished.
   Future<WASIHttpResult<void>> get done => _done.future;
 
-  /// Whether [finish] has been called.
+  /// Whether the producer has finished or the upload was abandoned.
   bool get isFinished => _finished;
 
   /// Makes [finish] reject trailers with [errorCode].
@@ -328,16 +366,13 @@ final class WASIPreview2HttpOutgoingBody {
     if (_stream != null || _finished) {
       return null;
     }
-    return _stream = WASIPreview2OutputStream(
-      onWrite: (chunk) {
-        if (_finished || _chunks.isClosed) {
-          return 'stream-closed';
-        }
-        _chunks.add(chunk);
-        _writtenLength += BigInt.from(chunk.length);
-        return null;
-      },
-    );
+    return _stream = forwardOutput((chunk) {
+      _buffer.add(chunk);
+      _writtenLength += BigInt.from(chunk.length);
+      if (_consumer == null) return null;
+      scheduleMicrotask(_drain);
+      return (_drained = Completer<String?>()).future;
+    });
   }
 
   /// Finishes the body with optional trailers.
@@ -348,7 +383,7 @@ final class WASIPreview2HttpOutgoingBody {
     _finished = true;
     _trailers = trailers?.immutableClone();
     _stream?.close();
-    unawaited(_chunks.close());
+    if (_consumer != null) scheduleMicrotask(_drain);
     final contentLengthMatches =
         _expectedContentLength == null ||
         _expectedContentLength == _writtenLength;
@@ -360,27 +395,26 @@ final class WASIPreview2HttpOutgoingBody {
         : trailersError != null
         ? WASIHttpResult<void>.error(trailersError)
         : const WASIHttpResult<void>.ok(null);
-    if (!_done.isCompleted) {
-      _done.complete(result);
-    }
+    _done.complete(result);
     return result;
   }
 
   void _abort() {
-    if (_finished) {
-      return;
-    }
+    _buffer.clear();
+    _releaseWriter();
+    if (_finished) return;
     _finished = true;
     _stream?.close();
-    unawaited(_chunks.close());
-    if (!_done.isCompleted) {
-      _done.complete(const WASIHttpResult<void>.error('HTTP-protocol-error'));
-    }
+    if (_consumer != null) scheduleMicrotask(_drain);
+    _done.complete(const WASIHttpResult<void>.error('HTTP-protocol-error'));
   }
 
   /// Optional trailers supplied at finish time.
   WASIHttpFields? get trailers => _trailers;
 }
+
+/// Releases buffered bytes even when the connection fails before listening.
+void abortUpload(WASIPreview2HttpOutgoingBody? body) => body?._abort();
 
 /// Future incoming-response resource.
 final class WASIPreview2HttpFutureIncomingResponse {

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' as io;
 
 import '../../../component/async_values.dart';
 import '../../../component/model.dart';
@@ -15,7 +14,7 @@ final class WASIPreview3NativeHttpHost extends WASIPreview3HttpHost {
   WASIPreview3NativeHttpHost({
     super.table,
     super.handlerBackend,
-    io.HttpClient? client,
+    HttpClient? client,
   }) : super(
          clientBackend: _NativeHttpBackend(client),
          maximumRequestTimeoutNanos: NativeHttpTransport.maxTimeout,
@@ -45,49 +44,35 @@ final class _NativeHttpBackend extends NativeHttpTransport
     if (uri == null) {
       return _fail(request, 'HTTP-request-URI-invalid');
     }
-    final exchange = _NativeHttpExchange();
-    final result = await exchange.send(
-      client: client,
+    final transfer = exchange(cancelUpload: request.cancel);
+    final result = await transfer.send(
       uri: uri,
       method: request.method,
       headers: request.headers,
       options: request.options,
       writeBody: (target) => _writeRequestBody(target, request),
-      receive: (ioResponse, remainingFirstByteTimeout) {
+      receive: (status, headers, declaresTrailers) {
         request.completeTransmission(const WASIHttpResult<void>.ok(null));
 
         final body = ComponentStream<int>(
           'http-response-body',
           maxBufferedElements: _responseBodyBufferSize,
-          onDrop: exchange.cancel,
-          onReadableDrop: exchange.cancel,
+          onDrop: transfer.cancel,
+          onReadableDrop: transfer.cancel,
         );
         final trailers = ComponentFuture<ComponentValueData>(
           'http-response-trailers',
-          onDrop: exchange.cancel,
+          onDrop: transfer.cancel,
         );
         unawaited(
-          _pipeResponseBody(
-            ioResponse,
-            body,
-            trailers,
-            exchange,
-            firstByteTimeout: remainingFirstByteTimeout,
-            betweenBytesTimeout: NativeHttpTransport.duration(
-              request.options?.betweenBytesTimeout,
-            ),
-          ),
+          _pipeResponseBody(transfer, body, trailers, declaresTrailers),
         );
-        final response = WASIPreview3HttpResponse(
-          headers: WASIHttpFields(
-            entries: httpResponseHeaders(ioResponse.headers),
-            mutable: false,
-          ),
+        return WASIPreview3HttpResponse(
+          headers: headers,
           contents: body,
           trailers: trailers,
-          onDrop: exchange.cancel,
-        )..statusCode = ioResponse.statusCode;
-        return response;
+          onDrop: transfer.cancel,
+        )..statusCode = status;
       },
     );
     return result.isOk ? result : _fail(request, result.errorCode!);
@@ -104,7 +89,7 @@ WASIHttpResult<WASIPreview3HttpResponse> _fail(
 }
 
 Future<WASIHttpResult<void>> _writeRequestBody(
-  io.HttpClientRequest request,
+  Future<void> Function(List<int>) write,
   WASIPreview3HttpRequest wasiRequest,
 ) async {
   try {
@@ -115,7 +100,7 @@ Future<WASIHttpResult<void>> _writeRequestBody(
         if (chunk.isEmpty) {
           break;
         }
-        request.add(chunk);
+        await write(chunk);
       }
     }
     final trailers = await wasiRequest.readTrailers();
@@ -132,47 +117,24 @@ Future<WASIHttpResult<void>> _writeRequestBody(
 }
 
 Future<void> _pipeResponseBody(
-  io.HttpClientResponse response,
+  NativeHttpExchange transfer,
   ComponentStream<int> body,
   ComponentFuture<ComponentValueData> trailers,
-  _NativeHttpExchange exchange, {
-  required Duration? firstByteTimeout,
-  required Duration? betweenBytesTimeout,
-}) async {
-  final iterator = StreamIterator<List<int>>(response);
-  if (!exchange.attachResponse(iterator)) {
-    body.writable.close();
-    _completeTrailers(trailers, 'internal-error');
-    return;
+  bool declaresTrailers,
+) async {
+  void finish() {
+    if (!body.writable.isDropped) body.writable.close();
   }
-  var first = true;
-  try {
-    while (true) {
-      final timeout = first ? firstByteTimeout : betweenBytesTimeout;
-      final hasNext = timeout == null
-          ? await iterator.moveNext()
-          : await iterator.moveNext().timeout(
-              timeout,
-              onTimeout: () => throw const HttpResponseTimeout(),
-            );
-      if (!hasNext) {
-        break;
-      }
-      first = false;
-      await body.writable.writeAllWhenAvailable(iterator.current);
-    }
-    exchange.detachResponse(iterator);
-    body.writable.close();
-    _completeTrailers(
-      trailers,
-      responseDeclaresTrailers(response) ? 'HTTP-protocol-error' : null,
-    );
-  } on Object catch (error) {
-    exchange.detachResponse(iterator);
-    await iterator.cancel();
-    body.writable.close();
-    _completeTrailers(trailers, httpTransportError(error));
-  }
+
+  final error = await transfer.readBody(
+    body.writable.writeAllWhenAvailable,
+    cancel: finish,
+  );
+  finish();
+  _completeTrailers(
+    trailers,
+    error ?? (declaresTrailers ? 'HTTP-protocol-error' : null),
+  );
 }
 
 void _completeTrailers(
@@ -185,34 +147,6 @@ void _completeTrailers(
   trailers.writable.complete(
     error == null ? wit.ok(wit.none()) : http.errorCodeResult(error),
   );
-}
-
-final class _NativeHttpExchange extends NativeHttpExchange {
-  StreamIterator<List<int>>? _response;
-
-  bool attachResponse(StreamIterator<List<int>> response) {
-    if (isCancelled) {
-      unawaited(response.cancel());
-      return false;
-    }
-    _response = response;
-    return true;
-  }
-
-  void detachResponse(StreamIterator<List<int>> response) {
-    if (identical(_response, response)) {
-      _response = null;
-    }
-  }
-
-  @override
-  void cancelResponse() {
-    final response = _response;
-    _response = null;
-    if (response != null) {
-      unawaited(response.cancel());
-    }
-  }
 }
 
 const int _responseBodyBufferSize = 64 * 1024;

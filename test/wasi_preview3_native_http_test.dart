@@ -286,6 +286,33 @@ void main() {
     },
   );
 
+  test('Preview3 force close releases a blocked response writer', () async {
+    final source = StreamController<List<int>>();
+    addTearDown(source.close);
+    final client = _TestHttpClient(
+      _TestHttpClientRequest(_TestHttpClientResponse(source.stream)),
+    );
+    final host = io.HttpOverrides.runZoned(
+      () => WASIPreview3NativeHttpHost(),
+      createHttpClient: (_) => client,
+    );
+    final request =
+        WASIPreview3HttpRequest.noTrailers(headers: WASIHttpFields())
+          ..scheme = const WASIHttpScheme.standard('HTTP')
+          ..authority = 'example.test';
+    final response = (await host.clientBackend.handle(request)).value!;
+    source.add(Uint8List(96 * 1024));
+    await Future<void>.delayed(Duration.zero);
+    final body = response.contents!;
+    expect(body.readable.hasQueuedValues, isTrue);
+    expect(source.isPaused, isTrue);
+    host.close(force: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(source.hasListener, isFalse);
+    expect(body.writable.isClosed, isTrue);
+    expect((await response.readTrailers()).isOk, isFalse);
+  });
+
   test(
     'native Preview3 HTTP cancels transport when response body is dropped',
     () async {

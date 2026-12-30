@@ -24,6 +24,9 @@
   a pending Preview2 TCP connection now cancels the system connection task.
 - Fixed secure random bytes and words returning zero for WASI components
   compiled with dart2wasm. Web Crypto now writes through to Dart buffers.
+- Native HTTP clients pause the response subscription when a guest is
+  behind. Force-closing the host releases pending transfers, including
+  uploads waiting for guest data and downloads waiting for buffer space.
 - Both component profiles reject user information in HTTP and HTTPS
   authorities regardless of scheme casing. Native TLS handshake failures
   return `TLS-protocol-error`.
@@ -33,10 +36,12 @@
 
 ### Migration
 
+- Read `WASIPreview2HttpOutgoingBody.chunks` once to stream an upload.
+  Its `bytes` getter returns buffered data only. Collect the stream explicitly
+  if an application needs to keep a copy after sending it.
 - Use a named signal such as `WASIProcessSignal.term` in process handlers.
   The Preview1 binding decodes `proc_raise` numbers and rejects zero.
   The signal enum no longer exposes raw codes or a no-signal case.
-
 - `Component.decode` rejects obsolete async resource destructors and nonzero
   reserved bytes on scheduling instructions. Rebuild components using the
   current binary grammar. Enable nested namespaces and packages at decode

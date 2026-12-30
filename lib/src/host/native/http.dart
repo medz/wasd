@@ -3,18 +3,28 @@ import 'dart:io' as io;
 
 import '../http.dart';
 
+export 'dart:io' show HttpClient;
+
 /// Common client configuration and ownership for the built-in transports.
 abstract base class NativeHttpTransport {
   /// Use [provided] or create a dedicated client for the host.
   NativeHttpTransport(io.HttpClient? provided)
-    : client = provided ?? io.HttpClient(),
+    : _client = provided ?? io.HttpClient(),
       _owned = provided == null {
-    client.autoUncompress = false;
-    client.userAgent = null;
+    _client.autoUncompress = false;
+    _client.userAgent = null;
   }
 
-  /// The client used for outbound requests.
-  final io.HttpClient client;
+  final io.HttpClient _client;
+
+  /// Creates a single cancellable request, sharing the client pool.
+  NativeHttpExchange exchange({void Function()? cancelUpload}) {
+    final exchange = NativeHttpExchange._(this, cancelUpload);
+    _active.add(exchange);
+    return exchange;
+  }
+
+  final _active = <NativeHttpExchange>{};
   bool _owned;
 
   /// Upper bound on an individual phase timeout, in nanoseconds.
@@ -23,9 +33,14 @@ abstract base class NativeHttpTransport {
 
   /// Leaves clients supplied by the embedder open.
   void close({required bool force}) {
+    if (force) {
+      for (final exchange in _active.toList()) {
+        exchange.cancel();
+      }
+    }
     if (!_owned) return;
     _owned = false;
-    client.close(force: force);
+    _client.close(force: force);
   }
 
   /// Round up so the timer cannot fire before the requested duration.
@@ -55,7 +70,7 @@ Uri? httpRequestUri(WASIHttpScheme? protocol, String? authority, String? path) {
 }
 
 /// Flattens all field instances without joining repeated values.
-List<WASIHttpFieldEntry> httpResponseHeaders(io.HttpHeaders headers) {
+List<WASIHttpFieldEntry> _responseHeaders(io.HttpHeaders headers) {
   final entries = <WASIHttpFieldEntry>[];
   headers.forEach((name, values) {
     for (final value in values) {
@@ -151,26 +166,40 @@ bool _isDnsErrorCode(int errorCode) {
 ///
 /// Opening can complete after a timeout or resource drop. The sole owner of
 /// the request aborts it in either order, before any body can be written.
-abstract base class NativeHttpExchange {
+final class NativeHttpExchange {
+  NativeHttpExchange._(this._transport, this._cancelBody);
+
+  NativeHttpTransport? _transport;
+  void Function()? _cancelBody;
   io.HttpClientRequest? _request;
   bool _cancelled = false;
-
-  /// Whether the guest abandoned this exchange or a phase failed.
-  bool get isCancelled => _cancelled;
-
-  /// Releases the response subscription owned by the profile.
-  void cancelResponse();
+  StreamIterator<List<int>>? _response;
+  Duration? _firstByte;
+  Duration? _betweenBytes;
 
   /// Called when the guest drops the resource that owns this exchange.
-  void cancel() => _abort(StateError('WASI HTTP exchange was abandoned.'));
+  void cancel() {
+    final cancelBody = _cancelBody;
+    _abort(StateError('WASI HTTP exchange was abandoned.'));
+    cancelBody?.call();
+  }
+
+  void _release() {
+    _transport?._active.remove(this);
+    _transport = null;
+    _cancelBody = null;
+  }
 
   void _abort(Object error, [StackTrace? stack]) {
     if (_cancelled) return;
     _cancelled = true;
+    _release();
     final request = _request;
     _request = null;
     if (request != null) _abortRequest(request, error, stack);
-    cancelResponse();
+    final response = _response;
+    _response = null;
+    if (response != null) unawaited(response.cancel());
   }
 
   void _abortRequest(
@@ -185,8 +214,8 @@ abstract base class NativeHttpExchange {
     }
   }
 
-  Future<void> _open(io.HttpClient client, String method, Uri uri) async {
-    final request = await client.openUrl(method, uri);
+  Future<void> _open(String method, Uri uri) async {
+    final request = await _transport!._client.openUrl(method, uri);
     if (_cancelled) {
       _abortRequest(request, StateError('WASI HTTP exchange was abandoned.'));
     } else {
@@ -194,20 +223,25 @@ abstract base class NativeHttpExchange {
     }
   }
 
-  /// Performs the shared header and timeout phases, leaving body streaming
-  /// and the response resource lifetime to the selected profile.
+  /// Sends headers and hands off the response after the connection succeeds.
   Future<WASIHttpResult<T>> send<T>({
-    required io.HttpClient client,
     required Uri uri,
     required WASIHttpMethod method,
     required WASIHttpFields headers,
     required WASIHttpRequestOptions? options,
-    required Future<WASIHttpResult<void>> Function(io.HttpClientRequest)
+    required Future<WASIHttpResult<void>> Function(
+      Future<void> Function(List<int>),
+    )
     writeBody,
-    required T Function(io.HttpClientResponse, Duration?) receive,
+    required T Function(
+      int status,
+      WASIHttpFields headers,
+      bool declaresTrailers,
+    )
+    receive,
   }) async {
     try {
-      final opening = _open(client, method.wireName, uri);
+      final opening = _open(method.wireName, uri);
       final connect = NativeHttpTransport.duration(options?.connectTimeout);
       await (connect == null ? opening : opening.timeout(connect));
       final request = _request;
@@ -217,7 +251,12 @@ abstract base class NativeHttpExchange {
       for (final entry in headers.entries) {
         request.headers.add(entry.name, String.fromCharCodes(entry.value));
       }
-      final body = await writeBody(request);
+      final body = await writeBody((chunk) async {
+        if (chunk.isEmpty) return;
+        if (_cancelled) throw StateError('HTTP request cancelled.');
+        request.add(chunk);
+        await request.flush();
+      });
       if (!body.isOk) {
         _abort(io.HttpException(body.errorCode!));
         return WASIHttpResult<T>.error(body.errorCode!);
@@ -231,33 +270,75 @@ abstract base class NativeHttpExchange {
           ? closing
           : closing.timeout(
               firstByte,
-              onTimeout: () => throw const HttpResponseTimeout(),
+              onTimeout: () => throw const _HttpResponseTimeout(),
             ));
       _request = null;
       if (_cancelled) return WASIHttpResult<T>.error('internal-error');
-      final remaining = firstByte == null ? null : firstByte - timer!.elapsed;
+      _firstByte = firstByte == null ? null : firstByte - timer!.elapsed;
+      _betweenBytes = NativeHttpTransport.duration(
+        options?.betweenBytesTimeout,
+      );
+      _response = StreamIterator<List<int>>(response);
       return WASIHttpResult<T>.ok(
         receive(
-          response,
-          remaining != null && remaining.isNegative ? Duration.zero : remaining,
+          response.statusCode,
+          WASIHttpFields(
+            entries: _responseHeaders(response.headers),
+            mutable: false,
+          ),
+          _responseDeclaresTrailers(response),
         ),
       );
     } on Object catch (error, stack) {
       _abort(error, stack);
-      return WASIHttpResult<T>.error(httpTransportError(error));
+      return WASIHttpResult<T>.error(_transportError(error));
+    }
+  }
+
+  /// Accepts a chunk before resuming the native subscription. Time spent
+  /// waiting for guest capacity is outside the network timeout.
+  Future<String?> readBody(
+    Future<void> Function(List<int>) accept, {
+    required void Function() cancel,
+  }) async {
+    _cancelBody = cancel;
+    final iterator = _response!;
+    var timeout = _firstByte;
+    try {
+      while (!_cancelled) {
+        final next = iterator.moveNext();
+        final available = timeout == null
+            ? await next
+            : await next.timeout(
+                timeout,
+                onTimeout: () => throw const _HttpResponseTimeout(),
+              );
+        if (!available) break;
+        final chunk = iterator.current;
+        if (chunk.isEmpty) continue;
+        await accept(chunk);
+        timeout = _betweenBytes;
+      }
+      return _cancelled ? 'internal-error' : null;
+    } on Object catch (error) {
+      await iterator.cancel();
+      return _transportError(error);
+    } finally {
+      _response = null;
+      _release();
     }
   }
 }
 
 /// A response header or body exceeded its allotted time.
-final class HttpResponseTimeout implements Exception {
+final class _HttpResponseTimeout implements Exception {
   /// Signals a response timeout separately from a connection failure.
-  const HttpResponseTimeout();
+  const _HttpResponseTimeout();
 }
 
 /// Maps native connection and response failures to the common HTTP error set.
-String httpTransportError(Object error) => switch (error) {
-  HttpResponseTimeout() => 'HTTP-response-timeout',
+String _transportError(Object error) => switch (error) {
+  _HttpResponseTimeout() => 'HTTP-response-timeout',
   TimeoutException() => 'connection-timeout',
   io.HandshakeException() => 'TLS-protocol-error',
   io.SocketException() => _socketHttpErrorCode(error),
@@ -266,7 +347,7 @@ String httpTransportError(Object error) => switch (error) {
 };
 
 /// The native client can report declared trailers but cannot read them.
-bool responseDeclaresTrailers(io.HttpClientResponse response) {
+bool _responseDeclaresTrailers(io.HttpClientResponse response) {
   final declaration = response.headers[io.HttpHeaders.trailerHeader];
   return declaration != null && declaration.isNotEmpty;
 }
