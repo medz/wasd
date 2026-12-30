@@ -40,6 +40,22 @@ void main() {
     }
   });
 
+  for (final entry in const {
+    'try ... catch_all': 'AGFzbQEAAAABBAFgAAADAgEACgkBBwAGQAAZCws=',
+    'try ... delegate': 'AGFzbQEAAAABBAFgAAADAgEACgkBBwAGQAAYAAs=',
+    'try ... rethrow': 'AGFzbQEAAAABBAFgAAADAgEACgsBCQAGQAAZCQALCw==',
+  }.entries) {
+    test('exception handling rejects retired ${entry.key} encoding', () {
+      expect(
+        () => Module.interpreted(
+          base64Decode(entry.value).buffer,
+          features: {CoreFeature.exceptionHandling},
+        ),
+        throwsA(isA<CompileError>()),
+      );
+    });
+  }
+
   test('indirect calls reject unknown types during validation', () {
     for (final module in [
       'AGFzbQEAAAABBAFgAAADAgEABAQBcAABCgkBBwBBABEBAAs=', // call_indirect

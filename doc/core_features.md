@@ -41,10 +41,14 @@ capabilities still apply.
 | --- | --- |
 | multiMemory | Multiple memories and indexed memory operations |
 | multiTable | Multiple tables and indexed table operations |
-| exceptionHandling | Tag declarations and exception handling instructions |
+| exceptionHandling | Tags, `throw`, `throw_ref` and `try_table` |
 | simd | SIMD instructions |
 | gc | Struct, array and other GC instructions |
 | threads | Shared memory declarations, atomic instructions and cooperative waits |
+
+The interpreter follows the [Core 3.0 exception encoding](https://github.com/WebAssembly/spec/blob/957c932e7158c5a6891be68ca424aaa0aa505f97/interpreter/binary/decode.ml#L336-L390).
+Rebuild binaries using the retired `try`, `catch`, `catch_all`, `delegate` or
+`rethrow` opcodes. Catch clauses inside `try_table` are supported.
 
 `WasmStore` links interpreted modules and meters the entire group. Create
 imported memories, tables, globals and tags through `store.memory`,

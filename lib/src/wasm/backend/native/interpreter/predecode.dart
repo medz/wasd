@@ -22,39 +22,15 @@ final class MemArg {
   final bool isMemory64;
 }
 
-abstract final class TryTableCatchKind {
-  static const int catchTag = 0;
-  static const int catchRef = 1;
-  static const int catchAll = 2;
-  static const int catchAllRef = 3;
-}
-
 final class TryTableCatchClause {
   const TryTableCatchClause({
-    required this.kind,
+    required this.includeReference,
     required this.labelDepth,
     this.tagIndex,
   });
 
-  final int kind;
+  final bool includeReference;
   final int labelDepth;
-  final int? tagIndex;
-}
-
-abstract final class LegacyCatchKind {
-  static const int catchTag = 0;
-  static const int catchAll = 1;
-}
-
-final class LegacyCatchClause {
-  const LegacyCatchClause({
-    required this.kind,
-    required this.handlerIndex,
-    this.tagIndex,
-  });
-
-  final int kind;
-  final int handlerIndex;
   final int? tagIndex;
 }
 
@@ -73,8 +49,7 @@ final class Instruction {
     this.blockResultTypeSignatures,
     this.gcRefType,
     this.gcBrOnCast,
-    this.tryTableCatches,
-    this.legacyCatches,
+    this.tryTableCatches = const [],
   });
 
   final int opcode;
@@ -90,13 +65,10 @@ final class Instruction {
   final List<String>? blockResultTypeSignatures;
   final GcRefTypeImmediate? gcRefType;
   final GcBrOnCastImmediate? gcBrOnCast;
-  final List<TryTableCatchClause>? tryTableCatches;
-  final List<LegacyCatchClause>? legacyCatches;
+  final List<TryTableCatchClause> tryTableCatches;
   // Only the decoder can backpatch structured control-flow targets.
-  int? _delegateDepth;
   int? _endIndex;
   int? _elseIndex;
-  int? get delegateDepth => _delegateDepth;
   int? get endIndex => _endIndex;
   int? get elseIndex => _elseIndex;
 }
@@ -139,17 +111,6 @@ final class PredecodedFunction {
   final List<int> instructionOffsets;
 }
 
-enum _ControlKind { block, loop, if_, tryTable, tryLegacy }
-
-final class _ControlFrame {
-  _ControlFrame({required this.kind, required this.startIndex});
-
-  final _ControlKind kind;
-  final int startIndex;
-  int? elseInstructionIndex;
-  bool hasCatchAll = false;
-}
-
 abstract final class WasmPredecoder {
   static const int _maxSharedSmallImmediate = 0xff;
 
@@ -177,7 +138,7 @@ abstract final class WasmPredecoder {
     final reader = ByteReader(body.instructions);
     final instructions = <Instruction>[];
     final instructionOffsets = <int>[];
-    final controlStack = <_ControlFrame>[];
+    final controlStack = <int>[];
 
     while (!reader.isEOF) {
       final instructionOffset = reader.offset;
@@ -336,86 +297,11 @@ abstract final class WasmPredecoder {
           instructions.add(_pureInstruction(opcode));
 
         case Opcodes.block:
-          final blockType = _readBlockTypeInfo(reader, moduleTypes);
-          instructions.add(
-            Instruction(
-              opcode: opcode,
-              blockParameterTypes: blockType.paramTypes,
-              blockParameterTypeSignatures: blockType.paramSignatures,
-              blockResultTypes: blockType.resultTypes,
-              blockResultTypeSignatures: blockType.resultSignatures,
-            ),
-          );
-          controlStack.add(
-            _ControlFrame(
-              kind: _ControlKind.block,
-              startIndex: instructions.length - 1,
-            ),
-          );
-
         case Opcodes.loop:
-          final blockType = _readBlockTypeInfo(reader, moduleTypes);
-          instructions.add(
-            Instruction(
-              opcode: opcode,
-              blockParameterTypes: blockType.paramTypes,
-              blockParameterTypeSignatures: blockType.paramSignatures,
-              blockResultTypes: blockType.resultTypes,
-              blockResultTypeSignatures: blockType.resultSignatures,
-            ),
-          );
-          controlStack.add(
-            _ControlFrame(
-              kind: _ControlKind.loop,
-              startIndex: instructions.length - 1,
-            ),
-          );
-
         case Opcodes.if_:
-          final blockType = _readBlockTypeInfo(reader, moduleTypes);
-          instructions.add(
-            Instruction(
-              opcode: opcode,
-              blockParameterTypes: blockType.paramTypes,
-              blockParameterTypeSignatures: blockType.paramSignatures,
-              blockResultTypes: blockType.resultTypes,
-              blockResultTypeSignatures: blockType.resultSignatures,
-            ),
-          );
-          controlStack.add(
-            _ControlFrame(
-              kind: _ControlKind.if_,
-              startIndex: instructions.length - 1,
-            ),
-          );
-
-        case Opcodes.tryLegacy:
-          final blockType = _readBlockTypeInfo(reader, moduleTypes);
-          instructions.add(
-            Instruction(
-              opcode: opcode,
-              blockParameterTypes: blockType.paramTypes,
-              blockParameterTypeSignatures: blockType.paramSignatures,
-              blockResultTypes: blockType.resultTypes,
-              blockResultTypeSignatures: blockType.resultSignatures,
-              legacyCatches: <LegacyCatchClause>[],
-            ),
-          );
-          controlStack.add(
-            _ControlFrame(
-              kind: _ControlKind.tryLegacy,
-              startIndex: instructions.length - 1,
-            ),
-          );
-
         case Opcodes.tryTable:
           final blockType = _readBlockTypeInfo(reader, moduleTypes);
-          final catchCount = reader.readVarUint32();
-          final catches = List<TryTableCatchClause>.generate(
-            catchCount,
-            (_) => _readTryTableCatchClause(reader),
-            growable: false,
-          );
+          controlStack.add(instructions.length);
           instructions.add(
             Instruction(
               opcode: opcode,
@@ -423,104 +309,34 @@ abstract final class WasmPredecoder {
               blockParameterTypeSignatures: blockType.paramSignatures,
               blockResultTypes: blockType.resultTypes,
               blockResultTypeSignatures: blockType.resultSignatures,
-              tryTableCatches: catches,
+              tryTableCatches: opcode == Opcodes.tryTable
+                  ? List.generate(
+                      reader.readVarUint32(),
+                      (_) => _readTryTableCatchClause(reader),
+                      growable: false,
+                    )
+                  : const [],
             ),
           );
-          controlStack.add(
-            _ControlFrame(
-              kind: _ControlKind.tryTable,
-              startIndex: instructions.length - 1,
-            ),
-          );
-
-        case Opcodes.catchTag:
-          if (controlStack.isEmpty ||
-              controlStack.last.kind != _ControlKind.tryLegacy) {
-            throw const FormatException('`catch` without matching `try`.');
-          }
-          final tagIndex = reader.readVarUint32();
-          instructions.add(Instruction(opcode: opcode, immediate: tagIndex));
-          final frame = controlStack.last;
-          final legacyTry = instructions[frame.startIndex];
-          final catches = legacyTry.legacyCatches;
-          if (catches == null) {
-            throw const FormatException('Malformed legacy try catch table.');
-          }
-          if (frame.hasCatchAll) {
-            throw const FormatException('`catch` cannot follow `catch_all`.');
-          }
-          catches.add(
-            LegacyCatchClause(
-              kind: LegacyCatchKind.catchTag,
-              handlerIndex: instructions.length - 1,
-              tagIndex: tagIndex,
-            ),
-          );
-
-        case Opcodes.catchAll:
-          if (controlStack.isEmpty ||
-              controlStack.last.kind != _ControlKind.tryLegacy) {
-            throw const FormatException('`catch_all` without matching `try`.');
-          }
-          instructions.add(Instruction(opcode: opcode));
-          final frame = controlStack.last;
-          final legacyTry = instructions[frame.startIndex];
-          final catches = legacyTry.legacyCatches;
-          if (catches == null) {
-            throw const FormatException('Malformed legacy try catch table.');
-          }
-          if (frame.hasCatchAll) {
-            throw const FormatException('duplicate `catch_all`.');
-          }
-          catches.add(
-            LegacyCatchClause(
-              kind: LegacyCatchKind.catchAll,
-              handlerIndex: instructions.length - 1,
-            ),
-          );
-          frame.hasCatchAll = true;
-
-        case Opcodes.delegate:
-          if (controlStack.isEmpty ||
-              controlStack.last.kind != _ControlKind.tryLegacy) {
-            throw const FormatException('`delegate` without matching `try`.');
-          }
-          final delegateDepth = reader.readVarUint32();
-          instructions.add(
-            Instruction(opcode: opcode, immediate: delegateDepth),
-          );
-          final frame = controlStack.removeLast();
-          final legacyTry = instructions[frame.startIndex];
-          final catches =
-              legacyTry.legacyCatches ?? const <LegacyCatchClause>[];
-          if (catches.isNotEmpty) {
-            throw const FormatException(
-              '`delegate` is not allowed after catch handlers.',
-            );
-          }
-          legacyTry._delegateDepth = delegateDepth;
-          legacyTry._endIndex = instructions.length - 1;
-
         case Opcodes.else_:
-          if (controlStack.isEmpty ||
-              controlStack.last.kind != _ControlKind.if_) {
+          final start = controlStack.isEmpty
+              ? null
+              : instructions[controlStack.last];
+          if (start == null ||
+              start.opcode != Opcodes.if_ ||
+              start.elseIndex != null) {
             throw const FormatException('`else` without matching `if`.');
           }
+          start._elseIndex = instructions.length;
           instructions.add(Instruction(opcode: opcode));
-          final frame = controlStack.last;
-          frame.elseInstructionIndex = instructions.length - 1;
-          instructions[frame.startIndex]._elseIndex =
-              frame.elseInstructionIndex;
-
         case Opcodes.end:
           final endIndex = instructions.length;
           instructions.add(Instruction(opcode: opcode));
-
           if (controlStack.isNotEmpty) {
-            final frame = controlStack.removeLast();
-            instructions[frame.startIndex]._endIndex = endIndex;
-            if (frame.elseInstructionIndex != null) {
-              instructions[frame.elseInstructionIndex!]._endIndex = endIndex;
+            final start = instructions[controlStack.removeLast()];
+            start._endIndex = endIndex;
+            if (start.elseIndex case final index?) {
+              instructions[index]._endIndex = endIndex;
             }
             recordInstructionOffsets();
             continue;
@@ -562,7 +378,6 @@ abstract final class WasmPredecoder {
         case Opcodes.tableGet:
         case Opcodes.tableSet:
         case Opcodes.throwTag:
-        case Opcodes.rethrowTag:
           instructions.add(
             Instruction(opcode: opcode, immediate: reader.readVarUint32()),
           );
@@ -685,16 +500,6 @@ abstract final class WasmPredecoder {
           _decodeGcInstruction(reader, instructions);
 
         default:
-          if (_isExceptionHandlingOpcode(opcode)) {
-            if (!features.exceptionHandling) {
-              throw UnsupportedError(
-                'Exception-handling opcode 0x${opcode.toRadixString(16)} encountered but `exceptionHandling` feature is disabled.',
-              );
-            }
-            throw UnsupportedError(
-              'Exception-handling feature gate is enabled, but EH execution is not implemented yet.',
-            );
-          }
           throw UnsupportedError(
             'Unsupported opcode in runtime: 0x${opcode.toRadixString(16)}',
           );
@@ -1408,27 +1213,17 @@ abstract final class WasmPredecoder {
 
   static TryTableCatchClause _readTryTableCatchClause(ByteReader reader) {
     final kind = reader.readByte();
-    switch (kind) {
-      case TryTableCatchKind.catchTag:
-      case TryTableCatchKind.catchRef:
-        final tagIndex = reader.readVarUint32();
-        final labelDepth = reader.readVarUint32();
-        return TryTableCatchClause(
-          kind: kind,
-          tagIndex: tagIndex,
-          labelDepth: labelDepth,
-        );
-      case TryTableCatchKind.catchAll:
-      case TryTableCatchKind.catchAllRef:
-        return TryTableCatchClause(
-          kind: kind,
-          labelDepth: reader.readVarUint32(),
-        );
-      default:
-        throw FormatException(
-          'Invalid try_table catch kind: 0x${kind.toRadixString(16)}',
-        );
+    if (kind > 3) {
+      throw FormatException(
+        'Invalid try_table catch kind: 0x${kind.toRadixString(16)}',
+      );
     }
+    // The low bit selects catch_ref. Kinds 2 and 3 catch every tag.
+    return TryTableCatchClause(
+      includeReference: kind.isOdd,
+      tagIndex: kind < 2 ? reader.readVarUint32() : null,
+      labelDepth: reader.readVarUint32(),
+    );
   }
 
   static GcRefTypeImmediate _readGcRefType(ByteReader reader) {
@@ -1689,14 +1484,7 @@ abstract final class WasmPredecoder {
 
   static bool _isExceptionHandlingOpcode(int opcode) {
     return switch (opcode) {
-      Opcodes.tryLegacy ||
-      Opcodes.catchTag ||
-      Opcodes.throwTag ||
-      Opcodes.rethrowTag ||
-      Opcodes.throwRef ||
-      Opcodes.delegate ||
-      Opcodes.catchAll ||
-      Opcodes.tryTable => true,
+      Opcodes.throwTag || Opcodes.throwRef || Opcodes.tryTable => true,
       _ => false,
     };
   }

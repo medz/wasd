@@ -18,7 +18,7 @@ import 'runtime_ops.dart';
 import 'table.dart';
 import 'value.dart';
 
-enum _LabelKind { block, loop, if_, tryLegacy }
+enum _LabelKind { block, loop, if_ }
 
 final class _ExecutionTrapContext implements WasmExecutionErrorContext {
   _ExecutionTrapContext({
@@ -57,9 +57,7 @@ final class _LabelFrame {
     required this.endTypes,
     required this.endIndex,
     required this.loopStartIndex,
-    this.tryTableCatches,
-    this.legacyCatches,
-    this.delegateDepth,
+    this.tryTableCatches = const [],
   });
 
   final _LabelKind kind;
@@ -68,11 +66,7 @@ final class _LabelFrame {
   final List<WasmValueType> endTypes;
   final int endIndex;
   final int loopStartIndex;
-  final List<TryTableCatchClause>? tryTableCatches;
-  final List<LegacyCatchClause>? legacyCatches;
-  final int? delegateDepth;
-  WasmGuestException? activeException;
-  int? activeCatchInstructionIndex;
+  final List<TryTableCatchClause> tryTableCatches;
 }
 
 enum _GcRefKind { i31, struct, array, extern, anyExtern }
@@ -613,6 +607,7 @@ final class WasmVm {
               pc++;
 
             case Opcodes.block:
+            case Opcodes.tryTable:
               final paramTypes = instruction.blockParameterTypes ?? const [];
               final entryStackHeight = stack.length - paramTypes.length;
               labels.add(
@@ -622,6 +617,7 @@ final class WasmVm {
                   branchTypes: instruction.blockResultTypes ?? const [],
                   endTypes: instruction.blockResultTypes ?? const [],
                   endIndex: _requireJumpIndex(instruction.endIndex, 'block'),
+                  tryTableCatches: instruction.tryTableCatches,
                   loopStartIndex: -1,
                 ),
               );
@@ -665,61 +661,6 @@ final class WasmVm {
                 _exitLabel(label, stack);
                 pc = label.endIndex + 1;
               }
-
-            case Opcodes.tryLegacy:
-              final paramTypes = instruction.blockParameterTypes ?? const [];
-              final entryStackHeight = stack.length - paramTypes.length;
-              labels.add(
-                _LabelFrame(
-                  kind: _LabelKind.tryLegacy,
-                  stackHeight: entryStackHeight,
-                  branchTypes: instruction.blockResultTypes ?? const [],
-                  endTypes: instruction.blockResultTypes ?? const [],
-                  endIndex: _requireJumpIndex(instruction.endIndex, 'try'),
-                  loopStartIndex: -1,
-                  legacyCatches: instruction.legacyCatches,
-                  delegateDepth: instruction.delegateDepth,
-                ),
-              );
-              pc++;
-
-            case Opcodes.tryTable:
-              final paramTypes = instruction.blockParameterTypes ?? const [];
-              final entryStackHeight = stack.length - paramTypes.length;
-              labels.add(
-                _LabelFrame(
-                  kind: _LabelKind.block,
-                  stackHeight: entryStackHeight,
-                  branchTypes: instruction.blockResultTypes ?? const [],
-                  endTypes: instruction.blockResultTypes ?? const [],
-                  endIndex: _requireJumpIndex(
-                    instruction.endIndex,
-                    'try_table',
-                  ),
-                  loopStartIndex: -1,
-                  tryTableCatches: instruction.tryTableCatches,
-                ),
-              );
-              pc++;
-
-            case Opcodes.catchTag:
-            case Opcodes.catchAll:
-              pc = _handleLegacyCatchBoundary(
-                labels: labels,
-                stack: stack,
-                pc: pc,
-              );
-
-            case Opcodes.delegate:
-              if (labels.isEmpty || labels.last.kind != _LabelKind.tryLegacy) {
-                throw StateError('`delegate` reached without matching `try`.');
-              }
-              final label = labels.removeLast();
-              label
-                ..activeException = null
-                ..activeCatchInstructionIndex = null;
-              _exitLabel(label, stack);
-              pc++;
 
             case Opcodes.else_:
               if (labels.isEmpty || labels.last.kind != _LabelKind.if_) {
@@ -793,9 +734,6 @@ final class WasmVm {
 
             case Opcodes.throwRef:
               _throwRef(stack);
-
-            case Opcodes.rethrowTag:
-              _rethrowLegacy(labels, instruction.immediate!);
 
             case Opcodes.call:
             case Opcodes.callRef:
@@ -3779,172 +3717,26 @@ final class WasmVm {
     throw exceptionRef;
   }
 
-  int _handleLegacyCatchBoundary({
-    required List<_LabelFrame> labels,
-    required List<WasmValue> stack,
-    required int pc,
-  }) {
-    if (labels.isEmpty || labels.last.kind != _LabelKind.tryLegacy) {
-      throw StateError('`catch` reached without matching `try`.');
-    }
-    final frame = labels.last;
-    final activeCatchInstructionIndex = frame.activeCatchInstructionIndex;
-    if (frame.activeException != null) {
-      if (activeCatchInstructionIndex == pc) {
-        return pc + 1;
-      }
-      frame
-        ..activeException = null
-        ..activeCatchInstructionIndex = null;
-      labels.removeLast();
-      _exitLabel(frame, stack);
-      return frame.endIndex + 1;
-    }
-
-    labels.removeLast();
-    _exitLabel(frame, stack);
-    return frame.endIndex + 1;
-  }
-
-  Never _rethrowLegacy(List<_LabelFrame> labels, int depth) {
-    if (depth < 0 || depth >= labels.length) {
-      throw StateError('invalid rethrow label');
-    }
-    final target = labels[labels.length - 1 - depth];
-    final activeException = target.activeException;
-    if (activeException == null) {
-      throw StateError('invalid rethrow label');
-    }
-    throw activeException;
-  }
-
   int? _handleThrownException(
     WasmGuestException thrown, {
     required List<_LabelFrame> labels,
     required List<WasmValue> stack,
   }) {
-    final exception = thrown;
-    var i = labels.length - 1;
-    while (i >= 0) {
+    for (var i = labels.length - 1; i >= 0; i--) {
       final frame = labels[i];
-      final catches = frame.tryTableCatches;
-      if (catches == null || catches.isEmpty) {
-        if (frame.kind == _LabelKind.tryLegacy) {
-          if (frame.activeException != null) {
-            i--;
-            continue;
-          }
-          final legacyCatches =
-              frame.legacyCatches ?? const <LegacyCatchClause>[];
-          LegacyCatchClause? legacyMatched;
-          for (final clause in legacyCatches) {
-            switch (clause.kind) {
-              case LegacyCatchKind.catchTag:
-                final tagIndex = clause.tagIndex;
-                if (tagIndex == null) {
-                  continue;
-                }
-                final resolvedTagIndex = _checkTagIndex(tagIndex);
-                if (_tagNominalTypeKeys[resolvedTagIndex] ==
-                    exception.nominalTypeKey) {
-                  legacyMatched = clause;
-                }
-              case LegacyCatchKind.catchAll:
-                legacyMatched = clause;
-              default:
-                continue;
-            }
-            if (legacyMatched != null) {
-              break;
-            }
-          }
-
-          if (legacyMatched != null) {
-            if (i + 1 < labels.length) {
-              labels.removeRange(i + 1, labels.length);
-            }
-            stack.length = frame.stackHeight;
-            switch (legacyMatched.kind) {
-              case LegacyCatchKind.catchTag:
-                stack.addAll(exception.values);
-              case LegacyCatchKind.catchAll:
-                break;
-              default:
-                break;
-            }
-            frame
-              ..activeException = thrown
-              ..activeCatchInstructionIndex = legacyMatched.handlerIndex;
-            return legacyMatched.handlerIndex;
-          }
-
-          final delegateDepth = frame.delegateDepth;
-          if (delegateDepth != null) {
-            final delegatedIndex = i - delegateDepth - 1;
-            if (delegatedIndex < 0) {
-              return null;
-            }
-            i = delegatedIndex;
-            continue;
-          }
-        }
-        i--;
-        continue;
-      }
-
-      TryTableCatchClause? matched;
-      for (final clause in catches) {
-        switch (clause.kind) {
-          case TryTableCatchKind.catchTag:
-          case TryTableCatchKind.catchRef:
-            final tagIndex = clause.tagIndex;
-            if (tagIndex == null) {
-              continue;
-            }
-            final resolvedTagIndex = _checkTagIndex(tagIndex);
-            if (_tagNominalTypeKeys[resolvedTagIndex] ==
-                exception.nominalTypeKey) {
-              matched = clause;
-            }
-          case TryTableCatchKind.catchAll:
-          case TryTableCatchKind.catchAllRef:
-            matched = clause;
-          default:
-            continue;
-        }
-        if (matched != null) {
-          break;
-        }
-      }
-
-      if (matched == null) {
-        i--;
-        continue;
-      }
-
-      if (i + 1 < labels.length) {
-        labels.removeRange(i + 1, labels.length);
-      }
-      stack.length = frame.stackHeight;
-
-      switch (matched.kind) {
-        case TryTableCatchKind.catchTag:
-          stack.addAll(exception.values);
-        case TryTableCatchKind.catchRef:
-          stack
-            ..addAll(exception.values)
-            ..add(WasmValue.reference(thrown));
-        case TryTableCatchKind.catchAll:
-          break;
-        case TryTableCatchKind.catchAllRef:
-          stack.add(WasmValue.reference(thrown));
-        default:
-          i--;
+      for (final clause in frame.tryTableCatches) {
+        final index = clause.tagIndex;
+        if (index != null &&
+            _tagNominalTypeKeys[index] != thrown.nominalTypeKey) {
           continue;
+        }
+        labels.length = i + 1;
+        stack.length = frame.stackHeight;
+        if (index != null) stack.addAll(thrown.values);
+        if (clause.includeReference) stack.add(WasmValue.reference(thrown));
+        return _branch(clause.labelDepth + 1, labels, stack);
       }
-      return _branch(matched.labelDepth + 1, labels, stack);
     }
-
     return null;
   }
 

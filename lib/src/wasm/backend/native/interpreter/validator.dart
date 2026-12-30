@@ -28,7 +28,6 @@ final class _SimpleControlFrame {
     required this.resultSignatures,
     this.isLoop = false,
     this.isIf = false,
-    this.isLegacyTry = false,
   });
 
   final int stackHeight;
@@ -38,9 +37,7 @@ final class _SimpleControlFrame {
   bool polymorphic = false;
   final bool isLoop;
   final bool isIf;
-  final bool isLegacyTry;
   bool seenElse = false;
-  bool inLegacyCatch = false;
   bool hasEndReachability = false;
 }
 
@@ -224,18 +221,14 @@ abstract final class WasmValidator {
         case Opcodes.block:
         case Opcodes.loop:
         case Opcodes.if_:
-        case Opcodes.tryLegacy:
         case Opcodes.tryTable:
           controlDepth++;
         case Opcodes.end:
-        case Opcodes.delegate:
           if (controlDepth == 0) {
             return false;
           }
           controlDepth--;
         case Opcodes.else_:
-        case Opcodes.catchTag:
-        case Opcodes.catchAll:
           if (controlDepth == 0) {
             return false;
           }
@@ -256,7 +249,6 @@ abstract final class WasmValidator {
         opcode == Opcodes.returnCallIndirect ||
         opcode == Opcodes.returnCallRef ||
         opcode == Opcodes.throwTag ||
-        opcode == Opcodes.rethrowTag ||
         opcode == Opcodes.throwRef;
   }
 
@@ -848,59 +840,18 @@ abstract final class WasmValidator {
           case Opcodes.block:
           case Opcodes.loop:
           case Opcodes.if_:
-          case Opcodes.tryLegacy:
           case Opcodes.tryTable:
             controlStack.add(instruction.opcode);
-            if (instruction.opcode == Opcodes.tryTable) {
-              final catches = instruction.tryTableCatches ?? const [];
-              for (final clause in catches) {
-                final depth = clause.labelDepth;
-                if (depth < 0 || depth >= controlStack.length) {
-                  throw FormatException(
-                    'Validation failed: try_table catch depth out of range: $depth.',
-                  );
-                }
-                if (clause.kind == TryTableCatchKind.catchTag ||
-                    clause.kind == TryTableCatchKind.catchRef) {
-                  final tagIndex = clause.tagIndex;
-                  if (tagIndex == null) {
-                    throw const FormatException(
-                      'Validation failed: malformed try_table catch clause.',
-                    );
-                  }
-                  _checkIndex(tagIndex, tagTypes.length, 'tag');
-                }
+            for (final clause in instruction.tryTableCatches) {
+              if (clause.labelDepth >= controlStack.length) {
+                throw FormatException(
+                  'Validation failed: try_table catch depth out of range: ${clause.labelDepth}.',
+                );
+              }
+              if (clause.tagIndex case final tagIndex?) {
+                _checkIndex(tagIndex, tagTypes.length, 'tag');
               }
             }
-          case Opcodes.catchTag:
-            if (controlStack.isEmpty ||
-                controlStack.last != Opcodes.tryLegacy) {
-              throw const FormatException(
-                'Validation failed: `catch` without matching `try`.',
-              );
-            }
-            _checkIndex(instruction.immediate!, tagTypes.length, 'tag');
-          case Opcodes.catchAll:
-            if (controlStack.isEmpty ||
-                controlStack.last != Opcodes.tryLegacy) {
-              throw const FormatException(
-                'Validation failed: `catch_all` without matching `try`.',
-              );
-            }
-          case Opcodes.delegate:
-            if (controlStack.isEmpty ||
-                controlStack.last != Opcodes.tryLegacy) {
-              throw const FormatException(
-                'Validation failed: `delegate` without matching `try`.',
-              );
-            }
-            final depth = instruction.immediate!;
-            if (depth < 0 || depth > controlStack.length) {
-              throw FormatException(
-                'Validation failed: delegate depth out of range: $depth.',
-              );
-            }
-            controlStack.removeLast();
           case Opcodes.else_:
             if (controlStack.isEmpty || controlStack.last != Opcodes.if_) {
               throw const FormatException(
@@ -937,13 +888,6 @@ abstract final class WasmValidator {
             _checkIndex(instruction.immediate!, tagTypes.length, 'tag');
           case Opcodes.throwRef:
             break;
-          case Opcodes.rethrowTag:
-            final depth = instruction.immediate!;
-            if (depth < 0 || depth > controlStack.length) {
-              throw FormatException(
-                'Validation failed: rethrow depth out of range: $depth.',
-              );
-            }
           case Opcodes.refNull:
             _validateHeapType(module, instruction.gcRefType!.heapType);
           case Opcodes.refFunc:
@@ -1393,18 +1337,8 @@ abstract final class WasmValidator {
         case Opcodes.block:
         case Opcodes.loop:
         case Opcodes.if_:
-        case Opcodes.tryLegacy:
         case Opcodes.tryTable:
           controlStack.add(List<bool>.from(initialized));
-
-        case Opcodes.catchTag:
-        case Opcodes.catchAll:
-          if (controlStack.isEmpty) {
-            return;
-          }
-          initialized
-            ..clear()
-            ..addAll(controlStack.last);
 
         case Opcodes.else_:
           if (controlStack.isEmpty) {
@@ -1834,7 +1768,6 @@ abstract final class WasmValidator {
         case Opcodes.block:
         case Opcodes.loop:
         case Opcodes.if_:
-        case Opcodes.tryLegacy:
         case Opcodes.tryTable:
           final parameterSignatures = blockParamSignatures(instruction);
           final resultSignatures = blockResultSignatures(instruction);
@@ -1856,126 +1789,34 @@ abstract final class WasmValidator {
               resultSignatures: resultSignatures,
               isLoop: instruction.opcode == Opcodes.loop,
               isIf: instruction.opcode == Opcodes.if_,
-              isLegacyTry: instruction.opcode == Opcodes.tryLegacy,
             ),
           );
-          if (instruction.opcode == Opcodes.tryTable) {
-            final catches = instruction.tryTableCatches;
-            if (catches == null) {
-              mismatch('try_table missing catch clauses');
+          for (final clause in instruction.tryTableCatches) {
+            final tag = clause.tagIndex;
+            final branchSignatures = <String>[
+              if (tag != null) ...tagParamSignatures(tag),
+              if (clause.includeReference) nonNullableExnRef,
+            ];
+            final depth = clause.labelDepth;
+            final branchDepth = depth + 1;
+            if (depth < 0 || branchDepth >= controlStack.length) {
+              mismatch('try_table catch depth out of range: $depth');
             }
-            for (final clause in catches) {
-              late final List<String> branchSignatures;
-              switch (clause.kind) {
-                case TryTableCatchKind.catchTag:
-                  final tagIndex = clause.tagIndex;
-                  if (tagIndex == null) {
-                    mismatch('try_table catch missing tag index');
-                  }
-                  branchSignatures = tagParamSignatures(tagIndex);
-                case TryTableCatchKind.catchRef:
-                  final tagIndex = clause.tagIndex;
-                  if (tagIndex == null) {
-                    mismatch('try_table catch_ref missing tag index');
-                  }
-                  branchSignatures = <String>[
-                    ...tagParamSignatures(tagIndex),
-                    nonNullableExnRef,
-                  ];
-                case TryTableCatchKind.catchAll:
-                  branchSignatures = const <String>[];
-                case TryTableCatchKind.catchAllRef:
-                  branchSignatures = <String>[nonNullableExnRef];
-                default:
-                  mismatch('try_table has invalid catch kind: ${clause.kind}');
-              }
-              final depth = clause.labelDepth;
-              final branchDepth = depth + 1;
-              if (depth < 0 || branchDepth >= controlStack.length) {
-                mismatch('try_table catch depth out of range: $depth');
-              }
-              final labelFrame =
-                  controlStack[controlStack.length - 1 - branchDepth];
-              if (labelFrame.labelSignatures.length !=
-                  branchSignatures.length) {
-                mismatch('try_table catch arity mismatch');
-              }
-              for (var i = 0; i < branchSignatures.length; i++) {
-                final actual = branchSignatures[i];
-                final expected = labelFrame.labelSignatures[i];
-                if (!_isValueSignatureSubtype(module, actual, expected)) {
-                  mismatch(
-                    'try_table catch type mismatch: '
-                    'actual=$actual expected=$expected',
-                  );
-                }
+            final labelFrame =
+                controlStack[controlStack.length - 1 - branchDepth];
+            if (labelFrame.labelSignatures.length != branchSignatures.length) {
+              mismatch('try_table catch arity mismatch');
+            }
+            for (var i = 0; i < branchSignatures.length; i++) {
+              final actual = branchSignatures[i];
+              final expected = labelFrame.labelSignatures[i];
+              if (!_isValueSignatureSubtype(module, actual, expected)) {
+                mismatch(
+                  'try_table catch type mismatch: '
+                  'actual=$actual expected=$expected',
+                );
               }
             }
-          }
-
-        case Opcodes.catchTag:
-          if (controlStack.length <= 1) {
-            mismatch('catch without matching try');
-          }
-          final frame = controlStack.last;
-          if (!frame.isLegacyTry) {
-            mismatch('catch without matching try');
-          }
-          validateFrameEnd(
-            frame,
-            frame.inLegacyCatch ? 'catch body' : 'try body',
-          );
-          stack.length = frame.stackHeight;
-          final tagIndex = instruction.immediate;
-          if (tagIndex == null) {
-            mismatch('catch missing tag index');
-          }
-          stack.addAll(tagParamSignatures(tagIndex));
-          frame
-            ..polymorphic = false
-            ..inLegacyCatch = true;
-
-        case Opcodes.catchAll:
-          if (controlStack.length <= 1) {
-            mismatch('catch_all without matching try');
-          }
-          final frame = controlStack.last;
-          if (!frame.isLegacyTry) {
-            mismatch('catch_all without matching try');
-          }
-          validateFrameEnd(
-            frame,
-            frame.inLegacyCatch ? 'catch body' : 'try body',
-          );
-          stack.length = frame.stackHeight;
-          frame
-            ..polymorphic = false
-            ..inLegacyCatch = true;
-
-        case Opcodes.delegate:
-          if (controlStack.length <= 1) {
-            mismatch('delegate without matching try');
-          }
-          final frame = controlStack.last;
-          if (!frame.isLegacyTry) {
-            mismatch('delegate without matching try');
-          }
-          if (frame.inLegacyCatch) {
-            mismatch('delegate is only valid in try body');
-          }
-          final depth = instruction.immediate!;
-          // Delegate targets an outer label (outside the current try).
-          frameForDepth(depth + 1, 'delegate');
-          final hasConcreteResult = validateFrameEnd(frame, 'delegate');
-          controlStack.removeLast();
-          stack.length = frame.stackHeight;
-          if (hasConcreteResult ||
-              frame.hasEndReachability ||
-              frame.polymorphic) {
-            stack.addAll(frame.resultSignatures);
-          }
-          if (controlStack.isEmpty) {
-            return;
           }
 
         case Opcodes.else_:
@@ -2184,14 +2025,6 @@ abstract final class WasmValidator {
 
         case Opcodes.throwRef:
           popExpected(nullableExnRef, 'throw_ref operand');
-          markPolymorphic();
-
-        case Opcodes.rethrowTag:
-          final depth = instruction.immediate!;
-          final target = frameForDepth(depth, 'rethrow');
-          if (!target.isLegacyTry || !target.inLegacyCatch) {
-            mismatch('invalid rethrow label');
-          }
           markPolymorphic();
 
         case Opcodes.call:
