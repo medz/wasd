@@ -185,7 +185,7 @@ version's coverage requires the two imports to point to the identical callback.
 | 0.2.12 | 176 | 175 stable imports and optional `send-informational`. `run` and `incoming-handler.handle` are guest exports |
 | 0.3.0, 0.3.1 and 0.3.2 | 126 each | Six packages including HTTP handler and client imports. `run` is a guest export |
 
-The 600 versioned entries currently share 323 distinct callback bodies.
+The 600 versioned entries currently share 319 distinct callback bodies.
 This measures entry into host code. It includes error results, portable
 backends and injected adapters. It does not establish successful system calls,
 every branch, or 600 independent guest executions. Guest execution and

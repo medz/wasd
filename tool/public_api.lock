@@ -1118,8 +1118,8 @@ WASI [wasd, wasi]
 abstract final class WASI
   WASI()
   static const WASIPreview1Host Function({bool allowProcessSignals, List<String> args, bool canMutatePreopens, Map<String, String> env, Map<String, Uint8List> files, int? maxDescriptors, Map<String, String?> preopens, WASIProcRaiseHandler? procRaiseHandler, bool returnOnExit, Map<int, WASIPreview1Socket> sockets, int stderr, WASIOutputSink? stderrSink, int stdin, List<int> stdinData, int stdout, WASIOutputSink? stdoutSink}) preview1
-  static const WASIPreview2ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, WASIPreview2PollHost? pollHost, Map<String, String> preopens, WASIPreview2RandomHost? randomHost, WASIPreview2AddressResolver? resolveAddresses, WASIPreview2SocketsHost? socketsHost, WASIPreview2OutputStream? stderr, List<int> stdinData, WASIPreview2OutputStream? stdout, WASIPreview2StreamsHost? streamsHost, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview2
-  static const WASIPreview3ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpBackend? handlerBackend, WASIPreview3HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, Map<String, String> preopens, WASIPreview3RandomHost? randomHost, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3SocketsHost? socketsHost, WASIOutputSink? stderr, ComponentReadableStream<int>? stdin, List<int> stdinData, WASIOutputSink? stdout, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview3
+  static const WASIPreview2ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, WASIPreview2PollHost? pollHost, Map<String, String> preopens, WASIRandomHost? randomHost, WASIPreview2AddressResolver? resolveAddresses, WASIPreview2SocketsHost? socketsHost, WASIPreview2OutputStream? stderr, List<int> stdinData, WASIPreview2OutputStream? stdout, WASIPreview2StreamsHost? streamsHost, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview2
+  static const WASIPreview3ComponentHost Function({List<String> args, bool canMutatePreopens, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, ComponentHost? componentHost, Map<String, String> env, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpBackend? handlerBackend, WASIPreview3HttpHost? httpHost, String? initialCwd, int? maxHandles, Set<WASINetworkAccess> network, Map<String, String> preopens, WASIRandomHost? randomHost, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3SocketsHost? socketsHost, WASIOutputSink? stderr, ComponentReadableStream<int>? stdin, List<int> stdinData, WASIOutputSink? stdout, bool? terminalStderr, bool? terminalStdin, bool? terminalStdout}) preview3
 
 WASIBindingPlan [wasd, wasi]
 final class WASIBindingPlan
@@ -1390,14 +1390,14 @@ WASIPreview2ComponentHost [wasd, wasi]
 final class WASIPreview2ComponentHost extends WASIComponentHost
   WASIPreview2CliHost get cliHost
   WASIPreview2ClocksHost get clocksHost
-  WASIPreview2ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, WASIPreview2PollHost? pollHost, WASIPreview2RandomHost? randomHost, WASIPreview2SocketsHost? socketsHost, WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
+  WASIPreview2ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview2CliHost? cliHost, WASIPreview2ClocksHost? clocksHost, WASIPreview2IoErrorHost? errorHost, WASIPreview2FilesystemHost? filesystemHost, WASIPreview2HttpHost? httpHost, WASIPreview2PollHost? pollHost, WASIRandomHost? randomHost, WASIPreview2SocketsHost? socketsHost, WASIPreview2StreamsHost? streamsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], WASIPreview2OutputStream? stdout, WASIPreview2OutputStream? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview2AddressResolver? resolveAddresses})
   WASIPreview2FilesystemHost get filesystemHost
   WASIPreview2HttpHost get httpHost
   WASIPreview2IoErrorHost get errorHost
   WASIPreview2PollHost get pollHost
-  WASIPreview2RandomHost get randomHost
   WASIPreview2SocketsHost get socketsHost
   WASIPreview2StreamsHost get streamsHost
+  WASIRandomHost get randomHost
   late final Map<String, WitAdapterCallback> standardImports
   void close({bool force = false})
 
@@ -1670,11 +1670,6 @@ final class WASIPreview2ProxyRunner
   final WASIPreview2ComponentHost host
   final WasmStore? store
 
-WASIPreview2RandomHost [wasd, wasi]
-final class WASIPreview2RandomHost
-  WASIPreview2RandomHost({Random? secureRandom, Random? insecureRandom})
-  late final Map<String, WitAdapterCallback> imports
-
 WASIPreview2SocketOperation [wasd, wasi]
 final class WASIPreview2SocketOperation<T>
   Future<void> waitReady()
@@ -1802,13 +1797,13 @@ final class WASIPreview3ClocksHost
 
 WASIPreview3ComponentHost [wasd, wasi]
 final class WASIPreview3ComponentHost extends WASIComponentHost
-  factory WASIPreview3ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIPreview3RandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIOutputSink? stdout, WASIOutputSink? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
+  factory WASIPreview3ComponentHost({ComponentHost? componentHost, int? maxHandles, Set<WASINetworkAccess> network = const {}, WASIPreview3CliHost? cliHost, WASIPreview3ClocksHost? clocksHost, WASIPreview3FilesystemHost? filesystemHost, WASIPreview3HttpHost? httpHost, WASIRandomHost? randomHost, WASIPreview3SocketsHost? socketsHost, List<String> args = const <String>[], Map<String, String> env = const <String, String>{}, String? initialCwd, List<int> stdinData = const <int>[], ComponentReadableStream<int>? stdin, WASIOutputSink? stdout, WASIOutputSink? stderr, Map<String, String> preopens = const <String, String>{}, bool canMutatePreopens = false, bool? terminalStdin, bool? terminalStdout, bool? terminalStderr, WASIPreview3AddressResolver? resolveAddresses, WASIPreview3HttpBackend? handlerBackend})
   final WASIPreview3CliHost cliHost
   final WASIPreview3ClocksHost clocksHost
   final WASIPreview3FilesystemHost filesystemHost
   final WASIPreview3HttpHost httpHost
-  final WASIPreview3RandomHost randomHost
   final WASIPreview3SocketsHost socketsHost
+  final WASIRandomHost randomHost
   late final Map<String, WitAdapterCallback> standardImports
   void close({bool force = false})
 
@@ -1955,11 +1950,6 @@ final class WASIPreview3NativeSocketsHost extends WASIPreview3SocketsHost
 WASIPreview3NativeSocketsHost [wasd, wasi] (dart:io)
 final class WASIPreview3NativeSocketsHost extends WASIPreview3SocketsHost
   WASIPreview3NativeSocketsHost({ComponentResourceTable? table, WASIPreview3AddressResolver? resolveAddresses})
-
-WASIPreview3RandomHost [wasd, wasi]
-final class WASIPreview3RandomHost
-  WASIPreview3RandomHost({Random? secureRandom, Random? insecureRandom})
-  late final Map<String, WitAdapterCallback> imports
 
 WASIPreview3ServiceRunner [wasd, wasi]
 final class WASIPreview3ServiceRunner
@@ -2110,6 +2100,10 @@ final class WASIProfileException implements Exception
   String toString()
   WASIProfileException(Iterable<WASIProfileError> errors)
   final List<WASIProfileError> errors
+
+WASIRandomHost [wasd, wasi]
+final class WASIRandomHost
+  WASIRandomHost({Random? secureRandom, Random? insecureRandom})
 
 WASITerminalInput [wasd, wasi]
 final class WASITerminalInput

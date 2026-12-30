@@ -1,16 +1,17 @@
 import '../../component/async_values.dart';
 import '../../component/host.dart';
 import '../../component/resource_table.dart';
-import '../component/host.dart';
-import '../component/versions.dart';
 import '../../component/wit_adapter.dart';
+import '../../host/random.dart';
 import '../../host/stdio.dart';
+import '../component/host.dart';
+import '../component/random.dart';
+import '../component/versions.dart';
 import '../network.dart';
 import 'cli.dart';
 import 'clocks.dart';
 import 'filesystem.dart';
 import 'http.dart';
-import 'random.dart';
 import 'sockets.dart';
 import 'native/default_hosts_stub.dart'
     if (dart.library.io) 'native/default_hosts.dart'
@@ -34,7 +35,7 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
     WASIPreview3ClocksHost? clocksHost,
     WASIPreview3FilesystemHost? filesystemHost,
     WASIPreview3HttpHost? httpHost,
-    WASIPreview3RandomHost? randomHost,
+    WASIRandomHost? randomHost,
     WASIPreview3SocketsHost? socketsHost,
     List<String> args = const <String>[],
     Map<String, String> env = const <String, String>{},
@@ -83,7 +84,7 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
 
     return WASIPreview3ComponentHost._(
       componentHost: host,
-      randomHost: randomHost ?? WASIPreview3RandomHost(),
+      randomHost: randomHost ?? WASIRandomHost(),
       clocksHost: clocksHost ?? WASIPreview3ClocksHost(),
       cliHost:
           cliHost ??
@@ -122,7 +123,7 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
   final bool _ownsHttpHost;
 
   /// Standard randomness provider.
-  final WASIPreview3RandomHost randomHost;
+  final WASIRandomHost randomHost;
 
   /// System and monotonic clocks.
   final WASIPreview3ClocksHost clocksHost;
@@ -151,7 +152,7 @@ final class WASIPreview3ComponentHost extends WASIComponentHost {
   @override
   late final Map<String, WitAdapterCallback> standardImports =
       versionedImports(preview3Versions, {
-        ...randomHost.imports,
+        ...randomHost.imports(preview3Versions.last),
         ...clocksHost.imports,
         ...cliHost.imports,
         ...filesystemHost.imports,

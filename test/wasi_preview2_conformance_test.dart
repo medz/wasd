@@ -77,7 +77,7 @@ void main() {
       );
       final random = _CountingRandom();
       final host = WASIPreview2ComponentHost(
-        randomHost: WASIPreview2RandomHost(secureRandom: random),
+        randomHost: WASIRandomHost(secureRandom: random),
       );
       await expectLater(
         host.run(component, store: WasmStore(fuel: 0)),
@@ -95,7 +95,7 @@ void main() {
     expect(component.validate(), isEmpty);
     final random = _CountingRandom();
     final host = WASIPreview2ComponentHost(
-      randomHost: WASIPreview2RandomHost(secureRandom: random),
+      randomHost: WASIRandomHost(secureRandom: random),
     );
 
     final result = await host.run(component);

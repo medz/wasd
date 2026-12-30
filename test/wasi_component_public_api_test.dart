@@ -138,7 +138,7 @@ void main() {
     });
 
     test('exports every stable Preview3 package host', () {
-      expect(WASIPreview3RandomHost(), isA<WASIPreview3RandomHost>());
+      expect(WASIRandomHost(), isA<WASIRandomHost>());
       expect(WASIPreview3ClocksHost(), isA<WASIPreview3ClocksHost>());
       expect(WASIPreview3FilesystemHost(), isA<WASIPreview3FilesystemHost>());
       expect(WASIPreview3SocketsHost(), isA<WASIPreview3SocketsHost>());
@@ -310,6 +310,32 @@ world random-test {
         host.standardImports,
         contains('wasi:random/insecure-seed@0.3.0.get-insecure-seed'),
       );
+    });
+
+    test('Preview3 bounds short reads and honors zero-length requests', () {
+      final imports = WASI.preview3().standardImports;
+      for (final name in [
+        'wasi:random/random@0.3.2.get-random-bytes',
+        'wasi:random/insecure@0.3.2.get-insecure-random-bytes',
+      ]) {
+        final read = imports[name]!;
+        int length(Object size) =>
+            (read([size]) as ComponentValueData).items.length;
+        expect(length(BigInt.zero), 0);
+        expect(length(BigInt.one << 63), 65536);
+        expect(
+          length(
+            ComponentValueData(
+              kind: ComponentValueDataKind.integer,
+              rawBytes: Uint8List(0),
+              integer: 1,
+            ),
+          ),
+          1,
+        );
+        expect(() => read([-1]), throwsStateError);
+        expect(() => read([BigInt.one << 64]), throwsStateError);
+      }
     });
 
     test('binds standard Preview2 clocks imports from public API', () {

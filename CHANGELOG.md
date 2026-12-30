@@ -1,7 +1,13 @@
 ## Unreleased
 
+- Fixed secure random bytes and words returning zero for WASI components
+  compiled with dart2wasm. Web Crypto now writes through to Dart buffers.
+
 ### Migration
 
+- Inject `WASIRandomHost` into either component profile. Read the versioned
+  callbacks from `host.standardImports`. The 0.2 exact-length and 0.3
+  short-read contracts remain distinct.
 - Run either component command with `await host.run(component, store: store)`.
   It returns an integer exit code. Catch `ComponentExecutionException` for
   execution failures. `WASIExit` is the process exit signal across profiles.

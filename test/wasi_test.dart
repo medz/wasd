@@ -1616,13 +1616,16 @@ void main() {
           final spy = installWebCryptoGetRandomValuesSpy();
           addTearDown(spy.restore);
 
+          memory.grow(1);
           final bytes = Uint8List.view(memory.buffer);
           const randomPtr = 1440;
-          const randomLen = 32;
-          bytes.fillRange(randomPtr, randomPtr + randomLen, 0xaa);
+          const randomLen = 65536 + 32;
+          bytes.fillRange(randomPtr - 1, randomPtr + randomLen + 1, 0xaa);
 
           expect(randomGet.ref([randomPtr, randomLen]), 0);
-          expect(spy.callCount, greaterThan(0));
+          expect(spy.callCount, 2);
+          expect(bytes[randomPtr - 1], 0xaa);
+          expect(bytes[randomPtr + randomLen], 0xaa);
 
           final after = bytes.sublist(randomPtr, randomPtr + randomLen);
           expect(after.any((value) => value != 0xaa), isTrue);

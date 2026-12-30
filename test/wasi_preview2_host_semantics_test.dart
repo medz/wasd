@@ -68,7 +68,7 @@ world test {
     test('traps oversized Preview2 random requests before generation', () {
       final random = _CountingRandom();
       final imports = WASIPreview2ComponentHost(
-        randomHost: WASIPreview2RandomHost(
+        randomHost: WASIRandomHost(
           secureRandom: random,
           insecureRandom: random,
         ),

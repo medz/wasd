@@ -1,9 +1,11 @@
 import '../../component/host.dart';
 import '../../component/resource_table.dart';
+import '../../component/wit_adapter.dart';
+import '../../host/random.dart';
 import '../../host/stdio.dart';
 import '../component/host.dart';
+import '../component/random.dart';
 import '../component/versions.dart';
-import '../../component/wit_adapter.dart';
 import '../network.dart';
 import 'cli.dart';
 import 'clocks.dart';
@@ -11,7 +13,6 @@ import 'filesystem.dart';
 import 'http.dart';
 import 'io.dart';
 import 'poll.dart';
-import 'random.dart';
 import 'sockets.dart';
 import 'native/default_hosts_stub.dart'
     if (dart.library.io) 'native/default_hosts.dart'
@@ -36,7 +37,7 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
     WASIPreview2FilesystemHost? filesystemHost,
     WASIPreview2HttpHost? httpHost,
     WASIPreview2PollHost? pollHost,
-    WASIPreview2RandomHost? randomHost,
+    WASIRandomHost? randomHost,
     WASIPreview2SocketsHost? socketsHost,
     WASIPreview2StreamsHost? streamsHost,
     List<String> args = const <String>[],
@@ -70,7 +71,7 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
        _filesystemHostOverride = filesystemHost,
        _httpHostOverride = httpHost,
        _pollHostOverride = pollHost,
-       _randomHost = randomHost ?? WASIPreview2RandomHost(),
+       _randomHost = randomHost ?? WASIRandomHost(),
        _socketsHostOverride = socketsHost,
        _streamsHostOverride =
            streamsHost ??
@@ -113,7 +114,7 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
   final WASIPreview2FilesystemHost? _filesystemHostOverride;
   final WASIPreview2HttpHost? _httpHostOverride;
   final WASIPreview2PollHost? _pollHostOverride;
-  final WASIPreview2RandomHost _randomHost;
+  final WASIRandomHost _randomHost;
   final WASIPreview2SocketsHost? _socketsHostOverride;
   final WASIPreview2StreamsHost? _streamsHostOverride;
   late final WASIPreview2PollHost _pollHost =
@@ -181,7 +182,7 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
   void close({bool force = false}) => _ownedHttpHost?.close(force: force);
 
   /// Random host state for standard `wasi:random` imports.
-  WASIPreview2RandomHost get randomHost => _randomHost;
+  WASIRandomHost get randomHost => _randomHost;
 
   /// Clocks host state for standard `wasi:clocks` imports.
   WASIPreview2ClocksHost get clocksHost => _clocksHost;
@@ -211,7 +212,7 @@ final class WASIPreview2ComponentHost extends WASIComponentHost {
   @override
   late final Map<String, WitAdapterCallback> standardImports =
       versionedImports(preview2Versions, {
-        ..._randomHost.imports,
+        ..._randomHost.imports(preview2Versions.last),
         ..._clocksHost.imports,
         ..._cliHost.stdioImports,
         ..._filesystemHost.imports,

@@ -7,6 +7,7 @@ import 'dart:js_interop_unsafe';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../../../host/js/node.dart';
 import '../process.dart';
 import '../common/constants.dart' as wasi_common;
 import '../common/host.dart';
@@ -16,9 +17,7 @@ final class Host extends Preview1Host {
   Host(wasi_vfs.Preview1VirtualFileSystem vfs, Map<String, String?> preopens)
     : super(vfs, _buildHostPreopens(preopens));
 
-  static const int _maxWebCryptoGetRandomValuesLength = 65536;
-  late final _crypto = _requireWebCrypto();
-  late final _fs = _requireNodeBuiltin('node:fs')!;
+  late final _fs = nodeBuiltin('node:fs')!;
 
   @override
   (int, int)? identity(String path) {
@@ -42,27 +41,6 @@ final class Host extends Preview1Host {
   bool isDirectory(String path) {
     final stat = _nodeLstat(_fs, path);
     return stat != null && _nodeStatMethod(stat, 'isDirectory');
-  }
-
-  void fillSecureRandom(
-    Uint8List bytes, {
-    required int start,
-    required int length,
-  }) {
-    var offset = 0;
-    while (offset < length) {
-      final chunkLength = math.min(
-        length - offset,
-        _maxWebCryptoGetRandomValuesLength,
-      );
-      final chunk = Uint8List.sublistView(
-        bytes,
-        start + offset,
-        start + offset + chunkLength,
-      );
-      _crypto.callMethodVarArgs<JSAny?>('getRandomValues'.toJS, [chunk.toJS]);
-      offset += chunkLength;
-    }
   }
 
   int applyFileFilestatTimes(
@@ -661,7 +639,7 @@ final class Host extends Preview1Host {
     if (target.errno != wasi_common.errnoSuccess) {
       return (errno: target.errno, hostPath: null);
     }
-    final path = _requireNodeBuiltin('node:path');
+    final path = nodeBuiltin('node:path');
     if (path == null) {
       return (errno: wasi_common.errnoNotsup, hostPath: null);
     }
@@ -996,72 +974,9 @@ int? _tryParseJsInt(String? raw) {
 @JS('String')
 external JSString _jsString(JSAny? value);
 
-JSObject _requireWebCrypto() {
-  if (_isNodeJs()) {
-    final crypto = _requireNodeWebCrypto();
-    if (crypto != null) {
-      return crypto;
-    }
-  }
-
-  final crypto = globalContext.getProperty<JSObject?>('crypto'.toJS);
-  if (crypto != null) {
-    return crypto;
-  }
-
-  final nodeCrypto = _requireNodeWebCrypto();
-  if (nodeCrypto != null) {
-    return nodeCrypto;
-  }
-
-  throw UnsupportedError('Web Crypto is unavailable in this runtime.');
-}
-
-bool _isNodeJs() {
-  final process = globalContext.getProperty<JSAny?>('process'.toJS);
-  if (process == null) {
-    return false;
-  }
-  final versions = (process as JSObject).getProperty<JSAny?>('versions'.toJS);
-  if (versions == null) {
-    return false;
-  }
-  return (versions as JSObject).getProperty<JSAny?>('node'.toJS) != null;
-}
-
-JSObject? _requireNodeWebCrypto() {
-  final require = globalContext.getProperty<JSAny?>('require'.toJS);
-  if (require == null) {
-    return null;
-  }
-  final cryptoModule = _jsRequire('node:crypto'.toJS);
-  if (cryptoModule case final JSObject module) {
-    final webcrypto = module.getProperty<JSObject?>('webcrypto'.toJS);
-    if (webcrypto != null) {
-      return webcrypto;
-    }
-  }
-  return null;
-}
-
-JSObject? _requireNodeBuiltin(String name) {
-  if (!_isNodeJs()) {
-    return null;
-  }
-  final require = globalContext.getProperty<JSAny?>('require'.toJS);
-  if (require == null) {
-    return null;
-  }
-  final module = _jsRequire(name.toJS);
-  if (module case final JSObject object) {
-    return object;
-  }
-  return null;
-}
-
 BigInt? cpuClockNanos(int clockId) {
   try {
-    if (!_isNodeJs()) return null;
+    if (!isNodeJs) return null;
     final process = globalContext.getProperty<JSObject?>('process'.toJS);
     if (process == null) return null;
     final name = clockId == wasi_common.clockProcessCpuTimeId
@@ -1103,7 +1018,7 @@ int raiseProcessSignal(WASIProcessSignal signal) {
   if (hostSignal == null) {
     return wasi_common.errnoNosys;
   }
-  final process = _requireNodeBuiltin('node:process');
+  final process = nodeBuiltin('node:process');
   final pid = process?.getProperty<JSNumber?>('pid'.toJS);
   if (process == null || pid == null) {
     return wasi_common.errnoNosys;
@@ -1155,9 +1070,6 @@ String? _nodeProcessSignalNameFor(WASIProcessSignal signal) => switch (signal) {
   WASIProcessSignal.sys => 'SIGSYS',
 };
 
-@JS('require')
-external JSAny _jsRequire(JSString module);
-
 void setUint64(ByteData data, int offset, int value) {
   if (value >= 0 && value <= _u32Max) {
     data.setUint32(offset, value, Endian.little);
@@ -1204,7 +1116,7 @@ bool _writeNodeStdio(
   wasi_vfs.Preview1StdioDescriptorKind stdioKind,
   List<int> bytes,
 ) {
-  final process = _requireNodeBuiltin('node:process');
+  final process = nodeBuiltin('node:process');
   if (process == null) {
     return false;
   }
@@ -1249,11 +1161,11 @@ void _writeConsoleStdio(
 }
 
 Map<String, String?> _buildHostPreopens(Map<String, String?> preopens) {
-  if (!_isNodeJs()) {
+  if (!isNodeJs) {
     return const <String, String>{};
   }
-  final fs = _requireNodeBuiltin('node:fs');
-  final path = _requireNodeBuiltin('node:path');
+  final fs = nodeBuiltin('node:fs');
+  final path = nodeBuiltin('node:path');
   if (fs == null || path == null) {
     return const <String, String>{};
   }
@@ -1277,7 +1189,7 @@ Map<String, String?> _buildHostPreopens(Map<String, String?> preopens) {
 }
 
 String _nodeResolvePath(String root, String relative) {
-  final path = _requireNodeBuiltin('node:path');
+  final path = nodeBuiltin('node:path');
   if (path == null) {
     return relative.isEmpty ? root : '$root/$relative';
   }
@@ -1301,7 +1213,7 @@ String _nodeResolvePathWith(
 }
 
 String? _nodePathDirname(String hostPath) {
-  final path = _requireNodeBuiltin('node:path');
+  final path = nodeBuiltin('node:path');
   if (path == null) {
     return null;
   }
@@ -1312,7 +1224,7 @@ String? _nodePathDirname(String hostPath) {
 }
 
 bool _nodePathWithinRoot(String hostPath, String hostRoot) {
-  final path = _requireNodeBuiltin('node:path');
+  final path = nodeBuiltin('node:path');
   if (path == null) {
     return false;
   }

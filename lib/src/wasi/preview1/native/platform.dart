@@ -19,8 +19,6 @@ final class Host extends Preview1Host {
   Host(wasi_vfs.Preview1VirtualFileSystem vfs, Map<String, String?> preopens)
     : super(vfs, _buildHostPreopens(preopens));
 
-  final _secureRandom = math.Random.secure();
-
   @override
   (int, int)? identity(String path) {
     final stat = nativeLstat(path);
@@ -54,16 +52,6 @@ final class Host extends Preview1Host {
   bool isDirectory(String path) =>
       io.FileSystemEntity.typeSync(path, followLinks: false) ==
       io.FileSystemEntityType.directory;
-
-  void fillSecureRandom(
-    Uint8List bytes, {
-    required int start,
-    required int length,
-  }) {
-    for (var i = start; i < start + length; i++) {
-      bytes[i] = _secureRandom.nextInt(256);
-    }
-  }
 
   wasi_vfs.Preview1VirtualOpenResult openPreopenPath(
     String guestPath,

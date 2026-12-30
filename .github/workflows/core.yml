@@ -137,6 +137,11 @@ jobs:
       - run: dart test -p chrome test/wasi_component_wit_test.dart test/wasi_component_wit_adapter_runtime_test.dart test/wasi_component_adapter_plan_test.dart test/wasi_component_value_memory_test.dart
       - run: dart test -p node test/wasi_test.dart
       - run: dart test -p chrome test/wasi_test.dart
+      - name: Check Web Crypto writes across the Dart-to-Wasm boundary
+        run: >-
+          dart test -p chrome -c dart2wasm
+          test/wasi_test.dart test/wasi_component_public_api_test.dart
+          test/wasi_component_profiles_test.dart --name 'random|short reads'
       - run: >-
           dart test -p node -p chrome
           test/wasi_preview3_clocks_test.dart

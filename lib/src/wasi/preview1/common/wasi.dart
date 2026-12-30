@@ -2,17 +2,18 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../../../host/random.dart';
 import '../../../host/stdio.dart';
-import '../../exit.dart';
 import '../../../wasm/instance.dart' as wasm;
 import '../../../wasm/memory.dart' as wasm;
 import '../../../wasm/module.dart' as wasm;
+import '../../exit.dart';
 import '../process.dart';
+import '../socket.dart';
 import 'constants.dart' as wasi_common;
 import 'fd_syscalls.dart' as wasi_fd;
 import 'socket_syscalls.dart' as wasi_socket;
 import 'vfs.dart' as wasi_vfs;
-import '../socket.dart';
 
 import '../native/platform.dart'
     if (dart.library.js_interop) '../js/platform.dart'
@@ -417,7 +418,9 @@ final class WASIPreview1Host {
           return wasi_common.errnoInval;
         }
 
-        _host.fillSecureRandom(view.bytes, start: bufPtr, length: len);
+        fillSecureRandom(
+          Uint8List.sublistView(view.bytes, bufPtr, bufPtr + len),
+        );
         return wasi_common.errnoSuccess;
       });
 
