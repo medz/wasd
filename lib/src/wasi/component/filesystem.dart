@@ -122,6 +122,7 @@ final class FilesystemBindings {
     FilesystemDescriptor descriptor, {
     bool truncate = false,
   }) {
+    table.requireHandleCapacity(1);
     final opened = descriptor.open();
     if (!opened.isOk) return mutationResult(opened);
     var installed = false;
@@ -151,10 +152,14 @@ final class FilesystemBindings {
     }
   }
 
-  ComponentValueData _getDirectories() => list([
-    for (final item in _preopens.entries)
-      _preopen(FilesystemDescriptor.preopen(item.key, item.value)),
-  ]);
+  ComponentValueData _getDirectories() {
+    table.requireHandleCapacity(_preopens.length);
+    return list([
+      for (final item in _preopens.entries)
+        _preopen(FilesystemDescriptor.preopen(item.key, item.value)),
+    ]);
+  }
+
   ComponentValueData _preopen(FilesystemDescriptor descriptor) => tuple([
     integerData(_insertDescriptor(descriptor)),
     _stringData(descriptor.guestPath),
@@ -632,6 +637,7 @@ final class FilesystemBindings {
       return errorResult(WASIFilesystemError.unsupported);
     }
 
+    table.requireHandleCapacity(1);
     final created = parent.createFile(target.name);
     if (!created.result.isOk) return mutationResult(created.result);
     return _openDescriptor(created.descriptor!.withFlags(flags));

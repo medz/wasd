@@ -560,13 +560,18 @@ final class ComponentResourceTable {
     drop<T>(type, handle);
   }
 
-  int _allocateSlot() {
-    if (_activeCount == maxHandles) {
+  void _checkCapacity(int count) {
+    final limit = maxHandles;
+    if (limit != null && _activeCount + count > limit) {
       throw WasmLimitError('Component handle budget exhausted.');
     }
-    if (_nextHandle > _maxComponentResourceHandle) {
+    if (_nextHandle + count - 1 > _maxComponentResourceHandle) {
       throw StateError('Component resource table exhausted u32 handles.');
     }
+  }
+
+  int _allocateSlot() {
+    _checkCapacity(1);
     if (_freeSlots.isNotEmpty) {
       return _freeSlots.removeLast();
     }
@@ -822,6 +827,16 @@ final class _ComponentResourceScope {
 
 /// Internal access for the guest handle view; host handles remain monotonic.
 extension ComponentCanonicalResourceAccess on ComponentResourceTable {
+  /// Checks an entire synchronous result before consuming any of its resources.
+  void requireHandleCapacity(int count) {
+    _checkCapacity(count);
+    if (_currentScope?.isClosed ?? false) {
+      throw StateError(
+        'Cannot allocate a component resource after its scope closed.',
+      );
+    }
+  }
+
   /// Reads an endpoint identity without depending on its debug type name.
   Object canonicalValueOf(int handle) {
     final entry = _entryForHandle(handle);

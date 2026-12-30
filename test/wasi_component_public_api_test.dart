@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
+import 'package:wasd/wasm.dart' show WasmLimitError;
 
 import 'support/host_fs.dart';
 import 'support/public_api_sentinels.dart';
@@ -165,6 +166,32 @@ void main() {
         ),
         throwsUnsupportedError,
       );
+    });
+
+    test('preopen lists stay atomic when the handle budget is too small', () {
+      final table = ComponentResourceTable(maxHandles: 1);
+      final preopens = {
+        for (final path in ['/one', '/two'])
+          path: WASIFilesystemDirectory(entries: const []),
+      };
+      final profiles = [
+        (
+          '0.2.0',
+          WASIPreview2FilesystemHost(table: table, preopens: preopens).imports,
+        ),
+        (
+          '0.3.0',
+          WASIPreview3FilesystemHost(table: table, preopens: preopens).imports,
+        ),
+      ];
+      for (final (version, imports) in profiles) {
+        expect(
+          () =>
+              imports['wasi:filesystem/preopens@$version.get-directories']!([]),
+          throwsA(isA<WasmLimitError>()),
+        );
+        expect(table.activeCount, 0, reason: version);
+      }
     });
 
     test('injected hosts keep the same handle budget on both profiles', () {

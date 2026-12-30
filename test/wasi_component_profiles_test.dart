@@ -35,6 +35,7 @@ import 'package:wasd/src/wasm/memory.dart';
 
 import 'package:wasd/src/host/sockets.dart';
 import 'support/component_fixtures.dart';
+import 'support/preview2_sockets.dart' as p2;
 
 void main() {
   test(
@@ -8118,7 +8119,7 @@ final class _LoopbackHttpBackend implements WASIPreview2HttpBackend {
   }
 }
 
-final class _LoopbackSocketsBackend implements WASIPreview2SocketsBackend {
+final class _LoopbackSocketsBackend implements WASISocketsBackend {
   final Map<String, _LoopbackTcpListener> _tcpListeners = {};
   final Map<String, _LoopbackUdpBinding> _udpBindings = {};
   int _nextPort = 49152;
@@ -8127,89 +8128,66 @@ final class _LoopbackSocketsBackend implements WASIPreview2SocketsBackend {
   int sentDatagrams = 0;
 
   @override
-  WASISocketOperation<WASIIpSocketAddress> startTcpBind(
+  WASISocketOperation<WASITcpBinding> startTcpBind(
     WASIIpSocketAddress localAddress,
   ) {
-    return WASISocketOperation<WASIIpSocketAddress>.completed(
-      WASISocketResult<WASIIpSocketAddress>.ok(_materializePort(localAddress)),
+    return WASISocketOperation<WASITcpBinding>.completed(
+      WASISocketResult<WASITcpBinding>.ok(
+        p2.TestTcpBinding(_materializePort(localAddress)),
+      ),
     );
   }
 
   @override
-  WASISocketOperation<WASIPreview2TcpConnection> startTcpConnect({
+  WASISocketOperation<WASITcpConnection> startTcpConnect({
     required WASIIpSocketAddress remoteAddress,
     WASIIpSocketAddress? localAddress,
+    WASITcpBinding? binding,
   }) {
     final listener = _tcpListeners[_addressKey(remoteAddress)];
     if (listener == null) {
-      return WASISocketOperation<WASIPreview2TcpConnection>.completed(
-        const WASISocketResult<WASIPreview2TcpConnection>.error(
-          'connection-refused',
-        ),
+      return WASISocketOperation<WASITcpConnection>.completed(
+        const WASISocketResult<WASITcpConnection>.error('connection-refused'),
       );
     }
     final clientLocal = _materializePort(
       localAddress ??
           WASIIpSocketAddress.ipv4(port: 0, a: 127, b: 0, c: 0, d: 1),
     );
-    final clientInput = WASIPreview2InputStream();
-    final serverInput = WASIPreview2InputStream();
-    final clientOutput = WASIPreview2OutputStream(
-      onWrite: (bytes) {
-        serverInput.append(bytes);
-        return null;
-      },
-    );
-    final serverOutput = WASIPreview2OutputStream(
-      onWrite: (bytes) {
-        clientInput.append(bytes);
-        return null;
-      },
-    );
-    final clientConnection = WASIPreview2TcpConnection(
-      inputStream: clientInput,
-      outputStream: clientOutput,
-      localAddress: clientLocal,
-      remoteAddress: remoteAddress,
-    );
-    final serverConnection = WASIPreview2TcpConnection(
-      inputStream: serverInput,
-      outputStream: serverOutput,
-      localAddress: remoteAddress,
-      remoteAddress: clientLocal,
-    );
+    final clientConnection = p2.TestTcpConnection(clientLocal, remoteAddress);
+    final serverConnection = p2.TestTcpConnection(remoteAddress, clientLocal);
+    clientConnection.peer = serverConnection;
+    serverConnection.peer = clientConnection;
     listener.enqueue(serverConnection);
     acceptedConnections++;
-    return WASISocketOperation<WASIPreview2TcpConnection>.completed(
-      WASISocketResult<WASIPreview2TcpConnection>.ok(clientConnection),
+    return WASISocketOperation<WASITcpConnection>.completed(
+      WASISocketResult<WASITcpConnection>.ok(clientConnection),
     );
   }
 
   @override
-  WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>>
-  startTcpListen({
+  WASISocketOperation<WASITcpListener<WASITcpConnection>> startTcpListen({
     required WASIIpSocketAddress localAddress,
     required BigInt backlog,
+    WASITcpBinding? binding,
   }) {
     final address = _materializePort(localAddress);
     final listener = _LoopbackTcpListener(address);
     _tcpListeners[_addressKey(address)] = listener;
-    return WASISocketOperation<
-      WASITcpListener<WASIPreview2TcpConnection>
-    >.completed(
-      WASISocketResult<WASITcpListener<WASIPreview2TcpConnection>>.ok(listener),
+    return WASISocketOperation<WASITcpListener<WASITcpConnection>>.completed(
+      WASISocketResult<WASITcpListener<WASITcpConnection>>.ok(listener),
     );
   }
 
   @override
-  WASISocketOperation<WASIPreview2UdpBinding> startUdpBind(
+  WASISocketOperation<WASIUdpBinding> startUdpBind(
     WASIIpSocketAddress localAddress,
   ) {
     final address = _materializePort(localAddress);
     final binding = _LoopbackUdpBinding(this, address);
     _udpBindings[_addressKey(address)] = binding;
-    return WASISocketOperation<WASIPreview2UdpBinding>.completed(
-      WASISocketResult<WASIPreview2UdpBinding>.ok(binding),
+    return WASISocketOperation<WASIUdpBinding>.completed(
+      WASISocketResult<WASIUdpBinding>.ok(binding),
     );
   }
 
@@ -8230,14 +8208,13 @@ final class _LoopbackSocketsBackend implements WASIPreview2SocketsBackend {
       '${address.host}:${address.port}';
 }
 
-final class _LoopbackTcpListener
-    implements WASITcpListener<WASIPreview2TcpConnection> {
+final class _LoopbackTcpListener implements WASITcpListener<WASITcpConnection> {
   _LoopbackTcpListener(this.localAddress);
 
   @override
   final WASIIpSocketAddress localAddress;
 
-  final List<WASIPreview2TcpConnection> _queue = [];
+  final List<WASITcpConnection> _queue = [];
   final List<Completer<void>> _waiters = [];
   bool _closed = false;
 
@@ -8255,13 +8232,11 @@ final class _LoopbackTcpListener
   }
 
   @override
-  WASISocketResult<WASIPreview2TcpConnection> accept() {
+  WASISocketResult<WASITcpConnection> accept() {
     if (_queue.isEmpty) {
-      return const WASISocketResult<WASIPreview2TcpConnection>.error(
-        'would-block',
-      );
+      return const WASISocketResult<WASITcpConnection>.error('would-block');
     }
-    return WASISocketResult<WASIPreview2TcpConnection>.ok(_queue.removeAt(0));
+    return WASISocketResult<WASITcpConnection>.ok(_queue.removeAt(0));
   }
 
   @override
@@ -8270,7 +8245,7 @@ final class _LoopbackTcpListener
     _notify();
   }
 
-  void enqueue(WASIPreview2TcpConnection connection) {
+  void enqueue(WASITcpConnection connection) {
     _queue.add(connection);
     _notify();
   }
@@ -8286,7 +8261,7 @@ final class _LoopbackTcpListener
   }
 }
 
-final class _LoopbackUdpBinding implements WASIPreview2UdpBinding {
+final class _LoopbackUdpBinding implements WASIUdpBinding {
   _LoopbackUdpBinding(this.backend, this.localAddress);
 
   final _LoopbackSocketsBackend backend;
@@ -8312,17 +8287,14 @@ final class _LoopbackUdpBinding implements WASIPreview2UdpBinding {
   Future<void> waitSend() => Future<void>.value();
 
   @override
-  WASISocketResult<List<WASIDatagram>> receive(BigInt maxResults) {
-    final count = maxResults.toInt() < _queue.length
-        ? maxResults.toInt()
-        : _queue.length;
-    final datagrams = _queue.sublist(0, count);
-    _queue.removeRange(0, count);
-    return WASISocketResult<List<WASIDatagram>>.ok(datagrams);
-  }
+  WASISocketResult<WASIDatagram?> tryReceive() =>
+      WASISocketResult.ok(_queue.isEmpty ? null : _queue.removeAt(0));
 
   @override
-  WASISocketResult<void> send(WASIDatagram datagram) {
+  bool get isClosed => false;
+
+  @override
+  WASISocketResult<void> trySend(WASIDatagram datagram) {
     final target =
         backend._udpBindings[backend._addressKey(datagram.remoteAddress)];
     if (target == null) {

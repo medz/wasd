@@ -104,14 +104,7 @@ export 'preview2/native/sockets_stub.dart'
     show WASIPreview2NativeSocketsHost;
 export 'preview2/poll.dart' show WASIPreview2PollHost, WASIPreview2Pollable;
 export '../host/random.dart' show WASIRandomHost;
-export 'preview2/sockets.dart'
-    show
-        WASIPreview2SocketOptionsBackend,
-        WASIPreview2SocketsBackend,
-        WASIPreview2SocketsHost,
-        WASIPreview2TcpConnection,
-        WASIPreview2UdpBinding,
-        WASIPreview2UnsupportedSocketsBackend;
+export 'preview2/sockets.dart' show WASIPreview2SocketsHost;
 export 'preview3/cli.dart' show WASIPreview3CliHost;
 export 'preview3/clocks.dart' show WASIPreview3ClocksHost;
 export 'preview3/component_host.dart' show WASIPreview3ComponentHost;

@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 
 import '../../component/model.dart';
 import '../../component/resource_table.dart';
 import '../../component/wit_adapter.dart';
+import '../../host/sockets.dart';
+import '../component/values.dart' as wit;
 import 'poll.dart';
 
 /// Host-owned WASI 0.2 `wasi:io/error.error` value.
@@ -31,7 +34,7 @@ final class WASIPreview2IoErrorHost {
   late final Map<String, WitAdapterCallback> imports =
       Map<String, WitAdapterCallback>.unmodifiable({
         'wasi:io/error@0.2.0.error.to-debug-string': (args) =>
-            _debugString(_handle(args.single)),
+            _debugString(wit.handle(args.single)),
       });
 
   /// Inserts [error] and returns an owned component handle.
@@ -65,9 +68,7 @@ WASIPreview2InputStream fileInputStream(
 WASIPreview2OutputStream forwardOutput(
   String? Function(Uint8List bytes) write, [
   void Function()? release,
-]) => WASIPreview2OutputStream(onWrite: write)
-  .._release = release
-  .._capture = false;
+]) => WASIPreview2OutputStream._forward(write).._release = release;
 
 /// Host-owned WASI 0.2 `input-stream`.
 final class WASIPreview2InputStream {
@@ -75,7 +76,7 @@ final class WASIPreview2InputStream {
   WASIPreview2InputStream({
     List<int> bytes = const <int>[],
     bool closed = false,
-  }) : _bytes = List<int>.of(bytes),
+  }) : _bytes = ListQueue<int>.of(bytes),
        _closed = closed {
     if (closed) {
       _done.complete(null);
@@ -84,8 +85,9 @@ final class WASIPreview2InputStream {
 
   Uint8List? Function(int)? _fileReader;
   void Function()? _release;
-  final List<int> _bytes;
-  final List<Completer<void>> _readableWaiters = <Completer<void>>[];
+  final ListQueue<int> _bytes;
+  Completer<void>? _drained;
+  Completer<void>? _readable;
   final Completer<String?> _done = Completer<String?>();
   bool _closed;
   String? _failed;
@@ -140,20 +142,26 @@ final class WASIPreview2InputStream {
     _notifyReadable();
   }
 
-  Future<void> _waitReadable() {
-    if (isReadable) {
-      return Future<void>.value();
-    }
-    final completer = Completer<void>();
-    _readableWaiters.add(completer);
-    return completer.future;
+  Future<void> _waitReadable() =>
+      isReadable ? Future.value() : (_readable ??= Completer<void>()).future;
+
+  Future<void> _accept(List<int> bytes) {
+    if (bytes.isEmpty) return Future.value();
+    append(bytes);
+    return (_drained = Completer<void>()).future;
+  }
+
+  void _discard() {
+    _bytes.clear();
+    _drained?.complete();
+    _drained = null;
   }
 
   _StreamOutcome<List<int>> _read(BigInt maxLength) {
     if (_failed case final error?) {
       _failed = null;
       _closed = true;
-      _bytes.clear();
+      _discard();
       return _StreamOutcome<List<int>>.failed(error);
     }
     final reader = _fileReader;
@@ -178,8 +186,14 @@ final class WASIPreview2InputStream {
     if (length == 0) {
       return _StreamOutcome<List<int>>.ok(const <int>[]);
     }
-    final chunk = _bytes.sublist(0, length);
-    _bytes.removeRange(0, length);
+    final chunk = Uint8List(length);
+    for (var i = 0; i < length; i++) {
+      chunk[i] = _bytes.removeFirst();
+    }
+    if (_bytes.isEmpty) {
+      _drained?.complete();
+      _drained = null;
+    }
     return _StreamOutcome<List<int>>.ok(chunk);
   }
 
@@ -192,13 +206,77 @@ final class WASIPreview2InputStream {
   }
 
   void _notifyReadable() {
-    final waiters = List<Completer<void>>.of(_readableWaiters);
-    _readableWaiters.clear();
-    for (final waiter in waiters) {
-      if (!waiter.isCompleted) {
-        waiter.complete();
+    _readable?.complete();
+    _readable = null;
+  }
+}
+
+/// Maps a TCP byte transport to the pollable streams owned by a single socket.
+final class TcpStreams {
+  /// Receives one chunk at a time and never stores a copy of output bytes.
+  TcpStreams(this._connection) {
+    output = WASIPreview2OutputStream._forward((bytes) {
+      final result = _connection.write(bytes);
+      return result is Future<WASISocketResult<void>>
+          ? result.then((value) => value.errorCode)
+          : result.errorCode;
+    });
+  }
+
+  /// Starts byte delivery after both child handles are installed.
+  void start() => unawaited(_receive());
+
+  final WASITcpConnection _connection;
+
+  /// A new chunk is requested only after the reader drains the previous one.
+  final input = WASIPreview2InputStream();
+
+  /// Pending writes suppress check-write permits.
+  late final WASIPreview2OutputStream output;
+  bool _receiveClosed = false;
+  bool _sendClosed = false;
+
+  Future<void> _receive() async {
+    try {
+      final result = await _connection.receive(input._accept);
+      if (result.isOk) {
+        input.close();
+      } else {
+        input.fail(result.errorCode!);
       }
+    } on Object catch (error) {
+      input.fail(error.toString());
     }
+  }
+
+  /// Ends the selected directions. Repeating a shutdown has no effect.
+  void shutdown(String direction) {
+    if (direction != 'send' && !_receiveClosed) {
+      _receiveClosed = true;
+      input._discard();
+      input.close();
+      _connection.closeReceive();
+    }
+    if (direction != 'receive' && !_sendClosed) {
+      _sendClosed = true;
+      output.close();
+      unawaited(_finishSend());
+    }
+  }
+
+  Future<void> _finishSend() async {
+    final pending = output._pending;
+    if (pending != null) await pending;
+    // Shutdown is synchronous. The stream is closed before flushing the sink.
+    await _connection.finishSend();
+  }
+
+  /// Unblocks a pending receiver and releases its transport.
+  void close() {
+    input._discard();
+    input.close();
+    output.close();
+    _connection.close();
   }
 }
 
@@ -209,22 +287,28 @@ final class WASIPreview2OutputStream {
     int maxWriteSize = 65536,
     String? Function(Uint8List bytes)? onWrite,
   }) : _maxWriteSize = _validMaxWriteSize(maxWriteSize),
-       _onWrite = onWrite;
+       _onWrite = onWrite,
+       _bytes = [];
+
+  WASIPreview2OutputStream._forward(this._onWrite)
+    : _maxWriteSize = 65536,
+      _bytes = null;
 
   void Function()? _release;
-  bool _capture = true;
   final int _maxWriteSize;
-  final String? Function(Uint8List bytes)? _onWrite;
-  final List<int> _bytes = <int>[];
+  final FutureOr<String?> Function(Uint8List bytes)? _onWrite;
+  Future<void>? _pending;
+  final List<int>? _bytes;
   bool _closed = false;
   String? _failed;
   int? _writePermit;
 
-  /// Bytes written to this stream.
-  List<int> get bytes => List<int>.unmodifiable(_bytes);
+  /// Captured bytes. Forwarding streams do not retain a copy.
+  List<int> get bytes =>
+      _bytes == null ? const [] : List<int>.unmodifiable(_bytes);
 
   /// Whether this stream is ready to accept writes or report terminal state.
-  bool get isWritable => _failed != null || _closed || _maxWriteSize > 0;
+  bool get isWritable => _failed != null || _closed || _pending == null;
 
   /// Closes this stream.
   void close() {
@@ -249,8 +333,9 @@ final class WASIPreview2OutputStream {
     if (failure != null) {
       return _StreamOutcome<BigInt>.error(failure);
     }
-    _writePermit = _maxWriteSize;
-    return _StreamOutcome<BigInt>.ok(BigInt.from(_maxWriteSize));
+    final available = _pending == null ? _maxWriteSize : 0;
+    _writePermit = available;
+    return _StreamOutcome<BigInt>.ok(BigInt.from(available));
   }
 
   _StreamOutcome<void> _write(List<int> bytes) {
@@ -265,12 +350,17 @@ final class WASIPreview2OutputStream {
       );
     }
     _writePermit = null;
-    final writeError = _onWrite?.call(Uint8List.fromList(bytes));
-    if (writeError != null) {
+    if (bytes.isEmpty) return _StreamOutcome<void>.ok(null);
+    final writeError = _onWrite?.call(
+      bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
+    );
+    if (writeError is Future<String?>) {
+      _pending = _finishWrite(writeError);
+    } else if (writeError != null) {
       _closed = true;
       return _StreamOutcome<void>.failed(writeError);
     }
-    if (_capture) _bytes.addAll(bytes);
+    _bytes?.addAll(bytes);
     return _StreamOutcome<void>.ok(null);
   }
 
@@ -295,7 +385,18 @@ final class WASIPreview2OutputStream {
         : _StreamOutcome<void>.error(failure);
   }
 
-  Future<void> _waitWritable() => Future<void>.value();
+  Future<void> _finishWrite(Future<String?> pending) async {
+    try {
+      final error = await pending;
+      if (error != null) fail(error);
+    } on Object catch (error) {
+      fail(error.toString());
+    } finally {
+      _pending = null;
+    }
+  }
+
+  Future<void> _waitWritable() => isWritable ? Future.value() : _pending!;
 
   _StreamFailure? _terminalFailure() {
     if (_failed case final error?) {
@@ -387,41 +488,47 @@ final class WASIPreview2StreamsHost {
       );
 
   /// Standard `wasi:io/streams@0.2.0` import callbacks.
-  late final Map<String, WitAdapterCallback> imports =
-      Map<String, WitAdapterCallback>.unmodifiable({
-        'wasi:io/streams@0.2.0.input-stream.read': (args) =>
-            _read(_handle(args[0]), _u64(args[1]), blocking: false),
-        'wasi:io/streams@0.2.0.input-stream.blocking-read': (args) =>
-            _read(_handle(args[0]), _u64(args[1]), blocking: true),
-        'wasi:io/streams@0.2.0.input-stream.skip': (args) =>
-            _skip(_handle(args[0]), _u64(args[1]), blocking: false),
-        'wasi:io/streams@0.2.0.input-stream.blocking-skip': (args) =>
-            _skip(_handle(args[0]), _u64(args[1]), blocking: true),
-        'wasi:io/streams@0.2.0.input-stream.subscribe': (args) =>
-            _subscribeInput(_handle(args.single)),
-        'wasi:io/streams@0.2.0.output-stream.check-write': (args) =>
-            _checkWrite(_handle(args.single)),
-        'wasi:io/streams@0.2.0.output-stream.write': (args) =>
-            _write(_handle(args[0]), _u8List(args[1])),
-        'wasi:io/streams@0.2.0.output-stream.blocking-write-and-flush':
-            (args) =>
-                _blockingWriteAndFlush(_handle(args[0]), _u8List(args[1])),
-        'wasi:io/streams@0.2.0.output-stream.flush': (args) =>
-            _flush(_handle(args.single)),
-        'wasi:io/streams@0.2.0.output-stream.blocking-flush': (args) =>
-            _flush(_handle(args.single)),
-        'wasi:io/streams@0.2.0.output-stream.subscribe': (args) =>
-            _subscribeOutput(_handle(args.single)),
-        'wasi:io/streams@0.2.0.output-stream.write-zeroes': (args) =>
-            _writeZeroes(_handle(args[0]), _u64(args[1])),
-        'wasi:io/streams@0.2.0.output-stream.blocking-write-zeroes-and-flush':
-            (args) =>
-                _blockingWriteZeroesAndFlush(_handle(args[0]), _u64(args[1])),
-        'wasi:io/streams@0.2.0.output-stream.splice': (args) =>
-            _splice(_handle(args[0]), _handle(args[1]), _u64(args[2])),
-        'wasi:io/streams@0.2.0.output-stream.blocking-splice': (args) =>
-            _blockingSplice(_handle(args[0]), _handle(args[1]), _u64(args[2])),
-      });
+  late final Map<String, WitAdapterCallback>
+  imports = Map<String, WitAdapterCallback>.unmodifiable({
+    'wasi:io/streams@0.2.0.input-stream.read': (args) =>
+        _read(wit.handle(args[0]), wit.u64(args[1]), blocking: false),
+    'wasi:io/streams@0.2.0.input-stream.blocking-read': (args) =>
+        _read(wit.handle(args[0]), wit.u64(args[1]), blocking: true),
+    'wasi:io/streams@0.2.0.input-stream.skip': (args) =>
+        _skip(wit.handle(args[0]), wit.u64(args[1]), blocking: false),
+    'wasi:io/streams@0.2.0.input-stream.blocking-skip': (args) =>
+        _skip(wit.handle(args[0]), wit.u64(args[1]), blocking: true),
+    'wasi:io/streams@0.2.0.input-stream.subscribe': (args) =>
+        _subscribeInput(wit.handle(args.single)),
+    'wasi:io/streams@0.2.0.output-stream.check-write': (args) =>
+        _checkWrite(wit.handle(args.single)),
+    'wasi:io/streams@0.2.0.output-stream.write': (args) =>
+        _write(wit.handle(args[0]), wit.u8ListFromData(args[1])),
+    'wasi:io/streams@0.2.0.output-stream.blocking-write-and-flush': (args) =>
+        _blockingWriteAndFlush(
+          wit.handle(args[0]),
+          wit.u8ListFromData(args[1]),
+        ),
+    'wasi:io/streams@0.2.0.output-stream.flush': (args) =>
+        _flush(wit.handle(args.single)),
+    'wasi:io/streams@0.2.0.output-stream.blocking-flush': (args) =>
+        _blockingWriteAndFlush(wit.handle(args.single), const []),
+    'wasi:io/streams@0.2.0.output-stream.subscribe': (args) =>
+        _subscribeOutput(wit.handle(args.single)),
+    'wasi:io/streams@0.2.0.output-stream.write-zeroes': (args) =>
+        _writeZeroes(wit.handle(args[0]), wit.u64(args[1])),
+    'wasi:io/streams@0.2.0.output-stream.blocking-write-zeroes-and-flush':
+        (args) =>
+            _blockingWriteZeroesAndFlush(wit.handle(args[0]), wit.u64(args[1])),
+    'wasi:io/streams@0.2.0.output-stream.splice': (args) =>
+        _splice(wit.handle(args[0]), wit.handle(args[1]), wit.u64(args[2])),
+    'wasi:io/streams@0.2.0.output-stream.blocking-splice': (args) =>
+        _blockingSplice(
+          wit.handle(args[0]),
+          wit.handle(args[1]),
+          wit.u64(args[2]),
+        ),
+  });
 
   /// Inserts [stream] and returns an owned input-stream handle.
   int insertInputStream(WASIPreview2InputStream stream) {
@@ -468,7 +575,7 @@ final class WASIPreview2StreamsHost {
     required bool blocking,
   }) {
     final stream = table.get<WASIPreview2InputStream>(_inputStreamType, handle);
-    if (!blocking || stream.isReadable) {
+    if (!blocking || length == BigInt.zero || stream.isReadable) {
       return _readResult(stream._read(length));
     }
     return stream._waitReadable().then(
@@ -482,7 +589,7 @@ final class WASIPreview2StreamsHost {
     required bool blocking,
   }) {
     final stream = table.get<WASIPreview2InputStream>(_inputStreamType, handle);
-    if (!blocking || stream.isReadable) {
+    if (!blocking || length == BigInt.zero || stream.isReadable) {
       return _u64Result(stream._skip(length));
     }
     return stream._waitReadable().then((_) => _u64Result(stream._skip(length)));
@@ -516,27 +623,42 @@ final class WASIPreview2StreamsHost {
     return _unitResult(stream._write(bytes));
   }
 
-  ComponentValueData _blockingWriteAndFlush(int handle, List<int> bytes) {
-    final stream = table.get<WASIPreview2OutputStream>(
-      _outputStreamType,
-      handle,
-    );
-    var offset = 0;
-    while (offset < bytes.length) {
-      final permit = stream._checkWrite();
-      if (!permit.isOk) {
-        return _unitResult(_StreamOutcome<void>.error(permit.error!));
-      }
-      final count = bytes.length - offset < permit.value!.toInt()
-          ? bytes.length - offset
-          : permit.value!.toInt();
-      final written = stream._write(bytes.sublist(offset, offset + count));
-      if (!written.isOk) {
-        return _unitResult(written);
-      }
-      offset += count;
+  FutureOr<ComponentValueData> _blockingWriteAndFlush(
+    int handle,
+    List<int> bytes,
+  ) => _writeAndFlush(handle, bytes.length, bytes);
+
+  FutureOr<ComponentValueData> _writeAndFlush(
+    int handle,
+    int length, [
+    List<int>? bytes,
+  ]) {
+    if (length > 4096) {
+      throw StateError('WASI blocking write exceeds 4096 bytes.');
     }
-    return _unitResult(stream._flush());
+    final stream = outputStream(handle);
+    var offset = 0;
+    FutureOr<ComponentValueData> resume() {
+      while (offset < length) {
+        final permit = stream._checkWrite();
+        if (!permit.isOk) return _errorResult(permit.error!);
+        final count = _boundedLength(permit.value!, length - offset);
+        if (count == 0) return stream._waitWritable().then((_) => resume());
+        final written = stream._write(
+          bytes == null
+              ? Uint8List(count)
+              : bytes.sublist(offset, offset + count),
+        );
+        if (!written.isOk) return _unitResult(written);
+        offset += count;
+      }
+      if (!stream.isWritable) {
+        return stream._waitWritable().then((_) => resume());
+      }
+      return _unitResult(stream._flush());
+    }
+
+    return resume();
   }
 
   ComponentValueData _flush(int handle) {
@@ -570,26 +692,10 @@ final class WASIPreview2StreamsHost {
     return _unitResult(stream._writeZeroes(length));
   }
 
-  ComponentValueData _blockingWriteZeroesAndFlush(int handle, BigInt length) {
-    final stream = table.get<WASIPreview2OutputStream>(
-      _outputStreamType,
-      handle,
-    );
-    var remaining = length;
-    while (remaining > BigInt.zero) {
-      final permit = stream._checkWrite();
-      if (!permit.isOk) {
-        return _unitResult(_StreamOutcome<void>.error(permit.error!));
-      }
-      final count = remaining < permit.value! ? remaining : permit.value!;
-      final written = stream._writeZeroes(count);
-      if (!written.isOk) {
-        return _unitResult(written);
-      }
-      remaining -= count;
-    }
-    return _unitResult(stream._flush());
-  }
+  FutureOr<ComponentValueData> _blockingWriteZeroesAndFlush(
+    int handle,
+    BigInt length,
+  ) => _writeAndFlush(handle, length.toInt());
 
   ComponentValueData _splice(int outputHandle, int inputHandle, BigInt len) {
     final output = table.get<WASIPreview2OutputStream>(
@@ -628,42 +734,48 @@ final class WASIPreview2StreamsHost {
       _inputStreamType,
       inputHandle,
     );
-    if (input.isReadable) {
+    final output = outputStream(outputHandle);
+    FutureOr<ComponentValueData> resume() {
+      if (!output.isWritable) {
+        return output._waitWritable().then((_) => resume());
+      }
+      if (!input.isReadable && len > BigInt.zero) {
+        return input._waitReadable().then((_) => resume());
+      }
       return _splice(outputHandle, inputHandle, len);
     }
-    return input._waitReadable().then(
-      (_) => _splice(outputHandle, inputHandle, len),
-    );
+
+    return resume();
   }
 
   ComponentValueData _readResult(_StreamOutcome<List<int>> outcome) {
     if (!outcome.isOk) {
       return _errorResult(outcome.error!);
     }
-    return _ok(_u8ListData(outcome.value!));
+    return wit.ok(wit.u8ListData(outcome.value!));
   }
 
   ComponentValueData _u64Result(_StreamOutcome<BigInt> outcome) {
     if (!outcome.isOk) {
       return _errorResult(outcome.error!);
     }
-    return _ok(_integer(outcome.value!));
+    return wit.ok(wit.integerData(outcome.value!));
   }
 
   ComponentValueData _unitResult(_StreamOutcome<void> outcome) {
-    return outcome.isOk ? _ok() : _errorResult(outcome.error!);
+    return outcome.isOk ? wit.ok() : _errorResult(outcome.error!);
   }
 
   ComponentValueData _errorResult(_StreamFailure error) {
-    return _result(false, _streamError(error));
+    return wit.result(false, _streamError(error));
   }
 
   ComponentValueData _streamError(_StreamFailure error) {
     if (error.isClosed) {
-      return _variant('closed', 1);
+      return wit.variant('closed', 1);
     }
     final handle = errorHost.insert(WASIPreview2IoError(error.debugString));
-    return _variant('last-operation-failed', 0, _integer(handle));
+    return wit.variant('last-operation-failed', 0, wit.integerData(handle));
   }
 }
 
@@ -713,94 +825,7 @@ int _validMaxWriteSize(int value) {
   return value;
 }
 
-BigInt _u64(Object? value) {
-  return switch (value) {
-    int() when value >= 0 => BigInt.from(value),
-    BigInt() when value >= BigInt.zero => value,
-    _ => throw StateError('Expected u64 value, got $value.'),
-  };
-}
-
-int _handle(Object? value) {
-  return switch (value) {
-    int() when value >= 0 && value <= _maxU32 => value,
-    BigInt() when value >= BigInt.zero && value <= BigInt.from(_maxU32) =>
-      value.toInt(),
-    _ => throw StateError('Expected WASI resource handle, got $value.'),
-  };
-}
-
-List<int> _u8List(Object? value) {
-  if (value is! ComponentValueData ||
-      value.kind != ComponentValueDataKind.list) {
-    throw StateError('Expected list<u8>.');
-  }
-  return [
-    for (final item in value.items)
-      if (item.kind == ComponentValueDataKind.integer)
-        _u8(item.integer)
-      else
-        throw StateError('Expected u8 list item.'),
-  ];
-}
-
-int _u8(Object? value) {
-  return switch (value) {
-    int() when value >= 0 && value <= 0xff => value,
-    BigInt() when value >= BigInt.zero && value <= BigInt.from(0xff) =>
-      value.toInt(),
-    _ => throw StateError('Expected u8 value, got $value.'),
-  };
-}
-
-ComponentValueData _u8ListData(List<int> bytes) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.list,
-    rawBytes: Uint8List(0),
-    items: [for (final byte in bytes) _integer(byte)],
-  );
-}
-
-ComponentValueData _integer(Object value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.integer,
-    rawBytes: Uint8List(0),
-    integer: value,
-  );
-}
-
-ComponentValueData _variant(
-  String label,
-  int index, [
-  ComponentValueData? associatedValue,
-]) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.variant,
-    rawBytes: Uint8List(0),
-    index: index,
-    label: label,
-    associatedValue: associatedValue,
-  );
-}
-
-ComponentValueData _ok([ComponentValueData? value]) {
-  return _result(true, value);
-}
-
-ComponentValueData _result(bool isOk, ComponentValueData? value) {
-  return ComponentValueData(
-    kind: ComponentValueDataKind.result,
-    rawBytes: Uint8List(0),
-    index: isOk ? 0 : 1,
-    label: isOk ? 'ok' : 'error',
-    isOk: isOk,
-    associatedValue: value,
-  );
-}
-
-const int _maxU32 = 0xffffffff;
-
-/// Internal canonical ABI access to this host's resource identities.
+/// Canonical resource identity for the Preview2 error binding.
 extension WASIPreview2IoErrorResourceTypes on WASIPreview2IoErrorHost {
   /// Returns the actual nominal type owned by this host.
   ComponentResourceType<Object>? canonicalResourceType(String resourceName) =>

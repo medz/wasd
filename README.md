@@ -534,7 +534,13 @@ native adapter returns `not-supported` instead of reporting simulated success.
 Preview2 native TCP bind and listen are unavailable. Preview2 native TCP
 connect and UDP bind and connect remain available.
 
-Both profiles use the same resolver, IP values and native datagram queue.
+The two profiles share a `WASISocketsBackend` transport contract.
+Preview2 only reads another TCP chunk after the guest has consumed the
+previous one. A pending send holds new write permits until it completes.
+Use writes of up to 4096 bytes for `blocking-write-and-flush` or
+`blocking-write-zeroes-and-flush`. Preview3 feeds incoming TCP data
+directly into a bounded component stream.
+
 Each native UDP socket buffers up to 256 datagrams. At capacity the host
 pauses reads until a datagram is consumed. Dropping a pending TCP connection
 cancels the underlying connection task.

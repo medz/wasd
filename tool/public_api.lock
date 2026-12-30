@@ -1672,23 +1672,9 @@ final class WASIPreview2ProxyRunner
   final WASIPreview2ComponentHost host
   final WasmStore? store
 
-WASIPreview2SocketOptionsBackend [wasd, wasi]
-abstract interface class WASIPreview2SocketOptionsBackend
-  WASIPreview2SocketOptionsBackend()
-  abstract bool get supportsTcpSocketOptions
-  abstract bool get supportsUdpSocketOptions
-
-WASIPreview2SocketsBackend [wasd, wasi]
-abstract interface class WASIPreview2SocketsBackend
-  WASIPreview2SocketsBackend()
-  abstract WASISocketOperation<WASIIpSocketAddress> startTcpBind(WASIIpSocketAddress localAddress)
-  abstract WASISocketOperation<WASIPreview2TcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress})
-  abstract WASISocketOperation<WASIPreview2UdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
-  abstract WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog})
-
 WASIPreview2SocketsHost [wasd, wasi]
 base class WASIPreview2SocketsHost
-  WASIPreview2SocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIAddressResolver? resolveAddresses, WASIPreview2SocketsBackend? backend})
+  WASIPreview2SocketsHost({ComponentResourceTable? table, WASIPreview2PollHost? pollHost, WASIPreview2StreamsHost? streamsHost, WASIAddressResolver? resolveAddresses, WASISocketsBackend? backend})
   final ComponentResourceTable table
   final WASIPreview2PollHost pollHost
   final WASIPreview2StreamsHost streamsHost
@@ -1708,42 +1694,10 @@ final class WASIPreview2StreamsHost
   int insertPersistentOutputStream([WASIPreview2OutputStream? stream])
   late final Map<String, WitAdapterCallback> imports
 
-WASIPreview2TcpConnection [wasd, wasi]
-final class WASIPreview2TcpConnection
-  const WASIPreview2TcpConnection({required WASIPreview2InputStream inputStream, required WASIPreview2OutputStream outputStream, required WASIIpSocketAddress localAddress, required WASIIpSocketAddress remoteAddress, void Function(String)? close, String? Function(String)? shutdown, void Function()? dispose})
-  final String? Function(String)? shutdown
-  final WASIIpSocketAddress localAddress
-  final WASIIpSocketAddress remoteAddress
-  final WASIPreview2InputStream inputStream
-  final WASIPreview2OutputStream outputStream
-  final void Function()? dispose
-  final void Function(String)? close
-
-WASIPreview2UdpBinding [wasd, wasi]
-abstract interface class WASIPreview2UdpBinding
-  WASIPreview2UdpBinding()
-  abstract BigInt get sendCapacity
-  abstract Future<void> waitReceive()
-  abstract Future<void> waitSend()
-  abstract WASIIpSocketAddress get localAddress
-  abstract WASISocketResult<List<WASIDatagram>> receive(BigInt maxResults)
-  abstract WASISocketResult<void> send(WASIDatagram datagram)
-  abstract bool get canReceive
-  abstract bool get canSend
-  abstract void close()
-
 WASIPreview2UnsupportedHttpBackend [wasd, wasi]
 final class WASIPreview2UnsupportedHttpBackend implements WASIPreview2HttpBackend
   WASIHttpResult<WASIPreview2HttpFutureIncomingResponse> handle(WASIPreview2HttpOutgoingRequest request, WASIHttpRequestOptions? options)
   const WASIPreview2UnsupportedHttpBackend()
-
-WASIPreview2UnsupportedSocketsBackend [wasd, wasi]
-final class WASIPreview2UnsupportedSocketsBackend implements WASIPreview2SocketsBackend
-  WASISocketOperation<WASIIpSocketAddress> startTcpBind(WASIIpSocketAddress localAddress)
-  WASISocketOperation<WASIPreview2TcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress})
-  WASISocketOperation<WASIPreview2UdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
-  WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog})
-  const WASIPreview2UnsupportedSocketsBackend()
 
 WASIPreview3CliHost [wasd, wasi]
 final class WASIPreview3CliHost
@@ -1984,9 +1938,14 @@ final class WASITerminalOutput
 WASIUdpBinding [wasd, wasi]
 abstract interface class WASIUdpBinding
   WASIUdpBinding()
-  abstract Future<WASISocketResult<WASIDatagram>> receive()
-  abstract Future<WASISocketResult<void>> send(WASIDatagram datagram)
+  abstract BigInt get sendCapacity
+  abstract Future<void> waitReceive()
+  abstract Future<void> waitSend()
   abstract WASIIpSocketAddress get localAddress
+  abstract WASISocketResult<WASIDatagram?> tryReceive()
+  abstract WASISocketResult<void> trySend(WASIDatagram datagram)
+  abstract bool get canReceive
+  abstract bool get canSend
   abstract bool get isClosed
   abstract void close()
 

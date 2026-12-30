@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
 import 'package:wasd/wasi.dart';
+import 'package:wasd/wasm.dart' show WasmLimitError;
 import 'package:wasd/src/wasi/preview2/native/default_hosts_stub.dart'
     as portable;
 
@@ -137,6 +139,38 @@ world test {
         );
         streams.table.dropNamed('wasi:io/error@0.2.0.error', error);
       }
+
+      test(
+        'blocking writes enforce the WIT limit before calling the sink',
+        () async {
+          final handle = streams.insertOutputStream();
+          for (final (method, argument) in [
+            ('blocking-write-zeroes-and-flush', BigInt.from(4097)),
+            (
+              'blocking-write-and-flush',
+              p2.listValue(List.filled(4097, p2.integer(0))),
+            ),
+          ]) {
+            await expectLater(
+              invoke('output-stream.$method', [handle, argument]),
+              throwsStateError,
+            );
+          }
+          expect(streams.outputStream(handle).bytes, isEmpty);
+          expect(
+            (await invoke('output-stream.blocking-write-zeroes-and-flush', [
+              handle,
+              BigInt.from(4096),
+            ])).isOk,
+            isTrue,
+          );
+          expect(streams.outputStream(handle).bytes, hasLength(4096));
+          streams.table.dropNamed(
+            'wasi:io/streams@0.2.0.output-stream',
+            handle,
+          );
+        },
+      );
 
       test(
         'blocking-skip waits and leaves unskipped bytes available',
@@ -806,58 +840,132 @@ world test {
       );
     });
 
-    test('half shutdown reports not-supported instead of closing both', () {
+    test('a connection needs room for both streams before it is claimed', () {
       final backend = _ClosableSocketsBackend();
-      final sockets = WASIPreview2SocketsHost(backend: backend);
+      final table = ComponentResourceTable(maxHandles: 3);
+      final sockets = WASIPreview2SocketsHost(backend: backend, table: table);
       final imports = sockets.imports;
       final network =
-          imports['wasi:sockets/instance-network@0.2.0.instance-network']!(
-                const <Object?>[],
-              )!
+          imports['wasi:sockets/instance-network@0.2.0.instance-network']!([])
               as int;
       final socket = p2.resultHandle(
-        imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!(
-              <Object?>[p2.enumValue('ipv4', 0)],
-            )!
+        imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!([
+              p2.enumValue('ipv4', 0),
+            ])
             as ComponentValueData,
       );
-      imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!(<Object?>[
+      imports['wasi:sockets/tcp@0.2.0.tcp-socket.start-connect']!([
         socket,
         network,
         p2.ipv4SocketAddress(port: 8080),
       ]);
-      imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!(<Object?>[
-        socket,
-      ]);
-
-      for (final (label, index) in <(String, int)>[
-        ('receive', 0),
-        ('send', 1),
-      ]) {
-        expect(
-          p2.resultError(
-            imports['wasi:sockets/tcp@0.2.0.tcp-socket.shutdown']!(<Object?>[
-                  socket,
-                  p2.enumValue(label, index),
-                ])!
-                as ComponentValueData,
-          ),
-          'not-supported',
-        );
-      }
-      expect(backend.tcpShutdowns, isEmpty);
       expect(
-        p2.resultError(
-          imports['wasi:sockets/tcp@0.2.0.tcp-socket.shutdown']!(<Object?>[
-                socket,
-                p2.enumValue('both', 2),
-              ])!
-              as ComponentValueData,
-        ),
-        isNull,
+        () => imports['wasi:sockets/tcp@0.2.0.tcp-socket.finish-connect']!([
+          socket,
+        ]),
+        throwsA(isA<WasmLimitError>()),
       );
-      expect(backend.tcpShutdowns, ['both']);
+      expect(table.activeCount, 2);
+      table.dropNamed('wasi:sockets/tcp@0.2.0.tcp-socket', socket);
+      expect(backend.closeCount, 1);
+      table.dropNamed('wasi:sockets/network@0.2.0.network', network);
+      expect(table.activeCount, 0);
     });
+
+    test(
+      'TCP streams pace both directions and release each half exactly once',
+      () async {
+        final backend = _ClosableSocketsBackend();
+        final sockets = WASIPreview2SocketsHost(backend: backend);
+        final imports = sockets.imports;
+        final network =
+            imports['wasi:sockets/instance-network@0.2.0.instance-network']!([])
+                as int;
+        final socket = p2.resultHandle(
+          imports['wasi:sockets/tcp-create-socket@0.2.0.create-tcp-socket']!([
+                p2.enumValue('ipv4', 0),
+              ])
+              as ComponentValueData,
+        );
+        ComponentValueData tcp(String name, [List<Object?> args = const []]) =>
+            imports['wasi:sockets/tcp@0.2.0.tcp-socket.$name']!([
+                  socket,
+                  ...args,
+                ])
+                as ComponentValueData;
+        expect(
+          tcp('start-connect', [
+            network,
+            p2.ipv4SocketAddress(port: 8080),
+          ]).isOk,
+          isTrue,
+        );
+        final (input, output) = p2.resultPair(tcp('finish-connect'));
+        final connection = backend.connected;
+        final streams = sockets.streamsHost;
+        Future<ComponentValueData> call(
+          String name,
+          int stream, [
+          Object? arg,
+        ]) async =>
+            (await streams.imports['wasi:io/streams@0.2.0.$name']!([
+                  stream,
+                  ?arg,
+                ]))
+                as ComponentValueData;
+
+        var delivered = false;
+        final read = connection
+            .deliver(Uint8List.fromList([1, 2, 3]))
+            .then((_) => delivered = true);
+        expect(
+          (await call(
+            'input-stream.read',
+            input,
+            BigInt.one,
+          )).associatedValue!.items.single.integer,
+          1,
+        );
+        expect(delivered, isFalse);
+        await call('input-stream.skip', input, BigInt.two);
+        await read;
+        expect(delivered, isTrue);
+
+        final pending = connection.pendingWrite =
+            Completer<WASISocketResult<void>>();
+        final written = call(
+          'output-stream.blocking-write-and-flush',
+          output,
+          p2.listValue([p2.integer(42)]),
+        );
+        expect(
+          (await call(
+            'output-stream.check-write',
+            output,
+          )).associatedValue!.integer,
+          BigInt.zero,
+        );
+        expect(streams.outputStream(output).isWritable, isFalse);
+        expect(connection.sent, [42]);
+        pending.complete(const WASISocketResult.ok());
+        expect((await written).isOk, isTrue);
+        expect(streams.outputStream(output).isWritable, isTrue);
+        for (final (label, index) in [
+          ('receive', 0),
+          ('send', 1),
+          ('both', 2),
+        ]) {
+          expect(tcp('shutdown', [p2.enumValue(label, index)]).isOk, isTrue);
+        }
+        expect(connection.receiveStops, 1);
+        expect(connection.sendStops, 1);
+        expect(backend.closeCount, 0);
+        sockets.table.dropNamed('wasi:io/streams@0.2.0.input-stream', input);
+        sockets.table.dropNamed('wasi:io/streams@0.2.0.output-stream', output);
+        sockets.table.dropNamed('wasi:sockets/tcp@0.2.0.tcp-socket', socket);
+        expect(backend.closeCount, 1);
+      },
+    );
 
     test('a second UDP stream invalidates the previous stream pair', () {
       final sockets = WASIPreview2SocketsHost(
@@ -1203,11 +1311,9 @@ world test {
     test(
       'TCP subscribe stays live across bind and listen state changes',
       () async {
-        final bind = Completer<WASISocketResult<WASIIpSocketAddress>>();
+        final bind = Completer<WASISocketResult<WASITcpBinding>>();
         final listen =
-            Completer<
-              WASISocketResult<WASITcpListener<WASIPreview2TcpConnection>>
-            >();
+            Completer<WASISocketResult<WASITcpListener<WASITcpConnection>>>();
         final listener = _SemanticsTcpListener();
         final backend = _ClosableSocketsBackend(
           tcpBindFuture: bind.future,
@@ -1245,8 +1351,10 @@ world test {
         ]);
         expect(ready(), isFalse);
         bind.complete(
-          WASISocketResult<WASIIpSocketAddress>.ok(
-            WASIIpSocketAddress.ipv4(port: 8080, a: 127, b: 0, c: 0, d: 1),
+          WASISocketResult<WASITcpBinding>.ok(
+            p2.TestTcpBinding(
+              WASIIpSocketAddress.ipv4(port: 8080, a: 127, b: 0, c: 0, d: 1),
+            ),
           ),
         );
         await Future<void>.delayed(Duration.zero);
@@ -1276,9 +1384,7 @@ world test {
         );
         expect(ready(), isFalse);
         listen.complete(
-          WASISocketResult<WASITcpListener<WASIPreview2TcpConnection>>.ok(
-            listener,
-          ),
+          WASISocketResult<WASITcpListener<WASITcpConnection>>.ok(listener),
         );
         await Future<void>.delayed(Duration.zero);
         expect(ready(), isTrue);
@@ -1300,9 +1406,9 @@ world test {
     test('TCP finish-listen failure closes the socket', () async {
       final backend = _ClosableSocketsBackend(
         tcpListenFuture: Future.value(
-          const WASISocketResult<
-            WASITcpListener<WASIPreview2TcpConnection>
-          >.error('address-in-use'),
+          const WASISocketResult<WASITcpListener<WASITcpConnection>>.error(
+            'address-in-use',
+          ),
         ),
       );
       final sockets = WASIPreview2SocketsHost(backend: backend);
@@ -1402,13 +1508,13 @@ world test {
       sockets.table.dropNamed('wasi:sockets/tcp@0.2.0.tcp-socket', socket);
       sockets.table.dropNamed('wasi:sockets/network@0.2.0.network', network);
       expect(sockets.table.activeCount, 0);
-      expect(backend.tcpShutdowns, isEmpty);
+      expect(backend.closeCount, 0);
     });
 
     test(
       'UDP subscribe stays live across bind and I/O state changes',
       () async {
-        final bind = Completer<WASISocketResult<WASIPreview2UdpBinding>>();
+        final bind = Completer<WASISocketResult<WASIUdpBinding>>();
         final binding = _SemanticsUdpBinding(
           sendCapacity: BigInt.one,
           sendReady: false,
@@ -1445,7 +1551,7 @@ world test {
           p2.ipv4SocketAddress(port: 8081),
         ]);
         expect(ready(), isFalse);
-        bind.complete(WASISocketResult<WASIPreview2UdpBinding>.ok(binding));
+        bind.complete(WASISocketResult<WASIUdpBinding>.ok(binding));
         await Future<void>.delayed(Duration.zero);
         expect(ready(), isTrue);
         expect(
@@ -1575,16 +1681,14 @@ world test {
         streams.$2,
       );
       sockets.table.dropNamed('wasi:sockets/tcp@0.2.0.tcp-socket', socket);
-      expect(backend.tcpShutdowns, ['both']);
+      expect(backend.closeCount, 1);
     });
 
     test('accepted TCP streams keep their connected socket live', () async {
       final listener = _SemanticsTcpListener(_testTcpConnection());
       final backend = _ClosableSocketsBackend(
         tcpListenFuture: Future.value(
-          WASISocketResult<WASITcpListener<WASIPreview2TcpConnection>>.ok(
-            listener,
-          ),
+          WASISocketResult<WASITcpListener<WASITcpConnection>>.ok(listener),
         ),
       );
       final sockets = WASIPreview2SocketsHost(backend: backend);
@@ -1774,7 +1878,7 @@ world test {
       });
 
       expect(table.activeCount, 0);
-      expect(backend.tcpShutdowns, ['both']);
+      expect(backend.closeCount, 1);
       expect(backend.udpCloseCount, 1);
     });
 
@@ -1829,7 +1933,7 @@ world test {
       sockets.table.dropNamed('wasi:sockets/tcp@0.2.0.tcp-socket', tcp);
       sockets.table.dropNamed('wasi:sockets/udp@0.2.0.udp-socket', udp);
 
-      expect(backend.tcpShutdowns, ['both']);
+      expect(backend.closeCount, 1);
       expect(backend.udpCloseCount, 1);
     });
   });
@@ -1851,47 +1955,45 @@ final class _CountingRandom implements math.Random {
   }
 }
 
-final class _FailingSocketsBackend implements WASIPreview2SocketsBackend {
+final class _FailingSocketsBackend implements WASISocketsBackend {
   const _FailingSocketsBackend();
 
   @override
-  WASISocketOperation<WASIIpSocketAddress> startTcpBind(
+  WASISocketOperation<WASITcpBinding> startTcpBind(
     WASIIpSocketAddress localAddress,
-  ) => WASISocketOperation<WASIIpSocketAddress>.completed(
-    WASISocketResult<WASIIpSocketAddress>.ok(localAddress),
+  ) => WASISocketOperation<WASITcpBinding>.completed(
+    WASISocketResult<WASITcpBinding>.ok(p2.TestTcpBinding(localAddress)),
   );
 
   @override
-  WASISocketOperation<WASIPreview2TcpConnection> startTcpConnect({
+  WASISocketOperation<WASITcpConnection> startTcpConnect({
     required WASIIpSocketAddress remoteAddress,
     WASIIpSocketAddress? localAddress,
-  }) => WASISocketOperation<WASIPreview2TcpConnection>.completed(
-    const WASISocketResult<WASIPreview2TcpConnection>.error(
-      'connection-refused',
+    WASITcpBinding? binding,
+  }) => WASISocketOperation<WASITcpConnection>.completed(
+    const WASISocketResult<WASITcpConnection>.error('connection-refused'),
+  );
+
+  @override
+  WASISocketOperation<WASITcpListener<WASITcpConnection>> startTcpListen({
+    required WASIIpSocketAddress localAddress,
+    required BigInt backlog,
+    WASITcpBinding? binding,
+  }) => WASISocketOperation<WASITcpListener<WASITcpConnection>>.completed(
+    const WASISocketResult<WASITcpListener<WASITcpConnection>>.error(
+      'not-supported',
     ),
   );
 
   @override
-  WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>>
-  startTcpListen({
-    required WASIIpSocketAddress localAddress,
-    required BigInt backlog,
-  }) =>
-      WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>>.completed(
-        const WASISocketResult<
-          WASITcpListener<WASIPreview2TcpConnection>
-        >.error('not-supported'),
-      );
-
-  @override
-  WASISocketOperation<WASIPreview2UdpBinding> startUdpBind(
+  WASISocketOperation<WASIUdpBinding> startUdpBind(
     WASIIpSocketAddress localAddress,
-  ) => WASISocketOperation<WASIPreview2UdpBinding>.completed(
-    const WASISocketResult<WASIPreview2UdpBinding>.error('not-supported'),
+  ) => WASISocketOperation<WASIUdpBinding>.completed(
+    const WASISocketResult<WASIUdpBinding>.error('not-supported'),
   );
 }
 
-final class _ClosableSocketsBackend implements WASIPreview2SocketsBackend {
+final class _ClosableSocketsBackend implements WASISocketsBackend {
   _ClosableSocketsBackend({
     this.udpBindingFactory,
     this.tcpBindFuture,
@@ -1899,98 +2001,88 @@ final class _ClosableSocketsBackend implements WASIPreview2SocketsBackend {
     this.udpBindFuture,
   });
 
-  final WASIPreview2UdpBinding Function(WASIIpSocketAddress address)?
-  udpBindingFactory;
-  final Future<WASISocketResult<WASIIpSocketAddress>>? tcpBindFuture;
-  final Future<WASISocketResult<WASITcpListener<WASIPreview2TcpConnection>>>?
+  final WASIUdpBinding Function(WASIIpSocketAddress address)? udpBindingFactory;
+  final Future<WASISocketResult<WASITcpBinding>>? tcpBindFuture;
+  final Future<WASISocketResult<WASITcpListener<WASITcpConnection>>>?
   tcpListenFuture;
-  final Future<WASISocketResult<WASIPreview2UdpBinding>>? udpBindFuture;
-  final List<String> tcpShutdowns = <String>[];
+  final Future<WASISocketResult<WASIUdpBinding>>? udpBindFuture;
+  late final p2.TestTcpConnection connected;
+  int closeCount = 0;
   int tcpConnectCount = 0;
   int tcpListenCount = 0;
   int udpCloseCount = 0;
 
   @override
-  WASISocketOperation<WASIIpSocketAddress> startTcpBind(
+  WASISocketOperation<WASITcpBinding> startTcpBind(
     WASIIpSocketAddress localAddress,
   ) {
     final future = tcpBindFuture;
     return future == null
-        ? WASISocketOperation<WASIIpSocketAddress>.completed(
-            WASISocketResult<WASIIpSocketAddress>.ok(localAddress),
+        ? WASISocketOperation<WASITcpBinding>.completed(
+            WASISocketResult<WASITcpBinding>.ok(
+              p2.TestTcpBinding(localAddress),
+            ),
           )
-        : WASISocketOperation<WASIIpSocketAddress>.pending(future);
+        : WASISocketOperation<WASITcpBinding>.pending(future);
   }
 
   @override
-  WASISocketOperation<WASIPreview2TcpConnection> startTcpConnect({
+  WASISocketOperation<WASITcpConnection> startTcpConnect({
     required WASIIpSocketAddress remoteAddress,
     WASIIpSocketAddress? localAddress,
+    WASITcpBinding? binding,
   }) {
     tcpConnectCount++;
-    return WASISocketOperation<WASIPreview2TcpConnection>.completed(
-      WASISocketResult<WASIPreview2TcpConnection>.ok(
-        WASIPreview2TcpConnection(
-          inputStream: WASIPreview2InputStream(closed: true),
-          outputStream: WASIPreview2OutputStream(),
-          localAddress: WASIIpSocketAddress.ipv4(
-            port: 3000,
-            a: 127,
-            b: 0,
-            c: 0,
-            d: 1,
-          ),
-          remoteAddress: remoteAddress,
-          close: tcpShutdowns.add,
-        ),
-      ),
+    connected = p2.TestTcpConnection(
+      WASIIpSocketAddress.ipv4(port: 3000, a: 127, b: 0, c: 0, d: 1),
+      remoteAddress,
+      onClose: () => closeCount++,
     );
+    return WASISocketOperation.completed(WASISocketResult.ok(connected));
   }
 
   @override
-  WASISocketOperation<WASITcpListener<WASIPreview2TcpConnection>>
-  startTcpListen({
+  WASISocketOperation<WASITcpListener<WASITcpConnection>> startTcpListen({
     required WASIIpSocketAddress localAddress,
     required BigInt backlog,
+    WASITcpBinding? binding,
   }) {
     tcpListenCount++;
     final future = tcpListenFuture;
     return future == null
-        ? WASISocketOperation<
-            WASITcpListener<WASIPreview2TcpConnection>
-          >.completed(
-            const WASISocketResult<
-              WASITcpListener<WASIPreview2TcpConnection>
-            >.error('not-supported'),
+        ? WASISocketOperation<WASITcpListener<WASITcpConnection>>.completed(
+            const WASISocketResult<WASITcpListener<WASITcpConnection>>.error(
+              'not-supported',
+            ),
           )
-        : WASISocketOperation<
-            WASITcpListener<WASIPreview2TcpConnection>
-          >.pending(future);
+        : WASISocketOperation<WASITcpListener<WASITcpConnection>>.pending(
+            future,
+          );
   }
 
   @override
-  WASISocketOperation<WASIPreview2UdpBinding> startUdpBind(
+  WASISocketOperation<WASIUdpBinding> startUdpBind(
     WASIIpSocketAddress localAddress,
   ) {
     final future = udpBindFuture;
     return future == null
-        ? WASISocketOperation<WASIPreview2UdpBinding>.completed(
-            WASISocketResult<WASIPreview2UdpBinding>.ok(
+        ? WASISocketOperation<WASIUdpBinding>.completed(
+            WASISocketResult<WASIUdpBinding>.ok(
               udpBindingFactory?.call(localAddress) ??
                   _ClosableUdpBinding(localAddress, () => udpCloseCount++),
             ),
           )
-        : WASISocketOperation<WASIPreview2UdpBinding>.pending(future);
+        : WASISocketOperation<WASIUdpBinding>.pending(future);
   }
 }
 
 final class _SemanticsTcpListener
-    implements WASITcpListener<WASIPreview2TcpConnection> {
-  _SemanticsTcpListener([WASIPreview2TcpConnection? connection])
+    implements WASITcpListener<WASITcpConnection> {
+  _SemanticsTcpListener([WASITcpConnection? connection])
     : _connection = connection,
       ready = connection != null;
 
-  WASIPreview2TcpConnection? _connection;
+  WASITcpConnection? _connection;
   bool ready;
 
   @override
@@ -2004,23 +2096,21 @@ final class _SemanticsTcpListener
   Future<void> waitAccept() => Future<void>.value();
 
   @override
-  WASISocketResult<WASIPreview2TcpConnection> accept() {
+  WASISocketResult<WASITcpConnection> accept() {
     final connection = _connection;
     if (connection == null) {
-      return const WASISocketResult<WASIPreview2TcpConnection>.error(
-        'would-block',
-      );
+      return const WASISocketResult<WASITcpConnection>.error('would-block');
     }
     _connection = null;
     ready = false;
-    return WASISocketResult<WASIPreview2TcpConnection>.ok(connection);
+    return WASISocketResult<WASITcpConnection>.ok(connection);
   }
 
   @override
   void close() {}
 }
 
-final class _SemanticsUdpBinding implements WASIPreview2UdpBinding {
+final class _SemanticsUdpBinding implements WASIUdpBinding {
   _SemanticsUdpBinding({
     required this.sendCapacity,
     this.failSendCall,
@@ -2057,11 +2147,13 @@ final class _SemanticsUdpBinding implements WASIPreview2UdpBinding {
   Future<void> waitSend() => Future<void>.value();
 
   @override
-  WASISocketResult<List<WASIDatagram>> receive(BigInt maxResults) =>
-      const WASISocketResult<List<WASIDatagram>>.ok(<WASIDatagram>[]);
+  WASISocketResult<WASIDatagram?> tryReceive() => const WASISocketResult.ok();
 
   @override
-  WASISocketResult<void> send(WASIDatagram datagram) {
+  bool get isClosed => false;
+
+  @override
+  WASISocketResult<void> trySend(WASIDatagram datagram) {
     sendCalls++;
     if (sendCalls == failSendCall) {
       return const WASISocketResult.error('remote-unreachable');
@@ -2074,7 +2166,7 @@ final class _SemanticsUdpBinding implements WASIPreview2UdpBinding {
   void close() {}
 }
 
-final class _ClosableUdpBinding implements WASIPreview2UdpBinding {
+final class _ClosableUdpBinding implements WASIUdpBinding {
   const _ClosableUdpBinding(this.localAddress, this._onClose);
 
   final void Function() _onClose;
@@ -2098,11 +2190,13 @@ final class _ClosableUdpBinding implements WASIPreview2UdpBinding {
   Future<void> waitSend() => Future<void>.value();
 
   @override
-  WASISocketResult<List<WASIDatagram>> receive(BigInt maxResults) =>
-      const WASISocketResult<List<WASIDatagram>>.ok(<WASIDatagram>[]);
+  WASISocketResult<WASIDatagram?> tryReceive() => const WASISocketResult.ok();
 
   @override
-  WASISocketResult<void> send(WASIDatagram datagram) =>
+  bool get isClosed => false;
+
+  @override
+  WASISocketResult<void> trySend(WASIDatagram datagram) =>
       const WASISocketResult.ok();
 
   @override
@@ -2146,23 +2240,7 @@ final class _ClosableUdpBinding implements WASIPreview2UdpBinding {
   return (socket, streams.$1, streams.$2);
 }
 
-WASIPreview2TcpConnection _testTcpConnection() {
-  return WASIPreview2TcpConnection(
-    inputStream: WASIPreview2InputStream(closed: true),
-    outputStream: WASIPreview2OutputStream(),
-    localAddress: WASIIpSocketAddress.ipv4(
-      port: 8080,
-      a: 127,
-      b: 0,
-      c: 0,
-      d: 1,
-    ),
-    remoteAddress: WASIIpSocketAddress.ipv4(
-      port: 9000,
-      a: 127,
-      b: 0,
-      c: 0,
-      d: 1,
-    ),
-  );
-}
+WASITcpConnection _testTcpConnection() => p2.TestTcpConnection(
+  WASIIpSocketAddress.ipv4(port: 8080, a: 127, b: 0, c: 0, d: 1),
+  WASIIpSocketAddress.ipv4(port: 9000, a: 127, b: 0, c: 0, d: 1),
+);

@@ -121,13 +121,13 @@ void main() {
       socket.add(io.RawSocketEvent.read);
       expect(socket.readEventsEnabled, isFalse);
       expect(socket.received, 256);
-      expect(endpoint.read()!.data, [0]);
+      expect(endpoint.tryReceive().value!.data, [0]);
       expect(socket.readEventsEnabled, isTrue);
       socket.add(io.RawSocketEvent.read);
       expect(socket.received, 257);
-      expect(endpoint.read()!.data, [1]);
+      expect(endpoint.tryReceive().value!.data, [1]);
       endpoint.close();
-      expect(endpoint.read(), isNull);
+      expect(endpoint.tryReceive().value, isNull);
     });
 
     test('native UDP receive accepts the maximum u64 result count', () async {
@@ -339,7 +339,7 @@ void main() {
 
         const sentBeforeShutdown = <int>[1, 2, 3, 4];
         final write =
-            sockets
+            await sockets
                     .streamsHost
                     .imports['wasi:io/streams@0.2.0.output-stream.blocking-write-and-flush']!(
                   <Object?>[
@@ -351,7 +351,6 @@ void main() {
                 )!
                 as ComponentValueData;
         expect(p2.resultError(write), isNull);
-
         expect(
           p2.resultError(
             imports['wasi:sockets/tcp@0.2.0.tcp-socket.shutdown']!(<Object?>[
@@ -390,6 +389,36 @@ void main() {
               .toList(growable: false),
           receivedAfterShutdown,
         );
+        peer.add([42]);
+        await peer.flush();
+        await p2.waitUntil(
+          () => sockets.streamsHost.inputStream(tcpStreams.$1).isReadable,
+        );
+        for (var attempt = 0; attempt < 2; attempt++) {
+          final shutdown =
+              imports['wasi:sockets/tcp@0.2.0.tcp-socket.shutdown']!([
+                    tcp,
+                    p2.enumValue('receive', 0),
+                  ])
+                  as ComponentValueData;
+          expect(p2.resultError(shutdown), isNull);
+        }
+        final discarded =
+            sockets
+                    .streamsHost
+                    .imports['wasi:io/streams@0.2.0.input-stream.read']!([
+                  tcpStreams.$1,
+                  BigInt.one,
+                ])
+                as ComponentValueData;
+        expect(p2.resultError(discarded), 'closed');
+
+        expect(
+          sockets.streamsHost.outputStream(tcpStreams.$2).bytes,
+          isEmpty,
+          reason: 'Forwarded TCP bytes must not accumulate in the host',
+        );
+
         sockets.table.dropNamed(
           'wasi:io/streams@0.2.0.input-stream',
           tcpStreams.$1,

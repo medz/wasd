@@ -416,17 +416,32 @@ abstract interface class WASIUdpBinding {
   /// Whether the underlying endpoint has terminated permanently.
   bool get isClosed;
 
-  /// Sends one datagram.
-  Future<WASISocketResult<void>> send(WASIDatagram datagram);
+  /// Maximum datagrams that one send permit may cover.
+  BigInt get sendCapacity;
 
-  /// Receives one datagram.
-  Future<WASISocketResult<WASIDatagram>> receive();
+  /// True when a datagram or a terminal result can be read.
+  bool get canReceive;
+
+  /// True when a write can make progress.
+  bool get canSend;
+
+  /// Waits for readable data or closure.
+  Future<void> waitReceive();
+
+  /// Waits for writable capacity or closure.
+  Future<void> waitSend();
+
+  /// Consumes one datagram or returns a successful null when the queue is empty.
+  WASISocketResult<WASIDatagram?> tryReceive();
+
+  /// Attempts a send. Returns 'would-block' when the socket is not writable.
+  WASISocketResult<void> trySend(WASIDatagram datagram);
 
   /// Closes the binding.
   void close();
 }
 
-/// Asynchronous TCP and UDP operations supplied by a socket host.
+/// TCP and UDP operations shared by polling and asynchronous hosts.
 abstract interface class WASISocketsBackend {
   /// Reserves a TCP endpoint.
   WASISocketOperation<WASITcpBinding> startTcpBind(

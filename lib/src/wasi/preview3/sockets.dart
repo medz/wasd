@@ -887,13 +887,19 @@ base class WASIPreview3SocketsHost {
     }
     final binding = await _udpBinding(socket);
     if (binding == null) return _error(socket.terminalError ?? 'invalid-state');
-    final sent = await binding.send(
-      WASIDatagram(data: bytes, remoteAddress: remote),
-    );
-    if (!sent.isOk && sent.errorCode == 'invalid-state') {
-      _terminateUdpBinding(socket, binding, sent.errorCode!);
+    final datagram = WASIDatagram(data: bytes, remoteAddress: remote);
+    while (true) {
+      final sent = binding.trySend(datagram);
+      if (sent.isOk) return wit.ok();
+      if (sent.errorCode == 'would-block') {
+        await binding.waitSend();
+        continue;
+      }
+      if (sent.errorCode == 'invalid-state') {
+        _terminateUdpBinding(socket, binding, sent.errorCode!);
+      }
+      return _error(sent.errorCode!);
     }
-    return sent.isOk ? wit.ok() : _error(sent.errorCode!);
   }
 
   Future<ComponentValueData> _udpReceive(int handle) async {
@@ -911,14 +917,18 @@ base class WASIPreview3SocketsHost {
     final binding = await _udpBinding(socket);
     if (binding == null) return _error(socket.terminalError ?? 'invalid-state');
     while (true) {
-      final received = await binding.receive();
+      final received = binding.tryReceive();
       if (!received.isOk) {
         if (received.errorCode == 'invalid-state') {
           _terminateUdpBinding(socket, binding, received.errorCode!);
         }
         return _error(received.errorCode!);
       }
-      final datagram = received.value!;
+      final datagram = received.value;
+      if (datagram == null) {
+        await binding.waitReceive();
+        continue;
+      }
       final remote = socket.remoteAddress;
       if (remote != null && datagram.remoteAddress != remote) continue;
       return wit.ok(

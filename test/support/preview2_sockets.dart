@@ -198,3 +198,69 @@ Future<void> waitUntil(bool Function() condition) async {
     await Future<void>.delayed(Duration.zero);
   }
 }
+
+final class TestTcpBinding implements WASITcpBinding {
+  TestTcpBinding(this.localAddress);
+  @override
+  final WASIIpSocketAddress localAddress;
+  @override
+  void close() {}
+}
+
+/// In-memory byte transport used by both ends of the Preview2 socket tests.
+final class TestTcpConnection implements WASITcpConnection {
+  TestTcpConnection(this.localAddress, this.remoteAddress, {this.onClose});
+  @override
+  final WASIIpSocketAddress localAddress;
+  @override
+  final WASIIpSocketAddress remoteAddress;
+  final void Function()? onClose;
+  TestTcpConnection? peer;
+  Future<void> Function(Uint8List)? _accept;
+  final _done = Completer<WASISocketResult<void>>();
+  final sent = <int>[];
+  int receiveStops = 0;
+  int sendStops = 0;
+  Completer<WASISocketResult<void>>? pendingWrite;
+
+  @override
+  Future<WASISocketResult<void>> receive(
+    Future<void> Function(Uint8List) accept,
+  ) {
+    _accept = accept;
+    return _done.future;
+  }
+
+  Future<void> deliver(Uint8List bytes) => _accept!(bytes);
+
+  @override
+  FutureOr<WASISocketResult<void>> write(Uint8List bytes) {
+    sent.addAll(bytes);
+    if (peer case final receiver?) {
+      return receiver
+          .deliver(bytes)
+          .then((_) => const WASISocketResult<void>.ok());
+    }
+    return pendingWrite?.future ?? const WASISocketResult.ok();
+  }
+
+  @override
+  WASISocketResult<void> finishSend() {
+    sendStops++;
+    return const WASISocketResult.ok();
+  }
+
+  @override
+  void closeReceive() {
+    receiveStops++;
+    if (!_done.isCompleted) _done.complete(const WASISocketResult.ok());
+  }
+
+  @override
+  void close() {
+    if (!_done.isCompleted) {
+      _done.complete(const WASISocketResult.error('connection-aborted'));
+    }
+    onClose?.call();
+  }
+}

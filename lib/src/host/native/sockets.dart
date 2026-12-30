@@ -356,25 +356,22 @@ final class NativeTcpListener<T> implements WASITcpListener<T> {
 }
 
 /// Opens an IPv4 or IPv6 UDP endpoint and transfers it to a profile binding.
-WASISocketOperation<T> bindUdp<T>(
-  WASIIpSocketAddress local,
-  T Function(io.RawDatagramSocket socket) bind,
-  void Function(T binding) dispose,
-) => startSocketOperation(() async {
-  final socket = await io.RawDatagramSocket.bind(
-    nativeInternetAddress(local),
-    local.port,
-  );
-  try {
-    return bind(socket);
-  } on Object {
-    socket.close();
-    rethrow;
-  }
-}, dispose: dispose);
+WASISocketOperation<WASIUdpBinding> bindUdp(WASIIpSocketAddress local) =>
+    startSocketOperation(() async {
+      final socket = await io.RawDatagramSocket.bind(
+        nativeInternetAddress(local),
+        local.port,
+      );
+      try {
+        return NativeDatagramSocket(socket);
+      } on Object {
+        socket.close();
+        rethrow;
+      }
+    }, dispose: (binding) => binding.close());
 
 /// Bounded, event-driven UDP endpoint shared by polling and async bindings.
-base class NativeDatagramSocket {
+final class NativeDatagramSocket implements WASIUdpBinding {
   /// Takes ownership of [socket] and starts receiving events.
   NativeDatagramSocket(this.socket)
     : localAddress = socketEndpoint(socket.address, socket.port) {
@@ -389,6 +386,7 @@ base class NativeDatagramSocket {
   final io.RawDatagramSocket socket;
 
   /// Bound local address including the port assigned by the OS.
+  @override
   final WASIIpSocketAddress localAddress;
 
   late final StreamSubscription<io.RawSocketEvent> _subscription;
@@ -400,20 +398,25 @@ base class NativeDatagramSocket {
   bool _canSend = true;
 
   /// Whether the endpoint has terminated.
+  @override
   bool get isClosed => _closed;
 
   /// Whether a read can make progress.
+  @override
   bool get canReceive => _datagrams.isNotEmpty || _closed;
 
   /// Whether a write can make progress.
+  @override
   bool get canSend => !_closed && _canSend;
 
   /// Waits for data or shutdown.
+  @override
   Future<void> waitReceive() => canReceive
       ? Future<void>.value()
       : (_readable ??= Completer<void>()).future;
 
   /// Waits for available write capacity or shutdown.
+  @override
   Future<void> waitSend() => canSend || _closed
       ? Future<void>.value()
       : (_writable ??= Completer<void>()).future;
@@ -447,16 +450,22 @@ base class NativeDatagramSocket {
     }
   }
 
+  @override
+  BigInt get sendCapacity => BigInt.from(64);
+
   /// Removes the oldest datagram and resumes reception when space opens.
-  WASIDatagram? read() {
-    if (_datagrams.isEmpty) return null;
+  @override
+  WASISocketResult<WASIDatagram?> tryReceive() {
+    if (_closed) return const WASISocketResult.error('invalid-state');
+    if (_datagrams.isEmpty) return const WASISocketResult.ok();
     final full = _datagrams.length == _maxQueuedDatagrams;
     final datagram = _datagrams.removeFirst();
     if (full) socket.readEventsEnabled = true;
-    return datagram;
+    return WASISocketResult.ok(datagram);
   }
 
   /// Attempts one datagram. A blocked write arms the next writable event.
+  @override
   WASISocketResult<void> trySend(WASIDatagram datagram) {
     if (_closed) return const WASISocketResult.error('invalid-state');
     if (!_canSend) return const WASISocketResult.error('would-block');
@@ -480,6 +489,7 @@ base class NativeDatagramSocket {
   }
 
   /// Closes the descriptor and wakes pending readers and writers.
+  @override
   void close() {
     if (_closed) return;
     _terminate();

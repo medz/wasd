@@ -17,10 +17,15 @@ final class NativeSocketsBackend
     implements WASISocketsBackend, WASISocketOptionsBackend {
   /// Uses the platform socket option ABI.
   NativeSocketsBackend()
-    : _optionAbi = NativeSocketOptionAbi.forOperatingSystem(
+    : _canListen = true,
+      _optionAbi = NativeSocketOptionAbi.forOperatingSystem(
         io.Platform.operatingSystem,
       );
 
+  /// Provides outgoing TCP and UDP, without TCP reservations or raw options.
+  NativeSocketsBackend.client() : _canListen = false, _optionAbi = null;
+
+  final bool _canListen;
   final NativeSocketOptionAbi? _optionAbi;
 
   @override
@@ -34,7 +39,7 @@ final class NativeSocketsBackend
     WASIIpSocketAddress localAddress,
   ) {
     try {
-      if (!io.Platform.isLinux && !io.Platform.isMacOS) {
+      if (!_canListen || (!io.Platform.isLinux && !io.Platform.isMacOS)) {
         throw UnsupportedError('Explicit TCP bind requires Linux or macOS.');
       }
       final binding = _PosixTcpEndpoint.bind(localAddress);
@@ -80,6 +85,12 @@ final class NativeSocketsBackend
     required BigInt backlog,
     WASITcpBinding? binding,
   }) {
+    if (!_canListen) {
+      binding?.close();
+      return WASISocketOperation.completed(
+        const WASISocketResult.error('not-supported'),
+      );
+    }
     final limit = boundedTcpBacklog(backlog);
     if (binding == null) {
       return startSocketOperation(() async {
@@ -121,11 +132,7 @@ final class NativeSocketsBackend
   @override
   WASISocketOperation<WASIUdpBinding> startUdpBind(
     WASIIpSocketAddress localAddress,
-  ) => bindUdp<WASIUdpBinding>(
-    localAddress,
-    _NativeUdpBinding.new,
-    (binding) => binding.close(),
-  );
+  ) => bindUdp(localAddress);
 
   Future<WASISocketResult<WASITcpConnection>> _connectPosixTcp(
     _PosixTcpEndpoint endpoint,
@@ -192,8 +199,13 @@ final class NativeSocketsBackend
     final abi = _optionAbi;
     if (abi == null) return 'not-supported';
     try {
-      if (binding case final _NativeUdpBinding nativeBinding) {
-        nativeBinding.applyOptions(options, abi);
+      if (binding case final NativeDatagramSocket nativeBinding) {
+        applyNativeUdpSocketOptions(
+          nativeBinding.socket,
+          nativeBinding.localAddress.family,
+          options,
+          abi,
+        );
       }
       return null;
     } on Object catch (error) {
@@ -283,33 +295,5 @@ final class _SocketConnection implements WASITcpConnection {
     _closed = true;
     closeReceive();
     _socket.destroy();
-  }
-}
-
-final class _NativeUdpBinding extends NativeDatagramSocket
-    implements WASIUdpBinding {
-  _NativeUdpBinding(super.socket);
-
-  void applyOptions(WASIUdpSocketOptions options, NativeSocketOptionAbi abi) {
-    applyNativeUdpSocketOptions(socket, localAddress.family, options, abi);
-  }
-
-  @override
-  Future<WASISocketResult<void>> send(WASIDatagram datagram) async {
-    while (true) {
-      final result = trySend(datagram);
-      if (result.errorCode != 'would-block') return result;
-      await waitSend();
-    }
-  }
-
-  @override
-  Future<WASISocketResult<WASIDatagram>> receive() async {
-    while (!isClosed) {
-      final datagram = read();
-      if (datagram != null) return WASISocketResult.ok(datagram);
-      await waitReceive();
-    }
-    return const WASISocketResult.error('invalid-state');
   }
 }

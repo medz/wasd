@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Preview2 TCP connections now read one chunk at a time. Writes wait for
+  the previous transfer before issuing a new permit. Receive shutdown
+  discards unread data. Blocking writes accept up to 4096 bytes.
+- Component hosts check handle capacity before returning a socket and its
+  streams or a list of preopened directories. A failed allocation leaves
+  the previous handles available for cleanup or retry.
 - Node.js preopens work without a global CommonJS loader. Preview1 copies
   file data back into interpreter-owned memory when compiled with dart2wasm.
   File reads and writes transfer only the requested byte range.
@@ -23,16 +29,13 @@
   current binary grammar. Enable nested namespaces and packages at decode
   time with `allowNestedNames: true`. `validate()` and the runtime use the
   same setting for the whole component tree.
-- Socket backends share `WASIIpAddress`, `WASIIpSocketAddress`,
-  `WASIAddressResolver`, `WASISocketOperation<T>`, `WASISocketResult<T>`,
-  and `WASITcpListener<T>`. Use `WASIDatagram` for reads and writes.
-  Preview2 bindings now send one datagram per call. The host handles
-  destination selection, send permits and partial progress. Preview3
-  bindings expose `isClosed` directly.
-- The asynchronous `WASISocketsBackend` accepts `WASITcpBinding` and returns
-  `WASITcpConnection`. Supply a byte receiver that awaits each write before
-  reading again. The host owns network buffers and the component binding
-  owns the guest stream. Only `startTcpListen` takes a backlog.
+- Use one `WASISocketsBackend` for both component profiles. Return a
+  `WASITcpBinding` from `startTcpBind` and pass the backlog to
+  `startTcpListen`. A `WASITcpConnection` receiver awaits the consumer
+  of each byte chunk. The binding owns the guest streams.
+- `WASIUdpBinding.tryReceive` reads one datagram or returns a successful
+  null when there is no data. `trySend` attempts one datagram. Preview2
+  batches reads and manages send permits. Preview3 waits for readiness.
 - HTTP fields, entries, methods, schemes, request options and results now
   use the same `WASIHttp*` types for both component profiles. Resource
   handles still belong to the table and profile that created them.

@@ -2826,7 +2826,17 @@ final class _FakeUdpBinding implements WASIUdpBinding {
   int closeCallCount = 0;
 
   @override
-  Future<WASISocketResult<void>> send(WASIDatagram datagram) async {
+  BigInt get sendCapacity => BigInt.one;
+  @override
+  bool get canSend => true;
+  @override
+  bool get canReceive => true;
+  @override
+  Future<void> waitSend() => Future.value();
+  @override
+  Future<void> waitReceive() => Future.value();
+  @override
+  WASISocketResult<void> trySend(WASIDatagram datagram) {
     if (closed) {
       return const WASISocketResult<void>.error('invalid-state');
     }
@@ -2837,7 +2847,7 @@ final class _FakeUdpBinding implements WASIUdpBinding {
   }
 
   @override
-  Future<WASISocketResult<WASIDatagram>> receive() async {
+  WASISocketResult<WASIDatagram?> tryReceive() {
     if (closed) {
       return const WASISocketResult<WASIDatagram>.error('invalid-state');
     }
