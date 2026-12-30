@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:wasd/src/component/async_host.dart';
 import 'package:wasd/src/component/async_values.dart';
+import 'package:wasd/src/host/filesystem.dart';
 import 'package:wasd/src/component/canonical_host.dart';
 import 'package:wasd/src/component/execution.dart';
 import 'package:wasd/src/component/host.dart';
@@ -397,9 +398,9 @@ void main() {
         () async {
           final filesystem = WASIPreview3FilesystemHost(
             preopens: {
-              '/': WASIPreview3FilesystemDirectory(
+              '/': WASIFilesystemDirectory(
                 entries: [
-                  WASIPreview3FilesystemDirectoryEntry.regularFile(
+                  WASIFilesystemDirectoryEntry.regularFile(
                     'hello.txt',
                     bytes: [104, 105],
                   ),
@@ -4207,8 +4208,8 @@ world http-test {
       final table = WASIComponentResourceTable();
       final filesystem = WASIPreview2FilesystemHost(
         table: table,
-        preopens: <String, WASIPreview2FilesystemDirectory>{
-          '/workspace': WASIPreview2FilesystemDirectory(),
+        preopens: <String, WASIFilesystemDirectory>{
+          '/workspace': WASIFilesystemDirectory(),
         },
       );
 
@@ -4228,6 +4229,132 @@ world http-test {
       expect(table.activeCount, 0);
     });
 
+    test('Preview2 keeps open file identity across a rename', () {
+      final directory = WASIFilesystemDirectory(
+        canMutate: true,
+        entries: [
+          WASIFilesystemDirectoryEntry.regularFile(
+            'before',
+            bytes: const [1],
+            canMutate: true,
+          ),
+        ],
+      );
+      final host = WASIPreview2FilesystemHost(preopens: {'/': directory});
+      final root = _filesystemPreopens(
+        host.imports['wasi:filesystem/preopens@0.2.0.get-directories']!(
+              const [],
+            )
+            as WasmComponentValueData,
+      ).single.$1;
+      Object? invoke(String name, List<Object?> args) =>
+          host.imports['wasi:filesystem/types@0.2.0.descriptor.$name']!(args);
+      int open(String name) => _resourceHandle(
+        _resultOk(
+          invoke('open-at', [
+                root,
+                _flagsValue([]),
+                name,
+                _flagsValue([]),
+                _flagsValue(['read', 'write']),
+              ])
+              as WasmComponentValueData,
+        ),
+      );
+
+      final file = open('before');
+      _expectUnitOk(
+        invoke('rename-at', [root, 'before', root, 'after'])
+            as WasmComponentValueData,
+      );
+      _resultOk(
+        invoke('write', [
+              file,
+              _u8ListValue([2]),
+              BigInt.one,
+            ])
+            as WasmComponentValueData,
+      );
+      final renamed = open('after');
+      expect(
+        _readBytes(
+          invoke('read', [renamed, BigInt.two, BigInt.zero])
+              as WasmComponentValueData,
+        ),
+        [1, 2],
+      );
+      expect(invoke('is-same-object', [file, renamed]), isTrue);
+    });
+
+    test('both filesystem interfaces share links but own separate handles', () {
+      final directory = WASIFilesystemDirectory(
+        canMutate: true,
+        entries: [
+          WASIFilesystemDirectoryEntry.regularFile(
+            'a',
+            bytes: [1],
+            canMutate: true,
+          ),
+        ],
+      );
+      final table = WASIComponentResourceTable();
+      final p2 = WASIPreview2FilesystemHost(
+        table: table,
+        preopens: {'/': directory},
+      );
+      final p3 = WASIPreview3FilesystemHost(
+        table: table,
+        preopens: {'/': directory},
+      );
+      const types = 'wasi:filesystem/types';
+      const preopens = 'wasi:filesystem/preopens';
+      final root2 = _filesystemPreopens(
+        p2.imports['$preopens@0.2.0.get-directories']!(const [])
+            as WasmComponentValueData,
+      ).single.$1;
+      final root3 = _filesystemPreopens(
+        p3.imports['$preopens@0.3.0.get-directories']!(const [])
+            as WasmComponentValueData,
+      ).single.$1;
+      WasmComponentValueData v2(String op, List<Object?> args) =>
+          p2.imports['$types@0.2.0.descriptor.$op']!(args)
+              as WasmComponentValueData;
+      WasmComponentValueData v3(String op, List<Object?> args) =>
+          p3.imports['$types@0.3.0.descriptor.$op']!(args)
+              as WasmComponentValueData;
+      final empty = _flagsValue([]);
+      expect(_resultErrorLabel(v3('stat', [root2])), 'bad-descriptor');
+      _expectUnitOk(v2('link-at', [root2, empty, 'a', root2, 'b']));
+      final file = _resourceHandle(
+        _resultOk(
+          v3('open-at', [
+            root3,
+            empty,
+            'b',
+            empty,
+            _flagsValue(['read', 'write']),
+          ]),
+        ),
+      );
+      BigInt links() => _u64Data(_resultOk(v3('stat', [file])).items[1]);
+      expect(links(), BigInt.two);
+      _expectUnitOk(v3('set-size', [file, BigInt.from(3)]));
+      expect(directory.entries.first.bytes, [1, 0, 0]);
+      _expectUnitOk(v2('unlink-file-at', [root2, 'a']));
+      expect(links(), BigInt.one);
+      _expectUnitOk(v2('unlink-file-at', [root2, 'b']));
+      expect(links(), BigInt.zero);
+      expect(directory.entries, isEmpty);
+      expect(
+        _descriptorStatSize(_resultOk(v3('stat', [file]))),
+        BigInt.from(3),
+      );
+      table.dropNamed('$types@0.3.0.descriptor', file);
+      table.dropNamed('$types@0.3.0.descriptor', root3);
+      table.dropNamed('$types@0.2.0.descriptor', root2);
+      expect(table.activeCount, 0);
+    });
+
     test(
       'Preview2 filesystem preserves descriptor flags and follows symlinks only when requested',
       () {
@@ -4239,12 +4366,11 @@ world filesystem-test {
 }
 ''';
         const unicodeLinkTarget = '目标';
-        final dynamicallyCreatedEntries =
-            <WASIPreview2FilesystemDirectoryEntry>[];
+        final dynamicallyCreatedEntries = <WASIFilesystemDirectoryEntry>[];
         var dynamicCreateCalls = 0;
         var noteSetTimesCalls = 0;
         final linkedSources = <String>[];
-        final dynamicDirectory = WASIPreview2FilesystemDirectory.dynamic(
+        final dynamicDirectory = WASIFilesystemDirectory.dynamic(
           canMutate: true,
           entries: () => dynamicallyCreatedEntries,
           resolveEntry: (name) {
@@ -4257,13 +4383,12 @@ world filesystem-test {
           },
           createFile: (name) {
             dynamicCreateCalls++;
-            final entry = WASIPreview2FilesystemDirectoryEntry.regularFile(
+            final entry = WASIFilesystemDirectoryEntry.regularFile(
               name,
               canMutate: true,
               currentSize: () => BigInt.zero,
-              readBytes: (_) => Uint8List(0),
-              writeBytes: (_, _) =>
-                  const WASIPreview2FilesystemMutationResult.ok(),
+              readChunk: (_, _) => Uint8List(0),
+              writeBytes: (_, _) => const WASIFilesystemResult.ok(),
             );
             dynamicallyCreatedEntries.add(entry);
             return entry;
@@ -4271,51 +4396,50 @@ world filesystem-test {
         );
         final filesystem = WASIPreview2FilesystemHost(
           preopens: {
-            '/': WASIPreview2FilesystemDirectory(
+            '/': WASIFilesystemDirectory(
               canMutate: true,
               link: (oldName, _, _) {
                 linkedSources.add(oldName);
-                return const WASIPreview2FilesystemMutationResult.ok();
+                return const WASIFilesystemResult.ok();
               },
               entries: [
-                WASIPreview2FilesystemDirectoryEntry.regularFile(
+                WASIFilesystemDirectoryEntry.regularFile(
                   'note.txt',
                   bytes: const <int>[104, 101, 108, 108, 111],
                   canMutate: true,
                   setTimes: (_) {
                     noteSetTimesCalls++;
-                    return const WASIPreview2FilesystemMutationResult.ok();
+                    return const WASIFilesystemResult.ok();
                   },
                 ),
-                WASIPreview2FilesystemDirectoryEntry.symbolicLink(
+                WASIFilesystemDirectoryEntry.symbolicLink(
                   'note-link',
                   target: 'note.txt',
                 ),
-                WASIPreview2FilesystemDirectoryEntry.symbolicLink(
+                WASIFilesystemDirectoryEntry.symbolicLink(
                   'unicode-link',
                   target: unicodeLinkTarget,
                 ),
-                WASIPreview2FilesystemDirectoryEntry.regularFile(
+                WASIFilesystemDirectoryEntry.regularFile(
                   'external.txt',
                   canMutate: true,
-                  readBytes: (_) => Uint8List(0),
+                  readChunk: (_, _) => Uint8List(0),
                   currentSize: () => BigInt.zero,
-                  writeBytes: (_, _) =>
-                      const WASIPreview2FilesystemMutationResult.ok(),
+                  writeBytes: (_, _) => const WASIFilesystemResult.ok(),
                 ),
-                WASIPreview2FilesystemDirectoryEntry.directory(
+                WASIFilesystemDirectoryEntry.directory(
                   'dynamic',
                   directory: dynamicDirectory,
                 ),
-                WASIPreview2FilesystemDirectoryEntry.symbolicLink(
+                WASIFilesystemDirectoryEntry.symbolicLink(
                   'dynamic-link',
                   target: 'dynamic',
                 ),
-                WASIPreview2FilesystemDirectoryEntry.symbolicLink(
+                WASIFilesystemDirectoryEntry.symbolicLink(
                   'loop-a',
                   target: 'loop-b',
                 ),
-                WASIPreview2FilesystemDirectoryEntry.symbolicLink(
+                WASIFilesystemDirectoryEntry.symbolicLink(
                   'loop-b',
                   target: 'loop-a',
                 ),
@@ -4684,41 +4808,35 @@ world filesystem-test {
   include wasi:filesystem/imports@0.2.0;
 }
 ''';
-        final nested = WASIPreview2FilesystemDirectory(
+        final nested = WASIFilesystemDirectory(
           canMutate: true,
-          entries: <WASIPreview2FilesystemDirectoryEntry>[
-            WASIPreview2FilesystemDirectoryEntry.regularFile(
+          entries: <WASIFilesystemDirectoryEntry>[
+            WASIFilesystemDirectoryEntry.regularFile(
               'nested.txt',
               bytes: const <int>[2],
             ),
-            WASIPreview2FilesystemDirectoryEntry.symbolicLink(
-              'self',
-              target: '.',
-            ),
-            WASIPreview2FilesystemDirectoryEntry.symbolicLink(
-              'up',
-              target: '..',
-            ),
+            WASIFilesystemDirectoryEntry.symbolicLink('self', target: '.'),
+            WASIFilesystemDirectoryEntry.symbolicLink('up', target: '..'),
           ],
         );
         final filesystem = WASIPreview2FilesystemHost(
-          preopens: <String, WASIPreview2FilesystemDirectory>{
-            '/': WASIPreview2FilesystemDirectory(
+          preopens: <String, WASIFilesystemDirectory>{
+            '/': WASIFilesystemDirectory(
               canMutate: true,
-              entries: <WASIPreview2FilesystemDirectoryEntry>[
-                WASIPreview2FilesystemDirectoryEntry.regularFile(
+              entries: <WASIFilesystemDirectoryEntry>[
+                WASIFilesystemDirectoryEntry.regularFile(
                   'root.txt',
                   bytes: const <int>[1],
                 ),
-                WASIPreview2FilesystemDirectoryEntry.directory(
+                WASIFilesystemDirectoryEntry.directory(
                   'nested',
                   directory: nested,
                 ),
-                WASIPreview2FilesystemDirectoryEntry.symbolicLink(
+                WASIFilesystemDirectoryEntry.symbolicLink(
                   'absolute',
                   target: '/outside',
                 ),
-                WASIPreview2FilesystemDirectoryEntry.symbolicLink(
+                WASIFilesystemDirectoryEntry.symbolicLink(
                   'escape',
                   target: '..',
                 ),
@@ -4876,26 +4994,25 @@ world filesystem-test {
   include wasi:io/imports@0.2.0;
 }
 ''';
-      final note = WASIPreview2FilesystemDirectoryEntry.regularFile(
+      final note = WASIFilesystemDirectoryEntry.regularFile(
         'note.txt',
         bytes: const <int>[104, 101, 108, 108, 111],
         canMutate: true,
       );
-      final blocked = WASIPreview2FilesystemDirectoryEntry.regularFile(
+      final blocked = WASIFilesystemDirectoryEntry.regularFile(
         'blocked.txt',
         canMutate: true,
-        writeBytes: (_, _) => const WASIPreview2FilesystemMutationResult.error(
-          WASIPreview2FilesystemMutationError.readOnly,
-        ),
+        writeBytes: (_, _) =>
+            const WASIFilesystemResult.error(WASIFilesystemError.readOnly),
       );
       final filesystem = WASIPreview2FilesystemHost(
         preopens: {
-          '/': WASIPreview2FilesystemDirectory(
+          '/': WASIFilesystemDirectory(
             canMutate: true,
             entries: [
               note,
               blocked,
-              WASIPreview2FilesystemDirectoryEntry.directory('etc'),
+              WASIFilesystemDirectoryEntry.directory('etc'),
             ],
           ),
         },
@@ -5533,16 +5650,16 @@ world filesystem-test {
         final document = WASIComponentWitDocument.parse(source);
         final filesystem = WASIPreview3FilesystemHost(
           preopens: {
-            '/': WASIPreview3FilesystemDirectory(
+            '/': WASIFilesystemDirectory(
               entries: [
-                WASIPreview3FilesystemDirectoryEntry.directory('etc'),
-                WASIPreview3FilesystemDirectoryEntry.regularFile(
+                WASIFilesystemDirectoryEntry.directory('etc'),
+                WASIFilesystemDirectoryEntry.regularFile(
                   'hello.txt',
                   bytes: const <int>[104, 101, 108, 108, 111],
                 ),
               ],
             ),
-            '/cache': WASIPreview3FilesystemDirectory(),
+            '/cache': WASIFilesystemDirectory(),
           },
         );
         final preview3 = WASIPreview3ComponentHost(filesystemHost: filesystem);

@@ -1,3 +1,31 @@
+export '../host/filesystem.dart'
+    show
+        WASIFilesystemDescriptorKind,
+        WASIFilesystemDirectory,
+        WASIFilesystemDirectoryEntriesProvider,
+        WASIFilesystemDirectoryEntry,
+        WASIFilesystemDirectoryEntryResolver,
+        WASIFilesystemDirectoryFileCreateCallback,
+        WASIFilesystemDirectoryLinkCallback,
+        WASIFilesystemDirectoryMutationCallback,
+        WASIFilesystemDirectoryReadLinkCallback,
+        WASIFilesystemDirectoryRenameCallback,
+        WASIFilesystemDirectorySymlinkCallback,
+        WASIFilesystemFileAdviseCallback,
+        WASIFilesystemFileChunkProvider,
+        WASIFilesystemFileCloseCallback,
+        WASIFilesystemFileOpenCallback,
+        WASIFilesystemFileSetSizeCallback,
+        WASIFilesystemFileSizeProvider,
+        WASIFilesystemFileSyncCallback,
+        WASIFilesystemFileWriteCallback,
+        WASIFilesystemMetadata,
+        WASIFilesystemMetadataProvider,
+        WASIFilesystemError,
+        WASIFilesystemResult,
+        WASIFilesystemReadLinkResult,
+        WASIFilesystemSetTimesCallback,
+        WASIFilesystemTimestampUpdate;
 export '../component/adapter_host.dart'
     show
         WASIComponentCanonicalAdapterCallback,
@@ -212,32 +240,7 @@ export 'preview2/component_runner.dart'
         WASIPreview2CommandRunner,
         WASIPreview2ComponentExecutionException,
         WASIPreview2ProxyRunner;
-export 'preview2/filesystem.dart'
-    show
-        WASIPreview2FilesystemDescriptorKind,
-        WASIPreview2FilesystemDirectory,
-        WASIPreview2FilesystemDirectoryEntriesProvider,
-        WASIPreview2FilesystemDirectoryEntry,
-        WASIPreview2FilesystemDirectoryEntryResolver,
-        WASIPreview2FilesystemDirectoryFileCreateCallback,
-        WASIPreview2FilesystemDirectoryLinkCallback,
-        WASIPreview2FilesystemDirectoryMutationCallback,
-        WASIPreview2FilesystemDirectoryReadLinkCallback,
-        WASIPreview2FilesystemDirectoryRenameCallback,
-        WASIPreview2FilesystemDirectorySymlinkCallback,
-        WASIPreview2FilesystemFileBytesProvider,
-        WASIPreview2FilesystemFileSetSizeCallback,
-        WASIPreview2FilesystemFileSizeProvider,
-        WASIPreview2FilesystemFileSyncCallback,
-        WASIPreview2FilesystemFileWriteCallback,
-        WASIPreview2FilesystemHost,
-        WASIPreview2FilesystemMetadata,
-        WASIPreview2FilesystemMetadataProvider,
-        WASIPreview2FilesystemMutationError,
-        WASIPreview2FilesystemMutationResult,
-        WASIPreview2FilesystemReadLinkResult,
-        WASIPreview2FilesystemSetTimesCallback,
-        WASIPreview2FilesystemTimestampUpdate;
+export 'preview2/filesystem.dart' show WASIPreview2FilesystemHost;
 export 'preview2/http.dart'
     show
         WASIPreview2HttpBackend,
@@ -310,36 +313,7 @@ export 'preview3/component_runner.dart'
         WASIPreview3CommandRunner,
         WASIPreview3ComponentExecutionException,
         WASIPreview3ServiceRunner;
-export 'preview3/filesystem.dart'
-    show
-        WASIPreview3FilesystemDescriptorKind,
-        WASIPreview3FilesystemDirectory,
-        WASIPreview3FilesystemDirectoryEntriesProvider,
-        WASIPreview3FilesystemDirectoryEntry,
-        WASIPreview3FilesystemDirectoryEntryResolver,
-        WASIPreview3FilesystemDirectoryFileCreateCallback,
-        WASIPreview3FilesystemDirectoryLinkCallback,
-        WASIPreview3FilesystemDirectoryMutationCallback,
-        WASIPreview3FilesystemDirectoryReadLinkCallback,
-        WASIPreview3FilesystemDirectoryRenameCallback,
-        WASIPreview3FilesystemDirectorySymlinkCallback,
-        WASIPreview3FilesystemFileAdviseCallback,
-        WASIPreview3FilesystemFileBytesProvider,
-        WASIPreview3FilesystemFileChunkProvider,
-        WASIPreview3FilesystemFileCloseCallback,
-        WASIPreview3FilesystemFileOpenCallback,
-        WASIPreview3FilesystemFileSetSizeCallback,
-        WASIPreview3FilesystemFileSizeProvider,
-        WASIPreview3FilesystemFileSyncCallback,
-        WASIPreview3FilesystemFileWriteCallback,
-        WASIPreview3FilesystemHost,
-        WASIPreview3FilesystemMetadata,
-        WASIPreview3FilesystemMetadataProvider,
-        WASIPreview3FilesystemMutationError,
-        WASIPreview3FilesystemMutationResult,
-        WASIPreview3FilesystemReadLinkResult,
-        WASIPreview3FilesystemSetTimesCallback,
-        WASIPreview3FilesystemTimestampUpdate;
+export 'preview3/filesystem.dart' show WASIPreview3FilesystemHost;
 export 'preview3/http.dart'
     show
         WASIPreview3HttpBackend,

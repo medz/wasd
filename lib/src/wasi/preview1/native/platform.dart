@@ -6,10 +6,10 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
-import '../../native/open_file.dart';
-import '../../native/posix_file.dart';
-import '../../native/stat.dart';
-import '../../native/windows_file.dart';
+import '../../../host/native/open_file.dart';
+import '../../../host/native/posix_file.dart';
+import '../../../host/native/stat.dart';
+import '../../../host/native/windows_file.dart';
 import '../../wasi.dart' as wasi_iface;
 import '../common/constants.dart' as wasi_common;
 import '../common/host.dart';

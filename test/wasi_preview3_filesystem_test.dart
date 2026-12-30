@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/src/component/async_values.dart';
+import 'package:wasd/src/host/filesystem.dart';
 import 'package:wasd/src/component/resource_table.dart';
 import 'package:wasd/src/wasi/preview3/filesystem.dart';
 import 'package:wasd/src/wasi/preview3/native/default_hosts_stub.dart'
@@ -28,15 +29,15 @@ void main() {
     });
 
     test('enforces descriptor flags and official symlink resolution', () async {
-      final directory = WASIPreview3FilesystemDirectory(
+      final directory = WASIFilesystemDirectory(
         canMutate: true,
         entries: [
-          WASIPreview3FilesystemDirectoryEntry.regularFile(
+          WASIFilesystemDirectoryEntry.regularFile(
             'file.txt',
             bytes: const <int>[1, 2, 3],
             canMutate: true,
           ),
-          WASIPreview3FilesystemDirectoryEntry.symbolicLink(
+          WASIFilesystemDirectoryEntry.symbolicLink(
             'link.txt',
             target: 'file.txt',
           ),
@@ -91,13 +92,37 @@ void main() {
       expect(_errorLabel(absoluteSymlink), 'not-permitted');
     });
 
+    test('rejects moving a directory into its own subtree', () async {
+      final folder = WASIFilesystemDirectory(canMutate: true);
+      final directory = WASIFilesystemDirectory(
+        canMutate: true,
+        entries: [
+          WASIFilesystemDirectoryEntry.directory('parent', directory: folder),
+          WASIFilesystemDirectoryEntry.symbolicLink('alias', target: 'parent'),
+        ],
+      );
+      final host = WASIPreview3FilesystemHost(preopens: {'/': directory});
+      final root = await _preopen(host);
+      final result =
+          await _invoke(host, 'descriptor.rename-at', [
+                root,
+                'parent',
+                root,
+                'alias/nested',
+              ])
+              as WasmComponentValueData;
+      expect(_errorLabel(result), 'invalid');
+      expect(directory.entries.first.directory, same(folder));
+      expect(folder.entries, isEmpty);
+    });
+
     test('rename preserves one mutable regular-file backing', () async {
-      final source = WASIPreview3FilesystemDirectoryEntry.regularFile(
+      final source = WASIFilesystemDirectoryEntry.regularFile(
         'source.txt',
         bytes: const <int>[1, 2, 3],
         canMutate: true,
       );
-      final directory = WASIPreview3FilesystemDirectory(
+      final directory = WASIFilesystemDirectory(
         canMutate: true,
         entries: [source],
       );
@@ -173,10 +198,10 @@ void main() {
     });
 
     test('unlink and recreate gives the path a new object identity', () async {
-      final directory = WASIPreview3FilesystemDirectory(
+      final directory = WASIFilesystemDirectory(
         canMutate: true,
         entries: [
-          WASIPreview3FilesystemDirectoryEntry.regularFile(
+          WASIFilesystemDirectoryEntry.regularFile(
             'recreated.txt',
             bytes: const <int>[1],
             canMutate: true,
@@ -221,9 +246,9 @@ void main() {
         final bytes = List<int>.generate(100000, (index) => index & 0xff);
         final host = WASIPreview3FilesystemHost(
           preopens: {
-            '/': WASIPreview3FilesystemDirectory(
+            '/': WASIFilesystemDirectory(
               entries: [
-                WASIPreview3FilesystemDirectoryEntry.regularFile(
+                WASIFilesystemDirectoryEntry.regularFile(
                   'large.bin',
                   bytes: bytes,
                 ),
@@ -261,24 +286,56 @@ void main() {
       },
     );
 
+    test('metadata hashes track timestamps without reading the file', () async {
+      var modification = BigInt.zero;
+      final entry = WASIFilesystemDirectoryEntry.regularFile(
+        'data',
+        metadata: () =>
+            WASIFilesystemMetadata(modificationTimeNanos: modification),
+        currentSize: () => BigInt.one,
+        readChunk: (_, _) => fail('hashing metadata must not read contents'),
+      );
+      final host = WASIPreview3FilesystemHost(
+        preopens: {
+          '/': WASIFilesystemDirectory(entries: [entry]),
+        },
+      );
+      final root = await _preopen(host);
+      final file = _okHandle(
+        await _open(host, root, 'data', flags: _flags('read')),
+      );
+      Future<List<Object?>> hash(String method, List<Object?> args) async {
+        final result =
+            await _invoke(host, 'descriptor.$method', args)
+                as WasmComponentValueData;
+        return [for (final half in result.associatedValue!.items) half.integer];
+      }
+
+      final before = await hash('metadata-hash', [file]);
+      expect(await hash('metadata-hash-at', [root, _flags(), 'data']), before);
+      modification = BigInt.one;
+      expect(await hash('metadata-hash', [file]), isNot(before));
+    });
+
     test('reports unsupported durability instead of fake success', () async {
       final data = Uint8List.fromList(<int>[1]);
-      final entry = WASIPreview3FilesystemDirectoryEntry.regularFile(
+      final entry = WASIFilesystemDirectoryEntry.regularFile(
         'dynamic.bin',
         canMutate: true,
         currentSize: () => BigInt.from(data.length),
-        readBytes: (offset) => data.sublist(offset.toInt()),
+        readChunk: (offset, limit) => Uint8List.sublistView(
+          data,
+          offset.toInt(),
+          (offset.toInt() + limit).clamp(0, data.length),
+        ),
         writeBytes: (offset, bytes) {
           data.setRange(offset.toInt(), offset.toInt() + bytes.length, bytes);
-          return const WASIPreview3FilesystemMutationResult.ok();
+          return const WASIFilesystemResult.ok();
         },
       );
       final host = WASIPreview3FilesystemHost(
         preopens: {
-          '/': WASIPreview3FilesystemDirectory(
-            canMutate: true,
-            entries: [entry],
-          ),
+          '/': WASIFilesystemDirectory(canMutate: true, entries: [entry]),
         },
       );
       final root = await _preopen(host);
@@ -301,18 +358,18 @@ void main() {
     });
 
     test('accepts pre-epoch system-clock instants', () async {
-      WASIPreview3FilesystemTimestampUpdate? seen;
+      WASIFilesystemTimestampUpdate? seen;
       final host = WASIPreview3FilesystemHost(
         preopens: {
-          '/': WASIPreview3FilesystemDirectory(
+          '/': WASIFilesystemDirectory(
             canMutate: true,
             entries: [
-              WASIPreview3FilesystemDirectoryEntry.regularFile(
+              WASIFilesystemDirectoryEntry.regularFile(
                 'old.txt',
                 canMutate: true,
                 setTimes: (update) {
                   seen = update;
-                  return const WASIPreview3FilesystemMutationResult.ok();
+                  return const WASIFilesystemResult.ok();
                 },
               ),
             ],
@@ -340,10 +397,10 @@ void main() {
       () async {
         final host = WASIPreview3FilesystemHost(
           preopens: {
-            '/': WASIPreview3FilesystemDirectory(
+            '/': WASIFilesystemDirectory(
               canMutate: true,
               entries: [
-                WASIPreview3FilesystemDirectoryEntry.regularFile(
+                WASIFilesystemDirectoryEntry.regularFile(
                   'file.bin',
                   canMutate: true,
                 ),
@@ -396,15 +453,15 @@ void main() {
       final closed = <Set<String>>[];
       final host = WASIPreview3FilesystemHost(
         preopens: {
-          '/': WASIPreview3FilesystemDirectory(
+          '/': WASIFilesystemDirectory(
             canMutate: true,
             entries: [
-              WASIPreview3FilesystemDirectoryEntry.regularFile(
+              WASIFilesystemDirectoryEntry.regularFile(
                 'owned.bin',
                 canMutate: true,
                 openDescriptor: (flags) {
                   opened.add(Set<String>.of(flags));
-                  return const WASIPreview3FilesystemMutationResult.ok();
+                  return const WASIFilesystemResult.ok();
                 },
                 closeDescriptor: (flags) {
                   closed.add(Set<String>.of(flags));
@@ -430,17 +487,14 @@ void main() {
     });
 
     test('serializes concurrent append streams at the current end', () async {
-      final entry = WASIPreview3FilesystemDirectoryEntry.regularFile(
+      final entry = WASIFilesystemDirectoryEntry.regularFile(
         'append.bin',
         bytes: const <int>[0],
         canMutate: true,
       );
       final host = WASIPreview3FilesystemHost(
         preopens: {
-          '/': WASIPreview3FilesystemDirectory(
-            canMutate: true,
-            entries: [entry],
-          ),
+          '/': WASIFilesystemDirectory(canMutate: true, entries: [entry]),
         },
       );
       final root = await _preopen(host);
@@ -473,17 +527,14 @@ void main() {
     });
 
     test('treats a pending write or append writer drop as EOF', () async {
-      final entry = WASIPreview3FilesystemDirectoryEntry.regularFile(
+      final entry = WASIFilesystemDirectoryEntry.regularFile(
         'drop.bin',
         bytes: const <int>[0],
         canMutate: true,
       );
       final host = WASIPreview3FilesystemHost(
         preopens: {
-          '/': WASIPreview3FilesystemDirectory(
-            canMutate: true,
-            entries: [entry],
-          ),
+          '/': WASIFilesystemDirectory(canMutate: true, entries: [entry]),
         },
       );
       final root = await _preopen(host);
@@ -516,10 +567,10 @@ void main() {
     test('bounds directory producers', () async {
       final host = WASIPreview3FilesystemHost(
         preopens: {
-          '/': WASIPreview3FilesystemDirectory(
+          '/': WASIFilesystemDirectory(
             entries: [
               for (var index = 0; index < 100; index++)
-                WASIPreview3FilesystemDirectoryEntry.regularFile('file-$index'),
+                WASIFilesystemDirectoryEntry.regularFile('file-$index'),
             ],
           ),
         },
@@ -547,30 +598,55 @@ void main() {
       expect((await result.readable.readWhenReady()).isOk, isTrue);
     });
 
+    test(
+      'encodes error-code.other separately from descriptor-type.other',
+      () async {
+        final host = WASIPreview3FilesystemHost(
+          preopens: {
+            '/': WASIFilesystemDirectory(
+              canMutate: true,
+              createDirectory: (_) =>
+                  const WASIFilesystemResult.other('quota policy'),
+            ),
+          },
+        );
+        final result =
+            await _invoke(host, 'descriptor.create-directory-at', [
+                  await _preopen(host),
+                  'child',
+                ])
+                as WasmComponentValueData;
+        final error = result.associatedValue!;
+        expect(error.label, 'other');
+        expect(error.index, 36);
+        expect(error.associatedValue!.associatedValue!.string, 'quota policy');
+      },
+    );
+
     test('reports every Preview3 descriptor type shape', () async {
       final host = WASIPreview3FilesystemHost(
         preopens: {
-          '/': WASIPreview3FilesystemDirectory(
+          '/': WASIFilesystemDirectory(
             entries: [
-              WASIPreview3FilesystemDirectoryEntry.special(
+              WASIFilesystemDirectoryEntry.special(
                 'block',
-                kind: WASIPreview3FilesystemDescriptorKind.blockDevice,
+                kind: WASIFilesystemDescriptorKind.blockDevice,
               ),
-              WASIPreview3FilesystemDirectoryEntry.special(
+              WASIFilesystemDirectoryEntry.special(
                 'character',
-                kind: WASIPreview3FilesystemDescriptorKind.characterDevice,
+                kind: WASIFilesystemDescriptorKind.characterDevice,
               ),
-              WASIPreview3FilesystemDirectoryEntry.special(
+              WASIFilesystemDirectoryEntry.special(
                 'fifo',
-                kind: WASIPreview3FilesystemDescriptorKind.fifo,
+                kind: WASIFilesystemDescriptorKind.fifo,
               ),
-              WASIPreview3FilesystemDirectoryEntry.special(
+              WASIFilesystemDirectoryEntry.special(
                 'socket',
-                kind: WASIPreview3FilesystemDescriptorKind.socket,
+                kind: WASIFilesystemDescriptorKind.socket,
               ),
-              WASIPreview3FilesystemDirectoryEntry.special(
+              WASIFilesystemDirectoryEntry.special(
                 'other',
-                kind: WASIPreview3FilesystemDescriptorKind.other,
+                kind: WASIFilesystemDescriptorKind.other,
               ),
             ],
           ),
@@ -591,6 +667,7 @@ void main() {
         expect(_statType(result), label);
         if (label == 'other') {
           final descriptorType = result.associatedValue!.items.first;
+          expect(descriptorType.index, 7);
           expect(descriptorType.associatedValue?.label, 'none');
         }
       }

@@ -1523,11 +1523,11 @@ world filesystem-test {
       final document = WASIComponentWitDocument.parse(source);
       final filesystem = WASIPreview3FilesystemHost(
         preopens: {
-          '/': WASIPreview3FilesystemDirectory(
+          '/': WASIFilesystemDirectory(
             entries: [
-              WASIPreview3FilesystemDirectoryEntry.regularFile(
+              WASIFilesystemDirectoryEntry.regularFile(
                 'config.json',
-                size: BigInt.from(2),
+                bytes: const [123, 125],
               ),
             ],
           ),

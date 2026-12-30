@@ -2,6 +2,13 @@
 
 ### Migration
 
+- Configure both Preview2 and Preview3 preopens with `WASIFilesystemDirectory`
+  and `WASIFilesystemDirectoryEntry`. The two hosts keep separate resource
+  handles and use the same file objects. Rename filesystem callbacks to
+  use the `WASIFilesystem` prefix and return `WASIFilesystemResult` with
+  `WASIFilesystemError` for failures. For regular files supply `bytes` or
+  `currentSize` and `readChunk(offset, maxBytes)`. The unbounded `readBytes`
+  callback and the regular file's separate `size` argument have been removed.
 - Replace `component.coreModules.length` with `component.coreModuleCount`
   and `component.coreModules[i]` with `component.coreModuleAt(i)`. This returns
   a validated `Module`. Use `Module.imports`, `Module.exports` and

@@ -92,7 +92,12 @@ Map<_Location, int> _readHits(File input) {
 
 final class _HostReport {
   _HostReport(this.hits) {
-    for (final path in ['preview1/common', 'preview2', 'preview3']) {
+    for (final path in [
+      'preview1/common',
+      'component',
+      'preview2',
+      'preview3',
+    ]) {
       for (final file in Directory(
         'lib/src/wasi/$path',
       ).listSync().whereType<File>()) {
@@ -119,7 +124,12 @@ final class _HostReport {
   final implementations = <_Location>{};
 
   void record(String operation, String implementation) {
-    final location = locations[implementation];
+    final location =
+        locations[implementation] ??
+        locations[implementation.replaceFirst(
+          RegExp(r'@\d+\.\d+\.\d+\.'),
+          '@*.',
+        )];
     final count = hits[location] ?? 0;
     if (location != null) implementations.add(location);
     operations[operation] = {
@@ -190,6 +200,20 @@ final class _ImportBodies extends RecursiveAstVisitor<void> {
           (callback is SimpleIdentifier && callback.name.endsWith('Import'))) {
         entries[value] = callback;
       }
+    } else if (node.key
+        case StringInterpolation(
+          elements: [
+            InterpolationString(value: final prefix),
+            InterpolationExpression(),
+            InterpolationString(value: final suffix),
+          ],
+        )
+        when prefix.startsWith('wasi:') &&
+            prefix.endsWith('@') &&
+            suffix.startsWith('.')) {
+      // Shared interfaces interpolate only the package version. Operation
+      // names remain literal, and the actual binding is checked at runtime.
+      entries['$prefix*$suffix'] = node.value;
     }
     super.visitMapLiteralEntry(node);
   }

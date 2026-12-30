@@ -6,7 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:wasd/src/wasi/native/stat.dart';
+import 'package:wasd/src/host/native/stat.dart';
 
 void main() {
   group('Native stat layouts', () {

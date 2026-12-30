@@ -1,6 +1,6 @@
 import 'dart:io' as io;
 
-import '../component/directory.dart';
+import '../directory.dart';
 import 'stat.dart';
 
 /// Resolve configured symlinks once, before accepting guest paths.

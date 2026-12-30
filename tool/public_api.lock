@@ -1646,6 +1646,129 @@ final class WASIComponentWritableStream<T>
   void write(T value)
   void writeAll(Iterable<T> values)
 
+WASIFilesystemDescriptorKind [wasd, wasi]
+enum WASIFilesystemDescriptorKind
+  values: blockDevice, characterDevice, directory, fifo, symbolicLink, regularFile, socket, other
+  final String label
+
+WASIFilesystemDirectory [wasd, wasi]
+final class WASIFilesystemDirectory
+  List<WASIFilesystemDirectoryEntry> get entries
+  WASIFilesystemDirectory({Iterable<WASIFilesystemDirectoryEntry> entries = const <WASIFilesystemDirectoryEntry>[], bool canMutate = false, Object? mutationContext, WASIFilesystemMetadataProvider? metadata, WASIFilesystemDirectoryMutationCallback? createDirectory, WASIFilesystemDirectoryFileCreateCallback? createFile, WASIFilesystemDirectoryLinkCallback? link, WASIFilesystemDirectoryRenameCallback? rename, WASIFilesystemDirectorySymlinkCallback? symlink, WASIFilesystemDirectoryReadLinkCallback? readLink, WASIFilesystemSetTimesCallback? setTimes, WASIFilesystemDirectoryMutationCallback? removeDirectory, WASIFilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool? createdFileSupportsSync, bool? createdFileSupportsSyncData})
+  WASIFilesystemDirectory.dynamic({required WASIFilesystemDirectoryEntriesProvider entries, WASIFilesystemDirectoryEntryResolver? resolveEntry, bool canMutate = false, Object? mutationContext, WASIFilesystemMetadataProvider? metadata, WASIFilesystemDirectoryMutationCallback? createDirectory, WASIFilesystemDirectoryFileCreateCallback? createFile, WASIFilesystemDirectoryLinkCallback? link, WASIFilesystemDirectoryRenameCallback? rename, WASIFilesystemDirectorySymlinkCallback? symlink, WASIFilesystemDirectoryReadLinkCallback? readLink, WASIFilesystemSetTimesCallback? setTimes, WASIFilesystemDirectoryMutationCallback? removeDirectory, WASIFilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool createdFileSupportsSync = false, bool createdFileSupportsSyncData = false})
+  final Object? mutationContext
+  final bool canMutate
+  final bool createdFileCanMutate
+  final bool createdFileSupportsSync
+  final bool createdFileSupportsSyncData
+
+WASIFilesystemDirectoryEntriesProvider [wasd, wasi]
+typedef WASIFilesystemDirectoryEntriesProvider = Iterable<WASIFilesystemDirectoryEntry> Function()
+
+WASIFilesystemDirectoryEntry [wasd, wasi]
+final class WASIFilesystemDirectoryEntry
+  BigInt get size
+  String? get otherTypeName
+  Uint8List get bytes
+  WASIFilesystemDescriptorKind get kind
+  WASIFilesystemDirectory? get directory
+  WASIFilesystemDirectoryEntry.regularFile(String name, {List<int> bytes = const [], bool canMutate = false, WASIFilesystemFileChunkProvider? readChunk, WASIFilesystemFileSizeProvider? currentSize, WASIFilesystemMetadataProvider? metadata, WASIFilesystemFileWriteCallback? writeBytes, WASIFilesystemFileSetSizeCallback? setSize, WASIFilesystemFileAdviseCallback? advise, WASIFilesystemFileSyncCallback? syncData, WASIFilesystemFileSyncCallback? sync, WASIFilesystemSetTimesCallback? setTimes, WASIFilesystemFileOpenCallback? openDescriptor, WASIFilesystemFileCloseCallback? closeDescriptor})
+  WASIFilesystemDirectoryEntry.symbolicLink(String name, {required String target, WASIFilesystemMetadataProvider? metadata})
+  bool get canMutate
+  factory WASIFilesystemDirectoryEntry.directory(String name, {WASIFilesystemDirectory? directory, WASIFilesystemMetadataProvider? metadata, WASIFilesystemFileOpenCallback? openDescriptor, WASIFilesystemFileCloseCallback? closeDescriptor})
+  factory WASIFilesystemDirectoryEntry.special(String name, {required WASIFilesystemDescriptorKind kind, BigInt? size, String? otherTypeName, WASIFilesystemMetadataProvider? metadata})
+  final String name
+
+WASIFilesystemDirectoryEntryResolver [wasd, wasi]
+typedef WASIFilesystemDirectoryEntryResolver = WASIFilesystemDirectoryEntry? Function(String)
+
+WASIFilesystemDirectoryFileCreateCallback [wasd, wasi]
+typedef WASIFilesystemDirectoryFileCreateCallback = WASIFilesystemDirectoryEntry? Function(String)
+
+WASIFilesystemDirectoryLinkCallback [wasd, wasi]
+typedef WASIFilesystemDirectoryLinkCallback = WASIFilesystemResult Function(String, WASIFilesystemDirectory, String)
+
+WASIFilesystemDirectoryMutationCallback [wasd, wasi]
+typedef WASIFilesystemDirectoryMutationCallback = WASIFilesystemResult Function(String)
+
+WASIFilesystemDirectoryReadLinkCallback [wasd, wasi]
+typedef WASIFilesystemDirectoryReadLinkCallback = WASIFilesystemReadLinkResult Function(String)
+
+WASIFilesystemDirectoryRenameCallback [wasd, wasi]
+typedef WASIFilesystemDirectoryRenameCallback = WASIFilesystemResult Function(String, WASIFilesystemDirectory, String)
+
+WASIFilesystemDirectorySymlinkCallback [wasd, wasi]
+typedef WASIFilesystemDirectorySymlinkCallback = WASIFilesystemResult Function(String, String)
+
+WASIFilesystemError [wasd, wasi]
+enum WASIFilesystemError
+  values: access, already, badDescriptor, busy, deadlock, quota, exist, fileTooLarge, illegalByteSequence, inProgress, interrupted, invalid, io, isDirectory, loop, tooManyLinks, messageSize, nameTooLong, noDevice, noEntry, noLock, insufficientMemory, insufficientSpace, notDirectory, notEmpty, notRecoverable, unsupported, noTty, noSuchDevice, overflow, notPermitted, pipe, readOnly, invalidSeek, textFileBusy, crossDevice, other, wouldBlock
+  final String errorCode
+
+WASIFilesystemFileAdviseCallback [wasd, wasi]
+typedef WASIFilesystemFileAdviseCallback = WASIFilesystemResult Function(BigInt, BigInt, String)
+
+WASIFilesystemFileChunkProvider [wasd, wasi]
+typedef WASIFilesystemFileChunkProvider = Uint8List Function(BigInt, int)
+
+WASIFilesystemFileCloseCallback [wasd, wasi]
+typedef WASIFilesystemFileCloseCallback = void Function(Set<String>)
+
+WASIFilesystemFileOpenCallback [wasd, wasi]
+typedef WASIFilesystemFileOpenCallback = WASIFilesystemResult Function(Set<String>)
+
+WASIFilesystemFileSetSizeCallback [wasd, wasi]
+typedef WASIFilesystemFileSetSizeCallback = WASIFilesystemResult Function(BigInt)
+
+WASIFilesystemFileSizeProvider [wasd, wasi]
+typedef WASIFilesystemFileSizeProvider = BigInt Function()
+
+WASIFilesystemFileSyncCallback [wasd, wasi]
+typedef WASIFilesystemFileSyncCallback = WASIFilesystemResult Function()
+
+WASIFilesystemFileWriteCallback [wasd, wasi]
+typedef WASIFilesystemFileWriteCallback = WASIFilesystemResult Function(BigInt, Uint8List)
+
+WASIFilesystemMetadata [wasd, wasi]
+final class WASIFilesystemMetadata
+  const WASIFilesystemMetadata({BigInt? linkCount, BigInt? size, String? objectIdentity, BigInt? accessTimeNanos, BigInt? modificationTimeNanos, BigInt? statusChangeTimeNanos})
+  final BigInt? accessTimeNanos
+  final BigInt? linkCount
+  final BigInt? modificationTimeNanos
+  final BigInt? size
+  final BigInt? statusChangeTimeNanos
+  final String? objectIdentity
+
+WASIFilesystemMetadataProvider [wasd, wasi]
+typedef WASIFilesystemMetadataProvider = WASIFilesystemMetadata Function()
+
+WASIFilesystemReadLinkResult [wasd, wasi]
+final class WASIFilesystemReadLinkResult
+  bool get isOk
+  const WASIFilesystemReadLinkResult.error(WASIFilesystemError code)
+  const WASIFilesystemReadLinkResult.ok(String value)
+  final String? target
+  final WASIFilesystemError? error
+
+WASIFilesystemResult [wasd, wasi]
+final class WASIFilesystemResult
+  bool get isOk
+  const WASIFilesystemResult.error(WASIFilesystemError code)
+  const WASIFilesystemResult.ok()
+  const WASIFilesystemResult.other([String? otherMessage])
+  final String? otherMessage
+  final WASIFilesystemError? error
+
+WASIFilesystemSetTimesCallback [wasd, wasi]
+typedef WASIFilesystemSetTimesCallback = WASIFilesystemResult Function(WASIFilesystemTimestampUpdate)
+
+WASIFilesystemTimestampUpdate [wasd, wasi]
+final class WASIFilesystemTimestampUpdate
+  bool get hasChanges
+  const WASIFilesystemTimestampUpdate({BigInt? accessTimeNanos, BigInt? modificationTimeNanos})
+  final BigInt? accessTimeNanos
+  final BigInt? modificationTimeNanos
+
 WASINetworkAccess [wasd, wasi]
 enum WASINetworkAccess
   values: sockets, http
@@ -1782,121 +1905,12 @@ final class WASIPreview2Exit implements ComponentCommandExit
   const WASIPreview2Exit(int statusCode)
   final int statusCode
 
-WASIPreview2FilesystemDescriptorKind [wasd, wasi]
-enum WASIPreview2FilesystemDescriptorKind
-  values: unknown, directory, symbolicLink, regularFile
-
-WASIPreview2FilesystemDirectory [wasd, wasi]
-final class WASIPreview2FilesystemDirectory
-  List<WASIPreview2FilesystemDirectoryEntry> get entries
-  WASIPreview2FilesystemDirectory({Iterable<WASIPreview2FilesystemDirectoryEntry> entries = const <WASIPreview2FilesystemDirectoryEntry>[], bool canMutate = false, Object? mutationContext, WASIPreview2FilesystemMetadataProvider? metadata, WASIPreview2FilesystemDirectoryMutationCallback? createDirectory, WASIPreview2FilesystemDirectoryFileCreateCallback? createFile, WASIPreview2FilesystemDirectoryLinkCallback? link, WASIPreview2FilesystemDirectoryRenameCallback? rename, WASIPreview2FilesystemDirectorySymlinkCallback? symlink, WASIPreview2FilesystemDirectoryReadLinkCallback? readLink, WASIPreview2FilesystemSetTimesCallback? setTimes, WASIPreview2FilesystemDirectoryMutationCallback? removeDirectory, WASIPreview2FilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool? createdFileSupportsSync, bool? createdFileSupportsSyncData})
-  WASIPreview2FilesystemDirectory.dynamic({required WASIPreview2FilesystemDirectoryEntriesProvider entries, WASIPreview2FilesystemDirectoryEntryResolver? resolveEntry, bool canMutate = false, Object? mutationContext, WASIPreview2FilesystemMetadataProvider? metadata, WASIPreview2FilesystemDirectoryMutationCallback? createDirectory, WASIPreview2FilesystemDirectoryFileCreateCallback? createFile, WASIPreview2FilesystemDirectoryLinkCallback? link, WASIPreview2FilesystemDirectoryRenameCallback? rename, WASIPreview2FilesystemDirectorySymlinkCallback? symlink, WASIPreview2FilesystemDirectoryReadLinkCallback? readLink, WASIPreview2FilesystemSetTimesCallback? setTimes, WASIPreview2FilesystemDirectoryMutationCallback? removeDirectory, WASIPreview2FilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool createdFileSupportsSync = false, bool createdFileSupportsSyncData = false})
-  final Object? mutationContext
-  final bool canMutate
-  final bool createdFileCanMutate
-  final bool createdFileSupportsSync
-  final bool createdFileSupportsSyncData
-
-WASIPreview2FilesystemDirectoryEntriesProvider [wasd, wasi]
-typedef WASIPreview2FilesystemDirectoryEntriesProvider = Iterable<WASIPreview2FilesystemDirectoryEntry> Function()
-
-WASIPreview2FilesystemDirectoryEntry [wasd, wasi]
-final class WASIPreview2FilesystemDirectoryEntry
-  Uint8List get bytes
-  WASIPreview2FilesystemDirectoryEntry.directory(String name, {WASIPreview2FilesystemDirectory? directory, WASIPreview2FilesystemMetadataProvider? metadata})
-  WASIPreview2FilesystemDirectoryEntry.regularFile(String name, {BigInt? size, List<int> bytes = const <int>[], bool canMutate = false, WASIPreview2FilesystemFileBytesProvider? readBytes, WASIPreview2FilesystemFileSizeProvider? currentSize, WASIPreview2FilesystemMetadataProvider? metadata, WASIPreview2FilesystemFileWriteCallback? writeBytes, WASIPreview2FilesystemFileSetSizeCallback? setSize, WASIPreview2FilesystemFileSyncCallback? syncData, WASIPreview2FilesystemFileSyncCallback? sync, WASIPreview2FilesystemSetTimesCallback? setTimes})
-  WASIPreview2FilesystemDirectoryEntry.symbolicLink(String name, {required String target, WASIPreview2FilesystemMetadataProvider? metadata})
-  final BigInt size
-  final String name
-  final WASIPreview2FilesystemDescriptorKind kind
-  final WASIPreview2FilesystemDirectory? directory
-  final bool canMutate
-
-WASIPreview2FilesystemDirectoryEntryResolver [wasd, wasi]
-typedef WASIPreview2FilesystemDirectoryEntryResolver = WASIPreview2FilesystemDirectoryEntry? Function(String)
-
-WASIPreview2FilesystemDirectoryFileCreateCallback [wasd, wasi]
-typedef WASIPreview2FilesystemDirectoryFileCreateCallback = WASIPreview2FilesystemDirectoryEntry? Function(String)
-
-WASIPreview2FilesystemDirectoryLinkCallback [wasd, wasi]
-typedef WASIPreview2FilesystemDirectoryLinkCallback = WASIPreview2FilesystemMutationResult Function(String, WASIPreview2FilesystemDirectory, String)
-
-WASIPreview2FilesystemDirectoryMutationCallback [wasd, wasi]
-typedef WASIPreview2FilesystemDirectoryMutationCallback = WASIPreview2FilesystemMutationResult Function(String)
-
-WASIPreview2FilesystemDirectoryReadLinkCallback [wasd, wasi]
-typedef WASIPreview2FilesystemDirectoryReadLinkCallback = WASIPreview2FilesystemReadLinkResult Function(String)
-
-WASIPreview2FilesystemDirectoryRenameCallback [wasd, wasi]
-typedef WASIPreview2FilesystemDirectoryRenameCallback = WASIPreview2FilesystemMutationResult Function(String, WASIPreview2FilesystemDirectory, String)
-
-WASIPreview2FilesystemDirectorySymlinkCallback [wasd, wasi]
-typedef WASIPreview2FilesystemDirectorySymlinkCallback = WASIPreview2FilesystemMutationResult Function(String, String)
-
-WASIPreview2FilesystemFileBytesProvider [wasd, wasi]
-typedef WASIPreview2FilesystemFileBytesProvider = Uint8List Function(BigInt)
-
-WASIPreview2FilesystemFileSetSizeCallback [wasd, wasi]
-typedef WASIPreview2FilesystemFileSetSizeCallback = WASIPreview2FilesystemMutationResult Function(BigInt)
-
-WASIPreview2FilesystemFileSizeProvider [wasd, wasi]
-typedef WASIPreview2FilesystemFileSizeProvider = BigInt Function()
-
-WASIPreview2FilesystemFileSyncCallback [wasd, wasi]
-typedef WASIPreview2FilesystemFileSyncCallback = WASIPreview2FilesystemMutationResult Function()
-
-WASIPreview2FilesystemFileWriteCallback [wasd, wasi]
-typedef WASIPreview2FilesystemFileWriteCallback = WASIPreview2FilesystemMutationResult Function(BigInt, Uint8List)
-
 WASIPreview2FilesystemHost [wasd, wasi]
 base class WASIPreview2FilesystemHost
-  WASIPreview2FilesystemHost({Map<String, WASIPreview2FilesystemDirectory> preopens = const <String, WASIPreview2FilesystemDirectory>{}, WASIComponentResourceTable? table, WASIPreview2StreamsHost? streamsHost})
-  final WASIComponentResourceTable table
+  WASIComponentResourceTable get table
+  WASIPreview2FilesystemHost({Map<String, WASIFilesystemDirectory> preopens = const <String, WASIFilesystemDirectory>{}, WASIComponentResourceTable? table, WASIPreview2StreamsHost? streamsHost})
   final WASIPreview2StreamsHost streamsHost
   late final Map<String, WASIComponentWitAdapterCallback> imports
-
-WASIPreview2FilesystemMetadata [wasd, wasi]
-final class WASIPreview2FilesystemMetadata
-  const WASIPreview2FilesystemMetadata({BigInt? linkCount, BigInt? size, String? objectIdentity, BigInt? accessTimeNanos, BigInt? modificationTimeNanos, BigInt? statusChangeTimeNanos})
-  final BigInt? accessTimeNanos
-  final BigInt? linkCount
-  final BigInt? modificationTimeNanos
-  final BigInt? size
-  final BigInt? statusChangeTimeNanos
-  final String? objectIdentity
-
-WASIPreview2FilesystemMetadataProvider [wasd, wasi]
-typedef WASIPreview2FilesystemMetadataProvider = WASIPreview2FilesystemMetadata Function()
-
-WASIPreview2FilesystemMutationError [wasd, wasi]
-enum WASIPreview2FilesystemMutationError
-  values: access, wouldBlock, exist, invalid, io, isDirectory, noEntry, notDirectory, notEmpty, notPermitted, readOnly, unsupported
-  final String errorCode
-
-WASIPreview2FilesystemMutationResult [wasd, wasi]
-final class WASIPreview2FilesystemMutationResult
-  bool get isOk
-  const WASIPreview2FilesystemMutationResult.error(WASIPreview2FilesystemMutationError? error)
-  const WASIPreview2FilesystemMutationResult.ok()
-  final WASIPreview2FilesystemMutationError? error
-
-WASIPreview2FilesystemReadLinkResult [wasd, wasi]
-final class WASIPreview2FilesystemReadLinkResult
-  bool get isOk
-  const WASIPreview2FilesystemReadLinkResult.error(WASIPreview2FilesystemMutationError? error)
-  const WASIPreview2FilesystemReadLinkResult.ok(String? target)
-  final String? target
-  final WASIPreview2FilesystemMutationError? error
-
-WASIPreview2FilesystemSetTimesCallback [wasd, wasi]
-typedef WASIPreview2FilesystemSetTimesCallback = WASIPreview2FilesystemMutationResult Function(WASIPreview2FilesystemTimestampUpdate)
-
-WASIPreview2FilesystemTimestampUpdate [wasd, wasi]
-final class WASIPreview2FilesystemTimestampUpdate
-  bool get hasChanges
-  const WASIPreview2FilesystemTimestampUpdate({BigInt? accessTimeNanos, BigInt? modificationTimeNanos})
-  final BigInt? accessTimeNanos
-  final BigInt? modificationTimeNanos
 
 WASIPreview2HttpBackend [wasd, wasi]
 abstract interface class WASIPreview2HttpBackend
@@ -2346,137 +2360,11 @@ final class WASIPreview3Exit implements ComponentCommandExit
   const WASIPreview3Exit(int statusCode)
   final int statusCode
 
-WASIPreview3FilesystemDescriptorKind [wasd, wasi]
-enum WASIPreview3FilesystemDescriptorKind
-  values: blockDevice, characterDevice, directory, fifo, symbolicLink, regularFile, socket, other
-
-WASIPreview3FilesystemDirectory [wasd, wasi]
-final class WASIPreview3FilesystemDirectory
-  List<WASIPreview3FilesystemDirectoryEntry> get entries
-  WASIPreview3FilesystemDirectory({Iterable<WASIPreview3FilesystemDirectoryEntry> entries = const <WASIPreview3FilesystemDirectoryEntry>[], bool canMutate = false, Object? mutationContext, WASIPreview3FilesystemMetadataProvider? metadata, WASIPreview3FilesystemDirectoryMutationCallback? createDirectory, WASIPreview3FilesystemDirectoryFileCreateCallback? createFile, WASIPreview3FilesystemDirectoryLinkCallback? link, WASIPreview3FilesystemDirectoryRenameCallback? rename, WASIPreview3FilesystemDirectorySymlinkCallback? symlink, WASIPreview3FilesystemDirectoryReadLinkCallback? readLink, WASIPreview3FilesystemSetTimesCallback? setTimes, WASIPreview3FilesystemDirectoryMutationCallback? removeDirectory, WASIPreview3FilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool createdFileSupportsSync = true, bool createdFileSupportsSyncData = true})
-  WASIPreview3FilesystemDirectory.dynamic({required WASIPreview3FilesystemDirectoryEntriesProvider entries, WASIPreview3FilesystemDirectoryEntryResolver? resolveEntry, bool canMutate = false, Object? mutationContext, WASIPreview3FilesystemMetadataProvider? metadata, WASIPreview3FilesystemDirectoryMutationCallback? createDirectory, WASIPreview3FilesystemDirectoryFileCreateCallback? createFile, WASIPreview3FilesystemDirectoryLinkCallback? link, WASIPreview3FilesystemDirectoryRenameCallback? rename, WASIPreview3FilesystemDirectorySymlinkCallback? symlink, WASIPreview3FilesystemDirectoryReadLinkCallback? readLink, WASIPreview3FilesystemSetTimesCallback? setTimes, WASIPreview3FilesystemDirectoryMutationCallback? removeDirectory, WASIPreview3FilesystemDirectoryMutationCallback? unlinkFile, bool? createdFileCanMutate, bool createdFileSupportsSync = false, bool createdFileSupportsSyncData = false})
-  final Object? mutationContext
-  final bool canMutate
-  final bool createdFileCanMutate
-  final bool createdFileSupportsSync
-  final bool createdFileSupportsSyncData
-
-WASIPreview3FilesystemDirectoryEntriesProvider [wasd, wasi]
-typedef WASIPreview3FilesystemDirectoryEntriesProvider = Iterable<WASIPreview3FilesystemDirectoryEntry> Function()
-
-WASIPreview3FilesystemDirectoryEntry [wasd, wasi]
-final class WASIPreview3FilesystemDirectoryEntry
-  Uint8List get bytes
-  WASIPreview3FilesystemDirectoryEntry.directory(String name, {WASIPreview3FilesystemDirectory? directory, WASIPreview3FilesystemMetadataProvider? metadata, WASIPreview3FilesystemFileOpenCallback? openDescriptor, WASIPreview3FilesystemFileCloseCallback? closeDescriptor})
-  WASIPreview3FilesystemDirectoryEntry.regularFile(String name, {BigInt? size, List<int> bytes = const <int>[], bool canMutate = false, WASIPreview3FilesystemFileBytesProvider? readBytes, WASIPreview3FilesystemFileChunkProvider? readChunk, WASIPreview3FilesystemFileSizeProvider? currentSize, WASIPreview3FilesystemMetadataProvider? metadata, WASIPreview3FilesystemFileWriteCallback? writeBytes, WASIPreview3FilesystemFileSetSizeCallback? setSize, WASIPreview3FilesystemFileAdviseCallback? advise, WASIPreview3FilesystemFileSyncCallback? syncData, WASIPreview3FilesystemFileSyncCallback? sync, WASIPreview3FilesystemSetTimesCallback? setTimes, WASIPreview3FilesystemFileOpenCallback? openDescriptor, WASIPreview3FilesystemFileCloseCallback? closeDescriptor})
-  WASIPreview3FilesystemDirectoryEntry.special(String name, {required WASIPreview3FilesystemDescriptorKind kind, BigInt? size, String? otherTypeName, WASIPreview3FilesystemMetadataProvider? metadata})
-  WASIPreview3FilesystemDirectoryEntry.symbolicLink(String name, {required String target, WASIPreview3FilesystemMetadataProvider? metadata})
-  final BigInt size
-  final String name
-  final String? otherTypeName
-  final WASIPreview3FilesystemDescriptorKind kind
-  final WASIPreview3FilesystemDirectory? directory
-  final bool canMutate
-
-WASIPreview3FilesystemDirectoryEntryResolver [wasd, wasi]
-typedef WASIPreview3FilesystemDirectoryEntryResolver = WASIPreview3FilesystemDirectoryEntry? Function(String)
-
-WASIPreview3FilesystemDirectoryFileCreateCallback [wasd, wasi]
-typedef WASIPreview3FilesystemDirectoryFileCreateCallback = WASIPreview3FilesystemDirectoryEntry? Function(String)
-
-WASIPreview3FilesystemDirectoryLinkCallback [wasd, wasi]
-typedef WASIPreview3FilesystemDirectoryLinkCallback = WASIPreview3FilesystemMutationResult Function(String, WASIPreview3FilesystemDirectory, String)
-
-WASIPreview3FilesystemDirectoryMutationCallback [wasd, wasi]
-typedef WASIPreview3FilesystemDirectoryMutationCallback = WASIPreview3FilesystemMutationResult Function(String)
-
-WASIPreview3FilesystemDirectoryReadLinkCallback [wasd, wasi]
-typedef WASIPreview3FilesystemDirectoryReadLinkCallback = WASIPreview3FilesystemReadLinkResult Function(String)
-
-WASIPreview3FilesystemDirectoryRenameCallback [wasd, wasi]
-typedef WASIPreview3FilesystemDirectoryRenameCallback = WASIPreview3FilesystemMutationResult Function(String, WASIPreview3FilesystemDirectory, String)
-
-WASIPreview3FilesystemDirectorySymlinkCallback [wasd, wasi]
-typedef WASIPreview3FilesystemDirectorySymlinkCallback = WASIPreview3FilesystemMutationResult Function(String, String)
-
-WASIPreview3FilesystemFileAdviseCallback [wasd, wasi]
-typedef WASIPreview3FilesystemFileAdviseCallback = WASIPreview3FilesystemMutationResult Function(BigInt, BigInt, String)
-
-WASIPreview3FilesystemFileBytesProvider [wasd, wasi]
-typedef WASIPreview3FilesystemFileBytesProvider = Uint8List Function(BigInt)
-
-WASIPreview3FilesystemFileChunkProvider [wasd, wasi]
-typedef WASIPreview3FilesystemFileChunkProvider = Uint8List Function(BigInt, int)
-
-WASIPreview3FilesystemFileCloseCallback [wasd, wasi]
-typedef WASIPreview3FilesystemFileCloseCallback = void Function(Set<String>)
-
-WASIPreview3FilesystemFileOpenCallback [wasd, wasi]
-typedef WASIPreview3FilesystemFileOpenCallback = WASIPreview3FilesystemMutationResult Function(Set<String>)
-
-WASIPreview3FilesystemFileSetSizeCallback [wasd, wasi]
-typedef WASIPreview3FilesystemFileSetSizeCallback = WASIPreview3FilesystemMutationResult Function(BigInt)
-
-WASIPreview3FilesystemFileSizeProvider [wasd, wasi]
-typedef WASIPreview3FilesystemFileSizeProvider = BigInt Function()
-
-WASIPreview3FilesystemFileSyncCallback [wasd, wasi]
-typedef WASIPreview3FilesystemFileSyncCallback = WASIPreview3FilesystemMutationResult Function()
-
-WASIPreview3FilesystemFileWriteCallback [wasd, wasi]
-typedef WASIPreview3FilesystemFileWriteCallback = WASIPreview3FilesystemMutationResult Function(BigInt, Uint8List)
-
 WASIPreview3FilesystemHost [wasd, wasi]
 base class WASIPreview3FilesystemHost
-  WASIPreview3FilesystemHost({Map<String, WASIPreview3FilesystemDirectory> preopens = const <String, WASIPreview3FilesystemDirectory>{}, WASIComponentResourceTable? table})
-  final WASIComponentResourceTable table
+  WASIComponentResourceTable get table
+  WASIPreview3FilesystemHost({Map<String, WASIFilesystemDirectory> preopens = const <String, WASIFilesystemDirectory>{}, WASIComponentResourceTable? table})
   late final Map<String, WASIComponentWitAdapterCallback> imports
-
-WASIPreview3FilesystemMetadata [wasd, wasi]
-final class WASIPreview3FilesystemMetadata
-  const WASIPreview3FilesystemMetadata({BigInt? linkCount, BigInt? size, String? objectIdentity, BigInt? accessTimeNanos, BigInt? modificationTimeNanos, BigInt? statusChangeTimeNanos})
-  final BigInt? accessTimeNanos
-  final BigInt? linkCount
-  final BigInt? modificationTimeNanos
-  final BigInt? size
-  final BigInt? statusChangeTimeNanos
-  final String? objectIdentity
-
-WASIPreview3FilesystemMetadataProvider [wasd, wasi]
-typedef WASIPreview3FilesystemMetadataProvider = WASIPreview3FilesystemMetadata Function()
-
-WASIPreview3FilesystemMutationError [wasd, wasi]
-enum WASIPreview3FilesystemMutationError
-  values: access, already, badDescriptor, busy, deadlock, quota, exist, fileTooLarge, illegalByteSequence, inProgress, interrupted, invalid, io, loop, tooManyLinks, messageSize, nameTooLong, noDevice, isDirectory, noEntry, noLock, insufficientMemory, notDirectory, notEmpty, notRecoverable, notPermitted, overflow, readOnly, insufficientSpace, crossDevice, unsupported, noTty, noSuchDevice, pipe, invalidSeek, textFileBusy
-  final String errorCode
-
-WASIPreview3FilesystemMutationResult [wasd, wasi]
-final class WASIPreview3FilesystemMutationResult
-  bool get isOk
-  const WASIPreview3FilesystemMutationResult.error(WASIPreview3FilesystemMutationError? error)
-  const WASIPreview3FilesystemMutationResult.ok()
-  const WASIPreview3FilesystemMutationResult.other([String? message])
-  final String? otherMessage
-  final WASIPreview3FilesystemMutationError? error
-  final bool isOther
-
-WASIPreview3FilesystemReadLinkResult [wasd, wasi]
-final class WASIPreview3FilesystemReadLinkResult
-  bool get isOk
-  const WASIPreview3FilesystemReadLinkResult.error(WASIPreview3FilesystemMutationError? error)
-  const WASIPreview3FilesystemReadLinkResult.ok(String? target)
-  final String? target
-  final WASIPreview3FilesystemMutationError? error
-
-WASIPreview3FilesystemSetTimesCallback [wasd, wasi]
-typedef WASIPreview3FilesystemSetTimesCallback = WASIPreview3FilesystemMutationResult Function(WASIPreview3FilesystemTimestampUpdate)
-
-WASIPreview3FilesystemTimestampUpdate [wasd, wasi]
-final class WASIPreview3FilesystemTimestampUpdate
-  bool get hasChanges
-  const WASIPreview3FilesystemTimestampUpdate({BigInt? accessTimeNanos, BigInt? modificationTimeNanos})
-  final BigInt? accessTimeNanos
-  final BigInt? modificationTimeNanos
 
 WASIPreview3HttpBackend [wasd, wasi]
 abstract interface class WASIPreview3HttpBackend
