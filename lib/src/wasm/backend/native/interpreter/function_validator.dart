@@ -21,8 +21,9 @@ final class _ControlFrame {
 /// Tracks one operand stack through every instruction, including unreachable
 /// code. The block's entry height separates its operands from the parent.
 final class _FunctionValidator {
-  _FunctionValidator(this.context, WasmFunctionType type)
+  _FunctionValidator(this.context, WasmFunctionType type, this.body)
     : module = context.module,
+      parameterCount = type.params.length,
       locals = [..._functionParamSignatures(type)],
       functionResultSignatures = _functionResultSignatures(type) {
     controlStack.add(
@@ -36,31 +37,65 @@ final class _FunctionValidator {
 
   final _ValidationContext context;
   final WasmModule module;
+  final WasmCodeBody body;
+  final int parameterCount;
   final List<String> locals;
+  late final slots = <int, int>{};
   final List<String> functionResultSignatures;
   final stack = <String>[];
   final controlStack = <_ControlFrame>[];
   final uninitialized = <int>{};
 
-  void declareLocals(WasmCodeBody body) {
-    var count = locals.length;
-    for (final local in body.locals) {
-      count += local.count;
-      if (count > 0xffffffff) {
-        throw const FormatException('Validation failed: too many locals.');
-      }
+  PredecodedFunction compile() {
+    for (final group in body.locals) {
+      _validateValueSignatureTypeReference(module, group.signature);
     }
-    for (final local in body.locals) {
-      final signature =
-          local.typeSignature ?? _signatureForValueType(local.type);
-      _validateValueSignatureTypeReference(module, signature);
-      final needsInit =
-          WasmModule.parseReferenceSignature(signature)?.nullable == false;
-      for (var i = 0; i < local.count; i++) {
-        if (needsInit) uninitialized.add(locals.length);
-        locals.add(signature);
+    final instructions = WasmPredecoder.decode(
+      body,
+      module.types,
+      features: module.features,
+      memory64ByIndex: context.memory64,
+      localSlot: localSlot,
+    );
+    validate(instructions);
+    return PredecodedFunction(
+      instructions: instructions,
+      localZeroValues: locals.length == parameterCount
+          ? const []
+          : List.unmodifiable(
+              locals.skip(parameterCount).map(WasmValue.defaultForSignature),
+            ),
+    );
+  }
+
+  // Parameters retain their calling convention. Each referenced local gets
+  // one dense slot, so even a large declaration costs one entry per group.
+  int localSlot(int index) {
+    if (index < parameterCount) return index;
+    return slots.putIfAbsent(index, () {
+      final groups = body.locals;
+      final relative = index - parameterCount;
+      var lo = 0;
+      var hi = groups.length;
+      while (lo < hi) {
+        final mid = (lo + hi) ~/ 2;
+        if (relative < groups[mid].end) {
+          hi = mid;
+        } else {
+          lo = mid + 1;
+        }
       }
-    }
+      if (lo == groups.length) {
+        throw FormatException('Validation failed: invalid local index $index.');
+      }
+      final signature = groups[lo].signature;
+      final slot = locals.length;
+      if (WasmModule.parseReferenceSignature(signature)?.nullable == false) {
+        uninitialized.add(slot);
+      }
+      locals.add(signature);
+      return slot;
+    });
   }
 
   Never mismatch(String reason) =>
@@ -592,7 +627,6 @@ final class _FunctionValidator {
         case Opcodes.localSet:
         case Opcodes.localTee:
           final local = instruction.immediate!;
-          _checkIndex(local, locals.length, 'local');
           if (opcode == Opcodes.localGet) {
             if (uninitialized.contains(local)) {
               throw const FormatException(

@@ -1,11 +1,30 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:wasd/src/wasm/backend/native/interpreter/instance.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/module.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/opcode.dart';
 import 'package:wasd/src/wasm/backend/native/interpreter/predecode.dart';
+import 'package:wasd/src/wasm/backend/native/interpreter/validator.dart';
 
 void main() {
+  test('compiled frames only allocate referenced local slots', () async {
+    // An i32 parameter followed by 65536 i32, zero f64, one i64 and one i32.
+    // The body uses the last slot of each nonempty group, out of order.
+    final compiled = WasmValidator.validateModule(
+      WasmModule.decode(
+        base64Decode(
+          'AGFzbQEAAAABBgFgAX8BfwMCAQAHBwEDcnVuAAAKKgEoBICABH8AfAF+AX8gACGCgARBCyKAgAQggoAEaiCAgARqIIGABKdqCw==',
+        ),
+      ),
+    );
+    expect(compiled.functions.single.localZeroValues, hasLength(3));
+    final instance = WasmInstance.fromValidated(compiled);
+    expect(instance.invoke('run', [20]), 42);
+    expect(await instance.invokeAsync('run', [1]), 23);
+  });
+
   group('WasmPredecoder', () {
     test('reuses pure no-immediate instruction objects', () {
       final decoded = WasmPredecoder.decode(
@@ -24,13 +43,10 @@ void main() {
         const <WasmFunctionType>[],
       );
 
-      expect(identical(decoded.instructions[0], decoded.instructions[1]), true);
-      expect(
-        identical(decoded.instructions[2], decoded.instructions[3]),
-        false,
-      );
-      expect(decoded.instructions[2].constant!.asI32(), 1);
-      expect(decoded.instructions[3].constant!.asI32(), 1);
+      expect(identical(decoded[0], decoded[1]), true);
+      expect(identical(decoded[2], decoded[3]), false);
+      expect(decoded[2].constant!.asI32(), 1);
+      expect(decoded[3].constant!.asI32(), 1);
     });
 
     test('reuses safe small-immediate instruction objects only', () {
@@ -54,17 +70,11 @@ void main() {
         const <WasmFunctionType>[],
       );
 
-      expect(identical(decoded.instructions[0], decoded.instructions[1]), true);
-      expect(
-        identical(decoded.instructions[0], decoded.instructions[2]),
-        false,
-      );
-      expect(
-        identical(decoded.instructions[3], decoded.instructions[4]),
-        false,
-      );
-      expect(decoded.instructions[3].immediate, 0);
-      expect(decoded.instructions[4].immediate, 0);
+      expect(identical(decoded[0], decoded[1]), true);
+      expect(identical(decoded[0], decoded[2]), false);
+      expect(identical(decoded[3], decoded[4]), false);
+      expect(decoded[3].immediate, 0);
+      expect(decoded[4].immediate, 0);
     });
 
     test('reuses type-indexed block signature lists', () {
@@ -91,14 +101,14 @@ void main() {
 
       expect(
         identical(
-          decoded.instructions[0].blockParameterTypeSignatures,
+          decoded[0].blockParameterTypeSignatures,
           functionType.paramTypeSignatures,
         ),
         true,
       );
       expect(
         identical(
-          decoded.instructions[0].resultTypeSignatures,
+          decoded[0].resultTypeSignatures,
           functionType.resultTypeSignatures,
         ),
         true,

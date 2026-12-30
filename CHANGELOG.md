@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Functions now allocate slots only for the locals they reference. Both
+  validation and execution keep unused runs of local declarations compact.
+
 - Invalid branch hints no longer prevent compilation or instantiation.
   The interpreter and JavaScript adapter expose the original custom section
   bytes, including when compiling from a stream.

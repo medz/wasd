@@ -186,9 +186,7 @@ Map<String, Object?> _moduleStats(native_ir.WasmModule module) {
   for (final code in module.codes) {
     instructionBytes += code.instructions.length;
     localGroups += code.locals.length;
-    for (final local in code.locals) {
-      expandedLocals += local.count;
-    }
+    if (code.locals.isNotEmpty) expandedLocals += code.locals.last.end;
   }
   for (final segment in module.dataSegments) {
     dataBytes += segment.bytes.length;

@@ -33,7 +33,9 @@ and its exports lets Dart collect them. Keep an exported function only as long
 as its instance is needed.
 
 The interpreter uses the same instruction dispatch for synchronous calls and
-resumption after a host future. An explicit stack tracks non-tail calls. A
+resumption after a host future. An explicit stack tracks non-tail calls.
+Local declarations remain grouped. Each distinct local referenced by
+`local.get`, `local.set` or `local.tee` gets one slot after the parameters. A
 `WasmStore` bounds instruction fuel, nesting, linear memory and table slots
 across instances. Budgets exclude Dart heap, host I/O and time spent inside
 callbacks. See [feature selection and limits](core_features.md), [global and

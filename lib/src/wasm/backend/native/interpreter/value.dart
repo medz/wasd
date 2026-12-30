@@ -120,19 +120,6 @@ final class WasmValue {
     return WasmValue._(WasmValueType.f64, WasmI64.unsigned(bits));
   }
 
-  factory WasmValue.zeroForType(WasmValueType type) {
-    switch (type) {
-      case WasmValueType.i32:
-        return zeroI32;
-      case WasmValueType.i64:
-        return WasmValue.i64(0);
-      case WasmValueType.f32:
-        return zeroF32;
-      case WasmValueType.f64:
-        return zeroF64;
-    }
-  }
-
   factory WasmValue.fromExternal(WasmValueType type, Object? value) {
     switch (type) {
       case WasmValueType.i32:

@@ -97,16 +97,6 @@ final class GcBrOnCastImmediate {
   final GcRefTypeImmediate targetType;
 }
 
-final class PredecodedFunction {
-  const PredecodedFunction({
-    required this.localZeroValues,
-    required this.instructions,
-  });
-
-  final List<WasmValue> localZeroValues;
-  final List<Instruction> instructions;
-}
-
 abstract final class WasmPredecoder {
   static const int _maxSharedSmallImmediate = 0xff;
 
@@ -115,23 +105,14 @@ abstract final class WasmPredecoder {
   static final Map<int, Instruction> _sharedSmallImmediateInstructions =
       <int, Instruction>{};
 
-  static PredecodedFunction decode(
+  static List<Instruction> decode(
     WasmCodeBody body,
     List<WasmFunctionType> moduleTypes, {
     Set<CoreFeature> features = const {},
     List<bool> memory64ByIndex = const <bool>[],
     Set<int>? conditionalBranches,
+    int Function(int index)? localSlot,
   }) {
-    final localZeroValues = <WasmValue>[];
-    for (final local in body.locals) {
-      final value = local.typeSignature == null
-          ? WasmValue.zeroForType(local.type)
-          : WasmValue.defaultForSignature(local.typeSignature!);
-      for (var i = 0; i < local.count; i++) {
-        localZeroValues.add(value);
-      }
-    }
-
     final reader = ByteReader(body.instructions, features: features);
     final instructions = <Instruction>[];
     final controlStack = <int>[];
@@ -342,18 +323,20 @@ abstract final class WasmPredecoder {
             );
           }
 
-          return PredecodedFunction(
-            localZeroValues: List.unmodifiable(localZeroValues),
-            instructions: List.unmodifiable(instructions),
+          return List.unmodifiable(instructions);
+
+        case Opcodes.localGet:
+        case Opcodes.localSet:
+        case Opcodes.localTee:
+          final index = reader.readVarUint32();
+          instructions.add(
+            _smallImmediateInstruction(opcode, localSlot?.call(index) ?? index),
           );
 
         case Opcodes.br:
         case Opcodes.brIf:
         case Opcodes.brOnNull:
         case Opcodes.brOnNonNull:
-        case Opcodes.localGet:
-        case Opcodes.localSet:
-        case Opcodes.localTee:
         case Opcodes.globalGet:
         case Opcodes.globalSet:
         case Opcodes.memorySize:

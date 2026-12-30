@@ -7,10 +7,21 @@ import '../../../features.dart';
 import 'module.dart';
 import 'opcode.dart';
 import 'predecode.dart';
+import 'value.dart';
 
 part 'function_validator.dart';
 
 const _stackBottomSignature = '*';
+
+final class PredecodedFunction {
+  const PredecodedFunction({
+    required this.localZeroValues,
+    required this.instructions,
+  });
+
+  final List<WasmValue> localZeroValues;
+  final List<Instruction> instructions;
+}
 
 /// Validation produces the exact code used by every instance of the module.
 final class ValidatedModule {
@@ -120,17 +131,8 @@ abstract final class WasmValidator {
     for (var i = 0; i < module.codes.length; i++) {
       final body = module.codes[i];
       final type = module.types[module.functionTypeIndices[i]];
-      final validator = _FunctionValidator(context, type);
       try {
-        validator.declareLocals(body);
-        final function = WasmPredecoder.decode(
-          body,
-          module.types,
-          features: features,
-          memory64ByIndex: context.memory64,
-        );
-        validator.validate(function.instructions);
-        functions.add(function);
+        functions.add(_FunctionValidator(context, type, body).compile());
       } on FormatException catch (error) {
         final index = module.importedFunctionCount + i;
         throw FormatException(

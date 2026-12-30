@@ -170,16 +170,13 @@ final class WasmImport {
   String get key => encodeImportKey(module, name);
 }
 
+/// A run of locals with the same value type. The exclusive end is relative
+/// to the first local after the parameters. Empty runs still carry a type.
 final class WasmLocalDecl {
-  const WasmLocalDecl({
-    required this.count,
-    required this.type,
-    this.typeSignature,
-  });
+  const WasmLocalDecl(this.end, this.signature);
 
-  final int count;
-  final WasmValueType type;
-  final String? typeSignature;
+  final int end;
+  final String signature;
 }
 
 final class WasmCodeBody {
@@ -1201,15 +1198,18 @@ final class WasmModule {
 
       final localDeclCount = bodyReader.readVarUint32();
       final locals = <WasmLocalDecl>[];
+      var end = 0;
       for (var j = 0; j < localDeclCount; j++) {
-        final localCount = bodyReader.readVarUint32();
+        end += bodyReader.readVarUint32();
+        if (end > 0xffffffff) {
+          throw const FormatException('Too many locals.');
+        }
         final typeStart = bodyReader.offset;
-        final localType = storageType(bodyReader.readValueType());
+        bodyReader.readValueType();
         locals.add(
           WasmLocalDecl(
-            count: localCount,
-            type: localType,
-            typeSignature: _typeEncodingSignature(
+            end,
+            _typeEncodingSignature(
               bodyReader.bytes.sublist(typeStart, bodyReader.offset),
             ),
           ),
