@@ -16,3 +16,11 @@ bool get isNodeJsRuntime {
 bool get isBrowserJsRuntime => !isNodeJsRuntime;
 
 bool get hasDartIoRuntime => false;
+
+bool get isLinuxNode =>
+    isNodeJsRuntime &&
+    globalContext
+            .getProperty<JSObject>('process'.toJS)
+            .getProperty<JSString>('platform'.toJS)
+            .toDart ==
+        'linux';

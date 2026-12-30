@@ -5,12 +5,14 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../files.dart' show HostStat;
+import '../filesystem.dart';
 import 'directory.dart';
 import 'link.dart';
 import 'posix_file.dart';
 import 'stat.dart';
+import 'system_files.dart';
 import 'windows_file.dart';
-import '../filesystem.dart';
 
 /// Opens the host directories granted to this guest.
 Map<String, WASIFilesystemDirectory> nativePreopens(
@@ -112,7 +114,7 @@ Iterable<WASIFilesystemDirectoryEntry> _listNativeDirectoryEntries(
   }
   for (final entity in directory.listSync(followLinks: false)) {
     final entry = _nativeEntryForPath(
-      _basename(entity.path),
+      nativeBasename(entity.path),
       entity.path,
       canMutate: canMutate,
       filesystem: filesystem,
@@ -132,7 +134,7 @@ WASIFilesystemDirectoryEntry? _resolveNativeDirectoryEntry(
   if (!_isSafeNativeChildName(name)) {
     return null;
   }
-  final path = _joinNative(directoryPath, name);
+  final path = joinNative(directoryPath, name);
   return _nativeEntryForPath(
     name,
     path,
@@ -265,7 +267,7 @@ WASIFilesystemMetadata? _hostLstatMetadata(String path) =>
 WASIFilesystemMetadata? _hostDescriptorMetadata(int fd) =>
     _metadataFromStat(nativeFstat(fd));
 
-WASIFilesystemMetadata? _metadataFromStat(NativeStat? stat) {
+WASIFilesystemMetadata? _metadataFromStat(HostStat? stat) {
   if (stat == null) return null;
   return WASIFilesystemMetadata(
     linkCount: stat.linkCount,
@@ -332,8 +334,8 @@ WASIFilesystemResult _linkNativeChild(
   if (targetContext == null) {
     return const WASIFilesystemResult.error(WASIFilesystemError.invalid);
   }
-  final oldPath = _joinNative(directoryPath, oldName);
-  final newPath = _joinNative(targetContext.path, newName);
+  final oldPath = joinNative(directoryPath, oldName);
+  final newPath = joinNative(targetContext.path, newName);
   final oldType = io.FileSystemEntity.typeSync(oldPath, followLinks: false);
   if (oldType == io.FileSystemEntityType.notFound) {
     return const WASIFilesystemResult.error(WASIFilesystemError.noEntry);
@@ -369,8 +371,8 @@ WASIFilesystemResult _renameNativeChild(
   if (targetContext == null) {
     return const WASIFilesystemResult.error(WASIFilesystemError.invalid);
   }
-  final oldPath = _joinNative(directoryPath, oldName);
-  final newPath = _joinNative(targetContext.path, newName);
+  final oldPath = joinNative(directoryPath, oldName);
+  final newPath = joinNative(targetContext.path, newName);
   final oldType = io.FileSystemEntity.typeSync(oldPath, followLinks: false);
   if (oldType == io.FileSystemEntityType.notFound) {
     return const WASIFilesystemResult.error(WASIFilesystemError.noEntry);
@@ -380,17 +382,8 @@ WASIFilesystemResult _renameNativeChild(
     if (!prepared.isOk) return prepared;
   }
   try {
-    switch (oldType) {
-      case io.FileSystemEntityType.directory:
-        io.Directory(oldPath).renameSync(newPath);
-      case io.FileSystemEntityType.link:
-        io.Link(oldPath).renameSync(newPath);
-      case io.FileSystemEntityType.file:
-        io.File(oldPath).renameSync(newPath);
-      case io.FileSystemEntityType.pipe:
-      case io.FileSystemEntityType.unixDomainSock:
-      case io.FileSystemEntityType.notFound:
-        return const WASIFilesystemResult.error(WASIFilesystemError.invalid);
+    if (!renameEntry(oldPath, newPath, oldType)) {
+      return const WASIFilesystemResult.error(WASIFilesystemError.invalid);
     }
     filesystem.rename(oldPath, newPath);
     return const WASIFilesystemResult.ok();
@@ -407,7 +400,7 @@ WASIFilesystemResult _symlinkNativeChild(
   if (target.contains('\u0000') || !_isSafeNativeChildName(linkName)) {
     return const WASIFilesystemResult.error(WASIFilesystemError.invalid);
   }
-  final linkPath = _joinNative(directoryPath, linkName);
+  final linkPath = joinNative(directoryPath, linkName);
   if (io.FileSystemEntity.typeSync(linkPath, followLinks: false) !=
       io.FileSystemEntityType.notFound) {
     return const WASIFilesystemResult.error(WASIFilesystemError.exist);
@@ -429,7 +422,7 @@ WASIFilesystemReadLinkResult _readNativeLinkChild(
       WASIFilesystemError.invalid,
     );
   }
-  final path = _joinNative(directoryPath, name);
+  final path = joinNative(directoryPath, name);
   final type = io.FileSystemEntity.typeSync(path, followLinks: false);
   if (type == io.FileSystemEntityType.notFound) {
     return const WASIFilesystemReadLinkResult.error(
@@ -457,7 +450,7 @@ WASIFilesystemDirectoryEntry? _createNativeFileChild(
   if (!_isSafeNativeChildName(name)) {
     return null;
   }
-  final path = _joinNative(directoryPath, name);
+  final path = joinNative(directoryPath, name);
   if (io.FileSystemEntity.typeSync(path, followLinks: false) !=
       io.FileSystemEntityType.notFound) {
     return null;
@@ -482,7 +475,7 @@ WASIFilesystemResult _createNativeDirectoryChild(
   if (!_isSafeNativeChildName(name)) {
     return const WASIFilesystemResult.error(WASIFilesystemError.invalid);
   }
-  final path = _joinNative(directoryPath, name);
+  final path = joinNative(directoryPath, name);
   if (io.FileSystemEntity.typeSync(path, followLinks: false) !=
       io.FileSystemEntityType.notFound) {
     return const WASIFilesystemResult.error(WASIFilesystemError.exist);
@@ -503,7 +496,7 @@ WASIFilesystemResult _removeNativeDirectoryChild(
   if (!_isSafeNativeChildName(name)) {
     return const WASIFilesystemResult.error(WASIFilesystemError.invalid);
   }
-  final path = _joinNative(directoryPath, name);
+  final path = joinNative(directoryPath, name);
   final type = io.FileSystemEntity.typeSync(path, followLinks: false);
   if (type == io.FileSystemEntityType.notFound) {
     return const WASIFilesystemResult.error(WASIFilesystemError.noEntry);
@@ -534,7 +527,7 @@ WASIFilesystemResult _unlinkNativeFileChild(
   if (!_isSafeNativeChildName(name)) {
     return const WASIFilesystemResult.error(WASIFilesystemError.invalid);
   }
-  final path = _joinNative(directoryPath, name);
+  final path = joinNative(directoryPath, name);
   final type = io.FileSystemEntity.typeSync(path, followLinks: false);
   if (type == io.FileSystemEntityType.notFound) {
     return const WASIFilesystemResult.error(WASIFilesystemError.noEntry);
@@ -738,7 +731,7 @@ WASIFilesystemResult _posixSetNativeDescriptorTimes(
     return code == 0
         ? const WASIFilesystemResult.ok()
         : WASIFilesystemResult.error(
-            _nativeMutationError(code) ?? WASIFilesystemError.io,
+            nativeFileError(code) ?? WASIFilesystemError.io,
           );
   } on ArgumentError {
     return const WASIFilesystemResult.error(WASIFilesystemError.unsupported);
@@ -873,7 +866,7 @@ WASIFilesystemResult _nativeMutationFailure(
   String path, [
   io.FileSystemException? exception,
 ]) {
-  final mapped = _nativeMutationError(exception?.osError?.errorCode);
+  final mapped = nativeFileError(exception?.osError?.errorCode);
   if (mapped != null) {
     return WASIFilesystemResult.error(mapped);
   }
@@ -889,126 +882,11 @@ WASIFilesystemResult _nativeMutationFailure(
   };
 }
 
-WASIFilesystemError? _nativeMutationError(int? errorCode) {
-  if (errorCode == null) {
-    return null;
-  }
-  if (io.Platform.isWindows) {
-    return switch (errorCode) {
-      2 || 3 => WASIFilesystemError.noEntry,
-      5 => WASIFilesystemError.access,
-      32 => WASIFilesystemError.busy,
-      80 || 183 => WASIFilesystemError.exist,
-      112 => WASIFilesystemError.insufficientSpace,
-      206 => WASIFilesystemError.nameTooLong,
-      267 => WASIFilesystemError.notDirectory,
-      _ => null,
-    };
-  }
-  final darwin = io.Platform.isMacOS || io.Platform.isIOS;
-  if (darwin) {
-    return switch (errorCode) {
-      1 => WASIFilesystemError.notPermitted,
-      2 => WASIFilesystemError.noEntry,
-      4 => WASIFilesystemError.interrupted,
-      5 => WASIFilesystemError.io,
-      6 => WASIFilesystemError.noSuchDevice,
-      9 => WASIFilesystemError.badDescriptor,
-      11 => WASIFilesystemError.deadlock,
-      12 => WASIFilesystemError.insufficientMemory,
-      13 => WASIFilesystemError.access,
-      16 => WASIFilesystemError.busy,
-      17 => WASIFilesystemError.exist,
-      18 => WASIFilesystemError.crossDevice,
-      19 => WASIFilesystemError.noDevice,
-      20 => WASIFilesystemError.notDirectory,
-      21 => WASIFilesystemError.isDirectory,
-      22 => WASIFilesystemError.invalid,
-      25 => WASIFilesystemError.noTty,
-      26 => WASIFilesystemError.textFileBusy,
-      27 => WASIFilesystemError.fileTooLarge,
-      28 => WASIFilesystemError.insufficientSpace,
-      29 => WASIFilesystemError.invalidSeek,
-      30 => WASIFilesystemError.readOnly,
-      31 => WASIFilesystemError.tooManyLinks,
-      32 => WASIFilesystemError.pipe,
-      36 => WASIFilesystemError.inProgress,
-      37 => WASIFilesystemError.already,
-      40 => WASIFilesystemError.messageSize,
-      62 => WASIFilesystemError.loop,
-      63 => WASIFilesystemError.nameTooLong,
-      66 => WASIFilesystemError.notEmpty,
-      69 => WASIFilesystemError.quota,
-      77 => WASIFilesystemError.noLock,
-      84 => WASIFilesystemError.overflow,
-      102 => WASIFilesystemError.unsupported,
-      104 => WASIFilesystemError.notRecoverable,
-      _ => null,
-    };
-  }
-  return switch (errorCode) {
-    1 => WASIFilesystemError.notPermitted,
-    2 => WASIFilesystemError.noEntry,
-    4 => WASIFilesystemError.interrupted,
-    5 => WASIFilesystemError.io,
-    6 => WASIFilesystemError.noSuchDevice,
-    9 => WASIFilesystemError.badDescriptor,
-    12 => WASIFilesystemError.insufficientMemory,
-    13 => WASIFilesystemError.access,
-    16 => WASIFilesystemError.busy,
-    17 => WASIFilesystemError.exist,
-    18 => WASIFilesystemError.crossDevice,
-    19 => WASIFilesystemError.noDevice,
-    20 => WASIFilesystemError.notDirectory,
-    21 => WASIFilesystemError.isDirectory,
-    22 => WASIFilesystemError.invalid,
-    25 => WASIFilesystemError.noTty,
-    26 => WASIFilesystemError.textFileBusy,
-    27 => WASIFilesystemError.fileTooLarge,
-    28 => WASIFilesystemError.insufficientSpace,
-    29 => WASIFilesystemError.invalidSeek,
-    30 => WASIFilesystemError.readOnly,
-    31 => WASIFilesystemError.tooManyLinks,
-    32 => WASIFilesystemError.pipe,
-    35 => WASIFilesystemError.deadlock,
-    36 => WASIFilesystemError.nameTooLong,
-    37 => WASIFilesystemError.noLock,
-    39 => WASIFilesystemError.notEmpty,
-    40 => WASIFilesystemError.loop,
-    75 => WASIFilesystemError.overflow,
-    90 => WASIFilesystemError.messageSize,
-    95 => WASIFilesystemError.unsupported,
-    114 => WASIFilesystemError.already,
-    115 => WASIFilesystemError.inProgress,
-    122 => WASIFilesystemError.quota,
-    131 => WASIFilesystemError.notRecoverable,
-    _ => null,
-  };
-}
-
 bool _isSafeNativeChildName(String name) {
   if (name.isEmpty || name == '.' || name == '..') {
     return false;
   }
   return !name.contains('/') && !name.contains('\\');
-}
-
-String _joinNative(String directoryPath, String name) {
-  final separator = io.Platform.pathSeparator;
-  if (directoryPath.endsWith(separator)) {
-    return '$directoryPath$name';
-  }
-  return '$directoryPath$separator$name';
-}
-
-String _basename(String path) {
-  final normalized = path.endsWith(io.Platform.pathSeparator)
-      ? path.substring(0, path.length - io.Platform.pathSeparator.length)
-      : path;
-  final slash = normalized.lastIndexOf('/');
-  final backslash = normalized.lastIndexOf('\\');
-  final index = slash > backslash ? slash : backslash;
-  return index < 0 ? normalized : normalized.substring(index + 1);
 }
 
 _NativeDirectoryState? _nativeDirectoryContext(
@@ -1294,14 +1172,14 @@ bool _detectCaseInsensitiveDirectory(String path) {
   try {
     final entities = io.Directory(path).listSync(followLinks: false);
     final names = <String>{
-      for (final entity in entities) _basename(entity.path),
+      for (final entity in entities) nativeBasename(entity.path),
     };
     for (final entity in entities) {
-      final name = _basename(entity.path);
+      final name = nativeBasename(entity.path);
       final variant = _asciiCaseVariant(name);
       if (variant == null) continue;
       if (names.contains(variant)) return false;
-      final candidate = _joinNative(path, variant);
+      final candidate = joinNative(path, variant);
       if (io.FileSystemEntity.typeSync(candidate, followLinks: false) ==
           io.FileSystemEntityType.notFound) {
         return false;
@@ -1317,18 +1195,18 @@ bool _detectCaseInsensitiveDirectory(String path) {
           _nativeDevice(parent.path) != rootDevice) {
         break;
       }
-      final variant = _asciiCaseVariant(_basename(current.path));
+      final variant = _asciiCaseVariant(nativeBasename(current.path));
       if (variant != null) {
-        final currentName = _basename(current.path);
+        final currentName = nativeBasename(current.path);
         final parentNames = <String>{
           for (final entity in parent.listSync(followLinks: false))
-            _basename(entity.path),
+            nativeBasename(entity.path),
         };
         if (parentNames.contains(currentName) &&
             parentNames.contains(variant)) {
           return false;
         }
-        final candidate = _joinNative(parent.path, variant);
+        final candidate = joinNative(parent.path, variant);
         if (io.FileSystemEntity.typeSync(candidate, followLinks: false) ==
             io.FileSystemEntityType.notFound) {
           return false;
@@ -1517,7 +1395,7 @@ final class _NativeFileState {
         openedMetadata = opened.descriptor;
         if (openedMetadata < 0) {
           return WASIFilesystemResult.error(
-            _nativeMutationError(opened.errorCode) ?? WASIFilesystemError.io,
+            nativeFileError(opened.errorCode) ?? WASIFilesystemError.io,
           );
         }
         openedMetadataSnapshot = _hostDescriptorMetadata(openedMetadata);
@@ -1532,7 +1410,7 @@ final class _NativeFileState {
         if (openedReader < 0) {
           if (openedMetadata >= 0) closePosixFile(openedMetadata);
           return WASIFilesystemResult.error(
-            _nativeMutationError(opened.errorCode) ?? WASIFilesystemError.io,
+            nativeFileError(opened.errorCode) ?? WASIFilesystemError.io,
           );
         }
         openedReaderMetadata = _hostDescriptorMetadata(openedReader);
@@ -1549,7 +1427,7 @@ final class _NativeFileState {
           if (openedMetadata >= 0) closePosixFile(openedMetadata);
           if (openedReader >= 0) closePosixFile(openedReader);
           return WASIFilesystemResult.error(
-            _nativeMutationError(opened.errorCode) ?? WASIFilesystemError.io,
+            nativeFileError(opened.errorCode) ?? WASIFilesystemError.io,
           );
         }
         openedWriterMetadata = _hostDescriptorMetadata(openedWriter);

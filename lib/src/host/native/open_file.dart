@@ -4,84 +4,56 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../files.dart' show HostFile, HostStat;
 import 'posix_file.dart';
 import 'stat.dart';
 import 'windows_file.dart';
 
-/// A file opened once. Guest offsets are managed separately from host cursors.
-sealed class NativeOpenFile {
-  NativeOpenFile._();
-
-  /// Opens an already resolved path using the rights required by the guest.
-  static NativeOpenFile open(
-    String path, {
-    required bool writable,
-    bool create = false,
-    bool exclusive = false,
-  }) {
-    if (supportsPosixDescriptorIo) {
-      final name = path.toNativeUtf8();
-      try {
-        final fd = openPosixFile(
-          name,
-          writable ? 2 : 0,
-          create: create,
-          exclusive: exclusive,
+/// Opens an already resolved path, without taking ownership of the guest cursor.
+HostFile openNativeFile(
+  String path, {
+  required bool writable,
+  required bool create,
+  required bool exclusive,
+}) {
+  if (supportsPosixDescriptorIo) {
+    final name = path.toNativeUtf8();
+    try {
+      final fd = openPosixFile(
+        name,
+        writable ? 2 : 0,
+        create: create,
+        exclusive: exclusive,
+      );
+      if (fd < 0) {
+        throw io.FileSystemException(
+          'open',
+          path,
+          io.OSError('open', posixErrno),
         );
-        if (fd < 0) {
-          throw io.FileSystemException(
-            'open',
-            path,
-            io.OSError('open', posixErrno),
-          );
-        }
-        return _PosixFile(fd);
-      } finally {
-        malloc.free(name);
       }
+      return _PosixFile(fd);
+    } finally {
+      malloc.free(name);
     }
-    final file = io.File(path);
-    if (create && exclusive) file.createSync(exclusive: true);
-    final opened = file.openSync(
-      mode: writable ? io.FileMode.append : io.FileMode.read,
-    );
-    return _DartFile(opened, path, nativeLstat(path)?.objectIdentity);
   }
-
-  /// Reads the latest metadata of the open object.
-  NativeStat? get stat;
-
-  /// Size in bytes.
-  int get length;
-
-  /// Reads into [target] at the given file offset.
-  int read(Uint8List target, int start, int end, int offset);
-
-  /// Writes from [source] at the given file offset.
-  int write(Uint8List source, int start, int end, int offset);
-
-  /// Changes the length of the open file.
-  void truncate(int size);
-
-  /// Updates the timestamps of the open file, preserving omitted fields.
-  bool setTimes(BigInt? access, BigInt? modification);
-
-  /// Flushes changes before returning.
-  void flush();
-
-  /// Releases the file descriptor.
-  void close();
+  final file = io.File(path);
+  if (create && exclusive) file.createSync(exclusive: true);
+  final opened = file.openSync(
+    mode: writable ? io.FileMode.append : io.FileMode.read,
+  );
+  return _DartFile(opened, path, nativeLstat(path)?.objectIdentity);
 }
 
-final class _PosixFile extends NativeOpenFile {
-  _PosixFile(this._fd) : super._() {
+final class _PosixFile implements HostFile {
+  _PosixFile(this._fd) {
     _finalizer.attach(this, _fd, detach: this);
   }
   static final _finalizer = Finalizer<int>(closePosixFile);
   final int _fd;
 
   @override
-  NativeStat? get stat => nativeFstat(_fd);
+  HostStat? get stat => nativeFstat(_fd);
 
   @override
   int get length =>
@@ -126,7 +98,7 @@ final class _PosixFile extends NativeOpenFile {
       setPosixFileTimes(_fd, access, modification) == 0;
 
   @override
-  void flush() {
+  void flush({bool dataOnly = false}) {
     if (syncPosixFile(_fd) != 0) throw const io.FileSystemException('fsync');
   }
 
@@ -137,15 +109,15 @@ final class _PosixFile extends NativeOpenFile {
   }
 }
 
-final class _DartFile extends NativeOpenFile {
-  _DartFile(this._file, this._path, this._identity) : super._();
+final class _DartFile implements HostFile {
+  _DartFile(this._file, this._path, this._identity);
 
   final io.RandomAccessFile _file;
   final String _path;
   final String? _identity;
 
   @override
-  NativeStat? get stat {
+  HostStat? get stat {
     final current = nativeLstat(_path);
     return current?.objectIdentity == _identity ? current : null;
   }
@@ -176,7 +148,7 @@ final class _DartFile extends NativeOpenFile {
       windowsSetTimes(_path, access, modification, expectedIdentity: _identity);
 
   @override
-  void flush() => _file.flushSync();
+  void flush({bool dataOnly = false}) => _file.flushSync();
 
   @override
   void close() => _file.closeSync();

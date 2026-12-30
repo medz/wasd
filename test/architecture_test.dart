@@ -51,6 +51,10 @@ Iterable<String> _dependencies(CompilationUnit unit, String source) sync* {
 
 bool _allows(String source, String target) {
   if (target.startsWith('dart:') || target.startsWith('package:ffi/')) {
+    if (_layer(source) == 'preview1' &&
+        (target == 'dart:io' || target.startsWith('dart:js'))) {
+      return false;
+    }
     if (target == 'dart:io' && source.endsWith('/native/sockets.dart')) {
       return _layer(source) == 'host';
     }

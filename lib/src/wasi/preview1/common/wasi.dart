@@ -19,9 +19,6 @@ import 'fd_syscalls.dart' as wasi_fd;
 import 'socket_syscalls.dart' as wasi_socket;
 import 'vfs.dart' as wasi_vfs;
 
-import '../native/platform.dart'
-    if (dart.library.js_interop) '../js/platform.dart'
-    as platform;
 import 'host.dart';
 import 'integers.dart';
 
@@ -85,10 +82,10 @@ final class WASIPreview1Host {
        _stdinInput = wasi_vfs.Preview1VirtualOpenFile.fromBytes(
          Uint8List.fromList(stdinData),
        ) {
-    _host = platform.Host(_vfs, preopens);
+    _host = Preview1Host(_vfs, preopens);
   }
 
-  late final platform.Host _host;
+  late final Preview1Host _host;
   final bool _returnOnExit;
   final WASIProcRaiseHandler? _procRaiseHandler;
   final bool _allowProcessSignals;
@@ -807,7 +804,7 @@ final class WASIPreview1Host {
         final bufPtr = asInt(args[1]);
 
         final opened = _vfs.openFileForFd(fd);
-        if (opened is platform.HostOpenFile) {
+        if (opened is HostOpenFile) {
           opened.refreshMetadata();
         }
         final view = _memoryView();
@@ -854,8 +851,8 @@ final class WASIPreview1Host {
         );
         if (update == null) return wasi_common.errnoInval;
         final opened = _vfs.openFileForFd(fd);
-        if (opened is platform.HostOpenFile) {
-          return _host.applyFileFilestatTimes(opened, update: update);
+        if (opened is HostOpenFile) {
+          return opened.setTimes(update);
         }
         return _applyFilestatTimes(metadata, update);
       });
@@ -1988,10 +1985,7 @@ final class WASIPreview1Host {
     }
     final path = resolved.path?.hostPath;
     if (path != null) {
-      final result = _host.readDirectoryEntries(
-        path,
-        followSymlinks: opened == null,
-      );
+      final result = _host.readDirectoryEntries(path);
       if (opened == null) return result;
       if (result.errno != wasi_common.errnoNoent) {
         if (result.entries != null) {
@@ -2227,6 +2221,7 @@ int _errnoFromPathMutationResult(
   wasi_vfs.Preview1PathMutationResult.notEmpty => wasi_common.errnoNotempty,
   wasi_vfs.Preview1PathMutationResult.notCapable => wasi_common.errnoNotcapable,
   wasi_vfs.Preview1PathMutationResult.symlinkLoop => wasi_common.errnoLoop,
+  wasi_vfs.Preview1PathMutationResult.notSupported => wasi_common.errnoNotsup,
   wasi_vfs.Preview1PathMutationResult.permissionDenied => wasi_common.errnoPerm,
 };
 

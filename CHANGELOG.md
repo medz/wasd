@@ -1,5 +1,14 @@
 ## Unreleased
 
+- An unavailable nested Preview1 directory grant now masks the parent
+  mount at that path, including when the configured path names a file.
+
+- Preview1 checks directory ancestry across overlapping mounts before
+  renaming. A rejected move into a descendant leaves the target intact.
+- Node.js resolves configured directory symlinks when granting access.
+  No-follow hard links to symlinks share the original inode on Linux and
+  report `NOTSUP` on other Node platforms.
+
 - Preview2 TCP connections now read one chunk at a time. Writes wait for
   the previous transfer before issuing a new permit. Receive shutdown
   discards unread data. Blocking writes accept up to 4096 bytes.

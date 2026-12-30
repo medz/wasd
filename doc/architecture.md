@@ -34,7 +34,12 @@ flowchart TD
 
 [Preview1](../lib/src/wasi/preview1/common/wasi.dart) binds Core functions.
 Its syscalls check guest memory, translate descriptors and return errno values.
-They do not need a component runtime.
+The [same binding](../lib/src/wasi/preview1/common/host.dart) resolves
+overlapping mounts, checks permissions and manages descriptor offsets on
+all platforms. The [native](../lib/src/host/native/system_files.dart) and
+[Node.js](../lib/src/host/js/system_files.dart) implementations open system
+files and return host errors. Neither adapter deals in guest descriptors
+or Preview1 error numbers. Browsers use the in-memory filesystem.
 
 [Preview2](../lib/src/wasi/preview2/component_host.dart) and
 [Preview3](../lib/src/wasi/preview3/component_host.dart) bind WIT imports

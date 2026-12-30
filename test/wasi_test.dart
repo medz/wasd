@@ -1783,6 +1783,31 @@ void main() {
         );
       });
 
+      test('an unavailable nested preopen shadows the parent grant', () {
+        final disk = createHostTemp('wasd_mount_file_')!;
+        addTearDown(disk.delete);
+        disk.createDirectory('private');
+        disk.writeFile('private/parent.txt', 'private');
+        disk.writeFile('not-a-directory', '');
+        final host = WASI.preview1(
+          preopens: {
+            '/': disk.path,
+            '/private': '${disk.path}/not-a-directory',
+          },
+        );
+        host.finalizeBindings(instance);
+        final memory =
+            (instance.exports['memory']! as MemoryImportExportValue).ref;
+        Uint8List.view(memory.buffer).setAll(64, 'parent.txt'.codeUnits);
+        final open =
+            host.imports['wasi_snapshot_preview1']!['path_open']
+                as FunctionImportExportValue;
+        expect(
+          open.ref([4, 0, 64, 10, 0, _rightFdRead, 0, 0, 96]),
+          _errnoNoent,
+        );
+      }, skip: _skipIfBrowser('requires real preopens'));
+
       test('read-only preopens bound inheriting rights before open', () {
         final host = WASI.preview1(
           canMutatePreopens: false,
@@ -5762,6 +5787,36 @@ void main() {
         expect(fdClose.ref([dirFd]), 0);
       }, skip: _skipIfBrowser('requires host filesystem access'));
 
+      test('rename through another preopen preserves an empty descendant', () {
+        final disk = createHostTemp('wasd_nested_rename_')!;
+        addTearDown(disk.delete);
+        disk.createDirectory('source/child');
+        final host = WASI.preview1(
+          preopens: {'/root': disk.path, '/nested': '${disk.path}/source'},
+        );
+        host.finalizeBindings(instance);
+        final buffer =
+            (instance.exports['memory']! as MemoryImportExportValue).ref.buffer;
+        Uint8List.view(buffer)
+          ..setAll(64, 'source'.codeUnits)
+          ..setAll(80, 'child'.codeUnits);
+        final rename =
+            host.imports['wasi_snapshot_preview1']!['path_rename']
+                as FunctionImportExportValue;
+        final result = rename.ref([3, 64, 6, 4, 80, 5]);
+        expect(disk.directoryExists('source/child'), isTrue);
+        expect(result, _errnoInval);
+      }, skip: _skipIfBrowser('requires two host directory grants'));
+
+      test('a configured host symlink grants its resolved directory', () {
+        final disk = createHostTemp('wasd_link_root_')!;
+        addTearDown(disk.delete);
+        disk.createDirectory('data');
+        disk.writeFile('data/input.txt', 'wasd');
+        disk.createSymlink('${disk.path}/data', 'mount');
+        expect(readPreopen('${disk.path}/mount'), 0);
+      }, skip: _skipIfBrowser('requires host symlinks'));
+
       test('host preview1 mutates real host directory paths', () async {
         final host = createHostTemp('wasd_host_mutation_');
         expect(host, isNotNull);
@@ -6114,9 +6169,17 @@ void main() {
           ),
           'target.txt',
         );
-        expect(linkPath('link.txt', 'link-hard.txt'), 0);
-        expect(host.symlinkExists('link-hard.txt'), isTrue);
-        expect(host.readLink('link-hard.txt'), 'target.txt');
+        final linked = linkPath('link.txt', 'link-hard.txt');
+        if (isNodeJsRuntime && !isLinuxNode) {
+          expect(linked, _errnoNotsup);
+          expect(host.symlinkExists('link-hard.txt'), isFalse);
+          expect(host.fileExists('link-hard.txt'), isFalse);
+        } else {
+          expect(linked, 0);
+          expect(host.symlinkExists('link-hard.txt'), isTrue);
+          expect(host.readLink('link-hard.txt'), 'target.txt');
+          expect(linkCount('link-hard.txt'), 2);
+        }
         expect(
           linkPath(
             'link.txt',

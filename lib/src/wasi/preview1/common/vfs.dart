@@ -2341,6 +2341,7 @@ enum Preview1PathMutationResult {
   notEmpty,
   notCapable,
   symlinkLoop,
+  notSupported,
   permissionDenied,
 }
 

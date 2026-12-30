@@ -193,6 +193,13 @@ at `/sandbox`, even inside a directory mapped to the host. Seed it with `files`.
 On Node.js, filesystem preopens use [process.getBuiltinModule](https://nodejs.org/api/process.html#processgetbuiltinmoduleid)
 in both ES modules and CommonJS. Use Node.js 22.3 or later, or 20.16 or later
 on the 20.x line. Browser preopens use virtual files.
+
+Native and Node hosts resolve a configured directory symlink once when
+granting access. An unavailable nested mount still hides files in the parent
+grant at that path. On Node.js, creating a hard link to a symlink itself
+requires Linux. Other Node platforms return `NOTSUP` without creating an
+entry. With `SYMLINK_FOLLOW`, the guest can instead link to a file inside
+the granted root.
 Virtual timestamps preserve unsigned 64-bit nanoseconds across all runtimes.
 Pass `canMutatePreopens: false` to grant read-only rights to every preopen
 and its descendants. Preview1 preserves writable preopens by default.

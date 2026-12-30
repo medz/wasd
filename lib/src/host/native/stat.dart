@@ -4,48 +4,8 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../files.dart' show HostStat;
 import 'windows_file.dart';
-
-/// Metadata from one path or descriptor snapshot, before WASI version mapping.
-final class NativeStat {
-  /// Collects the fields supplied by a single native query.
-  const NativeStat({
-    required this.device,
-    required this.inode,
-    required this.linkCount,
-    required this.size,
-    required this.accessTimeNanos,
-    required this.modificationTimeNanos,
-    this.statusChangeTimeNanos,
-  });
-
-  /// Volume or device containing this file.
-  final BigInt device;
-
-  /// File index within [device].
-  final BigInt inode;
-
-  /// Number of names still pointing to this object.
-  final BigInt linkCount;
-
-  /// Length in bytes when the host reports a nonnegative size.
-  final BigInt? size;
-
-  /// Last access in nanoseconds since the Unix epoch.
-  final BigInt accessTimeNanos;
-
-  /// Last content modification in Unix nanoseconds.
-  final BigInt modificationTimeNanos;
-
-  /// Last metadata change if reported by the host.
-  final BigInt? statusChangeTimeNanos;
-
-  /// Identity shared by hard links across component filesystem operations.
-  String get objectIdentity => '$device:$inode';
-
-  /// Raw i64 bit pattern used by Preview1.
-  int get inodeBits => inode.toSigned(64).toInt();
-}
 
 /// A verified 64-bit POSIX `struct stat` layout used by the native host.
 final class NativeStatLayout {
@@ -111,7 +71,7 @@ final class NativeStatLayout {
       abi == ffi.Abi.macosX64 ? r'fstat$INODE64' : 'fstat';
 
   /// Decodes one native stat snapshot, or null when [bytes] is truncated.
-  NativeStat? read(Uint8List bytes) {
+  HostStat? read(Uint8List bytes) {
     if (bytes.lengthInBytes < _minimumByteLength) {
       return null;
     }
@@ -120,7 +80,7 @@ final class NativeStatLayout {
     final inode = _readUnsigned(data, _inodeOffset, _inodeWidth);
     final linkCount = _readUnsigned(data, _linkCountOffset, _linkCountWidth);
     final size = data.getInt64(_sizeOffset, Endian.little);
-    return NativeStat(
+    return HostStat(
       linkCount: linkCount,
       size: size < 0 ? null : BigInt.from(size),
       device: device,
@@ -231,11 +191,11 @@ final _fstat = posixLibC
     >(NativeStatLayout.fstatSymbolForAbi(_abi));
 
 /// Reads the final path entry without following a symlink.
-NativeStat? nativeLstat(String path) {
+HostStat? nativeLstat(String path) {
   if (io.Platform.isWindows) {
     final info = windowsLstat(path);
     if (info == null) return null;
-    return NativeStat(
+    return HostStat(
       device: BigInt.from(info.volume),
       inode: BigInt.from(info.inode),
       linkCount: BigInt.from(info.linkCount),
@@ -254,9 +214,9 @@ NativeStat? nativeLstat(String path) {
 }
 
 /// Reads the file behind an open POSIX descriptor, even after unlink.
-NativeStat? nativeFstat(int fd) => _stat((out) => _fstat(fd, out));
+HostStat? nativeFstat(int fd) => _stat((out) => _fstat(fd, out));
 
-NativeStat? _stat(int Function(ffi.Pointer<ffi.Uint8>) read) {
+HostStat? _stat(int Function(ffi.Pointer<ffi.Uint8>) read) {
   final layout = _layout;
   if (layout == null) return null;
   // libc writes the complete native struct, including fields past our last offset.
