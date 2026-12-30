@@ -1,7 +1,7 @@
-part of 'sockets.dart';
+part of 'network.dart';
 
-final class _PosixTcpBinding implements WASIPreview3TcpBinding {
-  _PosixTcpBinding(this._endpoint) : localAddress = _endpoint!.localAddress;
+final class _PosixTcpBinding implements WASITcpBinding {
+  _PosixTcpBinding(this._endpoint, this.localAddress);
 
   _PosixTcpEndpoint? _endpoint;
 
@@ -22,7 +22,7 @@ final class _PosixTcpBinding implements WASIPreview3TcpBinding {
   }
 }
 
-final class _PosixTcpEndpoint {
+final class _PosixTcpEndpoint implements WASITcpConnection {
   _PosixTcpEndpoint(this.fd, this.family) : _poller = _SocketPoller.acquire() {
     try {
       _posix.check(_posix.fcntl(fd, 2, 1)); // FD_CLOEXEC
@@ -35,7 +35,7 @@ final class _PosixTcpEndpoint {
     }
   }
 
-  static _PosixTcpEndpoint bind(WASIIpSocketAddress address) {
+  static _PosixTcpBinding bind(WASIIpSocketAddress address) {
     final family = address.family;
     final endpoint = _PosixTcpEndpoint(
       _posix.check(_posix.socket(_posix.addressFamily(family), 1, 6)),
@@ -49,7 +49,7 @@ final class _PosixTcpEndpoint {
       _withSockaddr(address, (pointer, length) {
         _posix.check(_posix.bind(endpoint.fd, pointer, length));
       });
-      return endpoint;
+      return _PosixTcpBinding(endpoint, endpoint.localAddress);
     } on Object {
       endpoint.close();
       rethrow;
@@ -61,7 +61,9 @@ final class _PosixTcpEndpoint {
   final _SocketPoller _poller;
   bool closed = false;
 
+  @override
   WASIIpSocketAddress get localAddress => _address(peer: false);
+  @override
   WASIIpSocketAddress get remoteAddress => _address(peer: true);
 
   WASIIpSocketAddress _address({required bool peer}) {
@@ -136,36 +138,112 @@ final class _PosixTcpEndpoint {
     }
   }
 
-  void applyOptions(WASITcpSocketOptions options, NativeSocketOptionAbi abi) {
-    setOption(
-      _posix.socketLevel,
-      abi.socketKeepAlive,
-      options.keepAliveEnabled ? 1 : 0,
-    );
-    setOption(6, abi.tcpKeepIdle!, _posixDuration(options.keepAliveIdle));
-    setOption(
-      6,
-      abi.tcpKeepInterval!,
-      _posixDuration(options.keepAliveInterval),
-    );
-    setOption(6, abi.tcpKeepCount!, options.keepAliveCount);
-    setOption(
-      family == WASIIpAddressFamily.ipv4 ? 0 : 41,
-      family == WASIIpAddressFamily.ipv4 ? abi.ipv4Ttl : abi.ipv6UnicastHops,
-      options.hopLimit,
-    );
-    setOption(
-      _posix.socketLevel,
-      abi.socketReceiveBuffer,
-      _posixBounded(options.receiveBufferSize),
-    );
-    setOption(
-      _posix.socketLevel,
-      abi.socketSendBuffer,
-      _posixBounded(options.sendBufferSize),
-    );
+  void applyOptions(WASITcpSocketOptions options, NativeSocketOptionAbi abi) =>
+      applyNativeTcpSocketOptions(setOption, family, options, abi);
+
+  bool _receiveClosed = false;
+  bool _sendClosed = false;
+
+  @override
+  void closeReceive() {
+    if (_receiveClosed || closed) return;
+    _receiveClosed = true;
+    _posix.shutdown(fd, 0);
+    _poller.cancel(fd, events: 1);
   }
 
+  @override
+  Future<WASISocketResult<void>> receive(
+    Future<void> Function(Uint8List) accept,
+  ) async {
+    final buffer = malloc<ffi.Uint8>(65536);
+    var bytesSinceYield = 0;
+    try {
+      while (!closed && !_receiveClosed) {
+        final count = _posix.recv(fd, buffer.cast(), 65536, 0);
+        if (count > 0) {
+          await accept(buffer.asTypedList(count));
+          bytesSinceYield += count;
+          if (bytesSinceYield >= 1024 * 1024) {
+            bytesSinceYield = 0;
+            // Completed stream futures only yield to microtasks. Bound each
+            // receive burst so timers and cancellation can run as well.
+            await Future<void>.delayed(Duration.zero);
+          }
+          continue;
+        }
+        if (count == 0) return const WASISocketResult.ok();
+        final error = _posix.errno;
+        if (error == 4) continue;
+        if (!_posix.wouldBlock(error)) throw io.OSError('recv', error);
+        bytesSinceYield = 0;
+        if (!await _poller.wait(fd, 1)) break;
+      }
+      return _receiveClosed
+          ? const WASISocketResult.ok()
+          : const WASISocketResult.error('connection-aborted');
+    } on Object catch (error) {
+      return WASISocketResult.error(socketErrorCode(error));
+    } finally {
+      malloc.free(buffer);
+    }
+  }
+
+  @override
+  Future<WASISocketResult<void>> write(Uint8List bytes) async {
+    if (closed || _sendClosed) {
+      return const WASISocketResult.error('connection-broken');
+    }
+    final buffer = malloc<ffi.Uint8>(bytes.length);
+    buffer.asTypedList(bytes.length).setAll(0, bytes);
+    try {
+      var offset = 0;
+      while (offset < bytes.length) {
+        if (closed) {
+          return const WASISocketResult.error('connection-aborted');
+        }
+        final count = _posix.send(
+          fd,
+          (buffer + offset).cast(),
+          bytes.length - offset,
+          _posix.darwin ? 0 : 0x4000, // MSG_NOSIGNAL
+        );
+        if (count > 0) {
+          offset += count;
+          continue;
+        }
+        final error = _posix.errno;
+        if (error == 4) continue;
+        if (count == 0 || !_posix.wouldBlock(error)) {
+          throw io.OSError('send', count == 0 ? 32 : error);
+        }
+        if (!await _poller.wait(fd, 4)) {
+          return const WASISocketResult.error('connection-aborted');
+        }
+      }
+      return const WASISocketResult.ok();
+    } on Object catch (error) {
+      return WASISocketResult.error(socketErrorCode(error));
+    } finally {
+      malloc.free(buffer);
+    }
+  }
+
+  @override
+  WASISocketResult<void> finishSend() {
+    if (closed || _sendClosed) {
+      return const WASISocketResult.error('invalid-state');
+    }
+    _sendClosed = true;
+    try {
+      _posix.check(_posix.shutdown(fd, 1));
+      return const WASISocketResult.ok();
+    } on Object catch (error) {
+      return WASISocketResult.error(socketErrorCode(error));
+    }
+  }
+
+  @override
   void close() {
     if (closed) return;
     closed = true;
@@ -175,13 +253,10 @@ final class _PosixTcpEndpoint {
   }
 }
 
-final class _PosixTcpListener
-    implements WASITcpListener<WASIPreview3TcpConnection> {
-  _PosixTcpListener(this._endpoint, this._createConnection)
-    : localAddress = _endpoint.localAddress;
+final class _PosixTcpListener implements WASITcpListener<WASITcpConnection> {
+  _PosixTcpListener(this._endpoint) : localAddress = _endpoint.localAddress;
 
   final _PosixTcpEndpoint _endpoint;
-  final WASIPreview3TcpConnection Function(_PosixTcpEndpoint) _createConnection;
   WASITcpSocketOptions? _options;
   NativeSocketOptionAbi? _optionAbi;
   bool _ready = true;
@@ -208,7 +283,7 @@ final class _PosixTcpListener
   }
 
   @override
-  WASISocketResult<WASIPreview3TcpConnection> accept() {
+  WASISocketResult<WASITcpConnection> accept() {
     if (_endpoint.closed) {
       return const WASISocketResult.error('connection-aborted');
     }
@@ -228,7 +303,7 @@ final class _PosixTcpListener
       try {
         final options = _options;
         if (options != null) connection.applyOptions(options, _optionAbi!);
-        return WASISocketResult.ok(_createConnection(connection));
+        return WASISocketResult.ok(connection);
       } on Object catch (error) {
         connection.close();
         return WASISocketResult.error(socketErrorCode(error));
@@ -239,147 +314,6 @@ final class _PosixTcpListener
   @override
   void close() => _endpoint.close();
 }
-
-WASIPreview3TcpConnection _posixTcpConnection(_PosixTcpEndpoint endpoint) {
-  final done = Completer<WASISocketResult<void>>();
-  var receiveClosed = false;
-  var sendClosed = false;
-  late final ComponentStream<int> incoming;
-
-  void finishIncoming(WASISocketResult<void> result) {
-    if (!incoming.writable.isClosed) incoming.writable.close();
-    if (!done.isCompleted) done.complete(result);
-  }
-
-  void closeReceive() {
-    if (receiveClosed || endpoint.closed) return;
-    receiveClosed = true;
-    _posix.shutdown(endpoint.fd, 0);
-    endpoint._poller.cancel(endpoint.fd, events: 1);
-    finishIncoming(const WASISocketResult.ok());
-  }
-
-  incoming = ComponentStream<int>(
-    'native-tcp-fd-${endpoint.fd}',
-    maxBufferedElements: 65536,
-    onDrop: closeReceive,
-  );
-
-  Future<void> receive() async {
-    final buffer = malloc<ffi.Uint8>(65536);
-    var bytesSinceYield = 0;
-    try {
-      while (!endpoint.closed && !receiveClosed) {
-        final count = _posix.recv(endpoint.fd, buffer.cast(), 65536, 0);
-        if (count > 0) {
-          await _writeAll(incoming.writable, buffer.asTypedList(count));
-          bytesSinceYield += count;
-          if (bytesSinceYield >= 1024 * 1024) {
-            bytesSinceYield = 0;
-            // Completed stream futures only yield to microtasks. Bound each
-            // receive burst so timers and cancellation can run as well.
-            await Future<void>.delayed(Duration.zero);
-          }
-          continue;
-        }
-        if (count == 0) {
-          finishIncoming(const WASISocketResult.ok());
-          return;
-        }
-        final error = _posix.errno;
-        if (error == 4) continue;
-        if (!_posix.wouldBlock(error)) throw io.OSError('recv', error);
-        bytesSinceYield = 0;
-        if (!await endpoint._poller.wait(endpoint.fd, 1)) {
-          if (!endpoint.closed && !receiveClosed) {
-            finishIncoming(const WASISocketResult.error('connection-aborted'));
-          }
-          return;
-        }
-      }
-    } on Object catch (error) {
-      if (!receiveClosed && !endpoint.closed) {
-        finishIncoming(WASISocketResult.error(socketErrorCode(error)));
-      }
-    } finally {
-      malloc.free(buffer);
-    }
-  }
-
-  Future<WASISocketResult<void>> write(Uint8List bytes) async {
-    if (endpoint.closed || sendClosed) {
-      return const WASISocketResult.error('connection-broken');
-    }
-    final buffer = malloc<ffi.Uint8>(bytes.length);
-    buffer.asTypedList(bytes.length).setAll(0, bytes);
-    try {
-      var offset = 0;
-      while (offset < bytes.length) {
-        if (endpoint.closed) {
-          return const WASISocketResult.error('connection-aborted');
-        }
-        final count = _posix.send(
-          endpoint.fd,
-          (buffer + offset).cast(),
-          bytes.length - offset,
-          _posix.darwin ? 0 : 0x4000, // MSG_NOSIGNAL
-        );
-        if (count > 0) {
-          offset += count;
-          continue;
-        }
-        final error = _posix.errno;
-        if (error == 4) continue;
-        if (count == 0 || !_posix.wouldBlock(error)) {
-          throw io.OSError('send', count == 0 ? 32 : error);
-        }
-        if (!await endpoint._poller.wait(endpoint.fd, 4)) {
-          return const WASISocketResult.error('connection-aborted');
-        }
-      }
-      return const WASISocketResult.ok();
-    } on Object catch (error) {
-      return WASISocketResult.error(socketErrorCode(error));
-    } finally {
-      malloc.free(buffer);
-    }
-  }
-
-  final connection = WASIPreview3TcpConnection(
-    incoming: incoming,
-    incomingDone: done.future,
-    write: write,
-    finishSend: () {
-      if (endpoint.closed || sendClosed) {
-        return const WASISocketResult.error('invalid-state');
-      }
-      sendClosed = true;
-      try {
-        _posix.check(_posix.shutdown(endpoint.fd, 1));
-        return const WASISocketResult.ok();
-      } on Object catch (error) {
-        return WASISocketResult.error(socketErrorCode(error));
-      }
-    },
-    closeReceive: closeReceive,
-    localAddress: endpoint.localAddress,
-    remoteAddress: endpoint.remoteAddress,
-    close: () {
-      if (endpoint.closed) return;
-      endpoint.close();
-      finishIncoming(const WASISocketResult.error('connection-aborted'));
-    },
-  );
-  unawaited(receive());
-  return connection;
-}
-
-int _posixDuration(BigInt nanoseconds) => _posixBounded(
-  (nanoseconds + BigInt.from(999999999)) ~/ BigInt.from(1000000000),
-);
-
-int _posixBounded(BigInt value) =>
-    value > BigInt.from(0x7fffffff) ? 0x7fffffff : value.toInt();
 
 T _withSockaddr<T>(
   WASIIpSocketAddress address,

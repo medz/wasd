@@ -159,7 +159,7 @@ Future<void> _pipeResponseBody(
         break;
       }
       first = false;
-      await _writeWithBackpressure(body, iterator.current);
+      await body.writable.writeAllWhenAvailable(iterator.current);
     }
     exchange.detachResponse(iterator);
     body.writable.close();
@@ -172,22 +172,6 @@ Future<void> _pipeResponseBody(
     await iterator.cancel();
     body.writable.close();
     _completeTrailers(trailers, httpTransportError(error));
-  }
-}
-
-Future<void> _writeWithBackpressure(
-  ComponentStream<int> stream,
-  List<int> bytes,
-) async {
-  var offset = 0;
-  while (offset < bytes.length) {
-    final written = await stream.writable.writeWhenAvailable(
-      bytes.getRange(offset, bytes.length),
-    );
-    if (written <= 0) {
-      throw StateError('WASI HTTP response body made no write progress.');
-    }
-    offset += written;
   }
 }
 

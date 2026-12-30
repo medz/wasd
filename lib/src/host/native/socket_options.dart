@@ -86,17 +86,13 @@ final class NativeSocketOptionAbi {
   final int? tcpKeepCount;
 }
 
-/// Applies [options] to a connected native TCP [socket].
+/// Applies the same kernel options to socket handles and raw descriptors.
 void applyNativeTcpSocketOptions(
-  io.Socket socket,
+  void Function(int level, int option, int value) set,
   WASIIpAddressFamily family,
   WASITcpSocketOptions options,
   NativeSocketOptionAbi abi,
 ) {
-  void set(int level, int option, int value) {
-    socket.setRawOption(io.RawSocketOption.fromInt(level, option, value));
-  }
-
   set(
     io.RawSocketOption.levelSocket,
     abi.socketKeepAlive,

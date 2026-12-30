@@ -192,7 +192,7 @@ String? _socketErrnoCode(int? code) {
 }
 
 /// Starts an OS operation and transfers a successful resource to the binding.
-WASISocketOperation<T> _start<T>(
+WASISocketOperation<T> startSocketOperation<T>(
   Future<T> Function() open, {
   required void Function(T value) dispose,
   void Function()? cancel,
@@ -221,7 +221,7 @@ WASISocketOperation<T> connectTcp<T>(
 }) {
   io.ConnectionTask<io.Socket>? task;
   var cancelled = false;
-  return _start(
+  return startSocketOperation(
     () async {
       final started = await io.Socket.startConnect(
         nativeInternetAddress(remote),
@@ -360,7 +360,7 @@ WASISocketOperation<T> bindUdp<T>(
   WASIIpSocketAddress local,
   T Function(io.RawDatagramSocket socket) bind,
   void Function(T binding) dispose,
-) => _start(() async {
+) => startSocketOperation(() async {
   final socket = await io.RawDatagramSocket.bind(
     nativeInternetAddress(local),
     local.port,

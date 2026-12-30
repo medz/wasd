@@ -828,18 +828,7 @@ ComponentStream<int> _bufferReadableStream(
           }
           bytes.add(value);
         }
-        var offset = 0;
-        while (offset < bytes.length) {
-          final written = await buffered.writable.writeWhenAvailable(
-            bytes.getRange(offset, bytes.length),
-          );
-          if (written <= 0) {
-            throw StateError(
-              'WASI HTTP buffered stream made no write progress.',
-            );
-          }
-          offset += written;
-        }
+        await buffered.writable.writeAllWhenAvailable(bytes);
       }
     } on ComponentAsyncEndpointStateError catch (error) {
       if (error.failure == ComponentAsyncEndpointFailure.dropped) {

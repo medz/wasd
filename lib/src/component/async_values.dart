@@ -392,6 +392,11 @@ final class ComponentWritableStream<T> {
 
 /// Internal canonical write-buffer access for stream copies.
 extension ComponentWritableStreamCopy<T> on ComponentWritableStream<T> {
+  /// Delivers a whole host buffer, respecting partial writes and backpressure.
+  Future<void> writeAllWhenAvailable(List<T> values) async {
+    await _state._writeAllWhenAvailable(values);
+  }
+
   /// Writes values as one canonical stream copy.
   int writeAllForCopy(Iterable<T> values) {
     return _state.writeAllForCopy(values);
@@ -1120,23 +1125,28 @@ final class _ComponentStreamState<T> {
 
   Future<int> writeWhenAvailable(Iterable<T> values) {
     requireWritable();
-    final bufferedValues = _materialize(values);
-    if (bufferedValues.isEmpty) {
-      return Future<int>.value(0);
-    }
+    return _writeFrom(_materialize(values), 0);
+  }
 
-    final written = _writeAvailable(bufferedValues);
-    if (written != 0 || maxBufferedElements == null) {
-      return Future<int>.value(written);
+  Future<int> _writeFrom(List<T> values, int start) {
+    final remaining = values.length - start;
+    if (remaining == 0) return Future.value(0);
+
+    final available = _availableWriteCapacity;
+    if (available != 0) {
+      final count = available == null
+          ? remaining
+          : _minInt(remaining, available);
+      _appendValues(values, count, start);
+      if (readWaiters != null || writeWaiters != null) _pumpWaiters();
+      return Future.value(count);
     }
 
     final completer = Completer<int>();
     (writeWaiters ??= ListQueue<_ComponentStreamWriteWaiter<T>>()).addLast(
-      _ComponentStreamWriteWaiter<T>(bufferedValues, completer),
+      _ComponentStreamWriteWaiter<T>(values, completer, start),
     );
-    if (readWaiters != null) {
-      _pumpWaiters();
-    }
+    if (readWaiters != null) _pumpWaiters();
     return completer.future;
   }
 
@@ -1696,27 +1706,6 @@ final class _ComponentStreamState<T> {
     return available < 0 ? 0 : available;
   }
 
-  int _writeAvailable(List<T> values) {
-    if (values.isEmpty) {
-      return 0;
-    }
-    final available = _availableWriteCapacity;
-    final count = available == null
-        ? values.length
-        : values.length < available
-        ? values.length
-        : available;
-    if (count == 0) {
-      return 0;
-    }
-
-    _appendValues(values, count);
-    if (readWaiters != null || writeWaiters != null) {
-      _pumpWaiters();
-    }
-    return count;
-  }
-
   int _writeSourceAvailable(ComponentAsyncCopySource<Object?> source) {
     if (source.length == 0) return 0;
     if (maxBufferedElements == 0) {
@@ -1765,9 +1754,9 @@ final class _ComponentStreamState<T> {
     }
   }
 
-  void _appendValues(List<T> values, int count) {
+  void _appendValues(List<T> values, int count, [int start = 0]) {
     for (var i = 0; i < count; i++) {
-      queue.addLast(values[i]);
+      queue.addLast(values[start + i]);
     }
   }
 
@@ -1799,7 +1788,8 @@ final class _ComponentStreamState<T> {
   Future<int> _writeAllWhenAvailable(List<T> values) async {
     var written = 0;
     while (written < values.length) {
-      final count = await writeWhenAvailable(values.sublist(written));
+      requireWritable();
+      final count = await _writeFrom(values, written);
       if (count <= 0) {
         throw StateError('Component stream $name writable made no progress.');
       }
@@ -1956,7 +1946,11 @@ final class _ComponentStreamState<T> {
         final source = waiter.source;
         if (source != null) _checkWaitingCopyReader(source, written);
         final values = waiter.values;
-        _appendValues(values ?? waiter.readPrefix(written), written);
+        if (values == null) {
+          _appendValues(waiter.readPrefix(written), written);
+        } else {
+          _appendValues(values, written, waiter._progress);
+        }
         waiter.complete(written);
         if (!waiter.keepPending) waiters.removeFirst();
       } catch (error) {
@@ -2136,7 +2130,7 @@ final class _ComponentStreamReadWaiter<T> {
 }
 
 final class _ComponentStreamWriteWaiter<T> {
-  _ComponentStreamWriteWaiter(this.values, this.completer)
+  _ComponentStreamWriteWaiter(this.values, this.completer, this._progress)
     : source = null,
       retain = false,
       onProgress = null;
@@ -2145,14 +2139,15 @@ final class _ComponentStreamWriteWaiter<T> {
     this.completer, {
     this.retain = false,
     this.onProgress,
-  }) : values = null;
+  }) : values = null,
+       _progress = 0;
 
   final List<T>? values;
   final ComponentAsyncCopySource<Object?>? source;
   final Completer<int> completer;
   final bool retain;
   final void Function(int count)? onProgress;
-  int _progress = 0;
+  int _progress;
 
   int get length => (source?.length ?? values!.length) - _progress;
   bool get keepPending => retain && length != 0;

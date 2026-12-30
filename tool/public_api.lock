@@ -1861,73 +1861,16 @@ final class WASIPreview3ServiceRunner
   final WASIPreview3ComponentHost host
   final WasmStore? store
 
-WASIPreview3SocketOptionsBackend [wasd, wasi]
-abstract interface class WASIPreview3SocketOptionsBackend
-  WASIPreview3SocketOptionsBackend()
-  abstract String? applyTcpSocketOptions({required WASITcpSocketOptions options, WASIPreview3TcpConnection? connection, WASITcpListener<WASIPreview3TcpConnection>? listener})
-  abstract String? applyUdpSocketOptions({required WASIUdpSocketOptions options, WASIPreview3UdpBinding? binding})
-  abstract bool get supportsTcpSocketOptions
-  abstract bool get supportsUdpSocketOptions
-
-WASIPreview3SocketsBackend [wasd, wasi]
-abstract interface class WASIPreview3SocketsBackend
-  WASIPreview3SocketsBackend()
-  abstract WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(WASIIpSocketAddress localAddress, {required BigInt backlog})
-  abstract WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress, WASIPreview3TcpBinding? binding})
-  abstract WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
-  abstract WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog, WASIPreview3TcpBinding? binding})
-
 WASIPreview3SocketsHost [wasd, wasi]
 base class WASIPreview3SocketsHost
-  WASIPreview3SocketsHost({ComponentResourceTable? table, WASIAddressResolver? resolveAddresses, WASIPreview3SocketsBackend? backend})
+  WASIPreview3SocketsHost({ComponentResourceTable? table, WASIAddressResolver? resolveAddresses, WASISocketsBackend? backend})
   final ComponentResourceTable table
   late final Map<String, WitAdapterCallback> imports
-
-WASIPreview3TcpBinding [wasd, wasi]
-abstract interface class WASIPreview3TcpBinding
-  WASIPreview3TcpBinding()
-  abstract WASIIpSocketAddress get localAddress
-  abstract void close()
-
-WASIPreview3TcpConnection [wasd, wasi]
-final class WASIPreview3TcpConnection
-  const WASIPreview3TcpConnection({required ComponentStream<int> incoming, required Future<WASISocketResult<void>> incomingDone, required WASIPreview3TcpWrite write, required WASIPreview3TcpFinishSend finishSend, required void Function() closeReceive, required WASIIpSocketAddress localAddress, required WASIIpSocketAddress remoteAddress, required void Function() close})
-  final ComponentStream<int> incoming
-  final Future<WASISocketResult<void>> incomingDone
-  final WASIIpSocketAddress localAddress
-  final WASIIpSocketAddress remoteAddress
-  final WASIPreview3TcpFinishSend finishSend
-  final WASIPreview3TcpWrite write
-  final void Function() close
-  final void Function() closeReceive
-
-WASIPreview3TcpFinishSend [wasd, wasi]
-typedef WASIPreview3TcpFinishSend = FutureOr<WASISocketResult<void>> Function()
-
-WASIPreview3TcpWrite [wasd, wasi]
-typedef WASIPreview3TcpWrite = FutureOr<WASISocketResult<void>> Function(Uint8List)
-
-WASIPreview3UdpBinding [wasd, wasi]
-abstract interface class WASIPreview3UdpBinding
-  WASIPreview3UdpBinding()
-  abstract Future<WASISocketResult<WASIDatagram>> receive()
-  abstract Future<WASISocketResult<void>> send(WASIDatagram datagram)
-  abstract WASIIpSocketAddress get localAddress
-  abstract bool get isClosed
-  abstract void close()
 
 WASIPreview3UnsupportedHttpBackend [wasd, wasi]
 final class WASIPreview3UnsupportedHttpBackend implements WASIPreview3HttpBackend
   WASIHttpResult<WASIPreview3HttpResponse> handle(WASIPreview3HttpRequest request)
   const WASIPreview3UnsupportedHttpBackend()
-
-WASIPreview3UnsupportedSocketsBackend [wasd, wasi]
-final class WASIPreview3UnsupportedSocketsBackend implements WASIPreview3SocketsBackend
-  WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(WASIIpSocketAddress localAddress, {required BigInt backlog})
-  WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress, WASIPreview3TcpBinding? binding})
-  WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
-  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog, WASIPreview3TcpBinding? binding})
-  const WASIPreview3UnsupportedSocketsBackend()
 
 WASIProcRaiseHandler [wasd, wasi]
 typedef WASIProcRaiseHandler = void Function(WASIProcessSignal)
@@ -1969,6 +1912,14 @@ final class WASISocketOperation<T>
   bool get isReady
   void dispose({void Function(T)? disposeValue})
 
+WASISocketOptionsBackend [wasd, wasi]
+abstract interface class WASISocketOptionsBackend
+  WASISocketOptionsBackend()
+  abstract String? applyTcpSocketOptions({required WASITcpSocketOptions options, WASITcpConnection? connection, WASITcpListener<WASITcpConnection>? listener})
+  abstract String? applyUdpSocketOptions({required WASIUdpSocketOptions options, WASIUdpBinding? binding})
+  abstract bool get supportsTcpSocketOptions
+  abstract bool get supportsUdpSocketOptions
+
 WASISocketResult [wasd, wasi]
 final class WASISocketResult<T>
   bool get isOk
@@ -1976,6 +1927,31 @@ final class WASISocketResult<T>
   const WASISocketResult<T>.ok([T? value])
   final String? errorCode
   final T? value
+
+WASISocketsBackend [wasd, wasi]
+abstract interface class WASISocketsBackend
+  WASISocketsBackend()
+  abstract WASISocketOperation<WASITcpBinding> startTcpBind(WASIIpSocketAddress localAddress)
+  abstract WASISocketOperation<WASITcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress, WASITcpBinding? binding})
+  abstract WASISocketOperation<WASITcpListener<WASITcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog, WASITcpBinding? binding})
+  abstract WASISocketOperation<WASIUdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
+
+WASITcpBinding [wasd, wasi]
+abstract interface class WASITcpBinding
+  WASITcpBinding()
+  abstract WASIIpSocketAddress get localAddress
+  abstract void close()
+
+WASITcpConnection [wasd, wasi]
+abstract interface class WASITcpConnection
+  WASITcpConnection()
+  abstract Future<WASISocketResult<void>> receive(Future<void> Function(Uint8List) accept)
+  abstract FutureOr<WASISocketResult<void>> finishSend()
+  abstract FutureOr<WASISocketResult<void>> write(Uint8List bytes)
+  abstract WASIIpSocketAddress get localAddress
+  abstract WASIIpSocketAddress get remoteAddress
+  abstract void close()
+  abstract void closeReceive()
 
 WASITcpListener [wasd, wasi]
 abstract interface class WASITcpListener<T>
@@ -2005,12 +1981,29 @@ WASITerminalOutput [wasd, wasi]
 final class WASITerminalOutput
   const WASITerminalOutput()
 
+WASIUdpBinding [wasd, wasi]
+abstract interface class WASIUdpBinding
+  WASIUdpBinding()
+  abstract Future<WASISocketResult<WASIDatagram>> receive()
+  abstract Future<WASISocketResult<void>> send(WASIDatagram datagram)
+  abstract WASIIpSocketAddress get localAddress
+  abstract bool get isClosed
+  abstract void close()
+
 WASIUdpSocketOptions [wasd, wasi]
 final class WASIUdpSocketOptions
   const WASIUdpSocketOptions({required int hopLimit, required BigInt receiveBufferSize, required BigInt sendBufferSize})
   final BigInt receiveBufferSize
   final BigInt sendBufferSize
   final int hopLimit
+
+WASIUnsupportedSocketsBackend [wasd, wasi]
+final class WASIUnsupportedSocketsBackend implements WASISocketsBackend
+  WASISocketOperation<WASITcpBinding> startTcpBind(WASIIpSocketAddress localAddress)
+  WASISocketOperation<WASITcpConnection> startTcpConnect({required WASIIpSocketAddress remoteAddress, WASIIpSocketAddress? localAddress, WASITcpBinding? binding})
+  WASISocketOperation<WASITcpListener<WASITcpConnection>> startTcpListen({required WASIIpSocketAddress localAddress, required BigInt backlog, WASITcpBinding? binding})
+  WASISocketOperation<WASIUdpBinding> startUdpBind(WASIIpSocketAddress localAddress)
+  const WASIUnsupportedSocketsBackend()
 
 WASIWitWorldError [wasd, wasi]
 final class WASIWitWorldError

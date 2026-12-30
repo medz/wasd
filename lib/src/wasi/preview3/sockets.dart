@@ -9,196 +9,22 @@ import '../../host/sockets.dart';
 import '../component/sockets.dart';
 import '../component/values.dart' as wit;
 
-/// OS-backed reservation created by `tcp-socket.bind`.
-///
-/// A backend consumes this reservation when starting `listen` or a bound
-/// `connect`. Dropping the owning socket closes an unconsumed reservation.
-abstract interface class WASIPreview3TcpBinding {
-  /// Address selected by the operating system, including an ephemeral port.
-  WASIIpSocketAddress get localAddress;
-
-  /// Releases the reserved endpoint.
-  void close();
-}
-
-/// Writes one TCP chunk to a connected peer.
-typedef WASIPreview3TcpWrite =
-    FutureOr<WASISocketResult<void>> Function(Uint8List bytes);
-
-/// Finishes the TCP send half after the guest closes its input stream.
-typedef WASIPreview3TcpFinishSend = FutureOr<WASISocketResult<void>> Function();
-
-/// Connected TCP I/O returned by a sockets backend.
-final class WASIPreview3TcpConnection {
-  /// Creates connected TCP I/O.
-  const WASIPreview3TcpConnection({
-    required this.incoming,
-    required this.incomingDone,
-    required this.write,
-    required this.finishSend,
-    required this.closeReceive,
-    required this.localAddress,
-    required this.remoteAddress,
-    required this.close,
-  });
-
-  /// Bytes received from the peer.
-  final ComponentStream<int> incoming;
-
-  /// Terminal result for [incoming].
-  final Future<WASISocketResult<void>> incomingDone;
-
-  /// Writes one bounded chunk.
-  final WASIPreview3TcpWrite write;
-
-  /// Flushes and half-closes the send direction.
-  final WASIPreview3TcpFinishSend finishSend;
-
-  /// Closes the receive direction while preserving the send direction.
-  final void Function() closeReceive;
-
-  /// Bound local address.
-  final WASIIpSocketAddress localAddress;
-
-  /// Connected peer address.
-  final WASIIpSocketAddress remoteAddress;
-
-  /// Releases the connection.
-  final void Function() close;
-}
-
-/// Bound UDP socket returned by a sockets backend.
-abstract interface class WASIPreview3UdpBinding {
-  /// Bound local address.
-  WASIIpSocketAddress get localAddress;
-
-  /// Whether the underlying endpoint has terminated permanently.
-  bool get isClosed;
-
-  /// Sends one datagram.
-  Future<WASISocketResult<void>> send(WASIDatagram datagram);
-
-  /// Receives one datagram.
-  Future<WASISocketResult<WASIDatagram>> receive();
-
-  /// Closes the binding.
-  void close();
-}
-
-/// Backend used by [WASIPreview3SocketsHost] for network I/O.
-abstract interface class WASIPreview3SocketsBackend {
-  /// Reserves a TCP endpoint.
-  WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(
-    WASIIpSocketAddress localAddress, {
-    required BigInt backlog,
-  });
-
-  /// Connects a TCP endpoint, consuming [binding] when one is supplied.
-  WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({
-    required WASIIpSocketAddress remoteAddress,
-    WASIIpSocketAddress? localAddress,
-    WASIPreview3TcpBinding? binding,
-  });
-
-  /// Starts a TCP listener, consuming [binding] when one is supplied.
-  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>
-  startTcpListen({
-    required WASIIpSocketAddress localAddress,
-    required BigInt backlog,
-    WASIPreview3TcpBinding? binding,
-  });
-
-  /// Binds a UDP endpoint.
-  WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(
-    WASIIpSocketAddress localAddress,
-  );
-}
-
-/// Optional capability marker for socket options.
-///
-/// Backends that cannot faithfully apply kernel options should implement this
-/// interface and return false instead of accepting an in-memory-only setting.
-abstract interface class WASIPreview3SocketOptionsBackend {
-  /// Whether TCP option getters and setters are faithfully implemented.
-  bool get supportsTcpSocketOptions;
-
-  /// Whether UDP option getters and setters are faithfully implemented.
-  bool get supportsUdpSocketOptions;
-
-  /// Applies TCP options to an active connection or listener.
-  String? applyTcpSocketOptions({
-    required WASITcpSocketOptions options,
-    WASIPreview3TcpConnection? connection,
-    WASITcpListener<WASIPreview3TcpConnection>? listener,
-  });
-
-  /// Applies UDP options to an active binding.
-  String? applyUdpSocketOptions({
-    required WASIUdpSocketOptions options,
-    WASIPreview3UdpBinding? binding,
-  });
-}
-
-/// Backend that explicitly rejects network access.
-final class WASIPreview3UnsupportedSocketsBackend
-    implements WASIPreview3SocketsBackend {
-  /// Creates an unsupported backend.
-  const WASIPreview3UnsupportedSocketsBackend();
-
-  @override
-  WASISocketOperation<WASIPreview3TcpBinding> startTcpBind(
-    WASIIpSocketAddress localAddress, {
-    required BigInt backlog,
-  }) => WASISocketOperation<WASIPreview3TcpBinding>.completed(
-    const WASISocketResult<WASIPreview3TcpBinding>.error('not-supported'),
-  );
-
-  @override
-  WASISocketOperation<WASIPreview3TcpConnection> startTcpConnect({
-    required WASIIpSocketAddress remoteAddress,
-    WASIIpSocketAddress? localAddress,
-    WASIPreview3TcpBinding? binding,
-  }) => WASISocketOperation<WASIPreview3TcpConnection>.completed(
-    const WASISocketResult<WASIPreview3TcpConnection>.error('not-supported'),
-  );
-
-  @override
-  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>
-  startTcpListen({
-    required WASIIpSocketAddress localAddress,
-    required BigInt backlog,
-    WASIPreview3TcpBinding? binding,
-  }) =>
-      WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>.completed(
-        const WASISocketResult<
-          WASITcpListener<WASIPreview3TcpConnection>
-        >.error('not-supported'),
-      );
-
-  @override
-  WASISocketOperation<WASIPreview3UdpBinding> startUdpBind(
-    WASIIpSocketAddress localAddress,
-  ) => WASISocketOperation<WASIPreview3UdpBinding>.completed(
-    const WASISocketResult<WASIPreview3UdpBinding>.error('not-supported'),
-  );
-}
-
 /// WASI 0.3 `wasi:sockets` host imports.
 base class WASIPreview3SocketsHost {
   /// Creates a sockets host.
   WASIPreview3SocketsHost({
     ComponentResourceTable? table,
     WASIAddressResolver? resolveAddresses,
-    WASIPreview3SocketsBackend? backend,
+    WASISocketsBackend? backend,
   }) : table = table ?? ComponentResourceTable(),
        _resolveAddresses = resolveAddresses ?? localAddresses,
-       _backend = backend ?? const WASIPreview3UnsupportedSocketsBackend();
+       _backend = backend ?? const WASIUnsupportedSocketsBackend();
 
   /// Shared component resource table.
   final ComponentResourceTable table;
 
   final WASIAddressResolver _resolveAddresses;
-  final WASIPreview3SocketsBackend _backend;
+  final WASISocketsBackend _backend;
   final Set<WASIIpSocketAddress> _tcpReservations = <WASIIpSocketAddress>{};
   final Set<WASIIpSocketAddress> _udpReservations = <WASIIpSocketAddress>{};
 
@@ -402,10 +228,7 @@ base class WASIPreview3SocketsHost {
       return _error('address-in-use');
     }
 
-    final operation = _backend.startTcpBind(
-      address,
-      backlog: socket.listenBacklog,
-    );
+    final operation = _backend.startTcpBind(address);
     final immediate = operation.resultOrNull;
     if (immediate != null) {
       return _completeTcpBind(socket, operation, immediate);
@@ -416,7 +239,7 @@ base class WASIPreview3SocketsHost {
 
   Future<ComponentValueData> _finishTcpBind(
     _TcpSocket socket,
-    WASISocketOperation<WASIPreview3TcpBinding> operation,
+    WASISocketOperation<WASITcpBinding> operation,
   ) async {
     final result = await operation.wait();
     if (socket.state == _TcpState.closed || socket.pendingBind != operation) {
@@ -429,8 +252,8 @@ base class WASIPreview3SocketsHost {
 
   ComponentValueData _completeTcpBind(
     _TcpSocket socket,
-    WASISocketOperation<WASIPreview3TcpBinding> operation,
-    WASISocketResult<WASIPreview3TcpBinding> result,
+    WASISocketOperation<WASITcpBinding> operation,
+    WASISocketResult<WASITcpBinding> result,
   ) {
     if (!result.isOk) {
       operation.dispose();
@@ -538,7 +361,7 @@ base class WASIPreview3SocketsHost {
   Future<ComponentValueData> _finishTcpListen(
     int handle,
     _TcpSocket socket,
-    WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>> operation,
+    WASISocketOperation<WASITcpListener<WASITcpConnection>> operation,
   ) async {
     final result = await operation.wait();
     if (socket.state == _TcpState.closed || socket.pendingListen != operation) {
@@ -552,8 +375,8 @@ base class WASIPreview3SocketsHost {
   ComponentValueData _completeTcpListen(
     int handle,
     _TcpSocket socket,
-    WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>> operation,
-    WASISocketResult<WASITcpListener<WASIPreview3TcpConnection>> result,
+    WASISocketOperation<WASITcpListener<WASITcpConnection>> operation,
+    WASISocketResult<WASITcpListener<WASITcpConnection>> result,
   ) {
     if (!result.isOk) {
       _releaseTcpReservation(socket);
@@ -583,7 +406,7 @@ base class WASIPreview3SocketsHost {
 
     final accepted = ComponentStream<int>(
       'wasi-sockets-tcp-listen-$handle',
-      maxBufferedElements: _boundedBacklog(socket.listenBacklog),
+      maxBufferedElements: boundedTcpBacklog(socket.listenBacklog),
       onReadableDrop: () => _releaseListener(socket),
       onDiscard: _dropAcceptedTcp,
     );
@@ -599,7 +422,7 @@ base class WASIPreview3SocketsHost {
 
   Future<void> _pumpListener(
     _TcpSocket owner,
-    WASITcpListener<WASIPreview3TcpConnection> listener,
+    WASITcpListener<WASITcpConnection> listener,
     ComponentStream<int> accepted,
   ) async {
     String? terminalError;
@@ -775,14 +598,9 @@ base class WASIPreview3SocketsHost {
     );
     unawaited(() async {
       try {
-        while (true) {
-          final chunk = await connection.incoming.readable.readWhenAvailable(
-            65536,
-          );
-          if (chunk.isEmpty) break;
-          await _writeAll(incoming.writable, chunk);
-        }
-        final completed = await connection.incomingDone;
+        final completed = await connection.receive(
+          (bytes) => incoming.writable.writeAllWhenAvailable(bytes),
+        );
         if (!incoming.writable.isClosed) incoming.writable.close();
         if (result.writable.canComplete) {
           result.writable.complete(
@@ -850,9 +668,8 @@ base class WASIPreview3SocketsHost {
       return _error('invalid-state');
     }
     final backend = _backend;
-    if (backend is WASIPreview3SocketOptionsBackend &&
-        !(backend as WASIPreview3SocketOptionsBackend)
-            .supportsTcpSocketOptions) {
+    if (backend is WASISocketOptionsBackend &&
+        !(backend as WASISocketOptionsBackend).supportsTcpSocketOptions) {
       return _error('not-supported');
     }
     return callback(socket);
@@ -873,12 +690,12 @@ base class WASIPreview3SocketsHost {
 
   String? _applyTcpSocketOptions(
     _TcpSocket socket, {
-    WASIPreview3TcpConnection? connection,
-    WASITcpListener<WASIPreview3TcpConnection>? listener,
+    WASITcpConnection? connection,
+    WASITcpListener<WASITcpConnection>? listener,
   }) {
     final backend = _backend;
-    if (backend is! WASIPreview3SocketOptionsBackend) return null;
-    return (backend as WASIPreview3SocketOptionsBackend).applyTcpSocketOptions(
+    if (backend is! WASISocketOptionsBackend) return null;
+    return (backend as WASISocketOptionsBackend).applyTcpSocketOptions(
       options: _tcpSocketOptions(socket),
       connection: connection ?? socket.connection,
       listener: listener ?? socket.listener,
@@ -942,16 +759,16 @@ base class WASIPreview3SocketsHost {
 
   Future<ComponentValueData> _finishExplicitUdpBind(
     _UdpSocket socket,
-    Future<WASIPreview3UdpBinding?> pending,
+    Future<WASIUdpBinding?> pending,
   ) async {
     final binding = await pending;
     if (binding != null) return wit.ok();
     return _error(socket.terminalError ?? 'invalid-state');
   }
 
-  Future<WASIPreview3UdpBinding?> _finishUdpBind(
+  Future<WASIUdpBinding?> _finishUdpBind(
     _UdpSocket socket,
-    WASISocketOperation<WASIPreview3UdpBinding> operation,
+    WASISocketOperation<WASIUdpBinding> operation,
   ) async {
     final result = await operation.wait();
     if (socket.pendingBind != operation || socket.closed) {
@@ -965,8 +782,8 @@ base class WASIPreview3SocketsHost {
 
   String? _completeUdpBind(
     _UdpSocket socket,
-    WASISocketOperation<WASIPreview3UdpBinding> operation,
-    WASISocketResult<WASIPreview3UdpBinding> result,
+    WASISocketOperation<WASIUdpBinding> operation,
+    WASISocketResult<WASIUdpBinding> result,
   ) {
     if (!result.isOk) {
       operation.dispose();
@@ -1023,7 +840,7 @@ base class WASIPreview3SocketsHost {
   Future<ComponentValueData> _finishUdpConnect(
     _UdpSocket socket,
     WASIIpSocketAddress remote,
-    Future<WASIPreview3UdpBinding?> pending,
+    Future<WASIUdpBinding?> pending,
   ) async {
     final binding = await pending;
     if (binding == null) {
@@ -1132,7 +949,7 @@ base class WASIPreview3SocketsHost {
     return null;
   }
 
-  Future<WASIPreview3UdpBinding?> _udpBinding(_UdpSocket socket) async {
+  Future<WASIUdpBinding?> _udpBinding(_UdpSocket socket) async {
     final existing = socket.binding;
     if (existing != null) {
       if (existing.isClosed) {
@@ -1147,7 +964,7 @@ base class WASIPreview3SocketsHost {
 
   void _terminateUdpBinding(
     _UdpSocket socket,
-    WASIPreview3UdpBinding binding,
+    WASIUdpBinding binding,
     String error,
   ) {
     if (socket.binding != binding) return;
@@ -1181,9 +998,8 @@ base class WASIPreview3SocketsHost {
     final socket = _udp(handle);
     if (socket == null || socket.closed) return _error('invalid-state');
     final backend = _backend;
-    if (backend is WASIPreview3SocketOptionsBackend &&
-        !(backend as WASIPreview3SocketOptionsBackend)
-            .supportsUdpSocketOptions) {
+    if (backend is WASISocketOptionsBackend &&
+        !(backend as WASISocketOptionsBackend).supportsUdpSocketOptions) {
       return _error('not-supported');
     }
     return callback(socket);
@@ -1202,13 +1018,10 @@ base class WASIPreview3SocketsHost {
     return error == null ? wit.ok() : _error(error);
   });
 
-  String? _applyUdpSocketOptions(
-    _UdpSocket socket, {
-    WASIPreview3UdpBinding? binding,
-  }) {
+  String? _applyUdpSocketOptions(_UdpSocket socket, {WASIUdpBinding? binding}) {
     final backend = _backend;
-    if (backend is! WASIPreview3SocketOptionsBackend) return null;
-    return (backend as WASIPreview3SocketOptionsBackend).applyUdpSocketOptions(
+    if (backend is! WASISocketOptionsBackend) return null;
+    return (backend as WASISocketOptionsBackend).applyUdpSocketOptions(
       options: _udpSocketOptions(socket),
       binding: binding ?? socket.binding,
     );
@@ -1399,10 +1212,8 @@ enum _TcpState { unbound, bound, connecting, connected, listening, closed }
 final class _TcpSocket {
   _TcpSocket(this.family);
 
-  _TcpSocket.connected(
-    WASIPreview3TcpConnection connection,
-    _TcpSocket listener,
-  ) : family = connection.localAddress.family,
+  _TcpSocket.connected(WASITcpConnection connection, _TcpSocket listener)
+    : family = connection.localAddress.family,
       state = _TcpState.connected,
       connection = connection,
       connectionReferences = 1,
@@ -1422,14 +1233,13 @@ final class _TcpSocket {
   WASIIpSocketAddress? localAddress;
   WASIIpSocketAddress? reservedLocalAddress;
   WASIIpSocketAddress? remoteAddress;
-  WASISocketOperation<WASIPreview3TcpBinding>? pendingBind;
-  WASISocketOperation<WASITcpListener<WASIPreview3TcpConnection>>?
-  pendingListen;
-  WASISocketOperation<WASIPreview3TcpConnection>? pendingConnect;
-  WASIPreview3TcpBinding? binding;
-  WASITcpListener<WASIPreview3TcpConnection>? listener;
+  WASISocketOperation<WASITcpBinding>? pendingBind;
+  WASISocketOperation<WASITcpListener<WASITcpConnection>>? pendingListen;
+  WASISocketOperation<WASITcpConnection>? pendingConnect;
+  WASITcpBinding? binding;
+  WASITcpListener<WASITcpConnection>? listener;
   ComponentStream<int>? listenStream;
-  WASIPreview3TcpConnection? connection;
+  WASITcpConnection? connection;
   String? terminalError;
   int listenerReferences = 0;
   int connectionReferences = 0;
@@ -1453,9 +1263,9 @@ final class _UdpSocket {
   WASIIpSocketAddress? localAddress;
   WASIIpSocketAddress? reservedLocalAddress;
   WASIIpSocketAddress? remoteAddress;
-  WASISocketOperation<WASIPreview3UdpBinding>? pendingBind;
-  Future<WASIPreview3UdpBinding?>? pendingBinding;
-  WASIPreview3UdpBinding? binding;
+  WASISocketOperation<WASIUdpBinding>? pendingBind;
+  Future<WASIUdpBinding?>? pendingBinding;
+  WASIUdpBinding? binding;
   String? terminalError;
   bool closed = false;
   int hopLimit = 64;
@@ -1602,25 +1412,6 @@ ComponentValueData _variant(String label, [ComponentValueData? value]) =>
       label: label,
       associatedValue: value,
     );
-
-int _boundedBacklog(BigInt backlog) {
-  const max = 4096;
-  return backlog > BigInt.from(max) ? max : backlog.toInt();
-}
-
-Future<void> _writeAll(
-  ComponentWritableStream<int> writable,
-  List<int> values,
-) async {
-  var offset = 0;
-  while (offset < values.length) {
-    final written = await writable.writeWhenAvailable(values.sublist(offset));
-    if (written <= 0) {
-      throw StateError('WASI component stream write made no progress.');
-    }
-    offset += written;
-  }
-}
 
 const Set<String> _socketErrorCodes = <String>{
   'access-denied',

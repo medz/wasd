@@ -6,12 +6,18 @@ export '../host/sockets.dart'
         WASIIpAddress,
         WASIIpAddressFamily,
         WASIIpSocketAddress,
+        WASINetworkAccess,
         WASISocketOperation,
         WASISocketResult,
-        WASINetworkAccess,
+        WASISocketOptionsBackend,
+        WASISocketsBackend,
+        WASITcpBinding,
+        WASITcpConnection,
         WASITcpListener,
         WASITcpSocketOptions,
-        WASIUdpSocketOptions;
+        WASIUdpBinding,
+        WASIUdpSocketOptions,
+        WASIUnsupportedSocketsBackend;
 export '../host/http.dart'
     show
         WASIHttpFieldEntry,
@@ -127,14 +133,4 @@ export 'preview3/native/http_stub.dart'
 export 'preview3/native/sockets_stub.dart'
     if (dart.library.io) 'preview3/native/sockets.dart'
     show WASIPreview3NativeSocketsHost;
-export 'preview3/sockets.dart'
-    show
-        WASIPreview3SocketOptionsBackend,
-        WASIPreview3SocketsBackend,
-        WASIPreview3SocketsHost,
-        WASIPreview3TcpBinding,
-        WASIPreview3TcpConnection,
-        WASIPreview3TcpFinishSend,
-        WASIPreview3TcpWrite,
-        WASIPreview3UdpBinding,
-        WASIPreview3UnsupportedSocketsBackend;
+export 'preview3/sockets.dart' show WASIPreview3SocketsHost;

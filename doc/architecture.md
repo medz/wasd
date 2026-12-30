@@ -63,6 +63,12 @@ owns connection cancellation, address conversion and UDP backpressure.
 The [WIT binding](../lib/src/wasi/component/sockets.dart) translates guest
 addresses to host values at the boundary.
 
+The [asynchronous TCP backend](../lib/src/host/native/network.dart) supplies
+bytes on demand. The receiver waits for the guest stream to accept each
+chunk before reading again. Both system sockets and
+[explicitly bound endpoints](../lib/src/host/native/tcp_posix.dart) use that
+same contract. Only the binding creates and drops component streams.
+
 Native Dart supplies system files and opt-in networking. Node.js can expose
 preopened directories through its filesystem module. Browsers use virtual
 files and Web Crypto. A network grant cannot add a missing platform service.

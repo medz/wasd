@@ -366,3 +366,153 @@ abstract interface class WASITcpListener<T> {
   /// Releases the listener and any connections still in its queue.
   void close();
 }
+
+/// OS-backed reservation created by `tcp-socket.bind`.
+///
+/// A backend consumes this reservation when starting `listen` or a bound
+/// `connect`. Dropping the owning socket closes an unconsumed reservation.
+abstract interface class WASITcpBinding {
+  /// Address selected by the operating system, including an ephemeral port.
+  WASIIpSocketAddress get localAddress;
+
+  /// Releases the reserved endpoint.
+  void close();
+}
+
+/// A connected byte transport with independent send and receive halves.
+abstract interface class WASITcpConnection {
+  /// Bound local address, including the port chosen by the operating system.
+  WASIIpSocketAddress get localAddress;
+
+  /// Connected peer.
+  WASIIpSocketAddress get remoteAddress;
+
+  /// Pumps received bytes until EOF, failure or [closeReceive].
+  ///
+  /// Called once. Await [accept] before reading again or reusing the buffer.
+  /// The callback must consume the bytes before its future completes.
+  Future<WASISocketResult<void>> receive(
+    Future<void> Function(Uint8List bytes) accept,
+  );
+
+  /// Sends a chunk, completing when the transport accepts the entire chunk.
+  FutureOr<WASISocketResult<void>> write(Uint8List bytes);
+
+  /// Flushes and closes the send half without interrupting reads.
+  FutureOr<WASISocketResult<void>> finishSend();
+
+  /// Stops delivery without interrupting writes.
+  void closeReceive();
+
+  /// Releases the connection and cancels pending I/O.
+  void close();
+}
+
+/// Bound UDP socket returned by a sockets backend.
+abstract interface class WASIUdpBinding {
+  /// Bound local address.
+  WASIIpSocketAddress get localAddress;
+
+  /// Whether the underlying endpoint has terminated permanently.
+  bool get isClosed;
+
+  /// Sends one datagram.
+  Future<WASISocketResult<void>> send(WASIDatagram datagram);
+
+  /// Receives one datagram.
+  Future<WASISocketResult<WASIDatagram>> receive();
+
+  /// Closes the binding.
+  void close();
+}
+
+/// Asynchronous TCP and UDP operations supplied by a socket host.
+abstract interface class WASISocketsBackend {
+  /// Reserves a TCP endpoint.
+  WASISocketOperation<WASITcpBinding> startTcpBind(
+    WASIIpSocketAddress localAddress,
+  );
+
+  /// Connects a TCP endpoint, consuming [binding] when one is supplied.
+  WASISocketOperation<WASITcpConnection> startTcpConnect({
+    required WASIIpSocketAddress remoteAddress,
+    WASIIpSocketAddress? localAddress,
+    WASITcpBinding? binding,
+  });
+
+  /// Starts a TCP listener, consuming [binding] when one is supplied.
+  WASISocketOperation<WASITcpListener<WASITcpConnection>> startTcpListen({
+    required WASIIpSocketAddress localAddress,
+    required BigInt backlog,
+    WASITcpBinding? binding,
+  });
+
+  /// Binds a UDP endpoint.
+  WASISocketOperation<WASIUdpBinding> startUdpBind(
+    WASIIpSocketAddress localAddress,
+  );
+}
+
+/// Optional capability marker for socket options.
+///
+/// Backends that cannot faithfully apply kernel options should implement this
+/// interface and return false instead of accepting an in-memory-only setting.
+abstract interface class WASISocketOptionsBackend {
+  /// Whether TCP option getters and setters are faithfully implemented.
+  bool get supportsTcpSocketOptions;
+
+  /// Whether UDP option getters and setters are faithfully implemented.
+  bool get supportsUdpSocketOptions;
+
+  /// Applies TCP options to an active connection or listener.
+  String? applyTcpSocketOptions({
+    required WASITcpSocketOptions options,
+    WASITcpConnection? connection,
+    WASITcpListener<WASITcpConnection>? listener,
+  });
+
+  /// Applies UDP options to an active binding.
+  String? applyUdpSocketOptions({
+    required WASIUdpSocketOptions options,
+    WASIUdpBinding? binding,
+  });
+}
+
+/// Default backend when the guest has no system network access.
+final class WASIUnsupportedSocketsBackend implements WASISocketsBackend {
+  /// Rejects all socket operations.
+  const WASIUnsupportedSocketsBackend();
+
+  WASISocketOperation<T> _unsupported<T>() =>
+      WASISocketOperation.completed(WASISocketResult<T>.error('not-supported'));
+
+  @override
+  WASISocketOperation<WASITcpBinding> startTcpBind(
+    WASIIpSocketAddress localAddress,
+  ) => _unsupported();
+
+  @override
+  WASISocketOperation<WASITcpConnection> startTcpConnect({
+    required WASIIpSocketAddress remoteAddress,
+    WASIIpSocketAddress? localAddress,
+    WASITcpBinding? binding,
+  }) => _unsupported();
+
+  @override
+  WASISocketOperation<WASITcpListener<WASITcpConnection>> startTcpListen({
+    required WASIIpSocketAddress localAddress,
+    required BigInt backlog,
+    WASITcpBinding? binding,
+  }) => _unsupported();
+
+  @override
+  WASISocketOperation<WASIUdpBinding> startUdpBind(
+    WASIIpSocketAddress localAddress,
+  ) => _unsupported();
+}
+
+/// Limits pending accepts in the kernel and guest queue.
+int boundedTcpBacklog(BigInt backlog) {
+  const max = 4096;
+  return backlog > BigInt.from(max) ? max : backlog.toInt();
+}

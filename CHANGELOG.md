@@ -29,6 +29,10 @@
   Preview2 bindings now send one datagram per call. The host handles
   destination selection, send permits and partial progress. Preview3
   bindings expose `isClosed` directly.
+- The asynchronous `WASISocketsBackend` accepts `WASITcpBinding` and returns
+  `WASITcpConnection`. Supply a byte receiver that awaits each write before
+  reading again. The host owns network buffers and the component binding
+  owns the guest stream. Only `startTcpListen` takes a backlog.
 - HTTP fields, entries, methods, schemes, request options and results now
   use the same `WASIHttp*` types for both component profiles. Resource
   handles still belong to the table and profile that created them.

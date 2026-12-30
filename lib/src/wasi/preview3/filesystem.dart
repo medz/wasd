@@ -86,16 +86,7 @@ base class WASIPreview3FilesystemHost {
         if (bytes.isEmpty) {
           break;
         }
-        var written = 0;
-        while (written < bytes.length) {
-          final count = await stream.writable.writeWhenAvailable(
-            bytes.sublist(written),
-          );
-          if (count <= 0) {
-            throw StateError('filesystem read stream made no progress');
-          }
-          written += count;
-        }
+        await stream.writable.writeAllWhenAvailable(bytes);
         offset += BigInt.from(bytes.length);
       }
       if (!stream.writable.isClosed) {
