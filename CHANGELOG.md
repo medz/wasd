@@ -2,6 +2,10 @@
 
 ### Migration
 
+- Pass a `ComponentResourceTable` directly to `ComponentHost(table: ...)`
+  and supply `host:` to `ComponentRuntime`. Control async admission via
+  `host.backpressure`. Scheduler internals, per-builtin canonical hosts and
+  their memory helpers are private to the runtime.
 - Import `package:wasd/component.dart` for the Component Model or
   `package:wasd/wasd.dart` for all three layers. The Core and WASI entrypoints
   no longer re-export the component implementation. Use `Component` and

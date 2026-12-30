@@ -7,6 +7,9 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
+import 'package:wasd/src/component/async_host.dart' show componentAsyncBlocked;
+import 'package:wasd/src/component/host.dart' show ComponentHostExecution;
+import 'package:wasd/src/component/subtask.dart' show componentSubtaskBlocked;
 import 'package:wasd/src/component/async_values.dart'
     show ComponentWritableFutureCopy;
 import 'package:wasd/src/component/native_runtime.dart';

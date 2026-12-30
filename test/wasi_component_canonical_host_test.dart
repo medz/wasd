@@ -221,16 +221,10 @@ void main() {
     test('separates unsupported definitions from adapter requirements', () {
       final host = ComponentCanonicalHost();
 
+      expect(ComponentCanonicalKind.threadYield.capability.isSupported, isTrue);
+      expect(ComponentCanonicalKind.threadIndex.capability.isSupported, isTrue);
       expect(
-        host.supportsCanonicalKind(ComponentCanonicalKind.threadYield),
-        isTrue,
-      );
-      expect(
-        host.supportsCanonicalKind(ComponentCanonicalKind.threadIndex),
-        isTrue,
-      );
-      expect(
-        host.supportsCanonicalKind(ComponentCanonicalKind.threadSuspend),
+        ComponentCanonicalKind.threadSuspend.capability.isSupported,
         isFalse,
       );
       expect(
@@ -322,31 +316,26 @@ void main() {
     });
 
     test('reports canonical kind capabilities by runtime area', () {
-      final host = ComponentCanonicalHost();
-
-      final capabilities = host.canonicalKindCapabilities;
+      final capabilities = ComponentCanonicalKind.values.map(
+        (kind) => kind.capability,
+      );
 
       expect(
         capabilities.map((capability) => capability.kind),
         ComponentCanonicalKind.values,
       );
 
-      final streamRead = host.canonicalKindCapability(
-        ComponentCanonicalKind.streamRead,
-      );
+      final streamRead = ComponentCanonicalKind.streamRead.capability;
       expect(streamRead.isSupported, isTrue);
       expect(streamRead.area, ComponentCanonicalCapabilityArea.asyncValue);
       expect(streamRead.unsupportedReason, isNull);
 
-      final lower = host.canonicalKindCapability(ComponentCanonicalKind.lower);
+      final lower = ComponentCanonicalKind.lower.capability;
       expect(lower.isSupported, isTrue);
       expect(lower.area, ComponentCanonicalCapabilityArea.adapterGeneration);
       expect(lower.unsupportedReason, isNull);
-      expect(host.supportsCanonicalKind(ComponentCanonicalKind.lower), isTrue);
 
-      final threadSuspend = host.canonicalKindCapability(
-        ComponentCanonicalKind.threadSuspend,
-      );
+      final threadSuspend = ComponentCanonicalKind.threadSuspend.capability;
       expect(threadSuspend.isSupported, isFalse);
       expect(
         threadSuspend.area,
@@ -355,19 +344,8 @@ void main() {
       expect(threadSuspend.unsupportedReason, contains('task scheduling'));
 
       expect(
-        host
-            .canonicalKindCapability(ComponentCanonicalKind.errorContextNew)
-            .area,
+        ComponentCanonicalKind.errorContextNew.capability.area,
         ComponentCanonicalCapabilityArea.errorContext,
-      );
-      expect(
-        () => capabilities.add(
-          const ComponentCanonicalKindCapability(
-            kind: ComponentCanonicalKind.resourceNew,
-            area: ComponentCanonicalCapabilityArea.resource,
-          ),
-        ),
-        throwsUnsupportedError,
       );
     });
 

@@ -40,11 +40,7 @@ final class WASIComponentVersionedHost {
       validate: validate,
     );
     final versionErrors = componentPlan.validationErrors.isEmpty
-        ? _versionSupportErrors(
-            profile,
-            componentPlan,
-            componentHost.canonicalHost,
-          )
+        ? _versionSupportErrors(profile, component.canonicalDefinitions)
         : const <WASIComponentVersionSupportError>[];
     return WASIComponentVersionedBindingPlan._(
       host: this,
@@ -576,14 +572,12 @@ final class WASIComponentVersionUnsupportedException implements Exception {
 
 List<WASIComponentVersionSupportError> _versionSupportErrors(
   WASIComponentVersionProfile profile,
-  ComponentHostBindingPlan componentPlan,
-  ComponentCanonicalHost canonicalHost,
+  List<ComponentCanonicalDefinition> definitions,
 ) {
   final errors = <WASIComponentVersionSupportError>[];
-  final definitions = componentPlan.canonicalPlan.canonicalDefinitions;
   for (var index = 0; index < definitions.length; index++) {
     final definition = definitions[index];
-    final capability = canonicalHost.canonicalKindCapability(definition.kind);
+    final capability = definition.kind.capability;
     final preview3Capability = _preview3CanonicalCapability(definition);
     if (preview3Capability != null &&
         !profile.includesCapability(preview3Capability)) {

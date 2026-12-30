@@ -182,34 +182,6 @@ final class ComponentCanonicalHost {
     );
   }
 
-  /// Returns `true` when this host can bind canonical [kind].
-  bool supportsCanonicalKind(ComponentCanonicalKind kind) {
-    return _unsupportedCanonicalKindReason(kind) == null;
-  }
-
-  /// Describes this host's support for every decoded canonical kind.
-  ///
-  /// Versioned P2/P3 adapters can use this table to preflight components
-  /// without duplicating the canonical dispatch matrix.
-  List<ComponentCanonicalKindCapability> get canonicalKindCapabilities {
-    return List<ComponentCanonicalKindCapability>.unmodifiable([
-      for (final kind in ComponentCanonicalKind.values)
-        canonicalKindCapability(kind),
-    ]);
-  }
-
-  /// Describes this host's support for one decoded canonical [kind].
-  ComponentCanonicalKindCapability canonicalKindCapability(
-    ComponentCanonicalKind kind,
-  ) {
-    final unsupportedReason = _unsupportedCanonicalKindReason(kind);
-    return ComponentCanonicalKindCapability(
-      kind: kind,
-      area: _canonicalCapabilityArea(kind),
-      unsupportedReason: unsupportedReason,
-    );
-  }
-
   /// Reports unsupported definitions without partially binding a program.
   List<ComponentCanonicalHostUnsupportedDefinition>
   unsupportedCanonicalDefinitions(
@@ -218,7 +190,7 @@ final class ComponentCanonicalHost {
     final unsupported = <ComponentCanonicalHostUnsupportedDefinition>[];
     var canonicalIndex = 0;
     for (final definition in definitions) {
-      final reason = _unsupportedCanonicalKindReason(definition.kind);
+      final reason = definition.kind.capability.unsupportedReason;
       if (reason != null) {
         unsupported.add(
           ComponentCanonicalHostUnsupportedDefinition(
@@ -239,7 +211,7 @@ final class ComponentCanonicalHost {
   ComponentCanonicalOperation bindCanonicalDefinition(
     ComponentCanonicalDefinition definition,
   ) {
-    final unsupportedReason = _unsupportedCanonicalKindReason(definition.kind);
+    final unsupportedReason = definition.kind.capability.unsupportedReason;
     if (unsupportedReason != null) {
       throw UnsupportedError(
         _unsupportedCanonicalDefinitionMessage(
@@ -773,6 +745,21 @@ enum ComponentCanonicalCapabilityArea {
 
   /// Error-context lifecycle and debug-message operations.
   errorContext,
+}
+
+/// Support depends on the operation, independently of host or instance state.
+extension CanonicalKindSupport on ComponentCanonicalKind {
+  /// The capabilities required by this canonical operation.
+  ComponentCanonicalKindCapability get capability => _capabilities[index];
+
+  static final _capabilities = [
+    for (final kind in ComponentCanonicalKind.values)
+      ComponentCanonicalKindCapability(
+        kind: kind,
+        area: _canonicalCapabilityArea(kind),
+        unsupportedReason: _unsupportedCanonicalKindReason(kind),
+      ),
+  ];
 }
 
 /// Host support report for one Component Model canonical kind.

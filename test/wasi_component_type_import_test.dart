@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:wasd/component.dart';
+import 'package:wasd/src/component/host.dart' show ComponentHostExecution;
 import 'package:wasd/src/component/native_runtime.dart';
 
 void main() {

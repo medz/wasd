@@ -39,8 +39,7 @@ void main() {
         _asyncExitCommandWat,
       );
       final host = WASIPreview3ComponentHost();
-      final backpressure =
-          host.componentHost.canonicalHost.asyncHost.backpressure;
+      final backpressure = host.componentHost.backpressure;
       backpressure.increment();
       var completed = false;
       final pending = WASIPreview3CommandRunner(host).run(component)

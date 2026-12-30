@@ -51,58 +51,14 @@ ComponentAliasTargetKind [wasd, component]
 enum ComponentAliasTargetKind
   values: export, coreExport, outer
 
-ComponentAsyncCopyResult [wasd, component]
-final class ComponentAsyncCopyResult
-  factory ComponentAsyncCopyResult.cancelled([int copiedElements = 0])
-  factory ComponentAsyncCopyResult.completed(int copiedElements)
-  factory ComponentAsyncCopyResult.dropped([int copiedElements = 0])
-  final ComponentAsyncCopyStatus status
-  final int copiedElements
-  int get packedResult
-
-ComponentAsyncCopyStatus [wasd, component]
-enum ComponentAsyncCopyStatus
-  values: completed, dropped, cancelled
-  final int code
-
 ComponentAsyncEndpointFailure [wasd, component]
 enum ComponentAsyncEndpointFailure
   values: dropped, cancelled
-
-ComponentAsyncEndpointHandles [wasd, component]
-final class ComponentAsyncEndpointHandles
-  ComponentAsyncEndpointHandles({required int readable, required int writable})
-  factory ComponentAsyncEndpointHandles.unpack(int packed)
-  final int readable
-  final int writable
-  int get packed
 
 ComponentAsyncEndpointStateError [wasd, component]
 final class ComponentAsyncEndpointStateError extends StateError
   ComponentAsyncEndpointStateError(ComponentAsyncEndpointFailure failure, String message)
   final ComponentAsyncEndpointFailure failure
-
-ComponentAsyncHost [wasd, component]
-final class ComponentAsyncHost implements ComponentAsyncEndpointBindings
-  ComponentAsyncHost({ComponentResourceTable? table, ComponentBackpressure? backpressure})
-  ComponentAsyncValueBindingSet createAsyncValueBindingSet<T>(Iterable<ComponentAsyncValueBinding> bindings, {String Function(ComponentAsyncValueBinding)? nameForBinding, int? Function(ComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(ComponentAsyncValueBinding)? onDrop, void Function(ComponentAsyncValueBinding, T)? onDiscard})
-  ComponentCanonicalAsyncHandleProgram bindCanonicalDefinitionsToHandles(Component component)
-  ComponentCanonicalAsyncOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  ComponentCanonicalAsyncProgram bindCanonicalDefinitions(Component component)
-  ComponentWaitable? waitableForHandle(int handle)
-  List<ComponentAsyncValueBinding> componentAsyncValueBindings(Component component)
-  Object liftReadableEndpoint(int componentTypeIndex, int handle)
-  Object peekReadableEndpoint(int componentTypeIndex, int handle)
-  final ComponentBackpressure backpressure
-  final ComponentResourceTable table
-  int lowerReadableEndpoint(int componentTypeIndex, Object value)
-  void checkAsyncValueBindingsAvailable(Iterable<ComponentAsyncValueBinding> bindings)
-  void defineAsyncValueBindings<T>(Iterable<ComponentAsyncValueBinding> bindings, {String Function(ComponentAsyncValueBinding)? nameForBinding, int? Function(ComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(ComponentAsyncValueBinding)? onDrop, void Function(ComponentAsyncValueBinding, T)? onDiscard})
-  void defineFutureType<T>(int componentTypeIndex, String name, {void Function()? onDrop, void Function(T)? onDiscard})
-  void defineFutureTypeFromComponent<T>(Component component, int componentTypeIndex, String name, {void Function()? onDrop, void Function(T)? onDiscard})
-  void defineStreamType<T>(int componentTypeIndex, String name, {int? maxBufferedElements, void Function()? onDrop, void Function(T)? onDiscard})
-  void defineStreamTypeFromComponent<T>(Component component, int componentTypeIndex, String name, {int? maxBufferedElements, void Function()? onDrop, void Function(T)? onDiscard})
-  void rollbackReadableEndpoint(int handle)
 
 ComponentAsyncValueBinding [wasd, component]
 final class ComponentAsyncValueBinding
@@ -116,14 +72,6 @@ final class ComponentAsyncValueBinding
 ComponentAsyncValueBindingKind [wasd, component]
 enum ComponentAsyncValueBindingKind
   values: stream, future
-
-ComponentAsyncValueBindingSet [wasd, component]
-final class ComponentAsyncValueBindingSet implements ComponentAsyncEndpointBindings
-  ComponentCanonicalAsyncOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  Object liftReadableEndpoint(int componentTypeIndex, int handle)
-  Object peekReadableEndpoint(int componentTypeIndex, int handle)
-  int lowerReadableEndpoint(int componentTypeIndex, Object value)
-  void rollbackReadableEndpoint(int handle)
 
 ComponentAsyncValueMemoryLayout [wasd, component]
 final class ComponentAsyncValueMemoryLayout
@@ -142,11 +90,6 @@ final class ComponentBackpressure
   int setActive(bool active)
   int setCount(int count)
   static const int maxCount
-
-ComponentCancellationDelivery [wasd, component]
-abstract interface class ComponentCancellationDelivery
-  ComponentCancellationDelivery()
-  abstract void deliverCancellation()
 
 ComponentCanonicalAdapterCallback [wasd, component]
 typedef ComponentCanonicalAdapterCallback = FutureOr<Object?> Function(List<Object?>)
@@ -199,16 +142,6 @@ final class ComponentCanonicalAdapterFlatValuePlan
   final int? asyncTypeIndex
   final int? resourceTypeIndex
   int get flatLength
-
-ComponentCanonicalAdapterHost [wasd, component]
-final class ComponentCanonicalAdapterHost
-  ComponentCanonicalAdapterOperation bindLiftCoreFunction(ComponentCanonicalAdapterPlan plan, ComponentCanonicalAdapterCallback coreFunction)
-  ComponentCanonicalAdapterOperation bindLowerComponentFunction(ComponentCanonicalAdapterPlan plan, ComponentCanonicalAdapterCallback componentFunction)
-  ComponentCanonicalAdapterProgram bindAdapterPlans(Iterable<ComponentCanonicalAdapterPlan> plans, {ComponentAsyncValueBindingSet? asyncValueBindingSet, Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const {}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const {}})
-  const ComponentCanonicalAdapterHost({ComponentAsyncHost? asyncHost, ComponentCanonicalBorrowLoweringFactory? borrowLowering})
-  final ComponentAsyncHost? asyncHost
-  final ComponentCanonicalBorrowLoweringFactory? borrowLowering
-  void checkAdapterCallbacks(Iterable<ComponentCanonicalAdapterPlan> plans, {Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const {}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const {}})
 
 ComponentCanonicalAdapterOperation [wasd, component]
 final class ComponentCanonicalAdapterOperation
@@ -282,114 +215,10 @@ final class ComponentCanonicalAdapterValuePlan
   int? get byteLength
   int? get flatLength
 
-ComponentCanonicalAsyncHandleProgram [wasd, component]
-final class ComponentCanonicalAsyncHandleProgram
-  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
-  Future<Object?> invokeWithMemoryAsync(int canonicalIndex, Memory memory, List<Object?> args, {ComponentCanonicalRealloc? realloc})
-  Future<Object?> invokeWithoutMemoryAsync(int canonicalIndex, List<Object?> args)
-  Object? invoke(int canonicalIndex, List<Object?> args)
-  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<Object?> args, {ComponentCanonicalRealloc? realloc})
-  Object? invokeWithMemoryEvent(int canonicalIndex, Memory memory, List<Object?> args, {ComponentCanonicalRealloc? realloc})
-  Object? invokeWithoutMemoryEvent(int canonicalIndex, List<Object?> args)
-  const ComponentCanonicalAsyncHandleProgram({required List<ComponentCanonicalAsyncOperation> operations})
-  final List<ComponentCanonicalAsyncOperation> operations
-
 ComponentCanonicalAsyncLowerCall [wasd, component]
 final class ComponentCanonicalAsyncLowerCall
   final FutureOr<Object?> result
   void complete(Object? value)
-
-ComponentCanonicalAsyncOperation [wasd, component]
-final class ComponentCanonicalAsyncOperation
-  ComponentAsyncCopyResult futureReadHandleToMemory(int readable, Memory memory, int pointer, [ComponentCanonicalRealloc? realloc])
-  ComponentAsyncCopyResult futureReadToMemory(Object? readable, Memory memory, int pointer, [ComponentCanonicalRealloc? realloc])
-  ComponentAsyncCopyResult futureWrite(Object? writable, Object? value)
-  ComponentAsyncCopyResult futureWriteFromMemory(Object? writable, Memory memory, int pointer)
-  ComponentAsyncCopyResult futureWriteHandle(int writable, Object? value)
-  ComponentAsyncCopyResult futureWriteHandleFromMemory(int writable, Memory memory, int pointer)
-  ComponentAsyncCopyResult streamReadHandleToMemory(int readable, Memory memory, int pointer, int maxElements, [ComponentCanonicalRealloc? realloc])
-  ComponentAsyncCopyResult streamReadToMemory(Object? readable, Memory memory, int pointer, int maxElements, [ComponentCanonicalRealloc? realloc])
-  ComponentAsyncCopyResult streamWriteFromMemory(Object? writable, Memory memory, int pointer, int elementCount)
-  ComponentAsyncCopyResult streamWriteHandleFromMemory(int writable, Memory memory, int pointer, int elementCount)
-  ComponentAsyncEndpointHandles futureNewHandles()
-  ComponentAsyncEndpointHandles streamNewHandles()
-  Future<ComponentAsyncCopyResult> futureReadHandleToMemoryWhenReady(int readable, Memory memory, int pointer, [ComponentCanonicalRealloc? realloc])
-  Future<ComponentAsyncCopyResult> futureReadHandleWithoutMemoryWhenReady(int readable)
-  Future<ComponentAsyncCopyResult> futureWriteHandleFromMemoryWhenRead(int writable, Memory memory, int pointer)
-  Future<ComponentAsyncCopyResult> futureWriteHandleWithoutMemoryWhenRead(int writable)
-  Future<ComponentAsyncCopyResult> streamReadHandleToMemoryWhenAvailable(int readable, Memory memory, int pointer, int maxElements, [ComponentCanonicalRealloc? realloc])
-  Future<ComponentAsyncCopyResult> streamReadHandleWithoutMemoryWhenAvailable(int readable, int maxElements)
-  Future<ComponentAsyncCopyResult> streamWriteHandleFromMemoryWhenAvailable(int writable, Memory memory, int pointer, int elementCount)
-  Future<ComponentAsyncCopyResult> streamWriteHandleWithoutMemoryWhenAvailable(int writable, int elementCount)
-  Future<List<Object?>> streamReadHandleWhenAvailable(int readable, int maxElements)
-  Future<List<Object?>> streamReadWhenAvailable(Object? readable, int maxElements)
-  Future<Object?> futureReadHandleWhenReady(int readable)
-  Future<Object?> futureReadWhenReady(Object? readable)
-  Future<int> futureCancelReadHandleWhenReady(int readable)
-  Future<int> futureCancelWriteHandleWhenReady(int writable)
-  Future<int> streamCancelReadHandleWhenReady(int readable)
-  Future<int> streamCancelWriteHandleWhenReady(int writable)
-  Future<int> streamWriteHandleWhenAvailable(int writable, Object? values)
-  Future<int> streamWriteWhenAvailable(Object? writable, Object? values)
-  List<Object?> streamRead(Object? readable, int maxElements)
-  List<Object?> streamReadHandle(int readable, int maxElements)
-  Object futureNew()
-  Object streamNew()
-  Object? futureRead(Object? readable)
-  Object? futureReadHandle(int readable)
-  final ComponentCanonicalKind kind
-  final ComponentCanonicalStringEncoding stringEncoding
-  final bool isAsync
-  final int? componentTypeIndex
-  int backpressureDecrement()
-  int backpressureIncrement()
-  int futureCancelReadHandle(int readable)
-  int futureCancelWriteHandle(int writable)
-  int futureNewPackedHandles()
-  int futureReadHandleToMemoryEvent(int readable, Memory memory, int pointer, [ComponentCanonicalRealloc? realloc])
-  int futureReadHandleWithoutMemoryEvent(int readable)
-  int futureWriteHandleFromMemoryEvent(int writable, Memory memory, int pointer)
-  int futureWriteHandleWithoutMemoryEvent(int writable)
-  int streamCancelReadHandle(int readable)
-  int streamCancelWriteHandle(int writable)
-  int streamNewPackedHandles()
-  int streamReadHandleToMemoryEvent(int readable, Memory memory, int pointer, int maxElements, [ComponentCanonicalRealloc? realloc])
-  int streamReadHandleWithoutMemoryEvent(int readable, int maxElements)
-  int streamWrite(Object? writable, Object? values)
-  int streamWriteHandle(int writable, Object? values)
-  int streamWriteHandleFromMemoryEvent(int writable, Memory memory, int pointer, int elementCount)
-  int streamWriteHandleWithoutMemoryEvent(int writable, int elementCount)
-  void futureCancelRead(Object? readable)
-  void futureCancelWrite(Object? writable)
-  void futureDropReadable(Object? readable)
-  void futureDropReadableHandle(int readable)
-  void futureDropWritable(Object? writable)
-  void futureDropWritableHandle(int writable)
-  void streamCancelRead(Object? readable)
-  void streamCancelWrite(Object? writable)
-  void streamDropReadable(Object? readable)
-  void streamDropReadableHandle(int readable)
-  void streamDropWritable(Object? writable)
-  void streamDropWritableHandle(int writable)
-
-ComponentCanonicalAsyncProgram [wasd, component]
-final class ComponentCanonicalAsyncProgram
-  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
-  Object? invoke(int canonicalIndex, List<Object?> args)
-  const ComponentCanonicalAsyncProgram({required List<ComponentCanonicalAsyncOperation> operations})
-  final List<ComponentCanonicalAsyncOperation> operations
-
-ComponentCanonicalBindingPlan [wasd, component]
-final class ComponentCanonicalBindingPlan
-  ComponentCanonicalProgram bind()
-  ComponentCanonicalProgram bindWithAdapterOperations(Iterable<ComponentCanonicalAdapterOperation> adapterOperations, {ComponentResourceBindingSet<Object>? resourceBindingSet, ComponentAsyncValueBindingSet? asyncValueBindingSet})
-  bool get canBind
-  bool get requiresAdapterOperations
-  final ComponentTypeScope? typeScope
-  final List<ComponentCanonicalDefinition> canonicalDefinitions
-  final List<ComponentCanonicalHostUnsupportedDefinition> unsupportedDefinitions
-  final List<ComponentTypeDefinition> typeDefinitions
-  final List<ComponentValidationError> validationErrors
 
 ComponentCanonicalBorrowCallScope [wasd, component]
 final class ComponentCanonicalBorrowCallScope implements ComponentCanonicalBorrowScope
@@ -398,19 +227,6 @@ final class ComponentCanonicalBorrowCallScope implements ComponentCanonicalBorro
   void addBorrow()
   void close()
   void releaseBorrow()
-
-ComponentCanonicalBorrowHandleLowerer [wasd, component]
-typedef ComponentCanonicalBorrowHandleLowerer = int Function(int)
-
-ComponentCanonicalBorrowLowering [wasd, component]
-final class ComponentCanonicalBorrowLowering
-  const ComponentCanonicalBorrowLowering({required ComponentCanonicalBorrowHandleLowerer lower, required void Function() close, required bool isCallScoped})
-  final ComponentCanonicalBorrowHandleLowerer lower
-  final bool isCallScoped
-  final void Function() close
-
-ComponentCanonicalBorrowLoweringFactory [wasd, component]
-typedef ComponentCanonicalBorrowLoweringFactory = ComponentCanonicalBorrowLowering? Function(bool)
 
 ComponentCanonicalBorrowScope [wasd, component]
 abstract interface class ComponentCanonicalBorrowScope
@@ -421,19 +237,6 @@ abstract interface class ComponentCanonicalBorrowScope
 ComponentCanonicalCapabilityArea [wasd, component]
 enum ComponentCanonicalCapabilityArea
   values: adapterGeneration, resource, asyncValue, waitable, subtask, task, context, threadIdentity, threadScheduling, errorContext
-
-ComponentCanonicalContextOperation [wasd, component]
-final class ComponentCanonicalContextOperation
-  final ComponentCanonicalKind kind
-  final int index
-  int contextGet()
-  void contextSet(int value)
-
-ComponentCanonicalContextProgram [wasd, component]
-final class ComponentCanonicalContextProgram
-  Object? invoke(int canonicalIndex, List<Object?> args)
-  const ComponentCanonicalContextProgram({required List<ComponentCanonicalContextOperation> operations})
-  final List<ComponentCanonicalContextOperation> operations
 
 ComponentCanonicalDefinition [wasd, component]
 final class ComponentCanonicalDefinition
@@ -450,47 +253,6 @@ final class ComponentCanonicalDefinition
   final int? memoryIndex
   final int? tableIndex
   final int? typeIndex
-
-ComponentCanonicalErrorContextOperation [wasd, component]
-final class ComponentCanonicalErrorContextOperation
-  ComponentMemoryString debugMessageIntoMemory(int handle, Memory memory, int resultPointer, ComponentCanonicalRealloc realloc)
-  ComponentMemoryString debugMessageToMemory(int handle, Memory memory, ComponentCanonicalRealloc realloc)
-  String debugMessage(int handle)
-  final ComponentCanonicalKind kind
-  final ComponentCanonicalStringEncoding stringEncoding
-  final ComponentErrorContextHost host
-  int create(String message)
-  int createFromMemory(Memory memory, int pointer, int length)
-  void drop(int handle)
-
-ComponentCanonicalErrorContextProgram [wasd, component]
-final class ComponentCanonicalErrorContextProgram
-  Object? invoke(int canonicalIndex, List<Object?> args)
-  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<Object?> args, {int? resultPointer, ComponentCanonicalRealloc? realloc})
-  const ComponentCanonicalErrorContextProgram({required List<ComponentCanonicalErrorContextOperation> operations})
-  final List<ComponentCanonicalErrorContextOperation> operations
-
-ComponentCanonicalHost [wasd, component]
-final class ComponentCanonicalHost
-  ComponentCanonicalBindingPlan prepareComponent(Component component, {bool validate = true})
-  ComponentCanonicalHost({ComponentResourceTable? table, ComponentBackpressure? backpressure, ComponentContext? context, int availableParallelism = 1})
-  ComponentCanonicalKindCapability canonicalKindCapability(ComponentCanonicalKind kind)
-  ComponentCanonicalOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  ComponentCanonicalProgram bindCanonicalDefinitions(Iterable<ComponentCanonicalDefinition> definitions)
-  ComponentCanonicalProgram bindComponent(Component component, {bool validate = true})
-  List<ComponentCanonicalHostUnsupportedDefinition> unsupportedCanonicalDefinitions(Iterable<ComponentCanonicalDefinition> definitions)
-  List<ComponentCanonicalKindCapability> get canonicalKindCapabilities
-  bool supportsCanonicalKind(ComponentCanonicalKind kind)
-  final ComponentResourceTable table
-  late final ComponentAsyncHost asyncHost
-  late final ComponentCanonicalAdapterHost adapterHost
-  late final ComponentContextHost contextHost
-  late final ComponentErrorContextHost errorContextHost
-  late final ComponentResourceHost resourceHost
-  late final ComponentSubtaskHost subtaskHost
-  late final ComponentTaskHost taskHost
-  late final ComponentThreadHost threadHost
-  late final ComponentWaitableHost waitableHost
 
 ComponentCanonicalHostAdapterException [wasd, component]
 final class ComponentCanonicalHostAdapterException implements Exception
@@ -569,21 +331,6 @@ final class ComponentCanonicalProgram
 ComponentCanonicalRealloc [wasd, component]
 typedef ComponentCanonicalRealloc = int Function(int, int, int, int)
 
-ComponentCanonicalResourceOperation [wasd, component]
-final class ComponentCanonicalResourceOperation
-  Object resourceRep(int handle)
-  final ComponentCanonicalKind kind
-  final ComponentResourceTable table
-  final int componentTypeIndex
-  int resourceNew(Object representation)
-  void resourceDrop(int handle)
-
-ComponentCanonicalResourceProgram [wasd, component]
-final class ComponentCanonicalResourceProgram
-  Object? invoke(int canonicalIndex, List<Object?> args)
-  const ComponentCanonicalResourceProgram({required List<ComponentCanonicalResourceOperation> operations})
-  final List<ComponentCanonicalResourceOperation> operations
-
 ComponentCanonicalResult [wasd, component]
 final class ComponentCanonicalResult
   const ComponentCanonicalResult.none()
@@ -594,55 +341,6 @@ ComponentCanonicalStringEncoding [wasd, component]
 enum ComponentCanonicalStringEncoding
   values: utf8, utf16, latin1Utf16
   static ComponentCanonicalStringEncoding fromCanonicalOptions(List<ComponentCanonicalOption> options)
-
-ComponentCanonicalSubtaskOperation [wasd, component]
-final class ComponentCanonicalSubtaskOperation
-  Future<int> subtaskCancelWhenReady(int subtask)
-  final ComponentCanonicalKind kind
-  final bool isAsync
-  int subtaskCancel(int subtask)
-  void subtaskDrop(int subtask)
-
-ComponentCanonicalSubtaskProgram [wasd, component]
-final class ComponentCanonicalSubtaskProgram
-  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
-  Object? invoke(int canonicalIndex, List<Object?> args)
-  const ComponentCanonicalSubtaskProgram({required List<ComponentCanonicalSubtaskOperation> operations})
-  final List<ComponentCanonicalSubtaskOperation> operations
-
-ComponentCanonicalTaskOperation [wasd, component]
-final class ComponentCanonicalTaskOperation
-  bool get hasResult
-  bool get isResultIndirect
-  final ComponentCanonicalKind kind
-  final ComponentCanonicalResult? result
-  final ComponentCanonicalStringEncoding stringEncoding
-  final int? resultFlatLength
-  void taskCancel()
-  void taskReturn({Object? result})
-
-ComponentCanonicalTaskProgram [wasd, component]
-final class ComponentCanonicalTaskProgram
-  Object? invoke(int canonicalIndex, List<Object?> args)
-  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<Object?> args)
-  const ComponentCanonicalTaskProgram({required List<ComponentCanonicalTaskOperation> operations})
-  final List<ComponentCanonicalTaskOperation> operations
-
-ComponentCanonicalThreadOperation [wasd, component]
-final class ComponentCanonicalThreadOperation
-  Future<int> threadYield()
-  final ComponentCanonicalKind kind
-  final bool cancellable
-  final bool shared
-  int threadAvailableParallelism()
-  int threadIndex()
-
-ComponentCanonicalThreadProgram [wasd, component]
-final class ComponentCanonicalThreadProgram
-  Future<Object?> invokeAsync(int canonicalIndex, List<Object?> args)
-  Object? invoke(int canonicalIndex, List<Object?> args)
-  const ComponentCanonicalThreadProgram({required List<ComponentCanonicalThreadOperation> operations})
-  final List<ComponentCanonicalThreadOperation> operations
 
 ComponentCanonicalValueMemoryCodec [wasd, component]
 final class ComponentCanonicalValueMemoryCodec
@@ -663,42 +361,6 @@ final class ComponentCanonicalValueMemoryCodec
   void store(Memory memory, int pointer, Object? value, {ComponentCanonicalRealloc? realloc, ComponentCanonicalStringEncoding stringEncoding = ComponentCanonicalStringEncoding.utf8})
   void storeMany(Memory memory, int pointer, List<Object?> values, {ComponentCanonicalRealloc? realloc, ComponentCanonicalStringEncoding stringEncoding = ComponentCanonicalStringEncoding.utf8})
   void validate(String name, Object? value)
-
-ComponentCanonicalWaitableOperation [wasd, component]
-final class ComponentCanonicalWaitableOperation
-  Future<int> waitableSetWaitToMemory(int waitableSet, Memory memory, int pointer)
-  final ComponentCanonicalKind kind
-  final bool cancellable
-  int waitableSetNew()
-  int waitableSetPollToMemory(int waitableSet, Memory memory, int pointer)
-  void waitableJoin(int waitable, int waitableSet)
-  void waitableSetDrop(int waitableSet)
-
-ComponentCanonicalWaitableProgram [wasd, component]
-final class ComponentCanonicalWaitableProgram
-  Future<Object?> invokeWithMemoryAsync(int canonicalIndex, Memory memory, List<Object?> args)
-  Object? invoke(int canonicalIndex, List<Object?> args)
-  Object? invokeWithMemory(int canonicalIndex, Memory memory, List<Object?> args)
-  const ComponentCanonicalWaitableProgram({required List<ComponentCanonicalWaitableOperation> operations})
-  final List<ComponentCanonicalWaitableOperation> operations
-
-ComponentContext [wasd, component]
-final class ComponentContext
-  ComponentContext({String name = 'context', Iterable<int> initialSlots = const []})
-  String get name
-  int get(int index)
-  void set(int index, int value)
-
-ComponentContextHost [wasd, component]
-final class ComponentContextHost
-  ComponentCanonicalContextOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  ComponentCanonicalContextProgram bindCanonicalDefinitions(Component component)
-  ComponentContext get currentContext
-  ComponentContextHost({ComponentContext? context})
-  Future<T> runWithContextAsync<T>(ComponentContext context, Future<T> Function() callback)
-  T runWithContext<T>(ComponentContext context, T Function() callback)
-  int contextGet(int index)
-  void contextSet(int index, int value)
 
 ComponentCoreExternDescriptor [wasd, component]
 final class ComponentCoreExternDescriptor
@@ -772,14 +434,6 @@ ComponentCoreTypeKind [wasd, component]
 enum ComponentCoreTypeKind
   values: function, struct, array, recursive, subtype, module
 
-ComponentCurrent [wasd, component]
-final class ComponentCurrent<T extends Object>
-  ComponentCurrent<T>([T? current])
-  Future<R> runAsync<R>(T value, Future<R> Function() callback)
-  R run<R>(T value, R Function() callback)
-  R runWithLifetime<R>(T value, R Function() callback)
-  T? get current
-
 ComponentDefinedValueType [wasd, component]
 final class ComponentDefinedValueType
   const ComponentDefinedValueType({required ComponentDefinedValueTypeKind kind, ComponentPrimitiveValueType? primitive, List<ComponentLabeledValueType> fields = const <ComponentLabeledValueType>[], List<ComponentVariantCase> cases = const <ComponentVariantCase>[], ComponentValueType? elementType, ComponentValueType? keyType, ComponentValueType? valueType, int? fixedLength, List<ComponentValueType> types = const <ComponentValueType>[], List<String> labels = const <String>[], ComponentValueType? okType, ComponentValueType? errorType, int? typeIndex})
@@ -810,21 +464,6 @@ final class ComponentDefinitionEvent
 ComponentDefinitionKind [wasd, component]
 enum ComponentDefinitionKind
   values: import, export, coreType, coreModule, coreInstance, component, instance, typeCount, type, alias, canonical, start, value
-
-ComponentErrorContext [wasd, component]
-final class ComponentErrorContext
-  const ComponentErrorContext(String message)
-  final String message
-
-ComponentErrorContextHost [wasd, component]
-final class ComponentErrorContextHost
-  ComponentCanonicalErrorContextOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  ComponentCanonicalErrorContextProgram bindCanonicalDefinitions(Component component)
-  ComponentErrorContextHost({ComponentResourceTable? table})
-  String debugMessage(int handle)
-  final ComponentResourceTable table
-  int create(String message)
-  void drop(int handle)
 
 ComponentExecutionException [wasd, component]
 base class ComponentExecutionException implements Exception
@@ -886,11 +525,11 @@ final class ComponentFuture<T>
 
 ComponentHost [wasd, component]
 final class ComponentHost
-  ComponentHost({ComponentCanonicalHost? canonicalHost})
+  ComponentBackpressure get backpressure
+  ComponentHost({ComponentResourceTable? table})
   ComponentHostBinding bindComponent(Component component, {bool validate = true, Map<int, ComponentCanonicalAdapterCallback> coreFunctions = const <int, ComponentCanonicalAdapterCallback>{}, Map<int, ComponentCanonicalAdapterCallback> componentFunctions = const <int, ComponentCanonicalAdapterCallback>{}, String Function(ComponentResourceBinding)? resourceName, void Function(ComponentResourceBinding, Object)? onResourceDrop, String Function(ComponentAsyncValueBinding)? asyncValueName, int? Function(ComponentAsyncValueBinding)? maxBufferedElementsForStream, void Function(ComponentAsyncValueBinding)? onAsyncValueDrop})
   ComponentHostBindingPlan prepareComponent(Component component, {bool validate = true})
   ComponentResourceTable get table
-  final ComponentCanonicalHost canonicalHost
 
 ComponentHostBinding [wasd, component]
 final class ComponentHostBinding
@@ -922,7 +561,6 @@ final class ComponentHostBindingPlan
   List<ComponentValidationError> get validationErrors
   bool get canBind
   bool get canBindWithAdapters
-  final ComponentCanonicalBindingPlan canonicalPlan
   final List<ComponentAsyncValueBinding> asyncValueBindings
   final List<ComponentCanonicalAdapterPlan> adapterPlans
   final List<ComponentHostBindingError> bindingErrors
@@ -977,13 +615,6 @@ final class ComponentLabeledValueType
   final ComponentValueType type
   final String label
 
-ComponentMemoryString [wasd, component]
-final class ComponentMemoryString
-  const ComponentMemoryString({required int pointer, required int canonicalLength, required int byteLength})
-  final int byteLength
-  final int canonicalLength
-  final int pointer
-
 ComponentPrimitiveValueType [wasd, component]
 enum ComponentPrimitiveValueType
   values: boolean, s8, u8, s16, u16, s32, u32, s64, u64, f32, f64, char, string, errorContext
@@ -1020,12 +651,6 @@ final class ComponentResourceBinding
   final bool isAbstract
   final int componentTypeIndex
 
-ComponentResourceBindingSet [wasd, component]
-final class ComponentResourceBindingSet<T extends Object>
-  ComponentCanonicalResourceOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  final ComponentResourceTable table
-  final List<ComponentResourceType<T>> resourceTypes
-
 ComponentResourceDefinition [wasd, component]
 final class ComponentResourceDefinition
   const ComponentResourceDefinition({required int? representationTypeCode, int? destructorFunctionIndex, int? callbackFunctionIndex, bool isAsync = false, bool isAbstract = false})
@@ -1039,21 +664,6 @@ final class ComponentResourceDefinition
 ComponentResourceHandleKind [wasd, component]
 enum ComponentResourceHandleKind
   values: own, borrow
-
-ComponentResourceHost [wasd, component]
-final class ComponentResourceHost
-  ComponentCanonicalResourceOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  ComponentCanonicalResourceProgram bindCanonicalDefinitions(Component component)
-  ComponentResourceBindingSet<T> createResourceBindingSet<T extends Object>(Iterable<ComponentResourceBinding> bindings, {String Function(ComponentResourceBinding)? nameForBinding, void Function(ComponentResourceBinding, T)? onDrop})
-  ComponentResourceHost({ComponentResourceTable? table})
-  ComponentResourceType<T> defineResourceType<T extends Object>(int componentTypeIndex, String name, {void Function(T)? onDrop})
-  ComponentResourceType<T> defineResourceTypeFromComponent<T extends Object>(Component component, int componentTypeIndex, String name, {void Function(T)? onDrop})
-  List<ComponentResourceBinding> componentResourceBindings(Component component)
-  List<ComponentResourceType<T>> defineComponentResourceTypes<T extends Object>(Component component, {String Function(ComponentResourceBinding)? nameForBinding, void Function(ComponentResourceBinding, T)? onDrop})
-  List<ComponentResourceType<T>> defineResourceBindings<T extends Object>(Iterable<ComponentResourceBinding> bindings, {String Function(ComponentResourceBinding)? nameForBinding, void Function(ComponentResourceBinding, T)? onDrop})
-  List<ComponentResourceUse> componentCanonicalResourceUses(Component component, {Iterable<ComponentResourceBinding>? resourceBindings})
-  final ComponentResourceTable table
-  void checkResourceBindingsAvailable(Iterable<ComponentResourceBinding> bindings)
 
 ComponentResourceRepresentation [wasd, component]
 enum ComponentResourceRepresentation
@@ -1115,7 +725,7 @@ abstract interface class ComponentRuntime
   abstract Future<void> dispose()
   abstract Future<void> initialize()
   abstract Future<void> settle()
-  factory ComponentRuntime({required Component component, WasmStore? store, Map<String, FutureOr<Object?> Function(List<Object?>)> imports})
+  factory ComponentRuntime({required Component component, ComponentHost? host, WasmStore? store, Map<String, FutureOr<Object?> Function(List<Object?>)> imports})
 
 ComponentSection [wasd, component]
 final class ComponentSection
@@ -1164,106 +774,6 @@ final class ComponentStream<T>
   int? get maxBufferedElements
   late final ComponentReadableStream<T> readable
   late final ComponentWritableStream<T> writable
-
-ComponentSubtask [wasd, component]
-final class ComponentSubtask
-  ComponentSubtask({String name = 'subtask', ComponentSubtaskState state = ComponentSubtaskState.starting, void Function(ComponentSubtask)? onCancel})
-  ComponentSubtaskState get state
-  Object? get result
-  String get name
-  bool get cancellationRequested
-  bool get hasResult
-  bool get resolveDelivered
-  bool get resolved
-  final ComponentWaitable waitable
-  set onCancel(void Function(ComponentSubtask)? callback)
-  void addCancellationListener(void Function(ComponentSubtask) callback)
-  void cancelBeforeReturned()
-  void cancelBeforeStarted()
-  void markFailed(Object error, StackTrace stackTrace)
-  void markReturned({Object? result, bool hasResult = false})
-  void markStarted()
-
-ComponentSubtaskHost [wasd, component]
-final class ComponentSubtaskHost
-  ComponentCanonicalSubtaskOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  ComponentCanonicalSubtaskProgram bindCanonicalDefinitions(Component component)
-  ComponentSubtaskHost({ComponentResourceTable? table})
-  ComponentWaitable? waitableForHandle(int handle)
-  Future<int> subtaskCancelWhenReady(int subtask, {required bool isAsync})
-  final ComponentResourceTable table
-  int createSubtask({String name = 'subtask', ComponentSubtaskState state = ComponentSubtaskState.starting, void Function(ComponentSubtask)? onCancel})
-  int insertSubtask(ComponentSubtask subtask)
-  int subtaskCancel(int subtask, {required bool isAsync})
-  void subtaskDrop(int subtask)
-
-ComponentSubtaskState [wasd, component]
-enum ComponentSubtaskState
-  values: starting, started, returned, cancelledBeforeStarted, cancelledBeforeReturned
-  bool get isResolved
-  final int code
-
-ComponentTask [wasd, component]
-final class ComponentTask implements ComponentCancellationDelivery, ComponentCanonicalBorrowScope
-  ComponentTask({String name = 'task', ComponentSubtask? subtask, void Function(ComponentTask)? onCancellationRequested})
-  ComponentTaskCancellationState get cancellationState
-  ComponentTaskState get state
-  Future<bool> enter(ComponentBackpressure backpressure)
-  Future<void> get whenCancellationRequested
-  Object? get result
-  String get name
-  bool get cancellationRequested
-  bool get hasResult
-  int get borrowCount
-  void addBorrow()
-  void cancel()
-  void deliverCancellation()
-  void markStarted()
-  void releaseBorrow()
-  void requestCancellation()
-  void returnResult({Object? result, bool hasResult = false})
-
-ComponentTaskCancellationState [wasd, component]
-enum ComponentTaskCancellationState
-  values: none, pending, delivered
-
-ComponentTaskHost [wasd, component]
-final class ComponentTaskHost
-  ComponentCanonicalTaskOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition, {List<ComponentTypeDefinition> typeDefinitions = const [], ComponentTypeScope? typeScope})
-  ComponentCanonicalTaskProgram bindCanonicalDefinitions(Component component)
-  ComponentTask createTask({String name = 'task', ComponentSubtask? subtask})
-  ComponentTask? get currentTask
-  ComponentTaskHost({ComponentWaitableHost? waitableHost})
-  Future<T> runWithTaskAsync<T>(ComponentTask task, Future<T> Function() callback)
-  T runWithTask<T>(ComponentTask task, T Function() callback)
-  void taskCancel()
-  void taskReturn({Object? result, bool hasResult = false})
-
-ComponentTaskState [wasd, component]
-enum ComponentTaskState
-  values: created, started, returned, cancelled
-  bool get isResolved
-
-ComponentThread [wasd, component]
-final class ComponentThread
-  String get name
-  final ComponentContext context
-  final int index
-
-ComponentThreadHost [wasd, component]
-final class ComponentThreadHost
-  ComponentCanonicalThreadOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  ComponentCanonicalThreadProgram bindCanonicalDefinitions(Component component)
-  ComponentThread createThread({String name = 'thread', ComponentContext? context})
-  ComponentThread get currentThread
-  ComponentThreadHost({ComponentContextHost? contextHost, ComponentWaitableHost? waitableHost, int availableParallelism = 1})
-  Future<T> runWithThreadAsync<T>(ComponentThread thread, Future<T> Function() callback)
-  Future<int> threadYield({bool cancellable = false})
-  T runWithThread<T>(ComponentThread thread, T Function() callback)
-  final ComponentContextHost contextHost
-  int get threadCount
-  int threadAvailableParallelism()
-  int threadIndex()
 
 ComponentTypeDeclaration [wasd, component]
 final class ComponentTypeDeclaration
@@ -1373,82 +883,6 @@ final class ComponentVariantCase
   const ComponentVariantCase({required String label, ComponentValueType? type})
   final ComponentValueType? type
   final String label
-
-ComponentWaitable [wasd, component]
-final class ComponentWaitable
-  ComponentWaitable(String name)
-  ComponentWaitableEvent takePendingEvent()
-  ComponentWaitableEvent? cancelCopy({required bool asynchronous, required void Function() requestCancel, required void Function() cancel})
-  Future<ComponentWaitableEvent> cancelCopyWhenReady({required void Function() requestCancel, required void Function() cancel})
-  Future<ComponentWaitableEvent> waitForPendingEvent()
-  Future<T> withSyncWaiter<T>(Future<T> Function() callback)
-  String get name
-  bool get hasActiveCopy
-  bool get hasPendingEvent
-  bool get hasSyncWaiter
-  bool get inWaitableSet
-  void beginCopy()
-  void dispose()
-  void drop()
-  void finishCopy({required bool dropped})
-  void join(ComponentWaitableSet? set)
-  void requireDroppable()
-  void setPendingEvent(ComponentWaitableEvent Function() event)
-
-ComponentWaitableEvent [wasd, component]
-final class ComponentWaitableEvent
-  bool get isNone
-  const ComponentWaitableEvent({required ComponentWaitableEventCode code, int payload1 = 0, int payload2 = 0})
-  final ComponentWaitableEventCode code
-  final int payload1
-  final int payload2
-  static const ComponentWaitableEvent none
-  static const ComponentWaitableEvent taskCancelled
-  void writePayloadToMemory(Memory memory, int pointer)
-
-ComponentWaitableEventCode [wasd, component]
-enum ComponentWaitableEventCode
-  values: none, subtask, streamRead, streamWrite, futureRead, futureWrite, taskCancelled
-  final int value
-
-ComponentWaitableHost [wasd, component]
-final class ComponentWaitableHost
-  ComponentCanonicalWaitableOperation bindCanonicalDefinition(ComponentCanonicalDefinition definition)
-  ComponentCanonicalWaitableProgram bindCanonicalDefinitions(Component component)
-  ComponentWaitableHost({ComponentResourceTable? table, Iterable<ComponentWaitableResolver> waitableResolvers = const []})
-  Future<ComponentWaitableEvent> waitableSetWait(int waitableSet, {bool cancellable = false})
-  Future<T> runWithTaskAsync<T>(Object task, Future<T> Function() callback)
-  Future<int> waitableSetWaitToMemory(int waitableSet, Memory memory, int pointer, {bool cancellable = false})
-  T runWithTask<T>(Object task, T Function() callback)
-  bool deliverTaskCancellation()
-  bool get hasPendingTaskCancellation
-  final ComponentResourceTable table
-  int createWaitable(String name)
-  int insertWaitable(ComponentWaitable waitable)
-  int waitableSetNew()
-  int waitableSetPollToMemory(int waitableSet, Memory memory, int pointer, {bool cancellable = false})
-  void addWaitableResolver(ComponentWaitableResolver resolver)
-  void dropWaitable(int waitable)
-  void releaseTask(Object task)
-  void requestTaskCancellation([Object? task])
-  void waitableJoin(int waitable, int waitableSet)
-  void waitableSetDrop(int waitableSet)
-
-ComponentWaitableResolver [wasd, component]
-typedef ComponentWaitableResolver = ComponentWaitable? Function(int)
-
-ComponentWaitableSet [wasd, component]
-final class ComponentWaitableSet
-  ComponentWaitableEvent poll()
-  ComponentWaitableSet(String name)
-  Future<ComponentWaitableEvent> wait()
-  Future<ComponentWaitableEvent> waitUntil(Future<ComponentWaitableEvent> interrupt)
-  String get name
-  bool get hasPendingEvent
-  bool get isEmpty
-  int get length
-  void dispose()
-  void requireDroppable()
 
 ComponentWritableFuture [wasd, component]
 final class ComponentWritableFuture<T>
@@ -3176,38 +2610,8 @@ WitWorldItemDirection [wasd, component]
 enum WitWorldItemDirection
   values: import, export, include
 
-checkComponentCanonicalStringRecordRange [wasd, component]
-void checkComponentCanonicalStringRecordRange(Memory memory, int pointer, int elementCount)
-
-componentAsyncBlocked [wasd, component]
-const int componentAsyncBlocked
-
-componentAsyncValueTypeIndex [wasd, component]
-int? componentAsyncValueTypeIndex(Component component, int sourceTypeIndex, List<ComponentTypeDefinition> sourceDefinitions, {ComponentTypeScope? sourceTypeScope})
-
 componentCanonicalAdapterPlans [wasd, component]
 List<ComponentCanonicalAdapterPlan> componentCanonicalAdapterPlans(Component component, {Iterable<ComponentResourceUse>? resourceUses})
-
-componentCanonicalFlatLayout [wasd, component]
-ComponentCanonicalAdapterFlatValuePlan? componentCanonicalFlatLayout(ComponentValueType type, List<ComponentTypeDefinition> definitions, {ComponentTypeScope? typeScope})
-
-componentContextSlotCount [wasd, component]
-const int componentContextSlotCount
-
-componentSubtaskBlocked [wasd, component]
-const int componentSubtaskBlocked
-
-isComponentUnicodeScalar [wasd, component]
-bool isComponentUnicodeScalar(int value)
-
-readComponentCanonicalString [wasd, component]
-String readComponentCanonicalString(Memory memory, int pointer, int canonicalLength, ComponentCanonicalStringEncoding encoding)
-
-readComponentCanonicalStringRecord [wasd, component]
-String readComponentCanonicalStringRecord(Memory memory, int pointer, ComponentCanonicalStringEncoding encoding)
-
-singleComponentUnicodeScalar [wasd, component]
-int? singleComponentUnicodeScalar(Object? value)
 
 witAdapterBindingErrors [wasd, component]
 List<WitAdapterBindingError> witAdapterBindingErrors(List<WitFunctionBinding> functions)
@@ -3217,9 +2621,3 @@ witWorldBindings [wasd, component]
 
 witWorldFunctions [wasd, component]
 List<WitFunctionBinding> witWorldFunctions(WitDocument document, WitWorld world, {WitTargetResolver? resolveTarget, Set<String>? visiting, String Function(String)? qualifyInterfaceName})
-
-writeComponentCanonicalString [wasd, component]
-ComponentMemoryString writeComponentCanonicalString(Memory memory, ComponentCanonicalRealloc realloc, String value, ComponentCanonicalStringEncoding encoding)
-
-writeComponentMemoryStringRecord [wasd, component]
-void writeComponentMemoryStringRecord(Memory memory, int pointer, ComponentMemoryString result)

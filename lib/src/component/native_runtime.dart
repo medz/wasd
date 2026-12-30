@@ -54,8 +54,10 @@ abstract interface class ComponentRuntime {
   /// [imports] binds a function name or an `interface.function` key to a
   /// synchronous or asynchronous callback. A Core start must be synchronous
   /// and cannot invoke these callbacks. All nested Core modules use [store].
+  /// Supply [host] to configure resource limits or control backpressure.
   factory ComponentRuntime({
     required Component component,
+    ComponentHost? host,
     WasmStore? store,
     Map<String, FutureOr<Object?> Function(List<Object?>)> imports,
   }) = LinkedComponent;

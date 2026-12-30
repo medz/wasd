@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import '../component/async_values.dart';
-import '../component/canonical_host.dart';
 import '../component/host.dart';
 import '../component/resource_table.dart';
 import '../wasm/instance.dart';
@@ -328,8 +327,5 @@ String _wasiVersionLabel(WASIVersion version) => switch (version) {
   WASIVersion.preview3 => 'WASI 0.3 / Preview3',
 };
 
-ComponentHost _componentHost(int? maxHandles) => ComponentHost(
-  canonicalHost: ComponentCanonicalHost(
-    table: ComponentResourceTable(maxHandles: maxHandles),
-  ),
-);
+ComponentHost _componentHost(int? maxHandles) =>
+    ComponentHost(table: ComponentResourceTable(maxHandles: maxHandles));

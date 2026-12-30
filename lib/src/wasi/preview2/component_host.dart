@@ -1,6 +1,5 @@
 import '../../component/adapter_host.dart';
 import '../../component/async_host.dart';
-import '../../component/canonical_host.dart';
 import '../../component/host.dart';
 import '../../component/resource_host.dart';
 import '../../component/resource_table.dart';
@@ -431,12 +430,7 @@ ComponentHost _resolvePreview2ComponentHost({
   ];
   _requireIdenticalHosts(tableHosts, 'component resource table');
   final table = tableHosts.isEmpty ? null : tableHosts.first.value;
-  if (componentHost != null) {
-    return componentHost;
-  }
-  return table == null
-      ? ComponentHost()
-      : ComponentHost(canonicalHost: ComponentCanonicalHost(table: table));
+  return componentHost ?? ComponentHost(table: table);
 }
 
 typedef _NamedHost<T extends Object> = ({String name, T value});

@@ -1,7 +1,6 @@
 import '../../component/adapter_host.dart';
 import '../../component/async_host.dart';
 import '../../component/async_values.dart';
-import '../../component/canonical_host.dart';
 import '../../component/host.dart';
 import '../../component/resource_host.dart';
 import '../../component/resource_table.dart';
@@ -428,15 +427,8 @@ ComponentHost _resolvePreview3ComponentHost({
       }
     }
   }
-  if (resolvedComponentHost != null) {
-    return resolvedComponentHost;
-  }
-  if (tables.isEmpty) {
-    return ComponentHost();
-  }
-  return ComponentHost(
-    canonicalHost: ComponentCanonicalHost(table: tables.first.table),
-  );
+  return resolvedComponentHost ??
+      ComponentHost(table: tables.firstOrNull?.table);
 }
 
 /// Internal standard-contract access to this host's resource identities.

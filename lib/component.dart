@@ -1,5 +1,52 @@
-export 'src/component/native_runtime.dart'
-    show ComponentExecutionException, ComponentRuntime;
+export 'src/component/adapter_host.dart'
+    show
+        ComponentCanonicalAdapterCallback,
+        ComponentCanonicalAdapterOperation,
+        ComponentCanonicalAdapterProgram,
+        ComponentCanonicalAsyncLowerCall;
+export 'src/component/adapter_plan.dart'
+    show
+        ComponentCanonicalAdapterFlatCasePlan,
+        ComponentCanonicalAdapterFlatFieldPlan,
+        ComponentCanonicalAdapterFlatType,
+        ComponentCanonicalAdapterFlatValueKind,
+        ComponentCanonicalAdapterFlatValuePlan,
+        ComponentCanonicalAdapterPlan,
+        ComponentCanonicalAdapterValuePlan,
+        componentCanonicalAdapterPlans;
+export 'src/component/async_host.dart'
+    show
+        ComponentAsyncValueBinding,
+        ComponentAsyncValueBindingKind,
+        ComponentAsyncValueMemoryLayout;
+export 'src/component/async_values.dart'
+    show
+        ComponentAsyncEndpointFailure,
+        ComponentAsyncEndpointStateError,
+        ComponentFuture,
+        ComponentReadableFuture,
+        ComponentReadableStream,
+        ComponentStream,
+        ComponentWritableFuture,
+        ComponentWritableStream;
+export 'src/component/backpressure.dart' show ComponentBackpressure;
+export 'src/component/canonical_host.dart'
+    show
+        ComponentCanonicalCapabilityArea,
+        ComponentCanonicalHostAdapterException,
+        ComponentCanonicalHostUnsupportedDefinition,
+        ComponentCanonicalHostUnsupportedException,
+        ComponentCanonicalHostValidationException,
+        ComponentCanonicalKindCapability,
+        ComponentCanonicalOperation,
+        ComponentCanonicalProgram;
+export 'src/component/host.dart'
+    show
+        ComponentHost,
+        ComponentHostBinding,
+        ComponentHostBindingError,
+        ComponentHostBindingException,
+        ComponentHostBindingPlan;
 export 'src/component/model.dart'
     show
         Component,
@@ -11,7 +58,6 @@ export 'src/component/model.dart'
         ComponentCanonicalOption,
         ComponentCanonicalOptionKind,
         ComponentCanonicalResult,
-        ComponentSignature,
         ComponentCoreExternDescriptor,
         ComponentCoreInlineExport,
         ComponentCoreInstance,
@@ -43,6 +89,7 @@ export 'src/component/model.dart'
         ComponentPrimitiveValueType,
         ComponentResourceDefinition,
         ComponentSection,
+        ComponentSignature,
         ComponentSort,
         ComponentSortIndex,
         ComponentSortKind,
@@ -61,94 +108,12 @@ export 'src/component/model.dart'
         ComponentValueType,
         ComponentValueTypeKind,
         ComponentVariantCase;
-export 'src/component/adapter_host.dart'
-    show
-        ComponentCanonicalAdapterCallback,
-        ComponentCanonicalAdapterHost,
-        ComponentCanonicalAdapterOperation,
-        ComponentCanonicalAdapterProgram,
-        ComponentCanonicalAsyncLowerCall,
-        ComponentCanonicalBorrowHandleLowerer,
-        ComponentCanonicalBorrowLowering,
-        ComponentCanonicalBorrowLoweringFactory;
-export 'src/component/adapter_plan.dart'
-    show
-        ComponentCanonicalAdapterFlatCasePlan,
-        ComponentCanonicalAdapterFlatFieldPlan,
-        ComponentCanonicalAdapterFlatType,
-        ComponentCanonicalAdapterFlatValueKind,
-        ComponentCanonicalAdapterFlatValuePlan,
-        ComponentCanonicalAdapterPlan,
-        ComponentCanonicalAdapterValuePlan,
-        componentCanonicalAdapterPlans,
-        componentCanonicalFlatLayout;
-export 'src/component/async_host.dart'
-    show
-        ComponentAsyncCopyResult,
-        ComponentAsyncCopyStatus,
-        ComponentAsyncEndpointHandles,
-        ComponentAsyncHost,
-        ComponentAsyncValueBinding,
-        ComponentAsyncValueBindingKind,
-        ComponentAsyncValueBindingSet,
-        ComponentAsyncValueMemoryLayout,
-        ComponentCanonicalAsyncHandleProgram,
-        ComponentCanonicalAsyncOperation,
-        ComponentCanonicalAsyncProgram,
-        componentAsyncBlocked,
-        componentAsyncValueTypeIndex;
-export 'src/component/async_values.dart'
-    show
-        ComponentAsyncEndpointFailure,
-        ComponentAsyncEndpointStateError,
-        ComponentFuture,
-        ComponentReadableFuture,
-        ComponentReadableStream,
-        ComponentStream,
-        ComponentWritableFuture,
-        ComponentWritableStream;
-export 'src/component/backpressure.dart' show ComponentBackpressure;
-export 'src/component/canonical_host.dart'
-    show
-        ComponentCanonicalBindingPlan,
-        ComponentCanonicalCapabilityArea,
-        ComponentCanonicalHost,
-        ComponentCanonicalHostAdapterException,
-        ComponentCanonicalHostUnsupportedDefinition,
-        ComponentCanonicalHostUnsupportedException,
-        ComponentCanonicalHostValidationException,
-        ComponentCanonicalKindCapability,
-        ComponentCanonicalOperation,
-        ComponentCanonicalProgram;
-export 'src/component/context.dart'
-    show
-        ComponentCanonicalContextOperation,
-        ComponentCanonicalContextProgram,
-        ComponentContext,
-        ComponentContextHost,
-        componentContextSlotCount;
-export 'src/component/current.dart' show ComponentCurrent;
-export 'src/component/error_context.dart'
-    show
-        ComponentCanonicalErrorContextOperation,
-        ComponentCanonicalErrorContextProgram,
-        ComponentErrorContext,
-        ComponentErrorContextHost;
-export 'src/component/host.dart'
-    show
-        ComponentHost,
-        ComponentHostBinding,
-        ComponentHostBindingError,
-        ComponentHostBindingException,
-        ComponentHostBindingPlan;
+export 'src/component/native_runtime.dart'
+    show ComponentExecutionException, ComponentRuntime;
 export 'src/component/resource_host.dart'
     show
-        ComponentCanonicalResourceOperation,
-        ComponentCanonicalResourceProgram,
         ComponentResourceBinding,
-        ComponentResourceBindingSet,
         ComponentResourceHandleKind,
-        ComponentResourceHost,
         ComponentResourceRepresentation,
         ComponentResourceUse;
 export 'src/component/resource_table.dart'
@@ -159,52 +124,9 @@ export 'src/component/resource_table.dart'
         ComponentResourceTable,
         ComponentResourceType;
 export 'src/component/string_memory.dart'
-    show
-        ComponentCanonicalRealloc,
-        ComponentCanonicalStringEncoding,
-        ComponentMemoryString,
-        checkComponentCanonicalStringRecordRange,
-        readComponentCanonicalString,
-        readComponentCanonicalStringRecord,
-        writeComponentCanonicalString,
-        writeComponentMemoryStringRecord;
-export 'src/component/subtask.dart'
-    show
-        ComponentCanonicalSubtaskOperation,
-        ComponentCanonicalSubtaskProgram,
-        ComponentSubtask,
-        ComponentSubtaskHost,
-        ComponentSubtaskState,
-        componentSubtaskBlocked;
-export 'src/component/task.dart'
-    show
-        ComponentCanonicalTaskOperation,
-        ComponentCanonicalTaskProgram,
-        ComponentTask,
-        ComponentTaskCancellationState,
-        ComponentTaskHost,
-        ComponentTaskState;
-export 'src/component/thread.dart'
-    show
-        ComponentCanonicalThreadOperation,
-        ComponentCanonicalThreadProgram,
-        ComponentThread,
-        ComponentThreadHost;
-export 'src/component/unicode_scalar.dart'
-    show isComponentUnicodeScalar, singleComponentUnicodeScalar;
+    show ComponentCanonicalRealloc, ComponentCanonicalStringEncoding;
 export 'src/component/value_memory.dart'
     show ComponentCanonicalValueMemoryCodec;
-export 'src/component/waitable_set.dart'
-    show
-        ComponentCancellationDelivery,
-        ComponentCanonicalWaitableOperation,
-        ComponentCanonicalWaitableProgram,
-        ComponentWaitable,
-        ComponentWaitableEvent,
-        ComponentWaitableEventCode,
-        ComponentWaitableHost,
-        ComponentWaitableResolver,
-        ComponentWaitableSet;
 export 'src/component/wit_adapter.dart'
     show
         WitAdapterBindingError,

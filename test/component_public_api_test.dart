@@ -14,11 +14,15 @@ void main() {
       'AQsKAQAEY2FsbAEBAA==',
     );
     final store = WasmStore(fuel: 4);
+    final table = ComponentResourceTable(maxHandles: 1);
+    final host = ComponentHost(table: table);
+    expect(host.table, same(table));
     final component = Component.decode(bytes);
     expect(component.coreModuleCount, 1);
     final Module module = component.coreModuleAt(0);
     expect(Module.exports(module).single.name, 'call');
     final runtime = ComponentRuntime(
+      host: host,
       store: store,
       component: component,
       imports: {'source': (_) async => 41},
@@ -30,5 +34,6 @@ void main() {
     } finally {
       await runtime.dispose();
     }
+    expect(table.activeCount, 0);
   });
 }

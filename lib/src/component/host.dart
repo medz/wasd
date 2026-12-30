@@ -2,6 +2,7 @@ import 'model.dart';
 import 'adapter_host.dart';
 import 'adapter_plan.dart';
 import 'async_host.dart';
+import 'backpressure.dart';
 import 'canonical_host.dart';
 import 'resource_host.dart';
 import 'resource_table.dart';
@@ -11,47 +12,56 @@ import 'resource_table.dart';
 /// This adapter coordinates decoded component validation, resource type
 /// binding, and canonical builtin binding.
 final class ComponentHost {
-  /// Creates a component host over [canonicalHost] or a new shared host.
-  ComponentHost({ComponentCanonicalHost? canonicalHost})
-    : canonicalHost = canonicalHost ?? ComponentCanonicalHost();
+  /// Creates a host with a caller-supplied resource budget or a new table.
+  ComponentHost({ComponentResourceTable? table})
+    : _canonicalHost = ComponentCanonicalHost(table: table);
 
-  /// Shared canonical host used by this component adapter.
-  final ComponentCanonicalHost canonicalHost;
+  final ComponentCanonicalHost _canonicalHost;
+
+  /// Controls admission of asynchronous guest tasks.
+  ComponentBackpressure get backpressure =>
+      _canonicalHost.asyncHost.backpressure;
 
   /// Shared resource table used by all component hosts.
-  ComponentResourceTable get table => canonicalHost.table;
+  ComponentResourceTable get table => _canonicalHost.table;
 
   /// Prepares a decoded component for host binding without side effects.
   ComponentHostBindingPlan prepareComponent(
     Component component, {
     bool validate = true,
   }) {
-    final canonicalPlan = canonicalHost.prepareComponent(
+    final canonicalPlan = _canonicalHost.prepareComponent(
       component,
       validate: validate,
     );
-    final resourceBindings = canonicalPlan.validationErrors.isEmpty
-        ? canonicalHost.resourceHost.componentResourceBindings(component)
-        : const <ComponentResourceBinding>[];
-    final resourceUses = canonicalPlan.validationErrors.isEmpty
-        ? canonicalHost.resourceHost.componentCanonicalResourceUses(
-            component,
-            resourceBindings: resourceBindings,
-          )
-        : const <ComponentResourceUse>[];
-    final adapterPlans = canonicalPlan.validationErrors.isEmpty
-        ? componentCanonicalAdapterPlans(component, resourceUses: resourceUses)
-        : const <ComponentCanonicalAdapterPlan>[];
-    final asyncValueBindings = canonicalPlan.validationErrors.isEmpty
-        ? canonicalHost.asyncHost.componentAsyncValueBindings(component)
-        : const <ComponentAsyncValueBinding>[];
-    final bindingErrors = canonicalPlan.validationErrors.isEmpty
-        ? _componentHostBindingErrors(
-            canonicalPlan.canonicalDefinitions,
-            adapterPlans,
-            asyncValueBindings,
-          )
-        : const <ComponentHostBindingError>[];
+    if (canonicalPlan.validationErrors.isNotEmpty) {
+      return ComponentHostBindingPlan._(
+        host: this,
+        canonicalPlan: canonicalPlan,
+        resourceBindings: const [],
+        resourceUses: const [],
+        adapterPlans: const [],
+        asyncValueBindings: const [],
+        bindingErrors: const [],
+      );
+    }
+    final resources = _canonicalHost.resourceHost;
+    final resourceBindings = resources.componentResourceBindings(component);
+    final resourceUses = resources.componentCanonicalResourceUses(
+      component,
+      resourceBindings: resourceBindings,
+    );
+    final adapterPlans = componentCanonicalAdapterPlans(
+      component,
+      resourceUses: resourceUses,
+    );
+    final asyncValueBindings = _canonicalHost.asyncHost
+        .componentAsyncValueBindings(component);
+    final bindingErrors = _componentHostBindingErrors(
+      canonicalPlan.canonicalDefinitions,
+      adapterPlans,
+      asyncValueBindings,
+    );
     return ComponentHostBindingPlan._(
       host: this,
       canonicalPlan: canonicalPlan,
@@ -91,17 +101,24 @@ final class ComponentHost {
   }
 }
 
+/// The executor owns canonical scheduler access.
+extension ComponentHostExecution on ComponentHost {
+  /// Canonical builtins for this instance.
+  ComponentCanonicalHost get canonicalHost => _canonicalHost;
+}
+
 /// Prepared component host binding report.
 final class ComponentHostBindingPlan {
   ComponentHostBindingPlan._({
     required ComponentHost host,
-    required this.canonicalPlan,
+    required ComponentCanonicalBindingPlan canonicalPlan,
     required this.resourceBindings,
     required this.resourceUses,
     required this.adapterPlans,
     required this.asyncValueBindings,
     required this.bindingErrors,
-  }) : _host = host;
+  }) : _host = host,
+       _canonicalPlan = canonicalPlan;
 
   final ComponentHost _host;
   bool _isBound = false;
@@ -110,8 +127,7 @@ final class ComponentHostBindingPlan {
   ComponentAsyncEndpointBindings Function(ComponentAsyncEndpointBindings)?
   _runtimeBindings;
 
-  /// Prepared canonical binding plan for the same component.
-  final ComponentCanonicalBindingPlan canonicalPlan;
+  final ComponentCanonicalBindingPlan _canonicalPlan;
 
   /// Component resource bindings captured before host binding.
   final List<ComponentResourceBinding> resourceBindings;
@@ -130,14 +146,14 @@ final class ComponentHostBindingPlan {
 
   /// Component validation errors that must be fixed before binding.
   List<ComponentValidationError> get validationErrors =>
-      canonicalPlan.validationErrors;
+      _canonicalPlan.validationErrors;
 
   /// Unsupported canonical definitions that this host cannot bind.
   List<ComponentCanonicalHostUnsupportedDefinition>
-  get unsupportedDefinitions => canonicalPlan.unsupportedDefinitions;
+  get unsupportedDefinitions => _canonicalPlan.unsupportedDefinitions;
 
   /// Whether [bind] can build a component host binding without throwing.
-  bool get canBind => canonicalPlan.canBind && bindingErrors.isEmpty;
+  bool get canBind => _canonicalPlan.canBind && bindingErrors.isEmpty;
 
   /// Whether [bind] can build when executable adapter callbacks are supplied.
   bool get canBindWithAdapters =>
@@ -155,7 +171,7 @@ final class ComponentHostBindingPlan {
     if (validationErrors.isNotEmpty) {
       throw ComponentCanonicalHostValidationException(validationErrors);
     }
-    return _host.canonicalHost.adapterHost.bindCanonicalAdapterPlans(
+    return _host._canonicalHost.adapterHost.bindCanonicalAdapterPlans(
       adapterPlans,
       asyncValueBindingSet: _instanceAsyncBindings,
       endpointBindings: _runtimeEndpointBindings,
@@ -195,9 +211,9 @@ final class ComponentHostBindingPlan {
       throw StateError('Component host binding plan was already bound.');
     }
     _isBound = true;
-    final asyncHost = _host.canonicalHost.asyncHost;
+    final asyncHost = _host._canonicalHost.asyncHost;
     if (instanceLocalAsyncValues && asyncValueBindings.isNotEmpty) {
-      _host.canonicalHost.adapterHost.checkAdapterCallbacks(
+      _host._canonicalHost.adapterHost.checkAdapterCallbacks(
         adapterPlans,
         coreFunctions: coreFunctions,
         componentFunctions: componentFunctions,
@@ -215,7 +231,7 @@ final class ComponentHostBindingPlan {
     final endpointBindings = _runtimeBindings?.call(
       asyncValueBindingSet ?? asyncHost,
     );
-    final adapterProgram = _host.canonicalHost.adapterHost
+    final adapterProgram = _host._canonicalHost.adapterHost
         .bindCanonicalAdapterPlans(
           adapterPlans,
           asyncValueBindingSet: asyncValueBindingSet,
@@ -226,7 +242,7 @@ final class ComponentHostBindingPlan {
     if (!instanceLocalAsyncValues) {
       asyncHost.checkAsyncValueBindingsAvailable(asyncValueBindings);
     }
-    final resourceBindingSet = _host.canonicalHost.resourceHost
+    final resourceBindingSet = _host._canonicalHost.resourceHost
         .createResourceBindingSet<Object>(
           resourceBindings,
           nameForBinding: resourceName,
@@ -240,7 +256,7 @@ final class ComponentHostBindingPlan {
         onDrop: onAsyncValueDrop,
       );
     }
-    final program = canonicalPlan.bindWithAdapterOperations(
+    final program = _canonicalPlan.bindWithAdapterOperations(
       adapterProgram.operations,
       resourceBindingSet: resourceBindingSet,
       asyncValueBindingSet: asyncValueBindingSet,
@@ -336,8 +352,8 @@ extension ComponentCanonicalHostPlanBindings on ComponentHostBindingPlan {
   ComponentHostBindingPlan withScheduler(
     Object? Function(int, List<Object?>) invoke,
   ) {
-    final plan = canonicalPlan.withScheduler(invoke);
-    if (identical(plan, canonicalPlan)) return this;
+    final plan = _canonicalPlan.withScheduler(invoke);
+    if (identical(plan, _canonicalPlan)) return this;
     return ComponentHostBindingPlan._(
       host: _host,
       canonicalPlan: plan,
