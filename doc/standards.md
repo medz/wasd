@@ -187,11 +187,12 @@ reproduce both AOT reports.
 
 ## WASI host operations
 
-Each native CI job matches the VM's line coverage to the first executable
-statement or expression in each import callback. The report records the source
-location, hit count and implementation key. A missing binding, an unrecognized
-implementation or an unexecuted callback fails the check. Reuse of an older
-version's coverage requires the two imports to point to the identical callback.
+Each Linux and macOS job runs the [named behavior tests](../tool/wasi_host_checks.json)
+in isolation. Each run selects one exact test name and file. Its VM coverage
+must reach the first executable statement or expression of every callback
+assigned to that test. An unrelated test cannot supply the missing hits.
+A version alias may reuse a check only when both imports refer to the same
+callback object.
 
 | Contract | Host operations | Scope |
 | --- | ---: | --- |
@@ -199,25 +200,20 @@ version's coverage requires the two imports to point to the identical callback.
 | 0.2.12 | 176 | 175 stable imports and optional `send-informational`. `run` and `incoming-handler.handle` are guest exports |
 | 0.3.0, 0.3.1 and 0.3.2 | 126 each | Six packages including HTTP handler and client imports. `run` is a guest export |
 
-The 600 versioned entries share 311 callback bodies. The
-[behavior checks](../tool/wasi_host_checks.json) map each import to an
-expected result and a named test. CI requires that test to pass on the VM
-in the same run. Skipped tests, missing mappings and stale entries fail the
-check. Each report entry includes the test file, line and name. Compare
-`tested_import` with the operation key to see which checks use a shared
-callback.
+The 600 versioned entries share 311 callback bodies. The report records
+the test file, line, name, expected outcome and callback hits for each
+operation. Compare `tested_import` with the operation key to identify shared
+checks. The command fails on a missing, ambiguous, skipped or failed test,
+an unused mapping, an unbound import or a callback the named test never
+invoked.
 
-The mappings are reviewed by hand. Line coverage measures callback execution
-across the suite, without tracing individual assertions. Some cases exercise
-error results or injected adapters. Guest execution and native transport
-have separate checks. See the [capability table](../README.md#component-host-permissions)
+Coverage identifies the code reached by a test. Review the assertions for
+the outcome, including error cases and injected adapters. Guest execution
+and native transports have separate checks. See [host permissions](../README.md#component-host-permissions)
 for the default grants.
 
 ```sh
-dart test --exclude-tags=doom --coverage-path=build/host.lcov \
-  --file-reporter=json:build/host-tests.jsonl
-dart run tool/wasi_host_coverage.dart build/host.lcov \
-  build/host-tests.jsonl build/wasi-operations.json
+dart run tool/wasi_host_coverage.dart build/wasi-operations.json
 ```
 
 The `windows-host` job runs the Windows filesystem, HTTP and socket adapters,

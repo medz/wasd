@@ -4,11 +4,29 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
+import '../tool/wasi_host_coverage.dart' as coverage;
 import '../tool/wasi_testsuite_preview1_gate.dart' as gate;
 
 import 'support/wasm_fixtures.dart';
 
 void main() {
+  test('host coverage cannot credit another test in the same run', () {
+    const path = 'test/wasi_test.dart';
+    const name = 'checks the host';
+    final events = [
+      '{"type":"suite","suite":{"id":0,"platform":"vm","path":"test/wasi_test.dart"}}',
+      '{"type":"testStart","test":{"id":1,"suiteID":0,"name":"checks the host","line":32}}',
+      '{"type":"testDone","testID":1,"result":"success","hidden":false,"skipped":false}',
+      '{"type":"done","success":true}',
+    ];
+    expect(coverage.hostTestLine(events, path, name), 32);
+    events.insertAll(3, [
+      '{"type":"testStart","test":{"id":2,"suiteID":0,"name":"also checks the host","line":41}}',
+      '{"type":"testDone","testID":2,"result":"success","hidden":false,"skipped":false}',
+    ]);
+    expect(() => coverage.hostTestLine(events, path, name), throwsStateError);
+  });
+
   test('Preview1 native runner keeps a single path and literal argv', () async {
     if (Platform.isWindows) {
       markTestSkipped('native gate targets Linux and macOS');

@@ -265,6 +265,12 @@
         "wasi:io/poll@0.2.0": ["pollable.ready", "pollable.block", "poll"]
       }
     },
+    "fixed WASI component host versions Preview2 filesystem preserves descriptor flags and follows symlinks only when requested": {
+      "expected": "Read-only and write-only descriptors report their own flags and reject the opposite operation.",
+      "calls": {
+        "wasi:filesystem/types@0.2.0": ["descriptor.get-flags"]
+      }
+    },
     "fixed WASI component host versions Preview2 expands and binds standard WASI filesystem imports": {
       "expected": "Preopens expose directory entries and file metadata. Reads and writes agree with byte offsets, advice and sync return success, and errors map to read-only.",
       "calls": {
@@ -273,7 +279,6 @@
           "descriptor.write-via-stream",
           "descriptor.advise",
           "descriptor.sync-data",
-          "descriptor.get-flags",
           "descriptor.get-type",
           "descriptor.read",
           "descriptor.write",

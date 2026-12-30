@@ -20,16 +20,15 @@ const _packages = [
   'sockets',
 ];
 
-void main(List<String> args) {
-  if (args.length < 2 || args.length > 3) {
+Future<void> main(List<String> args) async {
+  if (args.length > 1) {
     stderr.writeln(
-      'Usage: dart run tool/wasi_host_coverage.dart input.lcov tests.jsonl [output.json]',
+      'Usage: dart run tool/wasi_host_coverage.dart [output.json]',
     );
     exitCode = 64;
     return;
   }
-
-  final report = _HostReport(_readHits(File(args.first)));
+  final report = _HostReport();
   final p1 = WASI.preview1().imports['wasi_snapshot_preview1']!;
   if (p1.length != 46) {
     report.missing.add('Preview1: unexpected operation count ${p1.length}');
@@ -48,23 +47,22 @@ void main(List<String> args) {
     p2.close(force: true);
     p3.close(force: true);
   }
-  report.checkBehaviors(File(args[1]));
+  await report.checkBehaviors();
   final total = report.implementations.length;
-  final covered = report.implementations
-      .where((entry) => (report.hits[entry] ?? 0) > 0)
-      .length;
+  final covered = report.executed.length;
   stdout.writeln('$covered/$total distinct callback bodies executed');
   stdout.writeln(
     '${report.direct + report.shared}/${report.operations.length} imports '
     'checked by ${report.tests} passing tests '
     '(${report.direct} direct, ${report.shared} shared)',
   );
-  if (args.length == 3) {
+  if (args.isNotEmpty) {
     final output = File(args.last);
     output.parent.createSync(recursive: true);
     final result = {
       'runtime': 'Dart VM',
       'platform': Platform.operatingSystem,
+      'coverage': 'isolated-test',
       'distinct_callbacks': total,
       'executed_callbacks': covered,
       'passing_tests': report.tests,
@@ -86,7 +84,7 @@ void main(List<String> args) {
 
 typedef _Location = ({String path, int line});
 
-Map<_Location, int> _readHits(File input) {
+Map<_Location, int> _readHits(File input, Set<_Location> callbacks) {
   final hits = <_Location, int>{};
   String? path;
   for (final line in input.readAsLinesSync()) {
@@ -95,63 +93,64 @@ Map<_Location, int> _readHits(File input) {
     } else if (line.startsWith('DA:') && path != null) {
       final fields = line.substring(3).split(',');
       final location = (path: path, line: int.parse(fields.first));
-      hits[location] = (hits[location] ?? 0) + int.parse(fields[1]);
+      if (callbacks.contains(location)) hits[location] = int.parse(fields[1]);
     }
   }
   return hits;
 }
 
-typedef _Test = ({String path, String name});
-typedef _Check = ({_Test test, int? line, String expected});
-
-Map<_Test, int> _passedTests(File events) {
-  final suites = <int, String>{};
-  final started = <int, (_Test, int)>{};
-  final passed = <_Test, int>{};
+/// Returns the source line only for an isolated, successful VM test run.
+int hostTestLine(Iterable<String> events, String path, String name) {
+  int? suite;
+  int? test;
+  int? source;
+  var passed = false;
   var complete = false;
-  for (final line in events.readAsLinesSync()) {
-    switch (jsonDecode(line)) {
+  for (final event in events) {
+    switch (jsonDecode(event)) {
       case {
-        'type': 'suite',
-        'suite': {
-          'id': final int id,
-          'platform': 'vm',
-          'path': final String path,
-        },
-      }:
-        suites[id] = path;
+            'type': 'suite',
+            'suite': {'id': final int id, 'platform': 'vm', 'path': final file},
+          }
+          when file == path:
+        suite = id;
       case {
-        'type': 'testStart',
-        'test': {
-          'id': final int id,
-          'suiteID': final int suite,
-          'name': final String name,
-          'line': final int line,
-        },
-      }:
-        if (suites[suite] case final path?) {
-          started[id] = ((path: path, name: name), line);
-        }
+            'type': 'testStart',
+            'test': {
+              'id': final int id,
+              'suiteID': final int owner,
+              'name': final title,
+              'line': final int line,
+            },
+          }
+          when owner == suite && title == name:
+        test = id;
+        source = line;
       case {
         'type': 'testDone',
-        'testID': final int id,
-        'result': 'success',
-        'skipped': false,
         'hidden': false,
+        'testID': final int id,
+        'result': final result,
+        'skipped': final skipped,
       }:
-        if (started[id] case (final test, final line)) {
-          passed[test] = line;
+        if (passed || id != test || result != 'success' || skipped != false) {
+          throw StateError('Expected only "$name" in $path to run and pass.');
         }
+        passed = true;
       case {'type': 'done', 'success': true}:
         complete = true;
     }
   }
-  if (!complete) throw StateError('Incomplete or unsuccessful test run');
-  return passed;
+  if (!complete || !passed) {
+    throw StateError('No passing test for "$name" in $path.');
+  }
+  return source!;
 }
 
+typedef _Scenario = ({String path, String name, String expected});
+
 final class _HostReport {
-  _HostReport(this.hits) {
+  _HostReport() {
     for (final path in [
       'preview1/common',
       'component',
@@ -176,79 +175,43 @@ final class _HostReport {
         }
       }
     }
+    _loadChecks();
   }
-  final Map<_Location, int> hits;
+
   final locations = <String, _Location>{};
   final operations = <String, Map<String, Object?>>{};
   final missing = <String>[];
   final implementations = <_Location>{};
-
+  final executed = <_Location>{};
+  final _scenarios = <String, _Scenario>{};
+  final _assigned = <_Scenario, Map<String, _Location>>{};
   int tests = 0;
   int direct = 0;
   int shared = 0;
 
-  void checkBehaviors(File events) {
-    final passed = _passedTests(events);
+  void _loadChecks() {
     final suites =
         jsonDecode(File('tool/wasi_host_checks.json').readAsStringSync())
             as Map;
-    final checks = <String, _Check>{};
     for (final suite in suites.entries) {
-      final path = suite.key as String;
-      for (final scenario in (suite.value as Map).entries) {
-        final name = scenario.key as String;
-        final test = (path: path, name: name);
-        final line = passed[test];
-        if (line == null) {
-          missing.add('$path: no passing test for "$name"');
-        } else {
-          tests++;
-        }
-        final check = scenario.value as Map;
-        final proof = (
-          test: test,
-          line: line,
+      for (final test in (suite.value as Map).entries) {
+        final check = test.value as Map;
+        final scenario = (
+          path: suite.key as String,
+          name: test.key as String,
           expected: check['expected'] as String,
         );
+        _assigned[scenario] = {};
         for (final endpoint in (check['calls'] as Map).entries) {
           for (final method in endpoint.value as List) {
             final key = '${endpoint.key}.$method';
-            if (checks.containsKey(key)) missing.add('$key: duplicate check');
-            checks[key] = proof;
+            if (_scenarios.containsKey(key)) {
+              missing.add('$key: duplicate check');
+            }
+            _scenarios[key] = scenario;
           }
         }
       }
-    }
-    final used = <String>{};
-    for (final entry in operations.entries) {
-      final op = entry.key;
-      final source = entry.value['implementation'] as String;
-      final key = checks.containsKey(op) ? op : source;
-      final proof = checks[key];
-      if (proof == null) {
-        missing.add('$op: no behavior check');
-        continue;
-      }
-      used.add(key);
-      entry.value.addAll({
-        'tested_import': key,
-        'test': {
-          'path': proof.test.path,
-          'line': proof.line,
-          'name': proof.test.name,
-        },
-        'expected': proof.expected,
-      });
-      if (proof.line != null) {
-        if (key == op) {
-          direct++;
-        } else {
-          shared++;
-        }
-      }
-    }
-    for (final key in checks.keys.where((key) => !used.contains(key))) {
-      missing.add('$key: unused check');
     }
   }
 
@@ -259,18 +222,97 @@ final class _HostReport {
           RegExp(r'@\d+\.\d+\.\d+\.'),
           '@*.',
         )];
-    final count = hits[location] ?? 0;
-    if (location != null) implementations.add(location);
+    if (location == null) {
+      missing.add('$operation: no callback body');
+      return;
+    }
+    final key = _scenarios.containsKey(operation) ? operation : implementation;
+    final scenario = _scenarios[key];
+    if (scenario == null) {
+      missing.add('$operation: no behavior check');
+      return;
+    }
+    implementations.add(location);
+    _assigned[scenario]![operation] = location;
     operations[operation] = {
       'implementation': implementation,
-      if (location != null) ...{
-        'source': location.path.substring(Directory.current.path.length + 1),
-        'line': location.line,
-      },
-      'hits': count,
+      'source': location.path.substring(Directory.current.path.length + 1),
+      'line': location.line,
+      'tested_import': key,
+      'expected': scenario.expected,
     };
-    if (count == 0) {
-      missing.add('$operation: ${location ?? 'no callback body'}');
+  }
+
+  Future<void> checkBehaviors() async {
+    final used = operations.values
+        .map((entry) => entry['tested_import'])
+        .toSet();
+    for (final key in _scenarios.keys.where((key) => !used.contains(key))) {
+      missing.add('$key: unused check');
+    }
+    if (missing.isNotEmpty) return;
+    final queue = _assigned.entries.iterator;
+    final temp = await Directory.systemTemp.createTemp('wasd-host-');
+    Future<void> worker(int id) async {
+      final lcov = File('${temp.path}/$id.lcov');
+      final events = File('${temp.path}/$id.jsonl');
+      while (queue.moveNext()) {
+        final entry = queue.current;
+        final scenario = entry.key;
+        final result = await Process.run(Platform.resolvedExecutable, [
+          'test',
+          scenario.path,
+          '--name',
+          '^${RegExp.escape(scenario.name)}\$',
+          // Guest stdout can include arbitrary bytes alongside the reporter.
+          '--reporter=expanded',
+          '--file-reporter=json:${events.path}',
+          '--coverage-path=${lcov.path}',
+        ]);
+        if (result.exitCode != 0) {
+          throw StateError(
+            '${scenario.name} failed: ${result.stderr}\n${result.stdout}',
+          );
+        }
+        final line = hostTestLine(
+          events.readAsLinesSync(),
+          scenario.path,
+          scenario.name,
+        );
+        final hits = _readHits(lcov, implementations);
+        events.deleteSync();
+        lcov.deleteSync();
+        tests++;
+        for (final callback in entry.value.entries) {
+          final op = callback.key;
+          final count = hits[callback.value] ?? 0;
+          final proof = operations[op]!;
+          proof['test'] = {
+            'path': scenario.path,
+            'line': line,
+            'name': scenario.name,
+          };
+          proof['hits'] = count;
+          if (count == 0) {
+            missing.add('$op: not executed by "${scenario.name}"');
+          } else {
+            executed.add(callback.value);
+            if (proof['tested_import'] == op) {
+              direct++;
+            } else {
+              shared++;
+            }
+          }
+        }
+      }
+    }
+
+    try {
+      await Future.wait(
+        List.generate(Platform.numberOfProcessors.clamp(1, 4), worker),
+      );
+    } finally {
+      await temp.delete(recursive: true);
     }
   }
 

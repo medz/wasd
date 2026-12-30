@@ -282,16 +282,12 @@ jobs:
           persist-credentials: false
       # DOOM tests require downloaded game assets and run separately.
       - run: python3 tool/test_toolchain_installer.py
-      - name: Exercise host operations and the official HTTP service lifecycle
+      - name: Exercise the VM suite and the official HTTP service lifecycle
         env:
           WASD_WASI_TESTSUITE_DIR: ${{ github.workspace }}/third_party/wasi-testsuite-fixtures
-        run: >-
-          dart test --exclude-tags=doom --reporter=expanded
-          --coverage-path=build/host.lcov --file-reporter=json:build/host-tests.jsonl
-      - name: Verify WASI callbacks and their behavior tests
-        run: >-
-          dart run tool/wasi_host_coverage.dart
-          build/host.lcov build/host-tests.jsonl build/wasi-operations.json
+        run: dart test --exclude-tags=doom --reporter=expanded
+      - name: Verify WASI callbacks in their individual behavior tests
+        run: dart run tool/wasi_host_coverage.dart build/wasi-operations.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

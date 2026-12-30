@@ -699,7 +699,11 @@ world http {
           }
 
           final options = invoke('[constructor]request-options', []) as int;
-          const timeouts = [('first-byte', 123), ('between-bytes', 456)];
+          const timeouts = [
+            ('connect', 81),
+            ('first-byte', 123),
+            ('between-bytes', 456),
+          ];
           for (final (name, value) in timeouts) {
             _expectUnitOk(
               invoke('request-options.set-$name-timeout', [
