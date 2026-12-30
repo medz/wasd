@@ -849,13 +849,28 @@ final class _ComponentDefinitionEvent {
   final int index;
 }
 
+ComponentValueType? _declareValue(
+  ComponentExternDescriptor descriptor,
+  List<ComponentValueType?> values,
+) {
+  final value = descriptor.boundKind == ComponentExternBoundKind.equality
+      ? _entryAt(values, descriptor.valueIndex)
+      : descriptor.valueType;
+  values.add(value);
+  return value;
+}
+
 final class _ComponentValueIndexEntry {
   _ComponentValueIndexEntry({
     required this.originPath,
     this.type,
     this.typeScope,
     this.requiresConsumption = true,
-  });
+    _ComponentValueIndexEntry? source,
+  }) : _source = source?.origin;
+
+  final _ComponentValueIndexEntry? _source;
+  _ComponentValueIndexEntry get origin => _source ?? this;
 
   final String originPath;
   final ComponentValueType? type;
@@ -865,11 +880,10 @@ final class _ComponentValueIndexEntry {
 }
 
 final class _ComponentMaterializedIndexSpaces {
-  const _ComponentMaterializedIndexSpaces({
+  _ComponentMaterializedIndexSpaces({
     required this.coreTypes,
     required this.typeDefinitions,
     required this.typeScope,
-    required this.functionTypes,
     required this.functionTypeContexts,
     required this.valueTypes,
     required this.valueTypeScopes,
@@ -886,8 +900,10 @@ final class _ComponentMaterializedIndexSpaces {
   final List<ComponentCoreType> coreTypes;
   final List<ComponentTypeDefinition> typeDefinitions;
   final ComponentTypeScope typeScope;
-  final List<ComponentFunctionType?> functionTypes;
   final List<ComponentFunctionTypeContext?> functionTypeContexts;
+  late final List<ComponentFunctionType?> functionTypes = List.unmodifiable(
+    functionTypeContexts.map((context) => context?.functionType),
+  );
   final List<ComponentValueType?> valueTypes;
   final List<ComponentTypeScope?> valueTypeScopes;
   final List<Component> nestedComponents;
@@ -910,12 +926,8 @@ final class ComponentTypeScope {
 
   int get length => _definitions.length;
 
-  ComponentTypeDefinitionContext? definitionContextAt(int? index) {
-    if (index == null || index < 0 || index >= _definitions.length) {
-      return null;
-    }
-    return _definitions[index];
-  }
+  ComponentTypeDefinitionContext? definitionContextAt(int? index) =>
+      _entryAt(_definitions, index);
 
   ComponentTypeDefinition? definitionAt(int? index) =>
       definitionContextAt(index)?.definition;
@@ -960,7 +972,6 @@ final class ComponentFunctionTypeContext {
 final class _ComponentInstanceExportEntry {
   const _ComponentInstanceExportEntry({
     required this.sort,
-    this.function,
     this.functionContext,
     this.value,
     this.valueTypeScope,
@@ -973,7 +984,6 @@ final class _ComponentInstanceExportEntry {
   });
 
   final ComponentSortIndex sort;
-  final ComponentFunctionType? function;
   final ComponentFunctionTypeContext? functionContext;
   final ComponentValueType? value;
   final ComponentTypeScope? valueTypeScope;
@@ -1030,26 +1040,20 @@ final class _ComponentOuterAliasScope {
     return null;
   }
 
-  ComponentTypeDefinition? typeDefinitionAt(int? index) {
-    if (index == null || index < 0 || index >= typeDefinitions.length) {
-      return null;
-    }
-    return typeDefinitions[index];
-  }
+  ComponentTypeDefinition? typeDefinitionAt(int? index) =>
+      _entryAt(typeDefinitions, index);
 }
 
 final class _ComponentTypeAliasScope {
   const _ComponentTypeAliasScope({
     required this.definitions,
     required this.crossesComponentBoundary,
-    this.typeScope,
     this.coreTypes = const [],
   });
 
   final List<ComponentTypeDefinition> definitions;
   final bool crossesComponentBoundary;
   final List<ComponentCoreType> coreTypes;
-  final ComponentTypeScope? typeScope;
 
   int get length => definitions.length;
 
@@ -1213,9 +1217,13 @@ final class Component {
 
   /// A decoded child paired with its lexical context at the definition point.
   ///
-  /// Validation and adapter planning retain the captured outer type identities.
-  Component nestedComponentInContext(int index) =>
-      _indexSpaces.nestedComponents[index];
+  /// The first lookup validates the tree so the child retains the outer type
+  /// identities and validation results used during adapter planning.
+  Component nestedComponentInContext(int index) {
+    final child = _indexSpaces.nestedComponents[index];
+    validate();
+    return child;
+  }
 
   /// Locally materialized component value index types in definition order.
   List<ComponentValueType?> get componentValueIndexTypes =>
@@ -1235,7 +1243,6 @@ final class Component {
     final nestedComponents = <Component>[];
     final visibleComponentEntries = <Component?>[];
     final visibleComponentSignatures = <_ComponentSignature?>[];
-    final functionTypes = <ComponentFunctionType?>[];
     final functionTypeContexts = <ComponentFunctionTypeContext?>[];
     final valueTypes = <ComponentValueType?>[];
     final valueTypeScopes = <ComponentTypeScope?>[];
@@ -1271,11 +1278,8 @@ final class Component {
     }
 
     void addStartResults(ComponentStart start) {
-      final functionType = _componentFunctionTypeAt(
-        functionTypes,
-        start.functionIndex,
-      );
-      if (functionType == null) {
+      final function = _entryAt(functionTypeContexts, start.functionIndex);
+      if (function == null) {
         valueTypes.addAll(
           List<ComponentValueType?>.filled(start.resultCount, null),
         );
@@ -1284,35 +1288,11 @@ final class Component {
         );
         return;
       }
-      final resultType = functionType.result;
+      final resultType = function.functionType.result;
       if (resultType != null) {
         valueTypes.add(resultType);
-        valueTypeScopes.add(
-          _componentFunctionTypeScopeAt(
-            functionTypeContexts,
-            start.functionIndex,
-          ),
-        );
+        valueTypeScopes.add(function.typeScope);
       }
-    }
-
-    void addFunctionType(
-      ComponentFunctionType? functionType,
-      List<ComponentTypeDefinition>? definitions,
-      ComponentTypeScope? typeScope,
-    ) {
-      functionTypes.add(functionType);
-      functionTypeContexts.add(
-        functionType == null || definitions == null
-            ? null
-            : ComponentFunctionTypeContext(
-                functionType: functionType,
-                typeDefinitions: List<ComponentTypeDefinition>.unmodifiable(
-                  definitions,
-                ),
-                typeScope: typeScope,
-              ),
-      );
     }
 
     for (final event in _definitionEvents) {
@@ -1323,28 +1303,16 @@ final class Component {
             modules.add(coreTypeScope.module(descriptor.typeIndex));
             importedModules[imports[event.index].name] = modules.last;
           } else if (descriptor.kind == ComponentExternKind.function) {
-            final context = _componentFunctionTypeContextFromDefinitions(
-              visibleTypeDefinitions,
+            final context = _functionContext(
+              visibleTypeScope,
               descriptor.typeIndex,
-              typeScope: visibleTypeScope,
             );
-            addFunctionType(
-              context?.functionType,
-              context?.typeDefinitions,
-              context?.typeScope,
-            );
+            functionTypeContexts.add(context);
           } else if (descriptor.kind == ComponentExternKind.value) {
-            valueTypes.add(
-              descriptor.boundKind == ComponentExternBoundKind.equality
-                  ? _componentValueTypeAt(valueTypes, descriptor.valueIndex)
-                  : descriptor.valueType,
-            );
+            _declareValue(descriptor, valueTypes);
             valueTypeScopes.add(
               descriptor.boundKind == ComponentExternBoundKind.equality
-                  ? _componentValueTypeScopeAt(
-                      valueTypeScopes,
-                      descriptor.valueIndex,
-                    )
+                  ? _entryAt(valueTypeScopes, descriptor.valueIndex)
                   : visibleTypeScope,
             );
           } else if (descriptor.kind == ComponentExternKind.component) {
@@ -1363,11 +1331,10 @@ final class Component {
             importedInstances[imports[event.index].name] =
                 instanceExportMaps.last;
           } else if (descriptor.kind == ComponentExternKind.componentType) {
-            final introducedTypeDefinition =
-                _componentTypeImportDefinitionIntroducedBy(
-                  descriptor,
-                  visibleTypeDefinitions,
-                );
+            final introducedTypeDefinition = _introducedType(
+              descriptor,
+              visibleTypeDefinitions,
+            );
             if (introducedTypeDefinition != null) {
               importedTypes[imports[event.index].name] =
                   introducedTypeDefinition;
@@ -1391,21 +1358,13 @@ final class Component {
               visibleTypeScope,
               functionTypeContexts,
             );
-            addFunctionType(
-              context?.functionType,
-              context?.typeDefinitions,
-              context?.typeScope,
-            );
+            functionTypeContexts.add(context);
           } else if (export.sort.kind == ComponentSortKind.value) {
-            valueTypes.add(
-              _componentValueTypeAt(valueTypes, export.sort.index),
-            );
-            valueTypeScopes.add(
-              _componentValueTypeScopeAt(valueTypeScopes, export.sort.index),
-            );
+            valueTypes.add(_entryAt(valueTypes, export.sort.index));
+            valueTypeScopes.add(_entryAt(valueTypeScopes, export.sort.index));
           } else if (export.sort.kind == ComponentSortKind.component) {
             visibleComponentEntries.add(
-              _componentAt(visibleComponentEntries, export.sort.index),
+              _entryAt(visibleComponentEntries, export.sort.index),
             );
             visibleComponentSignatures.add(
               _entryAt(visibleComponentSignatures, export.sort.index),
@@ -1413,10 +1372,10 @@ final class Component {
           } else if (export.sort.kind == ComponentSortKind.instance) {
             instanceExportMaps.add(
               _ascribedInstance(export, visibleTypeScope) ??
-                  _componentExportMapAt(instanceExportMaps, export.sort.index),
+                  _entryAt(instanceExportMaps, export.sort.index),
             );
           } else if (export.sort.kind == ComponentSortKind.componentType) {
-            final exportedTypeDefinition = _componentTypeDefinitionAt(
+            final exportedTypeDefinition = _entryAt(
               visibleTypeDefinitions,
               export.sort.index,
             );
@@ -1456,7 +1415,6 @@ final class Component {
               instances[event.index],
               visibleTypeDefinitions,
               visibleComponentEntries,
-              functionTypes,
               functionTypeContexts,
               valueTypes,
               valueTypeScopes,
@@ -1495,11 +1453,7 @@ final class Component {
               coreTypeScope.alias(source, index);
             }
           } else if (alias.sort.kind == ComponentSortKind.function) {
-            addFunctionType(
-              aliasEntry?.function,
-              aliasEntry?.functionContext?.typeDefinitions,
-              aliasEntry?.functionContext?.typeScope,
-            );
+            functionTypeContexts.add(aliasEntry?.functionContext);
           } else if (alias.sort.kind == ComponentSortKind.value) {
             valueTypes.add(aliasEntry?.value);
             valueTypeScopes.add(aliasEntry?.valueTypeScope);
@@ -1527,7 +1481,7 @@ final class Component {
                 : null;
             visibleComponentEntries.add(
               outer
-                  ? _componentAt(
+                  ? _entryAt(
                       depth == 0
                           ? visibleComponentEntries
                           : scope?.components ?? [],
@@ -1551,16 +1505,11 @@ final class Component {
         case _ComponentDefinitionEventKind.canonical:
           final definition = canonicalDefinitions[event.index];
           if (definition.kind == ComponentCanonicalKind.lift) {
-            final context = _componentFunctionTypeContextFromDefinitions(
-              visibleTypeDefinitions,
+            final context = _functionContext(
+              visibleTypeScope,
               definition.typeIndex,
-              typeScope: visibleTypeScope,
             );
-            addFunctionType(
-              context?.functionType,
-              context?.typeDefinitions,
-              context?.typeScope,
-            );
+            functionTypeContexts.add(context);
           }
         case _ComponentDefinitionEventKind.start:
           addStartResults(starts[event.index]);
@@ -1584,7 +1533,6 @@ final class Component {
         visibleTypeDefinitions,
       ),
       typeScope: visibleTypeScope,
-      functionTypes: List<ComponentFunctionType?>.unmodifiable(functionTypes),
       functionTypeContexts: List<ComponentFunctionTypeContext?>.unmodifiable(
         functionTypeContexts,
       ),
@@ -1601,17 +1549,20 @@ final class Component {
     );
   }
 
-  /// Checks the entire component, including embedded modules and components.
-  List<ComponentValidationError> validate() => _validate(_ElementSizes());
+  List<ComponentValidationError>? _validationErrors;
 
-  List<ComponentValidationError> _validate(_ElementSizes sizes) {
+  /// Checks the entire component, including embedded modules and components.
+  List<ComponentValidationError> validate() =>
+      _validationErrors ??= _validate(_ValueTypes());
+
+  List<ComponentValidationError> _validate(_ValueTypes valueTypes) {
     final errors = <ComponentValidationError>[];
     final context = _ComponentValidationContext(
       typeDefinitions: typeDefinitions,
       coreTypes: coreTypes,
       outerAliasScopes: _outerAliasScopes,
       allowNestedNames: _allowNestedNames,
-      sizes: sizes,
+      valueTypes: valueTypes,
       errors: errors,
     );
     context.validateDefinitionEvents(
@@ -1623,7 +1574,7 @@ final class Component {
       instances: instances,
       aliases: aliases,
       canonicalDefinitions: canonicalDefinitions,
-      components: components,
+      nestedComponent: (index) => _indexSpaces.nestedComponents[index],
       starts: starts,
       valueDefinitions: valueDefinitions,
     );
@@ -1879,7 +1830,7 @@ const int _canonicalSectionId = 8;
 const int _startSectionId = 9;
 const int _valueSectionId = 12;
 
-ComponentTypeDefinition? _componentTypeImportDefinitionIntroducedBy(
+ComponentTypeDefinition? _introducedType(
   ComponentExternDescriptor descriptor,
   List<ComponentTypeDefinition> visibleTypeDefinitions,
 ) {
@@ -1892,27 +1843,13 @@ ComponentTypeDefinition? _componentTypeImportDefinitionIntroducedBy(
   if (descriptor.boundKind != ComponentExternBoundKind.equality) {
     return null;
   }
-  return _componentTypeDefinitionAt(
-    visibleTypeDefinitions,
-    descriptor.typeIndex,
-  );
-}
-
-ComponentTypeDefinition? _componentTypeDefinitionAt(
-  List<ComponentTypeDefinition> definitions,
-  int? typeIndex,
-) {
-  if (typeIndex == null || typeIndex < 0 || typeIndex >= definitions.length) {
-    return null;
-  }
-  return definitions[typeIndex];
+  return _entryAt(visibleTypeDefinitions, descriptor.typeIndex);
 }
 
 _ComponentInstanceExportMap? _componentInstanceExportTypeMap(
   ComponentInstance instance,
   List<ComponentTypeDefinition> visibleTypeDefinitions,
   List<Component?> visibleComponentEntries,
-  List<ComponentFunctionType?> functionTypes,
   List<ComponentFunctionTypeContext?> functionTypeContexts,
   List<ComponentValueType?> valueTypes,
   List<ComponentTypeScope?> valueTypeScopes,
@@ -1929,28 +1866,22 @@ _ComponentInstanceExportMap? _componentInstanceExportTypeMap(
             sort: export.sort,
             module: _exportedModule(modules, export.sort),
             instanceExports: export.sort.kind == ComponentSortKind.instance
-                ? _componentExportMapAt(instanceExportMaps, export.sort.index)
+                ? _entryAt(instanceExportMaps, export.sort.index)
                 : null,
             componentSignature: export.sort.kind == ComponentSortKind.component
                 ? _entryAt(componentSignatures, export.sort.index)
                 : null,
             component: export.sort.kind == ComponentSortKind.component
-                ? _componentAt(visibleComponentEntries, export.sort.index)
-                : null,
-            function: export.sort.kind == ComponentSortKind.function
-                ? _componentFunctionTypeAt(functionTypes, export.sort.index)
+                ? _entryAt(visibleComponentEntries, export.sort.index)
                 : null,
             functionContext: export.sort.kind == ComponentSortKind.function
-                ? _componentFunctionTypeContextAt(
-                    functionTypeContexts,
-                    export.sort.index,
-                  )
+                ? _entryAt(functionTypeContexts, export.sort.index)
                 : null,
             value: export.sort.kind == ComponentSortKind.value
-                ? _componentValueTypeAt(valueTypes, export.sort.index)
+                ? _entryAt(valueTypes, export.sort.index)
                 : null,
             valueTypeScope: export.sort.kind == ComponentSortKind.value
-                ? _componentValueTypeScopeAt(valueTypeScopes, export.sort.index)
+                ? _entryAt(valueTypeScopes, export.sort.index)
                 : null,
             typeDefinition: _componentTypeSortIndexDefinition(
               export.sort,
@@ -1975,20 +1906,6 @@ _ComponentInstanceExportMap? _componentInstanceExportTypeMap(
   }
 }
 
-_ComponentInstanceExportMap? _componentExportMapAt(
-  List<_ComponentInstanceExportMap?> maps,
-  int? index,
-) => index != null && index >= 0 && index < maps.length ? maps[index] : null;
-
-Component? _componentAt(List<Component?> components, int? componentIndex) {
-  if (componentIndex == null ||
-      componentIndex < 0 ||
-      componentIndex >= components.length) {
-    return null;
-  }
-  return components[componentIndex];
-}
-
 _ComponentSignature _componentSignature(Component component) {
   final scope = component.componentTypeIndexScope;
   return (
@@ -2006,11 +1923,7 @@ _ComponentSignature _componentSignature(Component component) {
               : null,
           functionContext:
               import.descriptor.kind == ComponentExternKind.function
-              ? _componentFunctionTypeContextFromDefinitions(
-                  scope.definitions,
-                  import.descriptor.typeIndex,
-                  typeScope: scope,
-                )
+              ? _functionContext(scope, import.descriptor.typeIndex)
               : null,
           instanceExports:
               component._indexSpaces.importedInstances[import.name],
@@ -2059,11 +1972,7 @@ ComponentFunctionTypeContext? _exportFunctionContext(
   final descriptor = export.descriptor;
   return descriptor == null
       ? _entryAt(functions, export.sort.index)
-      : _componentFunctionTypeContextFromDefinitions(
-          scope.definitions,
-          descriptor.typeIndex,
-          typeScope: scope,
-        );
+      : _functionContext(scope, descriptor.typeIndex);
 }
 
 _ComponentInstanceExportMap? _ascribedInstance(
@@ -2117,11 +2026,11 @@ _ComponentInstanceExportMap _componentExportTypeMap(Component component) {
       sort: export.sort,
       module: _exportedModule(component._indexSpaces.coreModules, export.sort),
       component: export.sort.kind == ComponentSortKind.component
-          ? _componentAt(component._indexSpaces.components, export.sort.index)
+          ? _entryAt(component._indexSpaces.components, export.sort.index)
           : null,
       instanceExports: export.sort.kind == ComponentSortKind.instance
           ? _ascribedInstance(export, component.componentTypeIndexScope) ??
-                _componentExportMapAt(
+                _entryAt(
                   component._indexSpaces.instanceExports,
                   export.sort.index,
                 )
@@ -2132,19 +2041,12 @@ _ComponentInstanceExportMap _componentExportTypeMap(Component component) {
               export.sort.index,
             )
           : null,
-      function: function?.functionType,
       functionContext: function,
       value: export.sort.kind == ComponentSortKind.value
-          ? _componentValueTypeAt(
-              component.componentValueIndexTypes,
-              export.sort.index,
-            )
+          ? _entryAt(component.componentValueIndexTypes, export.sort.index)
           : null,
       valueTypeScope: export.sort.kind == ComponentSortKind.value
-          ? _componentValueTypeScopeAt(
-              component._indexSpaces.valueTypeScopes,
-              export.sort.index,
-            )
+          ? _entryAt(component._indexSpaces.valueTypeScopes, export.sort.index)
           : null,
       typeDefinition: context?.definition,
       typeDefinitionContext: context,
@@ -2179,17 +2081,14 @@ _ComponentInstanceExportMap _componentInstantiatedExportTypeMap(
   for (final argument in instance.arguments) {
     if (argument.sort.kind == ComponentSortKind.componentType) {
       final expected = signature.imports[argument.name]?.typeDefinition;
-      final actual = _componentTypeDefinitionAt(
-        visibleTypes,
-        argument.sort.index,
-      );
+      final actual = _entryAt(visibleTypes, argument.sort.index);
       if (expected != null && actual != null) {
         bindings[expected] = actual;
       }
     } else if (argument.sort.kind == ComponentSortKind.instance) {
       bindInstance(
         signature.imports[argument.name]?.instanceExports,
-        _componentExportMapAt(visibleInstances, argument.sort.index),
+        _entryAt(visibleInstances, argument.sort.index),
       );
     }
   }
@@ -2275,7 +2174,6 @@ final class _ComponentTypeSubstitution {
       entry.key: _ComponentInstanceExportEntry(
         sort: entry.value.sort,
         module: entry.value.module,
-        function: entry.value.function,
         functionContext: function(entry.value.functionContext),
         value: entry.value.value,
         valueTypeScope: entry.value.valueTypeScope == null
@@ -2385,26 +2283,10 @@ _componentInstanceTypeContext(
     }
   }
   final instances = <_ComponentInstanceExportMap?>[];
-  final localFunctionTypeContexts = <ComponentFunctionTypeContext?>[];
+  final localValues = <ComponentValueType?>[];
   final localCoreTypes = _CoreTypeScope();
   final imports = <String, _ComponentInstanceExportEntry>{};
   final exports = <String, _ComponentInstanceExportEntry>{};
-  final typeScopes = <_ComponentTypeAliasScope>[
-    _ComponentTypeAliasScope(
-      definitions: localTypeDefinitions,
-      crossesComponentBoundary: false,
-    ),
-    _ComponentTypeAliasScope(
-      definitions: effectiveOuterTypeScope.definitions,
-      crossesComponentBoundary: true,
-    ),
-    for (final scope in effectiveOuterTypeScope._outerScopes)
-      _ComponentTypeAliasScope(
-        definitions: scope.definitions,
-        crossesComponentBoundary: true,
-        typeScope: scope,
-      ),
-  ];
   final contextScopes = <ComponentTypeScope>[
     localTypeScope,
     effectiveOuterTypeScope,
@@ -2413,7 +2295,6 @@ _componentInstanceTypeContext(
 
   void addLocalType(
     ComponentTypeDefinition type, {
-    ComponentFunctionTypeContext? functionContext,
     ComponentTypeDefinitionContext? definitionContext,
   }) {
     localTypeDefinitions.add(type);
@@ -2423,16 +2304,6 @@ _componentInstanceTypeContext(
             definition: type,
             typeScope: localTypeScope,
           ),
-    );
-    localFunctionTypeContexts.add(
-      functionContext ??
-          (type.kind == ComponentTypeKind.function
-              ? _componentFunctionTypeContextFromDefinitions(
-                  localTypeDefinitions,
-                  localTypeDefinitions.length - 1,
-                  typeScope: localTypeScope,
-                )
-              : null),
     );
   }
 
@@ -2455,28 +2326,16 @@ _componentInstanceTypeContext(
           }
           break;
         }
-        final functionContext = _componentTypeDeclarationAliasFunctionContext(
-          declaration.alias,
-          typeScopes,
+        final context = _componentTypeDeclarationAliasContext(
+          alias,
           contextScopes,
         );
-        final type = _componentTypeDeclarationAliasDefinition(
-          declaration.alias,
-          typeScopes,
-        );
-        if (type != null) {
+        if (context != null) {
           localTypeScope._instanceAliases[localTypeDefinitions.length] = (
             contextScopes[alias.target.componentDepth!],
             alias.target.index!,
           );
-          addLocalType(
-            type,
-            functionContext: functionContext,
-            definitionContext: _componentTypeDeclarationAliasContext(
-              declaration.alias,
-              contextScopes,
-            ),
-          );
+          addLocalType(context.definition, definitionContext: context);
         }
       case ComponentTypeDeclarationKind.import:
       case ComponentTypeDeclarationKind.export:
@@ -2490,10 +2349,10 @@ _componentInstanceTypeContext(
             : declaration.export?.descriptor;
         if (name != null && descriptor != null) {
           final sort = _componentSortIndexForExternDescriptor(descriptor);
-          final introduced = _componentTypeDefinitionIntroducedByTypeExport(
-            descriptor,
-            localTypeDefinitions,
-          );
+          final value = descriptor.kind == ComponentExternKind.value
+              ? _declareValue(descriptor, localValues)
+              : null;
+          final introduced = _introducedType(descriptor, localTypeDefinitions);
           final introducedContext =
               descriptor.kind == ComponentExternKind.componentType &&
                   descriptor.boundKind == ComponentExternBoundKind.equality
@@ -2504,6 +2363,9 @@ _componentInstanceTypeContext(
                   definition: introduced,
                   typeScope: localTypeScope,
                 );
+          final function = descriptor.kind == ComponentExternKind.function
+              ? _functionContext(localTypeScope, descriptor.typeIndex)
+              : null;
           final entry = _ComponentInstanceExportEntry(
             sort: sort,
             module: descriptor.kind == ComponentExternKind.coreModule
@@ -2519,25 +2381,8 @@ _componentInstanceTypeContext(
             componentSignature: descriptor.kind == ComponentExternKind.component
                 ? _componentImportSignature(descriptor, localTypeScope)
                 : null,
-            function: descriptor.kind == ComponentExternKind.function
-                ? _componentFunctionTypeFromDefinitions(
-                    localTypeDefinitions,
-                    descriptor.typeIndex,
-                  )
-                : null,
-            functionContext: descriptor.kind == ComponentExternKind.function
-                ? _componentFunctionTypeContextAt(
-                        localFunctionTypeContexts,
-                        descriptor.typeIndex,
-                      ) ??
-                      _componentFunctionTypeContextFromDefinitions(
-                        localTypeDefinitions,
-                        descriptor.typeIndex,
-                      )
-                : null,
-            value: descriptor.kind == ComponentExternKind.value
-                ? descriptor.valueType
-                : null,
+            functionContext: function,
+            value: value,
             valueTypeScope: descriptor.kind == ComponentExternKind.value
                 ? localTypeScope
                 : null,
@@ -2550,17 +2395,7 @@ _componentInstanceTypeContext(
           }
           if (introduced != null) {
             localTypeScope._instanceNames.add(localTypeDefinitions.length);
-            addLocalType(
-              introduced,
-              functionContext:
-                  descriptor.kind == ComponentExternKind.componentType
-                  ? _componentFunctionTypeContextAt(
-                      localFunctionTypeContexts,
-                      descriptor.typeIndex,
-                    )
-                  : null,
-              definitionContext: introducedContext,
-            );
+            addLocalType(introduced, definitionContext: introducedContext);
           }
         }
       case ComponentTypeDeclarationKind.coreType:
@@ -2575,33 +2410,6 @@ _componentInstanceTypeContext(
   );
 }
 
-ComponentFunctionTypeContext? _componentTypeDeclarationAliasFunctionContext(
-  ComponentAlias? alias,
-  List<_ComponentTypeAliasScope> typeScopes,
-  List<ComponentTypeScope> contextScopes,
-) {
-  if (alias == null ||
-      alias.sort.kind != ComponentSortKind.componentType ||
-      alias.target.kind != ComponentAliasTargetKind.outer) {
-    return null;
-  }
-  final componentDepth = alias.target.componentDepth;
-  final typeIndex = alias.target.index;
-  if (componentDepth == null ||
-      componentDepth < 0 ||
-      componentDepth >= typeScopes.length ||
-      typeIndex == null) {
-    return null;
-  }
-  final scope = typeScopes[componentDepth];
-  final typeScope = contextScopes[componentDepth];
-  return _componentFunctionTypeContextFromDefinitions(
-    scope.definitions,
-    typeIndex,
-    typeScope: typeScope.definitionContextAt(typeIndex)?.typeScope ?? typeScope,
-  );
-}
-
 ComponentTypeDefinitionContext? _componentTypeDeclarationAliasContext(
   ComponentAlias? alias,
   List<ComponentTypeScope> typeScopes,
@@ -2611,37 +2419,10 @@ ComponentTypeDefinitionContext? _componentTypeDeclarationAliasContext(
       alias.target.kind != ComponentAliasTargetKind.outer) {
     return null;
   }
-  final componentDepth = alias.target.componentDepth;
-  if (componentDepth == null ||
-      componentDepth < 0 ||
-      componentDepth >= typeScopes.length) {
-    return null;
-  }
-  return typeScopes[componentDepth].definitionContextAt(alias.target.index);
-}
-
-ComponentTypeDefinition? _componentTypeDeclarationAliasDefinition(
-  ComponentAlias? alias,
-  List<_ComponentTypeAliasScope> typeScopes,
-) {
-  if (alias == null ||
-      alias.sort.kind != ComponentSortKind.componentType ||
-      alias.target.kind != ComponentAliasTargetKind.outer) {
-    return null;
-  }
-  final componentDepth = alias.target.componentDepth;
-  final typeIndex = alias.target.index;
-  if (componentDepth == null ||
-      componentDepth < 0 ||
-      componentDepth >= typeScopes.length ||
-      typeIndex == null) {
-    return null;
-  }
-  final scope = typeScopes[componentDepth];
-  if (typeIndex < 0 || typeIndex >= scope.length) {
-    return null;
-  }
-  return scope[typeIndex];
+  return _entryAt(
+    typeScopes,
+    alias.target.componentDepth,
+  )?.definitionContextAt(alias.target.index);
 }
 
 ComponentSortIndex _componentSortIndexForExternDescriptor(
@@ -2676,27 +2457,6 @@ ComponentSortIndex _componentSortIndexForExternDescriptor(
   };
 }
 
-ComponentTypeDefinition? _componentTypeDefinitionIntroducedByTypeExport(
-  ComponentExternDescriptor descriptor,
-  List<ComponentTypeDefinition> localTypeDefinitions,
-) {
-  if (descriptor.kind != ComponentExternKind.componentType ||
-      (descriptor.boundKind != ComponentExternBoundKind.equality &&
-          descriptor.boundKind != ComponentExternBoundKind.subtypeResource)) {
-    return null;
-  }
-  if (descriptor.boundKind == ComponentExternBoundKind.subtypeResource) {
-    return _newAbstractResourceTypeDefinition();
-  }
-  final typeIndex = descriptor.typeIndex;
-  if (typeIndex == null ||
-      typeIndex < 0 ||
-      typeIndex >= localTypeDefinitions.length) {
-    return null;
-  }
-  return localTypeDefinitions[typeIndex];
-}
-
 ComponentTypeDefinition? _componentTypeSortIndexDefinition(
   ComponentSortIndex sort,
   List<ComponentTypeDefinition> visibleTypeDefinitions,
@@ -2704,91 +2464,21 @@ ComponentTypeDefinition? _componentTypeSortIndexDefinition(
   if (sort.kind != ComponentSortKind.componentType) {
     return null;
   }
-  return _componentTypeDefinitionAt(visibleTypeDefinitions, sort.index);
+  return _entryAt(visibleTypeDefinitions, sort.index);
 }
 
-ComponentFunctionType? _componentFunctionTypeFromDefinitions(
-  List<ComponentTypeDefinition> definitions,
+ComponentFunctionTypeContext? _functionContext(
+  ComponentTypeScope scope,
   int? typeIndex,
 ) {
-  if (typeIndex == null || typeIndex < 0 || typeIndex >= definitions.length) {
-    return null;
-  }
-  final definition = definitions[typeIndex];
-  if (definition.kind != ComponentTypeKind.function) {
-    return null;
-  }
-  return definition.function;
-}
-
-ComponentFunctionType? _componentFunctionTypeAt(
-  List<ComponentFunctionType?> functionTypes,
-  int? functionIndex,
-) {
-  if (functionIndex == null ||
-      functionIndex < 0 ||
-      functionIndex >= functionTypes.length) {
-    return null;
-  }
-  return functionTypes[functionIndex];
-}
-
-ComponentFunctionTypeContext? _componentFunctionTypeContextAt(
-  List<ComponentFunctionTypeContext?> functionTypeContexts,
-  int? functionIndex,
-) {
-  if (functionIndex == null ||
-      functionIndex < 0 ||
-      functionIndex >= functionTypeContexts.length) {
-    return null;
-  }
-  return functionTypeContexts[functionIndex];
-}
-
-ComponentTypeScope? _componentFunctionTypeScopeAt(
-  List<ComponentFunctionTypeContext?> functionTypeContexts,
-  int? functionIndex,
-) => _componentFunctionTypeContextAt(
-  functionTypeContexts,
-  functionIndex,
-)?.typeScope;
-
-ComponentFunctionTypeContext? _componentFunctionTypeContextFromDefinitions(
-  List<ComponentTypeDefinition> definitions,
-  int? typeIndex, {
-  ComponentTypeScope? typeScope,
-}) {
-  final definitionContext = typeScope?.definitionContextAt(typeIndex);
-  final definingScope = definitionContext?.typeScope ?? typeScope;
-  final functionType =
-      definitionContext?.definition.function ??
-      _componentFunctionTypeFromDefinitions(definitions, typeIndex);
-  return functionType == null
-      ? null
-      : ComponentFunctionTypeContext(
-          functionType: functionType,
-          typeDefinitions: List<ComponentTypeDefinition>.unmodifiable(
-            definingScope?.definitions ?? definitions,
-          ),
-          typeScope: definingScope,
-        );
-}
-
-ComponentTypeScope? _componentValueTypeScopeAt(
-  List<ComponentTypeScope?> scopes,
-  int? valueIndex,
-) => valueIndex == null || valueIndex < 0 || valueIndex >= scopes.length
-    ? null
-    : scopes[valueIndex];
-
-ComponentValueType? _componentValueTypeAt(
-  List<ComponentValueType?> valueTypes,
-  int? valueIndex,
-) {
-  if (valueIndex == null || valueIndex < 0 || valueIndex >= valueTypes.length) {
-    return null;
-  }
-  return valueTypes[valueIndex];
+  final context = scope.definitionContextAt(typeIndex);
+  final function = context?.definition.function;
+  if (context == null || function == null) return null;
+  return ComponentFunctionTypeContext(
+    functionType: function,
+    typeDefinitions: context.typeScope.definitions,
+    typeScope: context.typeScope,
+  );
 }
 
 ComponentTypeDefinition? _componentInstanceExportAliasDefinition(
@@ -2829,22 +2519,15 @@ final class _ComponentValidationContext {
     required this.outerAliasScopes,
     required this.errors,
     required this.allowNestedNames,
-    required this.sizes,
+    required this.valueTypes,
   });
 
-  final _ElementSizes sizes;
+  final _ValueTypes valueTypes;
   final bool allowNestedNames;
   final List<ComponentTypeDefinition> typeDefinitions;
   final List<ComponentCoreType> coreTypes;
   final List<_ComponentOuterAliasScope> outerAliasScopes;
   final List<ComponentValidationError> errors;
-  final Map<int, bool> _valueTypeContainsBorrowMemo = <int, bool>{};
-  final Set<int> _valueTypeContainsBorrowVisiting = <int>{};
-  final Map<Object, bool> _valueTypeContainsListOrStringMemo = <Object, bool>{};
-  final Set<Object> _valueTypeContainsListOrStringVisiting = <Object>{};
-  final Map<int, bool> _valueTypeContainsStreamOrFutureMemo = <int, bool>{};
-  final Set<int> _valueTypeContainsStreamOrFutureVisiting = <int>{};
-
   void validateComponentTypeDefinition(
     ComponentTypeDefinition type,
     String path, {
@@ -2854,11 +2537,11 @@ final class _ComponentValidationContext {
   }) {
     final definedValue = type.definedValue;
     if (type.kind == ComponentTypeKind.definedValue && definedValue != null) {
-      final size = sizes.define(
+      final size = valueTypes.define(
         definedValue,
         scopedTypeDefinitions ?? typeDefinitions,
       );
-      if (size.byteLength >= _ElementSizes.maxSize) {
+      if (size.byteLength >= _ValueTypes.maxSize) {
         errors.add(
           ComponentValidationError(
             path: path,
@@ -2875,7 +2558,8 @@ final class _ComponentValidationContext {
     }
 
     final function = type.function;
-    if (type.kind == ComponentTypeKind.function && function != null) {
+    if (function != null) {
+      final definitions = scopedTypeDefinitions ?? typeDefinitions;
       _validateLabels(
         function.params.map((p) => p.label),
         '$path.params',
@@ -2894,12 +2578,15 @@ final class _ComponentValidationContext {
         '$path.result',
         scopedTypeDefinitions: scopedTypeDefinitions,
       );
-      validateValueTypeDoesNotContainBorrow(
-        function.result,
-        '$path.result',
-        'function result type',
-        scopedTypeDefinitions: scopedTypeDefinitions,
-      );
+      final result = valueTypes.properties(function.result, definitions);
+      validateNoBorrow(result, '$path.result', 'function result type');
+      if (result.hasResource ||
+          function.params.any(
+            (param) =>
+                valueTypes.properties(param.type, definitions).hasResource,
+          )) {
+        valueTypes.markResource(type);
+      }
     }
 
     final resource = type.resource;
@@ -2907,22 +2594,14 @@ final class _ComponentValidationContext {
       validateResourceType(resource, '$path.resource');
     }
 
-    final component = type.component;
-    if (type.kind == ComponentTypeKind.component && component != null) {
+    final declarations =
+        type.component?.declarations ?? type.instance?.declarations;
+    if (declarations != null) {
       validateComponentTypeDeclarations(
-        component.declarations,
+        type,
+        declarations,
         path,
-        isComponent: true,
-        outerTypeScopes: outerTypeScopes,
-      );
-    }
-
-    final instance = type.instance;
-    if (type.kind == ComponentTypeKind.instance && instance != null) {
-      validateComponentTypeDeclarations(
-        instance.declarations,
-        path,
-        outerTypeScopes: outerTypeScopes,
+        outerTypeScopes,
       );
     }
   }
@@ -3314,42 +2993,39 @@ final class _ComponentValidationContext {
           scopedTypeDefinitions: scopedTypeDefinitions,
         );
       case ComponentDefinedValueTypeKind.stream:
-        validateComponentValueType(
-          type.elementType,
-          '$path.stream',
-          scopedTypeDefinitions: scopedTypeDefinitions,
-        );
-        validateStreamElementType(type.elementType, '$path.stream');
-        validateValueTypeDoesNotContainBorrow(
-          type.elementType,
-          '$path.stream',
-          'stream element type',
-          scopedTypeDefinitions: scopedTypeDefinitions,
-        );
-        validateValueTypeDoesNotContainNestedAsync(
-          type.elementType,
-          '$path.stream',
-          'stream element type',
-          scopedTypeDefinitions: scopedTypeDefinitions,
-        );
       case ComponentDefinedValueTypeKind.future:
+        final element = type.elementType;
+        final name = type.kind.name;
+        final elementPath = '$path.$name';
+        final definitions = scopedTypeDefinitions ?? typeDefinitions;
         validateComponentValueType(
-          type.elementType,
-          '$path.future',
-          scopedTypeDefinitions: scopedTypeDefinitions,
+          element,
+          elementPath,
+          scopedTypeDefinitions: definitions,
         );
-        validateValueTypeDoesNotContainBorrow(
-          type.elementType,
-          '$path.future',
-          'future element type',
-          scopedTypeDefinitions: scopedTypeDefinitions,
-        );
-        validateValueTypeDoesNotContainNestedAsync(
-          type.elementType,
-          '$path.future',
-          'future element type',
-          scopedTypeDefinitions: scopedTypeDefinitions,
-        );
+        final primitive =
+            element?.primitive ??
+            _entryAt(definitions, element?.typeIndex)?.definedValue?.primitive;
+        if (type.kind == ComponentDefinedValueTypeKind.stream &&
+            primitive == ComponentPrimitiveValueType.char) {
+          errors.add(
+            ComponentValidationError(
+              path: elementPath,
+              message: 'Wasm component stream element type cannot be char.',
+            ),
+          );
+        }
+        final properties = valueTypes.properties(element, definitions);
+        validateNoBorrow(properties, elementPath, '$name element type');
+        if (properties.hasEndpoint) {
+          errors.add(
+            ComponentValidationError(
+              path: elementPath,
+              message:
+                  'Wasm component $name element type cannot contain nested async value.',
+            ),
+          );
+        }
       case ComponentDefinedValueTypeKind.primitive:
         break;
       case ComponentDefinedValueTypeKind.own:
@@ -3388,12 +3064,12 @@ final class _ComponentValidationContext {
   }
 
   void validateComponentTypeDeclarations(
+    ComponentTypeDefinition type,
     List<ComponentTypeDeclaration> declarations,
-    String path, {
-    bool isComponent = false,
-    List<_ComponentTypeAliasScope> outerTypeScopes =
-        const <_ComponentTypeAliasScope>[],
-  }) {
+    String path,
+    List<_ComponentTypeAliasScope> outerTypeScopes,
+  ) {
+    final isComponent = type.kind == ComponentTypeKind.component;
     final instances = <_ComponentInstanceExportMap?>[];
     final localTypeDefinitions = <ComponentTypeDefinition>[];
     final localCoreTypes = <ComponentCoreType>[];
@@ -3407,6 +3083,7 @@ final class _ComponentValidationContext {
       ),
       ...outerTypeScopes,
     ];
+    final localValues = <ComponentValueType?>[];
     final contexts = <ComponentTypeDefinitionContext>[];
     final scope = ComponentTypeScope._(contexts);
     final visibility = _ExternVisibility(scope);
@@ -3434,11 +3111,7 @@ final class _ComponentValidationContext {
               origin,
               path,
               errors,
-              function: _componentFunctionTypeContextFromDefinitions(
-                localTypeDefinitions,
-                descriptor.typeIndex,
-                typeScope: scope,
-              ),
+              function: _functionContext(scope, descriptor.typeIndex),
             );
           case ComponentExternKind.instance:
             visibility.instances[instances.length] = origin;
@@ -3463,7 +3136,8 @@ final class _ComponentValidationContext {
           ),
         );
       } else if (descriptor.kind == ComponentExternKind.componentType) {
-        introduceTypeDeclarationExport(descriptor, localTypeDefinitions);
+        final type = _introducedType(descriptor, localTypeDefinitions);
+        if (type != null) localTypeDefinitions.add(type);
         names.bind(name, localTypeDefinitions);
       }
     }
@@ -3507,6 +3181,7 @@ final class _ComponentValidationContext {
             '$path.declarations[$i].import.descriptor',
             localTypeDefinitions,
             localCoreTypes,
+            localValues,
           );
           if (import != null) {
             introduce(
@@ -3531,6 +3206,8 @@ final class _ComponentValidationContext {
             '$path.declarations[$i].export.descriptor',
             localTypeDefinitions,
             localCoreTypes,
+            localValues,
+            exportedFromComponent: isComponent,
           );
           if (export != null && descriptor != null) {
             introduce(
@@ -3583,6 +3260,11 @@ final class _ComponentValidationContext {
           ),
         );
       }
+    }
+    // Imports, exports and aliases introduce their types into the same
+    // ordered scope. A reference can only name a preceding local entry.
+    if (localTypeDefinitions.any(valueTypes.hasResource)) {
+      valueTypes.markResource(type);
     }
   }
 
@@ -3677,10 +3359,7 @@ final class _ComponentValidationContext {
     }
 
     if (targetTypeScope.crossesComponentBoundary &&
-        componentTypeAliasScopeDefinitionContainsResource(
-          targetTypeScope,
-          typeIndex,
-        )) {
+        valueTypes.hasResource(targetTypeScope[typeIndex])) {
       errors.add(
         ComponentValidationError(
           path: '$path.target',
@@ -3695,368 +3374,15 @@ final class _ComponentValidationContext {
     localTypeDefinitions.add(targetTypeScope[typeIndex]);
   }
 
-  bool componentTypeAliasScopeDefinitionContainsResource(
-    _ComponentTypeAliasScope scope,
-    int typeIndex, {
-    Map<(Object, int), bool>? memo,
-    Set<(Object, int)>? visiting,
-  }) {
-    if (typeIndex < 0 || typeIndex >= scope.length) {
-      return false;
-    }
-
-    final scopeKey = scope.typeScope ?? scope;
-    final key = (scopeKey, typeIndex);
-    final resolvedMemo = memo ?? <(Object, int), bool>{};
-    final cached = resolvedMemo[key];
-    if (cached != null) {
-      return cached;
-    }
-
-    final resolvedVisiting = visiting ?? <(Object, int)>{};
-    if (!resolvedVisiting.add(key)) {
-      return false;
-    }
-
-    final definition = scope[typeIndex];
-    final candidateContext = scope.typeScope?.definitionContextAt(typeIndex);
-    final definitionContext =
-        candidateContext != null &&
-            identical(candidateContext.definition, definition)
-        ? candidateContext
-        : null;
-    final definingTypeScope = definitionContext?.typeScope;
-    final referenceScope =
-        definingTypeScope == null ||
-            identical(definingTypeScope, scope.typeScope)
-        ? scope
-        : _ComponentTypeAliasScope(
-            definitions: definingTypeScope.definitions,
-            crossesComponentBoundary: scope.crossesComponentBoundary,
-            typeScope: definingTypeScope,
-          );
-    final contains = componentTypeDefinitionContainsResource(
-      definition,
-      referenceScope,
-      resolvedMemo,
-      resolvedVisiting,
-    );
-    resolvedVisiting.remove(key);
-    resolvedMemo[key] = contains;
-    return contains;
-  }
-
-  bool componentTypeDefinitionContainsResource(
-    ComponentTypeDefinition definition,
-    _ComponentTypeAliasScope scope,
-    Map<(Object, int), bool> memo,
-    Set<(Object, int)> visiting,
-  ) {
-    switch (definition.kind) {
-      case ComponentTypeKind.resource:
-        final resource = definition.resource;
-        return resource != null;
-      case ComponentTypeKind.definedValue:
-        final definedValue = definition.definedValue;
-        return definedValue != null &&
-            componentDefinedValueTypeContainsResource(
-              definedValue,
-              scope,
-              memo,
-              visiting,
-            );
-      case ComponentTypeKind.function:
-        final function = definition.function;
-        return function != null &&
-            (function.params.any(
-                  (param) => componentValueTypeContainsResource(
-                    param.type,
-                    scope,
-                    memo,
-                    visiting,
-                  ),
-                ) ||
-                componentValueTypeContainsResource(
-                  function.result,
-                  scope,
-                  memo,
-                  visiting,
-                ));
-      case ComponentTypeKind.component:
-        final component = definition.component;
-        return component != null &&
-            componentTypeDeclarationsContainResource(
-              component.declarations,
-              <_ComponentTypeAliasScope>[scope],
-            );
-      case ComponentTypeKind.instance:
-        final instance = definition.instance;
-        return instance != null &&
-            componentTypeDeclarationsContainResource(
-              instance.declarations,
-              <_ComponentTypeAliasScope>[scope],
-            );
-    }
-  }
-
-  bool componentDefinedValueTypeContainsResource(
-    ComponentDefinedValueType definedValue,
-    _ComponentTypeAliasScope scope,
-    Map<(Object, int), bool> memo,
-    Set<(Object, int)> visiting,
-  ) {
-    switch (definedValue.kind) {
-      case ComponentDefinedValueTypeKind.own:
-      case ComponentDefinedValueTypeKind.borrow:
-        return true;
-      case ComponentDefinedValueTypeKind.record:
-        return definedValue.fields.any(
-          (field) => componentValueTypeContainsResource(
-            field.type,
-            scope,
-            memo,
-            visiting,
-          ),
-        );
-      case ComponentDefinedValueTypeKind.variant:
-        return definedValue.cases.any(
-          (case_) => componentValueTypeContainsResource(
-            case_.type,
-            scope,
-            memo,
-            visiting,
-          ),
-        );
-      case ComponentDefinedValueTypeKind.list:
-      case ComponentDefinedValueTypeKind.fixedList:
-      case ComponentDefinedValueTypeKind.option:
-      case ComponentDefinedValueTypeKind.stream:
-      case ComponentDefinedValueTypeKind.future:
-        return componentValueTypeContainsResource(
-          definedValue.elementType,
-          scope,
-          memo,
-          visiting,
-        );
-      case ComponentDefinedValueTypeKind.tuple:
-        return definedValue.types.any(
-          (type) =>
-              componentValueTypeContainsResource(type, scope, memo, visiting),
-        );
-      case ComponentDefinedValueTypeKind.map:
-        return componentValueTypeContainsResource(
-              definedValue.keyType,
-              scope,
-              memo,
-              visiting,
-            ) ||
-            componentValueTypeContainsResource(
-              definedValue.valueType,
-              scope,
-              memo,
-              visiting,
-            );
-      case ComponentDefinedValueTypeKind.result:
-        return componentValueTypeContainsResource(
-              definedValue.okType,
-              scope,
-              memo,
-              visiting,
-            ) ||
-            componentValueTypeContainsResource(
-              definedValue.errorType,
-              scope,
-              memo,
-              visiting,
-            );
-      case ComponentDefinedValueTypeKind.primitive:
-      case ComponentDefinedValueTypeKind.flags:
-      case ComponentDefinedValueTypeKind.enumeration:
-        return false;
-    }
-  }
-
-  bool componentValueTypeContainsResource(
-    ComponentValueType? valueType,
-    _ComponentTypeAliasScope scope,
-    Map<(Object, int), bool> memo,
-    Set<(Object, int)> visiting,
-  ) {
-    if (valueType == null ||
-        valueType.kind == ComponentValueTypeKind.primitive) {
-      return false;
-    }
-
-    final typeIndex = valueType.typeIndex;
-    return typeIndex != null &&
-        componentTypeAliasScopeDefinitionContainsResource(
-          scope,
-          typeIndex,
-          memo: memo,
-          visiting: visiting,
-        );
-  }
-
-  bool componentTypeDeclarationsContainResource(
-    List<ComponentTypeDeclaration> declarations,
-    List<_ComponentTypeAliasScope> outerScopes,
-  ) {
-    final localTypeDefinitions = <ComponentTypeDefinition>[];
-    final localScope = _ComponentTypeAliasScope(
-      definitions: localTypeDefinitions,
-      crossesComponentBoundary: false,
-    );
-    final scopes = <_ComponentTypeAliasScope>[localScope, ...outerScopes];
-
-    for (final declaration in declarations) {
-      final nestedType = declaration.type;
-      if (declaration.kind == ComponentTypeDeclarationKind.type &&
-          nestedType != null) {
-        if (componentTypeDefinitionContainsResource(
-          nestedType,
-          localScope,
-          <(Object, int), bool>{},
-          <(Object, int)>{},
-        )) {
-          return true;
-        }
-        localTypeDefinitions.add(nestedType);
-        continue;
-      }
-
-      final alias = declaration.alias;
-      if (declaration.kind == ComponentTypeDeclarationKind.alias &&
-          alias != null &&
-          alias.sort.kind == ComponentSortKind.componentType &&
-          alias.target.kind == ComponentAliasTargetKind.outer) {
-        final componentDepth = alias.target.componentDepth;
-        final typeIndex = alias.target.index;
-        if (componentDepth == null || typeIndex == null) {
-          continue;
-        }
-        final targetScope = typeAliasScopeAt(scopes, componentDepth);
-        if (targetScope == null || typeIndex >= targetScope.length) {
-          continue;
-        }
-        if (componentTypeAliasScopeDefinitionContainsResource(
-          targetScope,
-          typeIndex,
-        )) {
-          return true;
-        }
-        localTypeDefinitions.add(targetScope[typeIndex]);
-        continue;
-      }
-
-      final descriptor = switch (declaration.kind) {
-        ComponentTypeDeclarationKind.import => declaration.import?.descriptor,
-        ComponentTypeDeclarationKind.export => declaration.export?.descriptor,
-        _ => null,
-      };
-      if (componentExternDescriptorContainsResource(descriptor, localScope)) {
-        return true;
-      }
-      if (declaration.kind == ComponentTypeDeclarationKind.import &&
-          descriptor != null) {
-        introduceComponentTypeImport(descriptor, localTypeDefinitions);
-      } else {
-        introduceTypeDeclarationExport(descriptor, localTypeDefinitions);
-      }
-    }
-
-    return false;
-  }
-
-  _ComponentTypeAliasScope? typeAliasScopeAt(
-    List<_ComponentTypeAliasScope> scopes,
-    int componentDepth,
-  ) {
-    if (componentDepth < 0 || componentDepth >= scopes.length) {
-      return null;
-    }
-    return scopes[componentDepth];
-  }
-
-  bool componentExternDescriptorContainsResource(
-    ComponentExternDescriptor? descriptor,
-    _ComponentTypeAliasScope localScope,
-  ) {
-    if (descriptor == null) {
-      return false;
-    }
-    if (descriptor.kind == ComponentExternKind.componentType &&
-        descriptor.boundKind == ComponentExternBoundKind.subtypeResource) {
-      return true;
-    }
-
-    if (descriptor.kind == ComponentExternKind.value) {
-      return componentValueTypeContainsResource(
-        descriptor.valueType,
-        localScope,
-        <(Object, int), bool>{},
-        <(Object, int)>{},
-      );
-    }
-
-    final referencesComponentType =
-        descriptor.kind == ComponentExternKind.function ||
-        descriptor.kind == ComponentExternKind.component ||
-        descriptor.kind == ComponentExternKind.instance ||
-        (descriptor.kind == ComponentExternKind.componentType &&
-            descriptor.boundKind == ComponentExternBoundKind.equality);
-    if (!referencesComponentType) {
-      return false;
-    }
-    final typeIndex = descriptor.typeIndex;
-    if (typeIndex == null) {
-      return false;
-    }
-    return componentTypeAliasScopeDefinitionContainsResource(
-      localScope,
-      typeIndex,
-    );
-  }
-
-  void introduceTypeDeclarationExport(
-    ComponentExternDescriptor? descriptor,
-    List<ComponentTypeDefinition> localTypeDefinitions,
-  ) {
-    if (descriptor == null) {
-      return;
-    }
-    final introduced = _componentTypeDefinitionIntroducedByTypeExport(
-      descriptor,
-      localTypeDefinitions,
-    );
-    if (introduced != null) {
-      localTypeDefinitions.add(introduced);
-    }
-  }
-
-  void introduceComponentTypeImport(
-    ComponentExternDescriptor descriptor,
-    List<ComponentTypeDefinition> visibleTypeDefinitions,
-  ) {
-    final introducedTypeDefinition = _componentTypeImportDefinitionIntroducedBy(
-      descriptor,
-      visibleTypeDefinitions,
-    );
-    if (introducedTypeDefinition == null) {
-      return;
-    }
-    visibleTypeDefinitions.add(introducedTypeDefinition);
-  }
-
   void validateTypeDeclarationExternDescriptor(
     ComponentExternDescriptor? descriptor,
     String path,
     List<ComponentTypeDefinition> localTypeDefinitions,
     List<ComponentCoreType> localCoreTypes,
-  ) {
-    if (descriptor == null) {
-      return;
-    }
-
+    List<ComponentValueType?> localValues, {
+    bool exportedFromComponent = false,
+  }) {
+    if (descriptor == null) return;
     switch (descriptor.kind) {
       case ComponentExternKind.function:
         validateLocalComponentTypeIndex(
@@ -4088,6 +3414,27 @@ final class _ComponentValidationContext {
       case ComponentExternKind.coreModule:
         validateCoreModuleTypeIndex(descriptor.typeIndex, path, localCoreTypes);
       case ComponentExternKind.value:
+        if (descriptor.boundKind == ComponentExternBoundKind.equality) {
+          validateComponentValueIndex(
+            descriptor.valueIndex,
+            path,
+            localValues.length,
+          );
+        } else {
+          validateComponentValueType(
+            descriptor.valueType,
+            path,
+            scopedTypeDefinitions: localTypeDefinitions,
+          );
+        }
+        final type = _declareValue(descriptor, localValues);
+        if (exportedFromComponent) {
+          validateNoBorrow(
+            valueTypes.properties(type, localTypeDefinitions),
+            path,
+            'exported value type',
+          );
+        }
       case ComponentExternKind.componentType:
         if (descriptor.boundKind == ComponentExternBoundKind.equality) {
           validateAnyLocalComponentTypeIndex(
@@ -4152,16 +3499,12 @@ final class _ComponentValidationContext {
     }
   }
 
-  void validateValueTypeDoesNotContainBorrow(
-    ComponentValueType? valueType,
+  void validateNoBorrow(
+    _ValueProperties properties,
     String path,
-    String description, {
-    List<ComponentTypeDefinition>? scopedTypeDefinitions,
-  }) {
-    if (valueTypeContainsBorrow(
-      valueType,
-      scopedTypeDefinitions: scopedTypeDefinitions,
-    )) {
+    String description,
+  ) {
+    if (properties.hasBorrow) {
       errors.add(
         ComponentValidationError(
           path: path,
@@ -4169,417 +3512,6 @@ final class _ComponentValidationContext {
         ),
       );
     }
-  }
-
-  void validateValueTypeDoesNotContainNestedAsync(
-    ComponentValueType? valueType,
-    String path,
-    String description, {
-    List<ComponentTypeDefinition>? scopedTypeDefinitions,
-  }) {
-    if (valueTypeContainsStreamOrFuture(
-      valueType,
-      scopedTypeDefinitions: scopedTypeDefinitions,
-    )) {
-      errors.add(
-        ComponentValidationError(
-          path: path,
-          message:
-              'Wasm component $description cannot contain nested async value.',
-        ),
-      );
-    }
-  }
-
-  bool valueTypeContainsBorrow(
-    ComponentValueType? valueType, {
-    List<ComponentTypeDefinition>? scopedTypeDefinitions,
-  }) {
-    if (scopedTypeDefinitions != null) {
-      return valueTypeContainsBorrowInDefinitions(
-        valueType,
-        scopedTypeDefinitions,
-        <int, bool>{},
-        <int>{},
-      );
-    }
-
-    return valueTypeContainsBorrowInDefinitions(
-      valueType,
-      typeDefinitions,
-      _valueTypeContainsBorrowMemo,
-      _valueTypeContainsBorrowVisiting,
-    );
-  }
-
-  bool valueTypeContainsBorrowInDefinitions(
-    ComponentValueType? valueType,
-    List<ComponentTypeDefinition> definitions,
-    Map<int, bool> memo,
-    Set<int> visiting,
-  ) {
-    if (valueType == null ||
-        valueType.kind == ComponentValueTypeKind.primitive) {
-      return false;
-    }
-
-    final typeIndex = valueType.typeIndex;
-    if (typeIndex == null || typeIndex < 0 || typeIndex >= definitions.length) {
-      return false;
-    }
-
-    final cached = memo[typeIndex];
-    if (cached != null) {
-      return cached;
-    }
-    if (!visiting.add(typeIndex)) {
-      return false;
-    }
-
-    final definition = definitions[typeIndex];
-    final definedValue = definition.definedValue;
-    if (definition.kind != ComponentTypeKind.definedValue ||
-        definedValue == null) {
-      visiting.remove(typeIndex);
-      memo[typeIndex] = false;
-      return false;
-    }
-
-    final contains = switch (definedValue.kind) {
-      ComponentDefinedValueTypeKind.borrow => true,
-      ComponentDefinedValueTypeKind.record => definedValue.fields.any(
-        (field) => valueTypeContainsBorrowInDefinitions(
-          field.type,
-          definitions,
-          memo,
-          visiting,
-        ),
-      ),
-      ComponentDefinedValueTypeKind.variant => definedValue.cases.any(
-        (case_) => valueTypeContainsBorrowInDefinitions(
-          case_.type,
-          definitions,
-          memo,
-          visiting,
-        ),
-      ),
-      ComponentDefinedValueTypeKind.list ||
-      ComponentDefinedValueTypeKind.fixedList ||
-      ComponentDefinedValueTypeKind.option ||
-      ComponentDefinedValueTypeKind.stream ||
-      ComponentDefinedValueTypeKind.future =>
-        valueTypeContainsBorrowInDefinitions(
-          definedValue.elementType,
-          definitions,
-          memo,
-          visiting,
-        ),
-      ComponentDefinedValueTypeKind.tuple => definedValue.types.any(
-        (type) => valueTypeContainsBorrowInDefinitions(
-          type,
-          definitions,
-          memo,
-          visiting,
-        ),
-      ),
-      ComponentDefinedValueTypeKind.map =>
-        valueTypeContainsBorrowInDefinitions(
-              definedValue.keyType,
-              definitions,
-              memo,
-              visiting,
-            ) ||
-            valueTypeContainsBorrowInDefinitions(
-              definedValue.valueType,
-              definitions,
-              memo,
-              visiting,
-            ),
-      ComponentDefinedValueTypeKind.result =>
-        valueTypeContainsBorrowInDefinitions(
-              definedValue.okType,
-              definitions,
-              memo,
-              visiting,
-            ) ||
-            valueTypeContainsBorrowInDefinitions(
-              definedValue.errorType,
-              definitions,
-              memo,
-              visiting,
-            ),
-      ComponentDefinedValueTypeKind.primitive ||
-      ComponentDefinedValueTypeKind.flags ||
-      ComponentDefinedValueTypeKind.enumeration ||
-      ComponentDefinedValueTypeKind.own => false,
-    };
-
-    visiting.remove(typeIndex);
-    memo[typeIndex] = contains;
-    return contains;
-  }
-
-  bool valueTypeContainsStreamOrFuture(
-    ComponentValueType? valueType, {
-    List<ComponentTypeDefinition>? scopedTypeDefinitions,
-  }) {
-    if (scopedTypeDefinitions != null) {
-      return valueTypeContainsStreamOrFutureInDefinitions(
-        valueType,
-        scopedTypeDefinitions,
-        <int, bool>{},
-        <int>{},
-      );
-    }
-
-    return valueTypeContainsStreamOrFutureInDefinitions(
-      valueType,
-      typeDefinitions,
-      _valueTypeContainsStreamOrFutureMemo,
-      _valueTypeContainsStreamOrFutureVisiting,
-    );
-  }
-
-  bool valueTypeContainsStreamOrFutureInDefinitions(
-    ComponentValueType? valueType,
-    List<ComponentTypeDefinition> definitions,
-    Map<int, bool> memo,
-    Set<int> visiting,
-  ) {
-    if (valueType == null ||
-        valueType.kind == ComponentValueTypeKind.primitive) {
-      return false;
-    }
-
-    final typeIndex = valueType.typeIndex;
-    if (typeIndex == null || typeIndex < 0 || typeIndex >= definitions.length) {
-      return false;
-    }
-
-    final cached = memo[typeIndex];
-    if (cached != null) {
-      return cached;
-    }
-    if (!visiting.add(typeIndex)) {
-      return false;
-    }
-
-    final definition = definitions[typeIndex];
-    final definedValue = definition.definedValue;
-    if (definition.kind != ComponentTypeKind.definedValue ||
-        definedValue == null) {
-      visiting.remove(typeIndex);
-      memo[typeIndex] = false;
-      return false;
-    }
-
-    final contains = switch (definedValue.kind) {
-      ComponentDefinedValueTypeKind.stream ||
-      ComponentDefinedValueTypeKind.future => true,
-      ComponentDefinedValueTypeKind.record => definedValue.fields.any(
-        (field) => valueTypeContainsStreamOrFutureInDefinitions(
-          field.type,
-          definitions,
-          memo,
-          visiting,
-        ),
-      ),
-      ComponentDefinedValueTypeKind.variant => definedValue.cases.any(
-        (case_) => valueTypeContainsStreamOrFutureInDefinitions(
-          case_.type,
-          definitions,
-          memo,
-          visiting,
-        ),
-      ),
-      ComponentDefinedValueTypeKind.list ||
-      ComponentDefinedValueTypeKind.fixedList ||
-      ComponentDefinedValueTypeKind.option =>
-        valueTypeContainsStreamOrFutureInDefinitions(
-          definedValue.elementType,
-          definitions,
-          memo,
-          visiting,
-        ),
-      ComponentDefinedValueTypeKind.tuple => definedValue.types.any(
-        (type) => valueTypeContainsStreamOrFutureInDefinitions(
-          type,
-          definitions,
-          memo,
-          visiting,
-        ),
-      ),
-      ComponentDefinedValueTypeKind.map =>
-        valueTypeContainsStreamOrFutureInDefinitions(
-              definedValue.keyType,
-              definitions,
-              memo,
-              visiting,
-            ) ||
-            valueTypeContainsStreamOrFutureInDefinitions(
-              definedValue.valueType,
-              definitions,
-              memo,
-              visiting,
-            ),
-      ComponentDefinedValueTypeKind.result =>
-        valueTypeContainsStreamOrFutureInDefinitions(
-              definedValue.okType,
-              definitions,
-              memo,
-              visiting,
-            ) ||
-            valueTypeContainsStreamOrFutureInDefinitions(
-              definedValue.errorType,
-              definitions,
-              memo,
-              visiting,
-            ),
-      ComponentDefinedValueTypeKind.primitive ||
-      ComponentDefinedValueTypeKind.flags ||
-      ComponentDefinedValueTypeKind.enumeration ||
-      ComponentDefinedValueTypeKind.own ||
-      ComponentDefinedValueTypeKind.borrow => false,
-    };
-
-    visiting.remove(typeIndex);
-    memo[typeIndex] = contains;
-    return contains;
-  }
-
-  bool valueTypeContainsListOrString(
-    ComponentValueType? valueType, {
-    List<ComponentTypeDefinition>? scopedTypeDefinitions,
-    ComponentTypeScope? typeScope,
-  }) {
-    if (scopedTypeDefinitions != null) {
-      return valueTypeContainsListOrStringInDefinitions(
-        valueType,
-        scopedTypeDefinitions,
-        <Object, bool>{},
-        <Object>{},
-        typeScope,
-      );
-    }
-
-    return valueTypeContainsListOrStringInDefinitions(
-      valueType,
-      typeDefinitions,
-      _valueTypeContainsListOrStringMemo,
-      _valueTypeContainsListOrStringVisiting,
-      typeScope,
-    );
-  }
-
-  bool valueTypeContainsListOrStringInDefinitions(
-    ComponentValueType? valueType,
-    List<ComponentTypeDefinition> definitions,
-    Map<Object, bool> memo,
-    Set<Object> visiting,
-    ComponentTypeScope? typeScope,
-  ) {
-    if (valueType == null) {
-      return false;
-    }
-
-    if (valueType.kind == ComponentValueTypeKind.primitive) {
-      return valueType.primitive == ComponentPrimitiveValueType.string;
-    }
-
-    final typeIndex = valueType.typeIndex;
-    if (typeIndex == null ||
-        typeIndex < 0 ||
-        typeIndex >= (typeScope?.length ?? definitions.length)) {
-      return false;
-    }
-
-    final context = typeScope?.definitionContextAt(typeIndex);
-    final key = context ?? (definitions, typeIndex);
-    final cached = memo[key];
-    if (cached != null) {
-      return cached;
-    }
-    if (!visiting.add(key)) {
-      return false;
-    }
-
-    final definition = context?.definition ?? definitions[typeIndex];
-    final referenceScope = context?.typeScope ?? typeScope;
-    final definedValue = definition.definedValue;
-    if (definition.kind != ComponentTypeKind.definedValue ||
-        definedValue == null) {
-      visiting.remove(key);
-      memo[key] = false;
-      return false;
-    }
-
-    final contains = switch (definedValue.kind) {
-      ComponentDefinedValueTypeKind.primitive =>
-        definedValue.primitive == ComponentPrimitiveValueType.string,
-      ComponentDefinedValueTypeKind.list ||
-      ComponentDefinedValueTypeKind.map => true,
-      ComponentDefinedValueTypeKind.record => definedValue.fields.any(
-        (field) => valueTypeContainsListOrStringInDefinitions(
-          field.type,
-          definitions,
-          memo,
-          visiting,
-          referenceScope,
-        ),
-      ),
-      ComponentDefinedValueTypeKind.variant => definedValue.cases.any(
-        (case_) => valueTypeContainsListOrStringInDefinitions(
-          case_.type,
-          definitions,
-          memo,
-          visiting,
-          referenceScope,
-        ),
-      ),
-      ComponentDefinedValueTypeKind.fixedList ||
-      ComponentDefinedValueTypeKind.option =>
-        valueTypeContainsListOrStringInDefinitions(
-          definedValue.elementType,
-          definitions,
-          memo,
-          visiting,
-          referenceScope,
-        ),
-      ComponentDefinedValueTypeKind.tuple => definedValue.types.any(
-        (type) => valueTypeContainsListOrStringInDefinitions(
-          type,
-          definitions,
-          memo,
-          visiting,
-          referenceScope,
-        ),
-      ),
-      ComponentDefinedValueTypeKind.result =>
-        valueTypeContainsListOrStringInDefinitions(
-              definedValue.okType,
-              definitions,
-              memo,
-              visiting,
-              referenceScope,
-            ) ||
-            valueTypeContainsListOrStringInDefinitions(
-              definedValue.errorType,
-              definitions,
-              memo,
-              visiting,
-              referenceScope,
-            ),
-      ComponentDefinedValueTypeKind.flags ||
-      ComponentDefinedValueTypeKind.enumeration ||
-      ComponentDefinedValueTypeKind.own ||
-      ComponentDefinedValueTypeKind.borrow ||
-      ComponentDefinedValueTypeKind.stream ||
-      ComponentDefinedValueTypeKind.future => false,
-    };
-
-    visiting.remove(key);
-    memo[key] = contains;
-    return contains;
   }
 
   void validateComponentValueType(
@@ -4637,17 +3569,6 @@ final class _ComponentValidationContext {
       indexDescription: 'resource type',
       targetDescription: 'a resource type',
     );
-  }
-
-  void validateStreamElementType(ComponentValueType? valueType, String path) {
-    if (valueType?.primitive == ComponentPrimitiveValueType.char) {
-      errors.add(
-        ComponentValidationError(
-          path: path,
-          message: 'Wasm component stream element type cannot be char.',
-        ),
-      );
-    }
   }
 
   void validateResourceType(ComponentResourceDefinition type, String path) {
@@ -5073,11 +3994,14 @@ final class _ComponentValidationContext {
       scopedTypeDefinitions: visibleTypeDefinitions,
     );
     if (definition.kind == ComponentCanonicalKind.taskReturn) {
-      validateValueTypeDoesNotContainBorrow(
-        definition.result?.valueType,
+      validateNoBorrow(
+        valueTypes.properties(
+          definition.result?.valueType,
+          visibleTypeDefinitions ?? typeDefinitions,
+          visibleTypeScope,
+        ),
         '$path.result',
         'task.return result type',
-        scopedTypeDefinitions: visibleTypeDefinitions,
       );
     }
   }
@@ -5186,7 +4110,6 @@ final class _ComponentValidationContext {
     ComponentCanonicalDefinition definition,
     String path,
     List<ComponentFunctionTypeContext?> functionTypes,
-    List<ComponentTypeDefinition> definitions,
     ComponentTypeScope typeScope,
     _CoreIndexSpace core,
   ) {
@@ -5240,23 +4163,16 @@ final class _ComponentValidationContext {
     }
     if (!lift && !lower) return null;
     final context = lift
-        ? _componentFunctionTypeContextFromDefinitions(
-            definitions,
-            definition.typeIndex,
-            typeScope: typeScope,
-          )
+        ? _functionContext(typeScope, definition.typeIndex)
         : _entryAt(functionTypes, definition.functionIndex);
     if (context == null) return null;
     final type = context.functionType;
     if (isAsync && !type.isAsync) {
       error('options', 'async option requires an async function type');
     }
-    bool dynamicValue(ComponentValueType? value) =>
-        valueTypeContainsListOrString(
-          value,
-          scopedTypeDefinitions: context.typeDefinitions,
-          typeScope: context.typeScope,
-        );
+    bool dynamicValue(ComponentValueType? value) => valueTypes
+        .properties(value, context.typeDefinitions, context.typeScope)
+        .requiresMemory;
     final dynamicParams = type.params.any((p) => dynamicValue(p.type));
     final dynamicResult = dynamicValue(type.result);
     final params = <int>[];
@@ -5367,13 +4283,14 @@ final class _ComponentValidationContext {
       definition,
       visibleTypeDefinitions,
     );
-    return valueTypeContainsListOrString(
-      asyncType?.elementType,
-      scopedTypeDefinitions: visibleTypeDefinitions,
-      typeScope:
+    return valueTypes
+        .properties(
+          asyncType?.elementType,
+          visibleTypeDefinitions,
           typeScope?.definitionContextAt(definition.typeIndex)?.typeScope ??
-          typeScope,
-    );
+              typeScope,
+        )
+        .requiresMemory;
   }
 
   void validateCanonicalOptionRequirements(
@@ -5414,11 +4331,13 @@ final class _ComponentValidationContext {
     if (!hasMemory &&
         definition.kind == ComponentCanonicalKind.taskReturn &&
         result != null &&
-        (valueTypeContainsListOrString(
-              result,
-              scopedTypeDefinitions: visibleTypeDefinitions,
-              typeScope: visibleTypeScope,
-            ) ||
+        (valueTypes
+                .properties(
+                  result,
+                  visibleTypeDefinitions ?? typeDefinitions,
+                  visibleTypeScope,
+                )
+                .requiresMemory ||
             (flatCoreTypeCodes(
                       result,
                       visibleTypeScope,
@@ -5578,11 +4497,10 @@ final class _ComponentValidationContext {
     required List<ComponentInstance> instances,
     required List<ComponentAlias> aliases,
     required List<ComponentCanonicalDefinition> canonicalDefinitions,
-    required List<Component> components,
+    required Component Function(int) nestedComponent,
     required List<ComponentStart> starts,
     required List<ComponentValueDefinition> valueDefinitions,
   }) {
-    final functionTypes = <ComponentFunctionType?>[];
     final core = _CoreIndexSpace();
     final coreTypeScope = core.types;
     final visibleCoreTypes = coreTypeScope.types;
@@ -5627,14 +4545,12 @@ final class _ComponentValidationContext {
             _ComponentTypeAliasScope(
               definitions: visibleTypeDefinitions,
               crossesComponentBoundary: false,
-              typeScope: visibleTypeScope,
               coreTypes: visibleCoreTypes,
             ),
             for (final outerScope in outerAliasScopes)
               _ComponentTypeAliasScope(
                 definitions: outerScope.typeDefinitions,
                 crossesComponentBoundary: true,
-                typeScope: outerScope.typeScope,
                 coreTypes: outerScope.coreTypes.types,
               ),
           ],
@@ -5674,47 +4590,26 @@ final class _ComponentValidationContext {
             visibleTypeDefinitions,
             errors,
           );
-          ComponentValueType? equalityValueType;
-          if (descriptor.kind == ComponentExternKind.value &&
-              descriptor.boundKind == ComponentExternBoundKind.equality) {
-            validateComponentValueIndex(
-              descriptor.valueIndex,
-              'import[${event.index}].descriptor.value',
-              valueEntries.length,
-            );
-            equalityValueType = componentValueTypeAt(
-              valueEntries,
-              descriptor.valueIndex,
-            );
-          }
           if (descriptor.kind == ComponentExternKind.function) {
-            functionTypes.add(
-              componentFunctionType(
-                descriptor.typeIndex,
-                definitions: visibleTypeDefinitions,
-              ),
-            );
             functionTypeContexts.add(
-              _componentFunctionTypeContextFromDefinitions(
-                visibleTypeDefinitions,
-                descriptor.typeIndex,
-                typeScope: visibleTypeScope,
-              ),
+              _functionContext(visibleTypeScope, descriptor.typeIndex),
             );
           } else if (descriptor.kind == ComponentExternKind.value) {
+            final index = descriptor.valueIndex;
+            if (index != null) {
+              validateComponentValueIndex(
+                index,
+                'import[${event.index}].descriptor.value',
+                valueEntries.length,
+              );
+            }
+            final source = _entryAt(valueEntries, index);
             valueEntries.add(
               _ComponentValueIndexEntry(
                 originPath: 'import[${event.index}]',
-                type: descriptor.boundKind == ComponentExternBoundKind.equality
-                    ? equalityValueType
-                    : descriptor.valueType,
-                typeScope:
-                    descriptor.boundKind == ComponentExternBoundKind.equality &&
-                        descriptor.valueIndex != null &&
-                        descriptor.valueIndex! >= 0 &&
-                        descriptor.valueIndex! < valueEntries.length
-                    ? valueEntries[descriptor.valueIndex!].typeScope
-                    : visibleTypeScope,
+                type: source?.type ?? descriptor.valueType,
+                typeScope: source?.typeScope ?? visibleTypeScope,
+                source: source,
               ),
             );
           } else if (descriptor.kind == ComponentExternKind.coreModule) {
@@ -5735,7 +4630,7 @@ final class _ComponentValidationContext {
             );
             instanceCount++;
           } else if (descriptor.kind == ComponentExternKind.componentType) {
-            final introduced = _componentTypeImportDefinitionIntroducedBy(
+            final introduced = _introducedType(
               descriptor,
               visibleTypeDefinitions,
             );
@@ -5822,10 +4717,7 @@ final class _ComponentValidationContext {
                   ComponentSortKind.instance =>
                     relation.instance(
                           ascribed,
-                          _componentExportMapAt(
-                            instanceExportMaps,
-                            export.sort.index,
-                          ),
+                          _entryAt(instanceExportMaps, export.sort.index),
                         ) ==
                         null,
                   ComponentSortKind.componentType => relation.typeBound(
@@ -5848,7 +4740,13 @@ final class _ComponentValidationContext {
                                 .module(descriptor.typeIndex)
                                 ?.mismatch(actualModule) ==
                             null,
-                  ComponentSortKind.value => true,
+                  ComponentSortKind.value => validateValueAscription(
+                    descriptor,
+                    export.sort.index,
+                    valueEntries,
+                    visibleTypeScope,
+                    '$exportPath.descriptor.value',
+                  ),
                 };
             if (!compatible) {
               errors.add(
@@ -5871,7 +4769,6 @@ final class _ComponentValidationContext {
             export,
             'export[${event.index}]',
             exportedFunction: function,
-            functionTypes: functionTypes,
             functionTypeContexts: functionTypeContexts,
             valueEntries: valueEntries,
             core: core,
@@ -5881,24 +4778,21 @@ final class _ComponentValidationContext {
           );
           if (export.sort.kind == ComponentSortKind.component) {
             componentIndexEntries.add(
-              _componentAt(componentIndexEntries, export.sort.index),
+              _entryAt(componentIndexEntries, export.sort.index),
             );
             componentSignatures.add(
               _entryAt(componentSignatures, export.sort.index),
             );
             componentCount++;
           } else if (export.sort.kind == ComponentSortKind.instance) {
-            final actual = _componentExportMapAt(
-              instanceExportMaps,
-              export.sort.index,
-            );
+            final actual = _entryAt(instanceExportMaps, export.sort.index);
             instanceExportMaps.add(ascribed ?? actual);
             instanceCount++;
           } else if (export.sort.kind == ComponentSortKind.core &&
               export.sort.coreKind != null) {
             core.reexport(export.sort.coreKind!, export.sort.index);
           } else if (export.sort.kind == ComponentSortKind.componentType) {
-            final exportedTypeDefinition = componentTypeDefinitionAt(
+            final exportedTypeDefinition = _entryAt(
               visibleTypeDefinitions,
               export.sort.index,
             );
@@ -5981,30 +4875,11 @@ final class _ComponentValidationContext {
             core: core,
           );
         case _ComponentDefinitionEventKind.component:
-          final childTypeScope = ComponentTypeScope._(
-            List<ComponentTypeDefinitionContext>.unmodifiable(
-              visibleTypeDefinitionContexts,
-            ),
-            visibleTypeScope._outerScopes,
+          final child = nestedComponent(event.index);
+          final childErrors = child._validationErrors ??= child._validate(
+            valueTypes,
           );
-          final childOuterAliasScopes = <_ComponentOuterAliasScope>[
-            _ComponentOuterAliasScope(
-              typeDefinitions: List<ComponentTypeDefinition>.unmodifiable(
-                visibleTypeDefinitions,
-              ),
-              typeScope: childTypeScope,
-              coreTypes: coreTypeScope.snapshot(),
-              coreModules: List.unmodifiable(core.modules),
-              componentCount: componentCount,
-              components: List.unmodifiable(componentIndexEntries),
-              componentSignatures: List.unmodifiable(componentSignatures),
-            ),
-            ...outerAliasScopes,
-          ];
-          final child = components[event.index]._withOuterAliasScopes(
-            childOuterAliasScopes,
-          );
-          for (final error in child._validate(sizes)) {
+          for (final error in childErrors) {
             errors.add(
               ComponentValidationError(
                 path: 'component[${event.index}].${error.path}',
@@ -6020,7 +4895,6 @@ final class _ComponentValidationContext {
           validateInstanceDefinition(
             instance,
             'instance[${event.index}]',
-            functionTypes: functionTypes,
             functionTypeContexts: functionTypeContexts,
             visibleTypeScope: visibleTypeScope,
             instanceExportMaps: instanceExportMaps,
@@ -6038,7 +4912,6 @@ final class _ComponentValidationContext {
               modules: core.modules,
               componentIndexEntries: componentIndexEntries,
               componentSignatures: componentSignatures,
-              functionTypes: functionTypes,
               functionTypeContexts: functionTypeContexts,
               valueEntries: valueEntries,
               visibleTypeDefinitions: visibleTypeDefinitions,
@@ -6128,7 +5001,6 @@ final class _ComponentValidationContext {
             }
           }
           if (sort.kind == ComponentSortKind.function) {
-            functionTypes.add(knownAliasEntry?.function);
             functionTypeContexts.add(knownAliasEntry?.functionContext);
           } else if (sort.kind == ComponentSortKind.value) {
             valueEntries.add(
@@ -6150,7 +5022,7 @@ final class _ComponentValidationContext {
                 : const <Component?>[];
             componentIndexEntries.add(
               knownAliasEntry?.component ??
-                  _componentAt(outerComponents, alias.target.index),
+                  _entryAt(outerComponents, alias.target.index),
             );
             final outerSignatures =
                 alias.target.kind != ComponentAliasTargetKind.outer
@@ -6206,7 +5078,7 @@ final class _ComponentValidationContext {
             validateComponentFunctionIndex(
               definition.functionIndex,
               'canonical[${event.index}].function',
-              functionTypes.length,
+              functionTypeContexts.length,
             );
           }
           validateCanonicalOptionIndexSpaces(
@@ -6229,7 +5101,6 @@ final class _ComponentValidationContext {
             definition,
             'canonical[${event.index}]',
             functionTypeContexts,
-            visibleTypeDefinitions,
             visibleTypeScope,
             core,
           );
@@ -6249,18 +5120,8 @@ final class _ComponentValidationContext {
             );
           }
           if (definition.kind == ComponentCanonicalKind.lift) {
-            functionTypes.add(
-              componentFunctionType(
-                definition.typeIndex,
-                definitions: visibleTypeDefinitions,
-              ),
-            );
             functionTypeContexts.add(
-              _componentFunctionTypeContextFromDefinitions(
-                visibleTypeDefinitions,
-                definition.typeIndex,
-                typeScope: visibleTypeScope,
-              ),
+              _functionContext(visibleTypeScope, definition.typeIndex),
             );
           }
         case _ComponentDefinitionEventKind.start:
@@ -6269,7 +5130,6 @@ final class _ComponentValidationContext {
             validateStartDefinition(
               start,
               'start[${event.index}]',
-              functionTypes: functionTypes,
               functionTypeContexts: functionTypeContexts,
               valueEntries: valueEntries,
               visibleTypeScope: visibleTypeScope,
@@ -6278,10 +5138,10 @@ final class _ComponentValidationContext {
                 originPath: 'start[${event.index}].result',
                 type: type,
                 typeScope:
-                    _componentFunctionTypeScopeAt(
+                    _entryAt(
                       functionTypeContexts,
                       start.functionIndex,
-                    ) ??
+                    )?.typeScope ??
                     visibleTypeScope,
               ),
             ),
@@ -6293,10 +5153,13 @@ final class _ComponentValidationContext {
             'value[${event.index}].type',
             scopedTypeDefinitions: visibleTypeDefinitions,
           );
-          if (staticValueTypeContainsRuntimeValue(
-            valueDefinition.type,
-            visibleTypeScope,
-          )) {
+          if (valueTypes
+              .properties(
+                valueDefinition.type,
+                visibleTypeDefinitions,
+                visibleTypeScope,
+              )
+              .hasHandle) {
             errors.add(
               ComponentValidationError(
                 path: 'value[${event.index}].type',
@@ -6317,58 +5180,6 @@ final class _ComponentValidationContext {
 
     if (errors.isEmpty) {
       validateConsumedValues(valueEntries);
-    }
-  }
-
-  bool staticValueTypeContainsRuntimeValue(
-    ComponentValueType? type,
-    ComponentTypeScope scope, [
-    Set<ComponentTypeDefinitionContext>? visiting,
-  ]) {
-    if (type == null) {
-      return false;
-    }
-    if (type.primitive != null) {
-      return type.primitive == ComponentPrimitiveValueType.errorContext;
-    }
-    final context = scope.definitionContextAt(type.typeIndex);
-    final defined = context?.definition.definedValue;
-    if (context == null || defined == null) {
-      return false;
-    }
-    final active = visiting ?? <ComponentTypeDefinitionContext>{};
-    if (!active.add(context)) {
-      return false;
-    }
-    bool contains(ComponentValueType? child) =>
-        staticValueTypeContainsRuntimeValue(child, context.typeScope, active);
-    try {
-      return switch (defined.kind) {
-        ComponentDefinedValueTypeKind.own ||
-        ComponentDefinedValueTypeKind.borrow ||
-        ComponentDefinedValueTypeKind.stream ||
-        ComponentDefinedValueTypeKind.future => true,
-        ComponentDefinedValueTypeKind.primitive =>
-          defined.primitive == ComponentPrimitiveValueType.errorContext,
-        ComponentDefinedValueTypeKind.record => defined.fields.any(
-          (field) => contains(field.type),
-        ),
-        ComponentDefinedValueTypeKind.variant => defined.cases.any(
-          (case_) => contains(case_.type),
-        ),
-        ComponentDefinedValueTypeKind.list ||
-        ComponentDefinedValueTypeKind.fixedList ||
-        ComponentDefinedValueTypeKind.option => contains(defined.elementType),
-        ComponentDefinedValueTypeKind.map =>
-          contains(defined.keyType) || contains(defined.valueType),
-        ComponentDefinedValueTypeKind.tuple => defined.types.any(contains),
-        ComponentDefinedValueTypeKind.result =>
-          contains(defined.okType) || contains(defined.errorType),
-        ComponentDefinedValueTypeKind.flags ||
-        ComponentDefinedValueTypeKind.enumeration => false,
-      };
-    } finally {
-      active.remove(context);
     }
   }
 
@@ -6518,11 +5329,37 @@ final class _ComponentValidationContext {
     }
   }
 
+  bool validateValueAscription(
+    ComponentExternDescriptor descriptor,
+    int index,
+    List<_ComponentValueIndexEntry> entries,
+    ComponentTypeScope scope,
+    String path,
+  ) {
+    final entry = _entryAt(entries, index);
+    final expected = descriptor.valueType;
+    if (expected != null) {
+      final actual = entry?.type;
+      return actual == null ||
+          componentCanonicalValueTypesMatch(
+            expected,
+            actual,
+            scope,
+            entry?.typeScope ?? scope,
+          );
+    }
+    final bound = _entryAt(entries, descriptor.valueIndex);
+    if (bound == null) {
+      validateComponentValueIndex(descriptor.valueIndex, path, entries.length);
+      return true;
+    }
+    return entry == null || identical(bound.origin, entry.origin);
+  }
+
   void validateExportDefinition(
     ComponentExport export,
     String path, {
     required ComponentFunctionTypeContext? exportedFunction,
-    required List<ComponentFunctionType?> functionTypes,
     required List<ComponentFunctionTypeContext?> functionTypeContexts,
     required List<_ComponentValueIndexEntry> valueEntries,
     required _CoreIndexSpace core,
@@ -6535,9 +5372,8 @@ final class _ComponentValidationContext {
         validateComponentFunctionIndex(
           export.sort.index,
           '$path.sort',
-          functionTypes.length,
+          functionTypeContexts.length,
         );
-        functionTypes.add(exportedFunction?.functionType);
         functionTypeContexts.add(exportedFunction);
       case ComponentSortKind.value:
         final valueType = consumeComponentValueIndex(
@@ -6545,13 +5381,19 @@ final class _ComponentValidationContext {
           '$path.sort',
           valueEntries,
         );
+        final source = _entryAt(valueEntries, export.sort.index);
+        final scope = source?.typeScope;
+        validateNoBorrow(
+          valueTypes.properties(valueType, visibleTypeDefinitions, scope),
+          '$path.sort',
+          'exported value type',
+        );
         valueEntries.add(
           _ComponentValueIndexEntry(
             originPath: path,
             type: valueType,
-            typeScope: export.sort.index < valueEntries.length
-                ? valueEntries[export.sort.index].typeScope
-                : null,
+            typeScope: scope,
+            source: source,
             requiresConsumption: false,
           ),
         );
@@ -6584,20 +5426,9 @@ final class _ComponentValidationContext {
     }
   }
 
-  ComponentTypeDefinition? componentTypeDefinitionAt(
-    List<ComponentTypeDefinition> definitions,
-    int? typeIndex,
-  ) {
-    if (typeIndex == null || typeIndex < 0 || typeIndex >= definitions.length) {
-      return null;
-    }
-    return definitions[typeIndex];
-  }
-
   void validateInstanceDefinition(
     ComponentInstance instance,
     String path, {
-    required List<ComponentFunctionType?> functionTypes,
     required List<ComponentFunctionTypeContext?> functionTypeContexts,
     required ComponentTypeScope visibleTypeScope,
     required List<_ComponentInstanceExportMap?> instanceExportMaps,
@@ -6626,7 +5457,7 @@ final class _ComponentValidationContext {
           validateComponentSortIndex(
             instance.arguments[i].sort,
             '$path.arguments[$i].sort',
-            functionTypes: functionTypes,
+            functionTypeContexts: functionTypeContexts,
             valueEntries: valueEntries,
             visibleTypeDefinitions: visibleTypeDefinitions,
             core: core,
@@ -6634,7 +5465,7 @@ final class _ComponentValidationContext {
             instanceCount: instanceCount,
           );
         }
-        final component = _componentAt(
+        final component = _entryAt(
           componentIndexEntries,
           instance.componentIndex,
         );
@@ -6676,7 +5507,10 @@ final class _ComponentValidationContext {
             export.name,
             '$path.exports[$i].name',
             export.sort.kind == ComponentSortKind.function
-                ? _entryAt(functionTypes, export.sort.index)
+                ? _entryAt(
+                    functionTypeContexts,
+                    export.sort.index,
+                  )?.functionType
                 : null,
             visibleTypeDefinitions,
             errors,
@@ -6684,7 +5518,7 @@ final class _ComponentValidationContext {
           validateComponentSortIndex(
             export.sort,
             '$path.exports[$i].sort',
-            functionTypes: functionTypes,
+            functionTypeContexts: functionTypeContexts,
             valueEntries: valueEntries,
             visibleTypeDefinitions: visibleTypeDefinitions,
             core: core,
@@ -6783,10 +5617,7 @@ final class _ComponentValidationContext {
         final expected = expectedScope.definitionContextAt(
           descriptor.typeIndex,
         );
-        final actual = _componentFunctionTypeContextAt(
-          functionTypeContexts,
-          argument.sort.index,
-        );
+        final actual = _entryAt(functionTypeContexts, argument.sort.index);
         if (expected?.definition.function != null &&
             actual?.typeScope != null) {
           issue = relation.function(
@@ -6799,7 +5630,7 @@ final class _ComponentValidationContext {
       } else if (descriptor.kind == ComponentExternKind.instance) {
         issue = relation.instance(
           component._indexSpaces.importedInstances[argument.name],
-          _componentExportMapAt(instanceExportMaps, argument.sort.index),
+          _entryAt(instanceExportMaps, argument.sort.index),
         );
       } else if (descriptor.kind == ComponentExternKind.component) {
         issue = relation.component(
@@ -6889,7 +5720,6 @@ final class _ComponentValidationContext {
     required List<_CoreModuleType?> modules,
     required List<Component?> componentIndexEntries,
     required List<_ComponentSignature?> componentSignatures,
-    required List<ComponentFunctionType?> functionTypes,
     required List<ComponentFunctionTypeContext?> functionTypeContexts,
     required List<_ComponentValueIndexEntry> valueEntries,
     required List<ComponentTypeDefinition> visibleTypeDefinitions,
@@ -6916,26 +5746,20 @@ final class _ComponentValidationContext {
               sort: export.sort,
               module: _exportedModule(modules, export.sort),
               instanceExports: export.sort.kind == ComponentSortKind.instance
-                  ? _componentExportMapAt(instanceExportMaps, export.sort.index)
+                  ? _entryAt(instanceExportMaps, export.sort.index)
                   : null,
               componentSignature:
                   export.sort.kind == ComponentSortKind.component
                   ? _entryAt(componentSignatures, export.sort.index)
                   : null,
               component: export.sort.kind == ComponentSortKind.component
-                  ? _componentAt(componentIndexEntries, export.sort.index)
-                  : null,
-              function: export.sort.kind == ComponentSortKind.function
-                  ? componentFunctionTypeAt(functionTypes, export.sort.index)
+                  ? _entryAt(componentIndexEntries, export.sort.index)
                   : null,
               functionContext: export.sort.kind == ComponentSortKind.function
-                  ? _componentFunctionTypeContextAt(
-                      functionTypeContexts,
-                      export.sort.index,
-                    )
+                  ? _entryAt(functionTypeContexts, export.sort.index)
                   : null,
               value: export.sort.kind == ComponentSortKind.value
-                  ? componentValueTypeAt(valueEntries, export.sort.index)
+                  ? _entryAt(valueEntries, export.sort.index)?.type
                   : null,
               valueTypeScope:
                   export.sort.kind == ComponentSortKind.value &&
@@ -6959,7 +5783,7 @@ final class _ComponentValidationContext {
   void validateComponentSortIndex(
     ComponentSortIndex sort,
     String path, {
-    required List<ComponentFunctionType?> functionTypes,
+    required List<ComponentFunctionTypeContext?> functionTypeContexts,
     required List<_ComponentValueIndexEntry> valueEntries,
     required List<ComponentTypeDefinition> visibleTypeDefinitions,
     required _CoreIndexSpace core,
@@ -6968,7 +5792,11 @@ final class _ComponentValidationContext {
   }) {
     switch (sort.kind) {
       case ComponentSortKind.function:
-        validateComponentFunctionIndex(sort.index, path, functionTypes.length);
+        validateComponentFunctionIndex(
+          sort.index,
+          path,
+          functionTypeContexts.length,
+        );
       case ComponentSortKind.value:
         consumeComponentValueIndex(sort.index, path, valueEntries);
       case ComponentSortKind.component:
@@ -7249,14 +6077,7 @@ final class _ComponentValidationContext {
 
     if (componentDepth > 0 &&
         alias.sort.kind == ComponentSortKind.componentType &&
-        componentTypeAliasScopeDefinitionContainsResource(
-          _ComponentTypeAliasScope(
-            definitions: targetScope.typeDefinitions,
-            crossesComponentBoundary: true,
-            typeScope: targetScope.typeScope,
-          ),
-          index,
-        )) {
+        valueTypes.hasResource(targetScope.typeDefinitions[index])) {
       errors.add(
         ComponentValidationError(
           path: '$path.target',
@@ -7755,7 +6576,6 @@ final class _ComponentValidationContext {
   Iterable<ComponentValueType?> validateStartDefinition(
     ComponentStart start,
     String path, {
-    required List<ComponentFunctionType?> functionTypes,
     required List<ComponentFunctionTypeContext?> functionTypeContexts,
     required List<_ComponentValueIndexEntry> valueEntries,
     required ComponentTypeScope visibleTypeScope,
@@ -7763,7 +6583,7 @@ final class _ComponentValidationContext {
     validateComponentFunctionIndex(
       start.functionIndex,
       '$path.function',
-      functionTypes.length,
+      functionTypeContexts.length,
     );
 
     for (var i = 0; i < start.arguments.length; i++) {
@@ -7774,10 +6594,8 @@ final class _ComponentValidationContext {
       );
     }
 
-    final functionType = componentFunctionTypeAt(
-      functionTypes,
-      start.functionIndex,
-    );
+    final function = _entryAt(functionTypeContexts, start.functionIndex);
+    final functionType = function?.functionType;
     if (functionType == null) {
       return List<ComponentValueType?>.filled(start.resultCount, null);
     }
@@ -7796,14 +6614,9 @@ final class _ComponentValidationContext {
         start.arguments.length < functionType.params.length
         ? start.arguments.length
         : functionType.params.length;
-    final expectedScope =
-        _componentFunctionTypeScopeAt(
-          functionTypeContexts,
-          start.functionIndex,
-        ) ??
-        visibleTypeScope;
+    final expectedScope = function?.typeScope ?? visibleTypeScope;
     for (var i = 0; i < comparableArgumentCount; i++) {
-      final valueType = componentValueTypeAt(valueEntries, start.arguments[i]);
+      final valueType = _entryAt(valueEntries, start.arguments[i])?.type;
       final parameterType = functionType.params[i].type;
       if (valueType != null &&
           !componentCanonicalValueTypesMatch(
@@ -7840,60 +6653,14 @@ final class _ComponentValidationContext {
         : <ComponentValueType?>[resultType];
   }
 
-  ComponentFunctionType? componentFunctionType(
-    int? typeIndex, {
-    List<ComponentTypeDefinition>? definitions,
-  }) {
-    final resolvedDefinitions = definitions ?? typeDefinitions;
-    if (typeIndex == null ||
-        typeIndex < 0 ||
-        typeIndex >= resolvedDefinitions.length) {
-      return null;
-    }
-    final definition = resolvedDefinitions[typeIndex];
-    if (definition.kind != ComponentTypeKind.function) {
-      return null;
-    }
-    return definition.function;
-  }
-
-  ComponentFunctionType? componentFunctionTypeAt(
-    List<ComponentFunctionType?> functionTypes,
-    int? functionIndex,
-  ) {
-    if (functionIndex == null ||
-        functionIndex < 0 ||
-        functionIndex >= functionTypes.length) {
-      return null;
-    }
-    return functionTypes[functionIndex];
-  }
-
-  ComponentValueType? componentValueTypeAt(
-    List<_ComponentValueIndexEntry> valueEntries,
-    int? valueIndex,
-  ) {
-    if (valueIndex == null ||
-        valueIndex < 0 ||
-        valueIndex >= valueEntries.length) {
-      return null;
-    }
-    return valueEntries[valueIndex].type;
-  }
-
   ComponentValueType? consumeComponentValueIndex(
     int? valueIndex,
     String path,
     List<_ComponentValueIndexEntry> valueEntries,
   ) {
     validateComponentValueIndex(valueIndex, path, valueEntries.length);
-    if (valueIndex == null ||
-        valueIndex < 0 ||
-        valueIndex >= valueEntries.length) {
-      return null;
-    }
-
-    final entry = valueEntries[valueIndex];
+    final entry = _entryAt(valueEntries, valueIndex);
+    if (entry == null) return null;
     if (entry.consumed) {
       errors.add(
         ComponentValidationError(
@@ -9962,15 +8729,13 @@ ComponentCanonicalResult _readCanonicalResult(ByteReader reader) {
   }
 }
 
-ComponentValueType _readComponentValueType(ByteReader reader) {
-  final offset = reader.offset;
-  final lead = reader.readByte();
+ComponentValueType _readComponentValueType(ByteReader reader, [int? first]) {
+  final lead = first ?? reader.readByte();
   final primitive = _primitiveValueTypeForByte(lead);
-  if (primitive != null) {
-    return ComponentValueType.primitive(primitive);
-  }
-  reader.offset = offset;
-  return ComponentValueType.typeIndex(reader.readVarUint32());
+  if (primitive != null) return ComponentValueType.primitive(primitive);
+  final index = reader.readVarInt33(lead);
+  if (index < 0) _invalidLead(lead, 'component value type');
+  return ComponentValueType.typeIndex(index);
 }
 
 ComponentPrimitiveValueType? _primitiveValueTypeForByte(int byte) {
@@ -10272,33 +9037,23 @@ ComponentExternDescriptor _readExternDescriptor(ByteReader reader) {
 }
 
 ComponentExternDescriptor _readValueExternDescriptor(ByteReader reader) {
-  final boundOffset = reader.offset;
   final bound = reader.readByte();
-  switch (bound) {
-    case 0x00:
-      return ComponentExternDescriptor(
-        kind: ComponentExternKind.value,
-        boundKind: ComponentExternBoundKind.equality,
-        valueIndex: reader.readVarUint32(),
-      );
-    case 0x01:
-      final valueType = _readComponentValueType(reader);
-      return ComponentExternDescriptor(
-        kind: ComponentExternKind.value,
-        boundKind: ComponentExternBoundKind.valueType,
-        valueType: valueType,
-        valueTypeCode: _valueTypeCode(valueType),
-      );
-    default:
-      reader.offset = boundOffset;
-      final valueType = _readComponentValueType(reader);
-      return ComponentExternDescriptor(
-        kind: ComponentExternKind.value,
-        boundKind: ComponentExternBoundKind.valueType,
-        valueType: valueType,
-        valueTypeCode: _valueTypeCode(valueType),
-      );
+  if (bound == 0) {
+    return ComponentExternDescriptor(
+      kind: ComponentExternKind.value,
+      boundKind: ComponentExternBoundKind.equality,
+      valueIndex: reader.readVarUint32(),
+    );
   }
+  // wasm-tools 1.262 emits the value type directly. The binary grammar
+  // reserves 0 and 1 for equality and explicit type bounds respectively.
+  final valueType = _readComponentValueType(reader, bound == 1 ? null : bound);
+  return ComponentExternDescriptor(
+    kind: ComponentExternKind.value,
+    boundKind: ComponentExternBoundKind.valueType,
+    valueType: valueType,
+    valueTypeCode: _valueTypeCode(valueType),
+  );
 }
 
 int? _valueTypeCode(ComponentValueType valueType) {

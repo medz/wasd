@@ -4530,6 +4530,22 @@ void main() {
       );
     });
 
+    test('a re-aliased function keeps its original type index space', () async {
+      final component = await _encodeComponent(r'''
+(component
+  (type $wrong (func (param "arg" bool)))
+  (type $right (func (param "arg" u32)))
+  (type $api (instance
+    (alias outer 1 $right (type $from-parent))
+    (alias outer 0 $from-parent (type $same))
+    (export "apply" (func (type $same)))))
+  (import "api" (instance $instance (type $api)))
+  (alias export $instance "apply" (func $apply))
+  (export "run" (func $apply) (func (type $right))))
+''', validate: true);
+      expect(component.validate(), isEmpty);
+    });
+
     test('retains Core type aliases across nested scopes', () async {
       final component = await _encodeComponent(r'''
 (component $outer

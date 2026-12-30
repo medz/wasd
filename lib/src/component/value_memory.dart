@@ -790,10 +790,32 @@ final class _FieldLayout {
   final _CanonicalValueLayout layout;
 }
 
-final class _RecordLayout extends _CanonicalValueLayout {
+abstract final class _CompositeLayout extends _CanonicalValueLayout {
+  const _CompositeLayout();
+
+  ComponentValueDataKind get kind;
+
+  @override
+  void store(
+    wasm.Memory memory,
+    ByteData data,
+    int pointer,
+    Object? value,
+    ComponentCanonicalRealloc? realloc,
+    ComponentCanonicalStringEncoding stringEncoding,
+  ) {
+    if (value is! ComponentValueData || value.kind != kind) {
+      throw StateError('Component canonical value expected ${kind.name} data.');
+    }
+    storeData(memory, data, pointer, value, realloc, stringEncoding);
+  }
+}
+
+final class _RecordLayout extends _CompositeLayout {
   _RecordLayout(this.kind, this.fields)
     : _size = CanonicalLayout.record(fields.map((field) => field.layout.size));
 
+  @override
   final ComponentValueDataKind kind;
   final List<_FieldLayout> fields;
   final CanonicalLayout _size;
@@ -846,21 +868,6 @@ final class _RecordLayout extends _CanonicalValueLayout {
       rawBytes: _copyRawBytes(bytes, pointer, byteLength),
       items: List<ComponentValueData>.unmodifiable(items),
     );
-  }
-
-  @override
-  void store(
-    wasm.Memory memory,
-    ByteData data,
-    int pointer,
-    Object? value,
-    ComponentCanonicalRealloc? realloc,
-    ComponentCanonicalStringEncoding stringEncoding,
-  ) {
-    if (value is! ComponentValueData || value.kind != kind) {
-      throw StateError('Component canonical value expected ${kind.name} data.');
-    }
-    storeData(memory, data, pointer, value, realloc, stringEncoding);
   }
 
   @override
@@ -917,11 +924,14 @@ final class _RecordLayout extends _CanonicalValueLayout {
   }
 }
 
-final class _FixedListLayout extends _CanonicalValueLayout {
+final class _FixedListLayout extends _CompositeLayout {
   const _FixedListLayout(this.elementLayout, this.length);
 
   final _CanonicalValueLayout elementLayout;
   final int length;
+
+  @override
+  ComponentValueDataKind get kind => ComponentValueDataKind.fixedList;
 
   @override
   int get byteLength => length * elementLayout.byteLength;
@@ -970,22 +980,6 @@ final class _FixedListLayout extends _CanonicalValueLayout {
   }
 
   @override
-  void store(
-    wasm.Memory memory,
-    ByteData data,
-    int pointer,
-    Object? value,
-    ComponentCanonicalRealloc? realloc,
-    ComponentCanonicalStringEncoding stringEncoding,
-  ) {
-    if (value is! ComponentValueData ||
-        value.kind != ComponentValueDataKind.fixedList) {
-      throw StateError('Component canonical value expected fixedList data.');
-    }
-    storeData(memory, data, pointer, value, realloc, stringEncoding);
-  }
-
-  @override
   void storeData(
     wasm.Memory memory,
     ByteData data,
@@ -994,8 +988,7 @@ final class _FixedListLayout extends _CanonicalValueLayout {
     ComponentCanonicalRealloc? realloc,
     ComponentCanonicalStringEncoding stringEncoding,
   ) {
-    if (value.kind != ComponentValueDataKind.fixedList ||
-        value.items.length != length) {
+    if (value.kind != kind || value.items.length != length) {
       throw StateError(
         'Component canonical value expected fixedList with $length items.',
       );
@@ -1018,7 +1011,7 @@ final class _FixedListLayout extends _CanonicalValueLayout {
   @override
   void validate(String name, Object? value) {
     if (value is ComponentValueData &&
-        value.kind == ComponentValueDataKind.fixedList &&
+        value.kind == kind &&
         value.items.length == length) {
       for (var i = 0; i < length; i++) {
         elementLayout.validate('$name[$i]', value.items[i]);
@@ -1031,13 +1024,14 @@ final class _FixedListLayout extends _CanonicalValueLayout {
   }
 }
 
-final class _ListLayout extends _CanonicalValueLayout {
+final class _ListLayout extends _CompositeLayout {
   const _ListLayout(
     this.elementLayout, {
     this.kind = ComponentValueDataKind.list,
   });
 
   final _CanonicalValueLayout elementLayout;
+  @override
   final ComponentValueDataKind kind;
 
   @override
@@ -1116,21 +1110,6 @@ final class _ListLayout extends _CanonicalValueLayout {
       rawBytes: rawBytes ?? Uint8List(0),
       items: List<ComponentValueData>.unmodifiable(items),
     );
-  }
-
-  @override
-  void store(
-    wasm.Memory memory,
-    ByteData data,
-    int pointer,
-    Object? value,
-    ComponentCanonicalRealloc? realloc,
-    ComponentCanonicalStringEncoding stringEncoding,
-  ) {
-    if (value is! ComponentValueData || value.kind != kind) {
-      throw StateError('Component canonical value expected ${kind.name} data.');
-    }
-    storeData(memory, data, pointer, value, realloc, stringEncoding);
   }
 
   @override
@@ -1239,11 +1218,14 @@ int _listPayloadByteLength(_CanonicalValueLayout elementLayout, int length) {
   return byteLength;
 }
 
-final class _FlagsLayout extends _CanonicalValueLayout {
+final class _FlagsLayout extends _CompositeLayout {
   _FlagsLayout(this.labels)
     : byteLength = CanonicalLayout.flagsWidth(labels.length);
 
   final List<String> labels;
+
+  @override
+  ComponentValueDataKind get kind => ComponentValueDataKind.flags;
 
   @override
   final int byteLength;
@@ -1285,22 +1267,6 @@ final class _FlagsLayout extends _CanonicalValueLayout {
   }
 
   @override
-  void store(
-    wasm.Memory memory,
-    ByteData data,
-    int pointer,
-    Object? value,
-    ComponentCanonicalRealloc? realloc,
-    ComponentCanonicalStringEncoding stringEncoding,
-  ) {
-    if (value is! ComponentValueData ||
-        value.kind != ComponentValueDataKind.flags) {
-      throw StateError('Component canonical value expected flags data.');
-    }
-    storeData(memory, data, pointer, value, realloc, stringEncoding);
-  }
-
-  @override
   void storeData(
     wasm.Memory memory,
     ByteData data,
@@ -1319,8 +1285,7 @@ final class _FlagsLayout extends _CanonicalValueLayout {
 
   @override
   void validate(String name, Object? value) {
-    if (value is ComponentValueData &&
-        value.kind == ComponentValueDataKind.flags) {
+    if (value is ComponentValueData && value.kind == kind) {
       final seen = <String>{};
       for (final label in value.labels) {
         if (!labels.contains(label)) {
@@ -1347,7 +1312,7 @@ final class _CaseLayout {
   final _CanonicalValueLayout? layout;
 }
 
-final class _VariantLayout extends _CanonicalValueLayout {
+final class _VariantLayout extends _CompositeLayout {
   _VariantLayout(this.kind, this.cases)
     : _discriminantByteLength = CanonicalLayout.tagWidth(cases.length),
       _size = CanonicalLayout.variant(
@@ -1355,6 +1320,7 @@ final class _VariantLayout extends _CanonicalValueLayout {
         cases.map((c) => c.layout?.size),
       );
 
+  @override
   final ComponentValueDataKind kind;
   final List<_CaseLayout> cases;
   final int _discriminantByteLength;
@@ -1413,21 +1379,6 @@ final class _VariantLayout extends _CanonicalValueLayout {
       isSome: kind == ComponentValueDataKind.option ? index == 1 : null,
       isOk: kind == ComponentValueDataKind.result ? index == 0 : null,
     );
-  }
-
-  @override
-  void store(
-    wasm.Memory memory,
-    ByteData data,
-    int pointer,
-    Object? value,
-    ComponentCanonicalRealloc? realloc,
-    ComponentCanonicalStringEncoding stringEncoding,
-  ) {
-    if (value is! ComponentValueData || value.kind != kind) {
-      throw StateError('Component canonical value expected ${kind.name} data.');
-    }
-    storeData(memory, data, pointer, value, realloc, stringEncoding);
   }
 
   @override

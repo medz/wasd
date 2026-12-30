@@ -610,7 +610,7 @@ void main() {
     test('attributes do not relax externname uniqueness', () {
       final component = Component.decode(
         _componentBytes([
-          _mapTypeSection([
+          _typeSection([
             [0x42, 0],
           ]),
           _componentSection(0x0a, [
@@ -633,7 +633,7 @@ void main() {
     test('different externnames may share implements and external IDs', () {
       final component = Component.decode(
         _componentBytes([
-          _mapTypeSection([
+          _typeSection([
             [0x42, 0],
           ]),
           _componentSection(0x0a, [
@@ -684,7 +684,7 @@ void main() {
       final supplied = _attributeNestedInstanceType('a:b/c', 'supplied-id');
       final required = _attributeNestedInstanceType('d:e/f', 'required-id');
       final child = _componentBytes([
-        _mapTypeSection([required]),
+        _typeSection([required]),
         _componentSection(0x0a, [
           1,
           ..._nameAttributeBytes('i', [(0, 'x:y/z'), (2, 'child-id')]),
@@ -694,7 +694,7 @@ void main() {
       ]);
       final component = Component.decode(
         _componentBytes([
-          _mapTypeSection([supplied]),
+          _typeSection([supplied]),
           _componentSection(0x0a, [
             1,
             ..._nameAttributeBytes('supplied', [
@@ -723,7 +723,7 @@ void main() {
       for (final valueInstance in [0, 1]) {
         final component = Component.decode(
           _componentBytes([
-            _mapTypeSection([
+            _typeSection([
               _mapFunctionAndValueInstanceType(withResource: true),
             ]),
             _componentSection(0x0a, [
@@ -793,11 +793,11 @@ void main() {
         // The signature and empty encoding are valid independently. Static
         // value definitions reject runtime-only constructors in their type.
         expect(
-          Component.decode(_mapTypesComponentBytes(types)).validate(),
+          Component.decode(_typesComponentBytes(types)).validate(),
           isEmpty,
         );
         final component = _componentBytes([
-          _mapTypeSection(types),
+          _typeSection(types),
           _componentSection(0x0a, [1, 0, 1, 0x66, 1, 3]),
           _componentSection(0x0c, [1, 2, 1, 0]),
           _componentSection(0x09, [0, 1, 0, 0]),
@@ -825,7 +825,7 @@ void main() {
 
     test('rejects runtime-only map types hidden in an inactive option', () {
       final component = _componentBytes([
-        _mapTypeSection([
+        _typeSection([
           [0x63, 0x79, 0x64],
           [0x6b, 0],
           [0x40, 1, 1, 0x78, 1, 1, 0],
@@ -1074,7 +1074,7 @@ void main() {
         [0x65, 0x01, 0x02],
       ]) {
         final errors = Component.decode(
-          _mapTypesComponentBytes([
+          _typesComponentBytes([
             [0x3f, 0x7f, 0x00],
             [0x68, 0x00],
             [0x63, 0x79, 0x01],
@@ -1095,12 +1095,12 @@ void main() {
           [0x63, 0x79, 0x00],
         ];
         expect(
-          Component.decode(_mapTypesComponentBytes(declared)).validate(),
+          Component.decode(_typesComponentBytes(declared)).validate(),
           isEmpty,
         );
         for (final outer in [0x66, 0x65]) {
           final errors = Component.decode(
-            _mapTypesComponentBytes([
+            _typesComponentBytes([
               ...declared,
               [outer, 0x01, 0x01],
             ]),
@@ -1115,7 +1115,7 @@ void main() {
 
     test('requires memory for maps even with scalar keys and values', () {
       final component = _componentBytes([
-        _mapTypeSection([
+        _typeSection([
           [0x63, 0x79, 0x79],
           [0x40, 0x01, 0x01, 0x78, 0x00, 0x01, 0x00],
         ]),
@@ -1133,7 +1133,7 @@ void main() {
         _componentSection(0x06, [1, 0x03, 0x02, 1, 2]),
       ]);
       final component = _componentBytes([
-        _mapTypeSection([
+        _typeSection([
           [0x3f, 0x7f, 0],
           [0x69, 0],
           [0x63, 0x79, 1],
@@ -1886,6 +1886,16 @@ void main() {
           contains('cannot alias resource-containing types'),
         );
       }
+    });
+
+    test('validating a child retains the resource identity of outer types', () {
+      final parent = Component.decode(
+        _nestedComponentScopedResourceAliasComponentBytes(),
+      );
+      final child = parent.nestedComponentInContext(0);
+      final error = child.validate().single;
+      expect(error.message, contains('cannot alias resource-containing types'));
+      expect(parent.validate().single.path, 'component[0].${error.path}');
     });
 
     test('resolves actual component scopes through nested type aliases', () {
@@ -3197,6 +3207,101 @@ void main() {
       expect(errors.single.message, contains('char'));
     });
 
+    test('stream char validation follows type indices only to the element', () {
+      final aliases = _componentWithTypeDefinitionsBytes([
+        0x74, // type 0 = char
+        0x6b, 0, // type 1 = option<char>
+        0x66, 1, 1, // stream<option<char>>
+        0x65, 1, 0, // future<char>
+        0x66, 1, 0, // stream<char>
+      ], count: 5);
+      final error = Component.decode(aliases).validate().single;
+      expect(error.path, 'type[4].stream');
+      expect(error.message, contains('char'));
+    });
+
+    test('component value types use signed indices after primitive tags', () {
+      Component decode(List<int> index) => Component.decode(
+        _typesComponentBytes([
+          for (var i = 0; i <= 64; i++) [0x7f],
+          [0x6b, ...index],
+        ]),
+      );
+      expect(decode([0xc0, 0]).validate(), isEmpty);
+      expect(() => decode([0x40]), throwsFormatException);
+      expect(() => decode([0xff, 0x7f]), throwsFormatException);
+    });
+
+    test('exports cannot leak a borrow through an option', () {
+      final resource = [..._componentExternNameBytes('r', null), 3, 1];
+      final value = _valueImport('v', 2);
+      for (final borrowed in [true, false]) {
+        final handle = [borrowed ? 0x68 : 0x69, 0];
+        final option = [0x6b, 1];
+        final component = _componentBytes([
+          _componentSection(10, [1, ...resource]),
+          _typeSection([handle, option]),
+          _componentSection(10, [1, ...value]),
+          _componentSection(11, [1, ..._valueExport('out', 0)]),
+        ]);
+        final signature = _componentTypeWithDeclarations([
+          [3, ...resource],
+          [1, ...handle],
+          [1, ...option],
+          [4, ...value],
+        ]);
+        for (final bytes in [component, signature]) {
+          final errors = Component.decode(bytes).validate();
+          if (borrowed) {
+            expect(
+              errors.single.message,
+              contains('exported value type cannot contain borrow'),
+            );
+          } else {
+            expect(errors, isEmpty);
+          }
+        }
+      }
+    });
+
+    test('component signatures resolve equality in the value index space', () {
+      List<ComponentValidationError> check(int handle, int index) =>
+          Component.decode(
+            _componentTypeWithDeclarations([
+              [3, ..._componentExternNameBytes('r', null), 3, 1],
+              [1, handle, 0],
+              [3, ..._valueImport('v', 1)],
+              [4, ..._componentExternNameBytes('out', null), 2, 0, index],
+            ]),
+          ).validate();
+
+      expect(check(0x69, 0), isEmpty);
+      expect(check(0x68, 0).single.message, contains('cannot contain borrow'));
+      expect(check(0x69, 1).single.message, contains('value index'));
+    });
+
+    test('value export ascriptions check both type and identity', () {
+      List<ComponentValidationError> check(List<int> bound) => Component.decode(
+        _componentBytes([
+          _componentSection(10, [
+            2,
+            ..._valueImport('x', 0x79),
+            ..._valueImport('y', 0x79),
+          ]),
+          _componentSection(11, [
+            2,
+            ..._valueExport('out', 0, bound),
+            ..._valueExport('other', 1),
+          ]),
+        ]),
+      ).validate();
+      expect(check([1, 0x79]), isEmpty);
+      expect(check([1, 0x73]).single.message, contains('ascribed type'));
+      expect(check([0, 0]), isEmpty);
+      expect(check([0, 1]).single.message, contains('ascribed type'));
+      expect(check([0, 2]).single.message, contains('value index'));
+    });
+
     test('reports stream and future element types containing borrow', () {
       expect(
         Component.decode(_streamOwnTypeComponentBytes()).validate(),
@@ -3333,7 +3438,7 @@ Uint8List _nameAttributeComponent(
       boundary == 'component type export' ||
       boundary == 'instance type export') {
     return _componentBytes([
-      _mapTypeSection([
+      _typeSection([
         [
           boundary == 'instance type export' ? 0x42 : 0x41,
           3,
@@ -3346,7 +3451,7 @@ Uint8List _nameAttributeComponent(
     ]);
   }
   return _componentBytes([
-    _mapTypeSection(localTypes),
+    _typeSection(localTypes),
     if (boundary == 'import')
       _componentSection(0x0a, [1, ...named, ...descriptor])
     else ...[
@@ -3370,7 +3475,7 @@ Uint8List _attributeInstantiationComponent(
   List<(int, String)> attributes,
 ) {
   final child = _componentBytes([
-    _mapTypeSection([
+    _typeSection([
       [0x42, 0],
     ]),
     _componentSection(0x0a, [
@@ -3381,7 +3486,7 @@ Uint8List _attributeInstantiationComponent(
     ]),
   ]);
   return _componentBytes([
-    _mapTypeSection([
+    _typeSection([
       [0x42, 0],
     ]),
     _componentSection(0x0a, [1, 0, ..._componentNameBytes('supplied'), 5, 0]),
@@ -3456,7 +3561,7 @@ Uint8List _mapInstanceStartComponentBytes(
 }) {
   final instanceCount = valueInstance + 1;
   return _componentBytes([
-    _mapTypeSection(types),
+    _typeSection(types),
     _componentSection(0x0a, [
       instanceCount + (rootValueType == null ? 0 : 1),
       for (var i = 0; i < instanceCount; i++) ...[
@@ -3481,13 +3586,13 @@ Uint8List _mapInstanceStartComponentBytes(
   ]);
 }
 
-List<int> _mapTypeSection(List<List<int>> types) => _componentSection(0x07, [
+List<int> _typeSection(List<List<int>> types) => _componentSection(0x07, [
   ..._varUint32(types.length),
   for (final type in types) ...type,
 ]);
 
-Uint8List _mapTypesComponentBytes(List<List<int>> types) =>
-    _componentBytes([_mapTypeSection(types)]);
+Uint8List _typesComponentBytes(List<List<int>> types) =>
+    _componentBytes([_typeSection(types)]);
 
 Uint8List _mapStartComponentBytes(
   List<List<int>> types,
@@ -3500,7 +3605,7 @@ Uint8List _mapStartComponentBytes(
       resources,
       for (var i = 0; i < resources; i++) ...[0, 1, 0x61 + i, 3, 1],
     ]),
-  _mapTypeSection([
+  _typeSection([
     ...types,
     [0x40, 1, 1, 0x78, expected, 1, 0],
   ]),
@@ -3617,6 +3722,20 @@ List<int> _componentFunctionExport(String name, {String? versionSuffix}) {
 List<int> _componentInlineFunctionExport(String name, {String? versionSuffix}) {
   return [..._componentExternNameBytes(name, versionSuffix), 0x01, 0x00];
 }
+
+List<int> _valueImport(String name, int type) => [
+  ..._componentExternNameBytes(name, null),
+  2,
+  1,
+  type,
+];
+
+List<int> _valueExport(String name, int index, [List<int>? bound]) => [
+  ..._componentExternNameBytes(name, null),
+  2,
+  index,
+  if (bound == null) 0 else ...[1, 2, ...bound],
+];
 
 List<int> _componentTypeValueImportDeclaration(
   String name, {
@@ -10420,19 +10539,8 @@ Uint8List _componentWithSingleTypeDefinitionBytes(List<int> typeBytes) =>
 Uint8List _componentWithTypeDefinitionsBytes(
   List<int> typeBytes, {
   required int count,
-}) => Uint8List.fromList(<int>[
-  0x00,
-  0x61,
-  0x73,
-  0x6d,
-  0x0d,
-  0x00,
-  0x01,
-  0x00,
-  0x07,
-  typeBytes.length + 1,
-  count,
-  ...typeBytes,
+}) => _componentBytes([
+  _componentSection(7, [..._varUint32(count), ...typeBytes]),
 ]);
 
 Uint8List _truncatedSectionComponentBytes() => Uint8List.fromList(const <int>[

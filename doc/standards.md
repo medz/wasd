@@ -99,6 +99,17 @@ on thread and waitable-set instructions are rejected during decoding.
 Task cancellation reaches a guest at callback delivery. Ordinary waits,
 polls and yields do not consume it.
 
+Validation follows aliases in the scope that defines each type. Function
+results and exported component values cannot contain borrowed handles.
+Value bounds can name an earlier value or specify its type. Encode indexed
+bounds with the explicit `0x01` tag since `0x00` introduces an equality bound.
+The decoder also accepts the direct primitive types emitted by the pinned
+text converter.
+
+The runtime does not bind value imports or run component starts with
+arguments or results. The validator rejects nested streams and futures
+in asynchronous payloads. These restrictions limit the supported profile.
+
 The base naming grammar permits one namespace and one projection. Enable
 [nested namespaces and packages](https://github.com/WebAssembly/component-model/blob/0220da84209397d9067c19cac83dae969aa85a7b/design/mvp/Explainer.md)
 with `Component.decode(bytes, allowNestedNames: true)`. Validation and

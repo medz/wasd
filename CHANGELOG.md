@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Component validation preserves the defining scope of nested aliases and
+  checks value exports against their declared types and equality bounds.
+  Handwritten binaries must encode value type indices as nonnegative signed
+  LEB33 values. For example, encode index 64 as `c0 00`.
+
 - Preview2 now uses the same native sockets as Preview3. On Linux and macOS,
   `WASINetworkAccess.sockets` enables TCP bind and listen for Preview2.
   Accepted connections inherit listener settings. The default host grants

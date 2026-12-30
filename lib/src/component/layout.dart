@@ -79,30 +79,76 @@ final class CanonicalLayout {
   }
 }
 
-// Definition order guarantees every valid child has an earlier layout. Keep
-// the defining identity across nested scopes and never expand fixed lists.
-final class _ElementSizes {
+// References in a component type point to earlier definitions. Compute each
+// layout and its transitive properties once, before another scope can alias it.
+final class _ValueTypes {
   static const _empty = CanonicalLayout(0, 1);
+  static const _handle = CanonicalLayout._word(4);
   static const _indirect = CanonicalLayout(16, 8);
   static const maxSize = 1 << 28;
-  final _layouts = Map<ComponentDefinedValueType, CanonicalLayout>.identity();
+  final _values =
+      Map<
+        ComponentDefinedValueType,
+        (CanonicalLayout, _ValueProperties)
+      >.identity();
+
+  final _resourceTypes = Set<ComponentTypeDefinition>.identity();
+
+  void markResource(ComponentTypeDefinition type) => _resourceTypes.add(type);
+
+  bool hasResource(ComponentTypeDefinition type) => switch (type.kind) {
+    ComponentTypeKind.resource => true,
+    ComponentTypeKind.definedValue => of(type.definedValue).hasResource,
+    _ => _resourceTypes.contains(type),
+  };
+
+  _ValueProperties properties(
+    ComponentValueType? value,
+    List<ComponentTypeDefinition> definitions, [
+    ComponentTypeScope? scope,
+  ]) {
+    final primitive = value?.primitive;
+    if (primitive != null) return _ValueProperties.primitive(primitive);
+    final index = value?.typeIndex;
+    final definition = scope == null
+        ? _entryAt(definitions, index)
+        : scope.definitionAt(index);
+    return of(definition?.definedValue);
+  }
+
+  _ValueProperties of(ComponentDefinedValueType? type) =>
+      _values[type]?.$2 ?? _ValueProperties.none;
 
   CanonicalLayout define(
     ComponentDefinedValueType type,
     List<ComponentTypeDefinition> definitions,
   ) {
+    var flags = _ValueProperties.none;
+
+    CanonicalLayout include(CanonicalLayout size, _ValueProperties properties) {
+      flags |= properties;
+      return size;
+    }
+
     CanonicalLayout layout(ComponentValueType value) {
       final primitive = value.primitive;
-      if (primitive != null) return CanonicalLayout.scalar(primitive);
+      if (primitive != null) {
+        return include(
+          CanonicalLayout.scalar(primitive),
+          _ValueProperties.primitive(primitive),
+        );
+      }
       final child = _entryAt(definitions, value.typeIndex)?.definedValue;
-      return _layouts[child] ?? _empty;
+      final info = _values[child];
+      return info == null ? _empty : include(info.$1, info.$2);
     }
 
     CanonicalLayout? payload(ComponentValueType? value) =>
         value == null ? null : layout(value);
     final size = switch (type.kind) {
-      ComponentDefinedValueTypeKind.primitive => CanonicalLayout.scalar(
-        type.primitive!,
+      ComponentDefinedValueTypeKind.primitive => include(
+        CanonicalLayout.scalar(type.primitive!),
+        _ValueProperties.primitive(type.primitive),
       ),
       ComponentDefinedValueTypeKind.record => CanonicalLayout.record(
         type.fields.map((f) => layout(f.type)),
@@ -131,14 +177,34 @@ final class _ElementSizes {
         layout(type.elementType!),
         type.fixedLength!,
       ),
-      ComponentDefinedValueTypeKind.list ||
-      ComponentDefinedValueTypeKind.map => _indirect,
-      ComponentDefinedValueTypeKind.own ||
-      ComponentDefinedValueTypeKind.borrow ||
+      ComponentDefinedValueTypeKind.list => include(
+        _indirect,
+        _ValueProperties.dynamicData |
+            properties(type.elementType, definitions),
+      ),
+      ComponentDefinedValueTypeKind.map => include(
+        _indirect,
+        _ValueProperties.dynamicData |
+            properties(type.keyType, definitions) |
+            properties(type.valueType, definitions),
+      ),
+      ComponentDefinedValueTypeKind.own => include(
+        _handle,
+        _ValueProperties.own,
+      ),
+      ComponentDefinedValueTypeKind.borrow => include(
+        _handle,
+        _ValueProperties.borrow,
+      ),
+      // Only the handle is stored inline. Its payload has separate storage.
       ComponentDefinedValueTypeKind.stream ||
-      ComponentDefinedValueTypeKind.future => const CanonicalLayout._word(4),
+      ComponentDefinedValueTypeKind.future => include(
+        _handle,
+        _ValueProperties.endpoint |
+            properties(type.elementType, definitions).resources,
+      ),
     };
-    _layouts[type] = size.byteLength < maxSize ? size : _empty;
+    _values[type] = (size.byteLength < maxSize ? size : _empty, flags);
     return size;
   }
 
@@ -150,4 +216,30 @@ final class _ElementSizes {
       element.alignment,
     );
   }
+}
+
+extension type const _ValueProperties._(int _bits) {
+  static const none = _ValueProperties._(0);
+  static const borrow = _ValueProperties._(1);
+  static const own = _ValueProperties._(2);
+  static const endpoint = _ValueProperties._(4);
+  static const dynamicData = _ValueProperties._(8);
+  static const error = _ValueProperties._(16);
+
+  static _ValueProperties primitive(ComponentPrimitiveValueType? type) =>
+      switch (type) {
+        ComponentPrimitiveValueType.string => dynamicData,
+        ComponentPrimitiveValueType.errorContext => error,
+        _ => none,
+      };
+
+  _ValueProperties operator |(_ValueProperties other) =>
+      _ValueProperties._(_bits | other._bits);
+  _ValueProperties get resources =>
+      _ValueProperties._(_bits & (borrow._bits | own._bits));
+  bool get hasBorrow => _bits & borrow._bits != 0;
+  bool get hasResource => resources._bits != 0;
+  bool get hasEndpoint => _bits & endpoint._bits != 0;
+  bool get requiresMemory => _bits & dynamicData._bits != 0;
+  bool get hasHandle => hasResource || hasEndpoint || _bits & error._bits != 0;
 }
