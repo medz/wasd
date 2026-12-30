@@ -304,13 +304,30 @@ void main() {
       final wasmtimeClaim = '${wasmtime['passed']}/${wasmtime['total']}';
       final officialClaim = '${official['passed']}/${official['total']}';
       final failedFixtures = official['failed_fixtures']! as List<Object?>;
-      for (final document in <String>[changelog, readme, support]) {
+      final inventory =
+          jsonDecode(File('tool/component_spec.lock.json').readAsStringSync())
+              as Map<String, Object?>;
+      final count = inventory.values
+          .cast<Map<String, Object?>>()
+          .expand(
+            (file) =>
+                (file['counts']! as Map<String, Object?>).values.cast<int>(),
+          )
+          .reduce((total, n) => total + n);
+      for (final document in [readme, support]) {
+        expect(document, contains('${inventory.length} files'));
+        expect(document.replaceAll(',', ''), contains('$count commands'));
+      }
+
+      for (final document in [changelog, support]) {
         expect(document, contains(strictClaim));
         expect(
           RegExp(RegExp.escape(wasmToolsClaim)).allMatches(document).length,
           greaterThanOrEqualTo(2),
           reason: 'wasm-tools and Wasmtime must remain separate claims',
         );
+      }
+      for (final document in [changelog, readme, support]) {
         expect(document, contains(officialClaim));
         for (final fixture in failedFixtures) {
           expect(document, contains(fixture));
@@ -320,7 +337,6 @@ void main() {
       expect(support, contains('`wasm-tools` ${wasmTools['version']}'));
       final wasmtimeToolchain =
           '${wasmtime['version']} (${wasmtime['revision']})';
-      expect(readme, contains(wasmtimeToolchain));
       expect(support, contains(wasmtimeToolchain));
     });
 

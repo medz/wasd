@@ -469,8 +469,8 @@ The Linux and macOS native AOT jobs run the upstream Preview1 harness and
 the official `0.3.0` suite with 45/45 passing fixtures. Separate command and
 service guests cover each of `0.3.0`, `0.3.1` and `0.3.2` on all three runtimes.
 
-The [Component Model execution suite](https://github.com/medz/wasd/blob/main/doc/standards.md) runs 74 complete
-WAST files at revision `0220da84209397d9067c19cac83dae969aa85a7b`.
+The [Component Model execution suite](https://github.com/medz/wasd/blob/main/doc/standards.md) runs 74 files
+at revision `0220da84209397d9067c19cac83dae969aa85a7b`.
 All 1,747 commands pass. WASD handles 1,742 binary commands, including
 validation, linking, cooperative threads, cancellation and cross-ABI calls.
 The other five assertions check malformed text with `wasm-tools`.
